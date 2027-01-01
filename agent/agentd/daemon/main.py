@@ -229,7 +229,9 @@ def run(args, secret_store, stages, errors):
     if plugins.on("daily_brief"):
         start_optional(server, "worklog", server.character_agent.worklog.start)
     enter("behavior")
-    start_sessions.follow_clients(server)
+    # defaults for a damaged config.json, one that did not read, or AI chat off, are no wish to disconnect
+    turned_off = lambda plugin: plugin in args.plugin_off and not args.settings_missed  # noqa: E731
+    start_sessions.follow_clients(server, turned_off("coding_sessions"))
     start_behavior.start(server, store_db)
     asked = threading.Event()  # to stop, which begins once the start is over: its last steps read the stores a stop closes
 
@@ -272,8 +274,7 @@ def run(args, secret_store, stages, errors):
     # once every route answers: tools wait for these files before their first request
     publish(runtime, "ui_token", ui_token)
     publish(paths.events_runtime(state_dir), "events_token", events_token)
-    # defaults for a damaged config.json, one that did not read, or AI chat off, are no wish to disconnect
-    let_agents_in(plugins.on("external_access"), "external_access" in args.plugin_off and not args.settings_missed)
+    let_agents_in(plugins.on("external_access"), turned_off("external_access"))
     try:
         server.apply_saved_settings(server.ui_language)  # what was saved while it started
     except (OSError, ValueError):

@@ -393,22 +393,29 @@ class PluginStartupTest(unittest.TestCase):
                          (dict.fromkeys(on["answers"], 200), [True, 200], ["window_text"], True, "http://127.0.0.1:9"))
         self.assertEqual([begun, ended, again], [on, off, on])
 
-    def test_a_start_takes_the_pasted_entry_out_only_where_the_user_turned_external_access_off(self):
-        for name, plugins, flags, stays in (("turned off", {"external_access": False}, (), False),
+    def test_a_start_takes_the_pasted_entry_and_the_approval_hook_out_only_where_the_user_turned_them_off(self):
+        hook = "python3 /opt/codex_hook_forward.py --endpoint /hook/claude --url http://127.0.0.1:48810"
+        for name, plugins, flags, stays in (("turned off", {"external_access": False, "coding_sessions": False}, (), False),
                                             ("defaults for a damaged config.json", {}, ("--settings-defaulted",), True),
-                                            ("AI chat off", {"external_access": True, "light_ai": False}, (), True),
+                                            ("those defaults after the user saved a setting", {}, (), True),
+                                            ("AI chat off", {"external_access": True, "coding_sessions": True, "light_ai": False}, (), True),
                                             ("a config.json that does not read", {}, ("--privacy-config", "damaged.json"), True)):
             with self.subTest(name), tempfile.TemporaryDirectory() as directory:
                 pasted = Path(directory) / ".cursor/mcp.json"
                 pasted.parent.mkdir()
                 pasted.write_text(json.dumps({"mcpServers": {"agentic-complex": {
                     "command": str(Path(directory) / "bin/agentic-complex"), "args": ["mcp"]}}}), encoding="utf-8")
+                claude = Path(directory) / ".claude/settings.json"
+                claude.parent.mkdir()
+                claude.write_text(json.dumps({"hooks": {"PermissionRequest": [{"hooks": [{"type": "command", "command": hook}]}]}}),
+                                  encoding="utf-8")
                 (Path(directory) / "damaged.json").write_text("[", encoding="utf-8")
                 state = self.snapshot(*(str(Path(directory) / flag) if flag == "damaged.json" else flag for flag in flags),
                                       directory=directory, settings={"plugins": plugins})
                 if "damaged.json" in flags:
                     self.assertFalse(any(state["caps"]["plugins"].values()), state["caps"]["plugins"])
                 self.assertEqual("agentic-complex" in pasted.read_text(encoding="utf-8"), stays)
+                self.assertEqual(hook in claude.read_text(encoding="utf-8"), stays)
 
     def test_what_is_saved_while_agentd_starts_holds_once_it_is_ready(self):
         run = lambda mute, saved: self.snapshot(settings={"mute": mute, "redact_sensitive": mute},  # noqa: E731

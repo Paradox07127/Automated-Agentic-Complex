@@ -1,6 +1,6 @@
 // What the supervisors of the child processes share, and agentd's: started as C9 describes, /health probed while it runs.
 import { type ChildProcess, spawn, type SpawnOptions } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, unlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { constants } from 'node:os';
 import { join } from 'node:path';
@@ -456,25 +456,17 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
   }
 
   /** onboarding.ts `hookScript` and `cliScript` in `<support>/bin`, the fixed paths users' hook and MCP settings run, for this
-   *  launch's agentd. The first is deleted without `hooks` in the plan; the second, once written with 外部智能体接入 on, stays, as the
-   *  settings of other tools still run it, and says while it is off that it is. */
+   *  launch's agentd. Each is written once its plug-in is on and then stays, as the settings of other tools still run it. */
   private writeBinScripts(): void {
     const dir = join(this.config.supportDir, 'bin'), flags = this.options.pythonFlags ?? [], agentd = this.config.agentdDir;
     const cli = cliScript(this.config.python, flags, agentd, this.config.agentdStateDir, shellPlatform());
     const scripts = [
       { on: shellPlan(this.config.plugins).has('hooks'), ...hookScript(this.config.python, flags, agentd, shellPlatform()) },
-      { on: this.config.plugins.external_access || existsSync(join(dir, cli.name)), ...cli },
+      { on: this.config.plugins.external_access, ...cli },
     ];
     for (const { on, name, text: script } of scripts) {
       const path = join(dir, name);
-      if (!on) {
-        try {
-          if (existsSync(path)) unlinkSync(path);
-        } catch (e) {
-          this.log(`${name} not deleted: ${errorText(e)}`);
-        }
-        continue;
-      }
+      if (!on && !existsSync(path)) continue;
       try {
         if (existsSync(path) && readFileSync(path, 'utf8') === script) continue;
         mkdirSync(dir, { recursive: true });

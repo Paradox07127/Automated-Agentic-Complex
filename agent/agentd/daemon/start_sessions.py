@@ -82,7 +82,8 @@ def start(server, args, store_db, hook_token):
                             coding_sessions=switch_coding)
 
 
-def follow_clients(server):
+def follow_clients(server, turned_off):
+    """turned_off: the user turned coding sessions off; off by default is no wish to disconnect."""
     server.hook_files = {"claude": Path(paths.CLAUDE_SETTINGS).expanduser()}
 
     def logged(event, body):
@@ -90,7 +91,7 @@ def follow_clients(server):
             server.presence_feed.poke()
     server.session_logs = ClientLogs(server, logged)
     server.sync_session_logs()
-    if not plugins.on("coding_sessions"):
+    if turned_off:
         remove_approval_hook(server)
 
 

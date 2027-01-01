@@ -34,7 +34,7 @@ class ClaudeStatusTest(unittest.TestCase):
                                  sessions=SimpleNamespace(native_ids=self.native_ids),
                                  presence_feed=SimpleNamespace(poke=self.poked.set))
         with patch("daemon.start_sessions.plugins.on", return_value=True):
-            follow_clients(server)
+            follow_clients(server, False)
         self.logs = server.session_logs
         self.addCleanup(self.logs.join, 2)
         self.addCleanup(self.logs.stop)

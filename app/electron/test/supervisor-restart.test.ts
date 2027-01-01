@@ -170,14 +170,14 @@ test('restarting during startup still brings agentd up, and a stop during a rest
   });
 });
 
-test('<support>/bin holds the hook script only with coding sessions on, and the CLI from the first external access on, as the settings of other tools run it', async () => {
+test('<support>/bin holds the hook script from the first coding sessions on and the CLI from the first external access on, as the settings of other tools run them', async () => {
   await withAgentd(async ({ dir, supervisor, save, running }) => {
     const bin = join(dir, 's/bin'), platform = process.platform === 'win32' ? 'windows' : 'mac';
     const hook = hookScript('', [], '', platform).name, cli = cliScript('', [], '', '', platform).name;
     mkdirSync(bin);
     writeFileSync(join(bin, 'native-host'), 'kept');
     let launch = 0;
-    for (const [plugins, scripts] of [[{ coding_sessions: true }, [hook]], [{ external_access: true }, [cli]], [{}, [cli]]] as const) {
+    for (const [plugins, scripts] of [[{}, []], [{ coding_sessions: true }, [hook]], [{ external_access: true }, [hook, cli]], [{}, [hook, cli]]] as const) {
       save({ plugins });
       await supervisor.restart();
       await running(++launch);
