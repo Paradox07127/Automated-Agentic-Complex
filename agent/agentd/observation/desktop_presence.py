@@ -185,12 +185,12 @@ def snapshot(server, now=None):
     pending['reminders'] = reminders[:REMINDERS_SHOWN]
     # what is stuck until the user answers; an approval and the session it holds are one
     pending['waiting'] = len(questions) + len(approvals) + sum(s['status'] == 'needs_you' and s['id'] not in asking for s in shown)
-    boarded = server.boarded
+    boarded, pilot = server.boarded, server.pilot
     return {'sampled_at': now, 'role': role, 'agents': _agents(sessions), 'tasks': _tasks(server),
             'sessions': shown[:SESSIONS_SHOWN], 'pending': pending,
             'focus': server.focus.presence(), 'dailies': _dailies(server), 'voice': {'muted': server.muted},
             'pilot': boarded.name if boarded is not None else None,
-            'answering': getattr(server.pilot, 'name', None)}
+            'answering': pilot.name if pilot is not None else None, 'answering_id': pilot.talk if pilot is not None else None}
 
 
 class PresenceFeed:

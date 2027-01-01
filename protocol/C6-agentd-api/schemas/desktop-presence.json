@@ -448,6 +448,13 @@
         "null"
       ],
       "description": "The program that gets what the user says now: it drives her and its topic is the open one. null: she answers herself"
+    },
+    "answering_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Which program or bot service `answering` names, for two may have one name: what a line takes back as SayRequest.answering"
     }
   },
   "required": [
@@ -461,7 +468,8 @@
     "dailies",
     "voice",
     "pilot",
-    "answering"
+    "answering",
+    "answering_id"
   ],
   "additionalProperties": false
 }

@@ -130,7 +130,7 @@ export function createFakeDesktop(
       sessions: [],
       pending,
       focus: null, dailies: [],
-      voice: { muted: false }, pilot: null, answering: null,
+      voice: { muted: false }, pilot: null, answering: null, answering_id: null,
     };
   };
   const listeners = new Set<(s: DesktopState) => void>();

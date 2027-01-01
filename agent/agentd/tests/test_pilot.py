@@ -402,11 +402,11 @@ class PilotTest(PilotCase):
     def test_the_desktop_hears_at_once_who_answers_when_the_user_opens_another_topic(self):
         self.driving()
         topic = self.topics.active
-        for opened, answers in ((self.home, None), (topic, "my-bot")):
+        for opened, answers in ((self.home, (None, None)), (topic, ("my-bot", "program my-bot"))):
             with patch.object(self.server.presence_feed, "poke") as poke:
                 control_panel._update(self.server, opened, {"expected_version": self.topics.get(opened)["revision"]}, True)
             now = snapshot(self.server)
-            self.assertEqual((poke.called, now["pilot"], now["answering"]), (True, "my-bot", answers))
+            self.assertEqual((poke.called, now["pilot"], now["answering"], now["answering_id"]), (True, "my-bot", *answers))
 
     def test_a_name_settings_could_not_take_back_is_refused_and_every_other_one_may_ask(self):
         program = support.Program(self, self.server, KEY)
@@ -487,12 +487,12 @@ class PilotTest(PilotCase):
     def test_a_line_goes_only_to_the_one_the_user_saw_answering(self):
         program = self.driving()
         self.assertEqual(self.server.say(Message("记住 工资条", answering="")), (409, {"error": "piloted"}))
-        self.assertEqual(self.server.say(Message("你好", answering="another-bot")), (409, {"error": "cancelled"}))
+        self.assertEqual(self.server.say(Message("你好", answering="program another-bot")), (409, {"error": "cancelled"}))
         self.assertEqual([name for name, _ in program.told if name == "user.message"], [])
-        self.assertEqual(self.server.say(Message("你好", answering="my-bot"))[0], 202)
+        self.assertEqual(self.server.say(Message("你好", answering="program my-bot"))[0], 202)
         self.server.cancel_turn("stop")
         self.topics.update(self.home, {"expected_version": self.topics.get(self.home)["revision"]}, activate=True)
-        self.assertEqual(self.server.say(Message("你好", answering="my-bot")), (409, {"error": "cancelled"}))
+        self.assertEqual(self.server.say(Message("你好", answering="program my-bot")), (409, {"error": "cancelled"}))
         self.assertEqual(self.server.say(Message("你好", answering=""))[0], 202)
         support.until(self, lambda: not self.server._live_lines)
 

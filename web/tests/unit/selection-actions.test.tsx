@@ -26,9 +26,10 @@ async function openInput(attached: DesktopCommand, pilot: string | null = null, 
   const listeners = new Set<(c: DesktopCommand) => void>();
   vi.spyOn(bridge.desktop, 'onCommand').mockImplementation((cb) => (listeners.add(cb), () => listeners.delete(cb)));
   const watchers = new Set<(p: DesktopPresence) => void>();
-  const presence = { pilot, answering } as DesktopPresence;
+  const presence = { pilot, answering, answering_id: answering && `program ${answering}` } as DesktopPresence;
   vi.spyOn(bridge.desktop, 'onPresence').mockImplementation((cb) => (watchers.add(cb), cb(presence), () => watchers.delete(cb)));
-  const drives = (name: string | null) => flush(async () => watchers.forEach((cb) => cb({ ...presence, pilot: name, answering: name })));
+  const drives = (name: string | null, id = name && `program ${name}`) =>
+    flush(async () => watchers.forEach((cb) => cb({ ...presence, pilot: name, answering: name, answering_id: id })));
   const say = vi.spyOn(bridge.desktop, 'say');
   window.location.hash = '#/bubble?still=1';
   render(<BubbleRoot />);
@@ -170,6 +171,16 @@ describe('while a program answers in her place', () => {
   it('typed words still go', async () => {
     const { say, line } = await openInput({ kind: 'close' }, 'AstrBot');
     await line('你好');
-    expect(say).toHaveBeenCalledExactlyOnceWith({ answering: 'AstrBot', text: '你好', attachWindow: false, surface: 'quick_input' });
+    expect(say).toHaveBeenCalledExactlyOnceWith({ answering: 'program AstrBot', text: '你好', attachWindow: false, surface: 'quick_input' });
+  });
+
+  it('a line that failed goes to no other service of the same name when sent again', async () => {
+    const { say, press, line, drives } = await openInput({ kind: 'close' });
+    await drives('小助手', 'bot 1 chat https://old.example');
+    say.mockResolvedValue({ ok: false, reason: 'kernel' });
+    await line('工资多少');
+    await drives('小助手', 'bot 1 chat https://new.example');
+    await press('重试发送');
+    expect(meant(say)).toEqual(['bot 1 chat https://old.example', 'bot 1 chat https://old.example']);
   });
 });

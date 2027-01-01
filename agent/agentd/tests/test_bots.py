@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from daemon.line import Message  # noqa: E402
 from infra import plugins  # noqa: E402
 from infra.secrets import ModelError  # noqa: E402
+from observation.desktop_presence import snapshot  # noqa: E402
 from piloting import onebot  # noqa: E402
 from piloting.bots import Bots  # noqa: E402
 from piloting.pilot import AllowedPilots  # noqa: E402
@@ -412,6 +413,20 @@ class ChatApiTest(BotCase):
         self.assertEqual(asked(self.chat, self.bot), 5)
         self.request("DELETE", f"/pilots/bots/{self.bot}")
         self.assertEqual(asked(self.chat, self.add(**bot)), 1)
+
+    def test_a_line_for_one_service_goes_to_no_other_of_the_same_name(self):
+        self.drive(self.bot)
+        before = snapshot(self.server)
+        moved = ChatServer(self)
+        self.request("POST", "/pilots/bots", {"name": "小助手", "kind": "chat", "url": moved.url, "id": self.bot, "key": "secret"})
+        self.drive(self.bot)
+        now = snapshot(self.server)
+        self.assertEqual((before["answering"], now["answering"]), ("小助手", "小助手"))
+        self.assertEqual(self.server.say(Message("工资多少", answering=before["answering_id"])), (409, {"error": "cancelled"}))
+        self.assertEqual(moved.asked, [])
+        self.assertEqual(self.server.say(Message("你好", answering=now["answering_id"]))[0], 202)
+        support.until(self, lambda: not self.server._live_lines)
+        self.assertEqual([m["content"] for m in moved.asked[-1]["messages"]], ["你好"])
 
     def test_an_answer_that_was_cut_goes_back_as_far_as_it_was_heard(self):
         self.drive(self.bot)

@@ -383,9 +383,26 @@ it('asking her again after a lost connection sends the words under the same key,
   await act(async () => lastToast()![1]!.action!.onClick!());
   await waitFor(() => expect(posts(spy, '/say')).toHaveLength(2));
   const [first, second] = posts(spy, '/say');
-  expect(first![2]).toEqual({ text: '周报' });
+  expect(first![2]).toEqual({ text: '周报', answering: '' });
   expect(key(first!)).toBeTruthy();
   expect(key(second!)).toBe(key(first!));
+});
+
+it.each([
+  ['the service that answered at the first press', { status: 200, body: { answering_id: 'bot a' } }, 'bot a'],
+  ['no service when who answered could not be read', { status: 0, body: null, error: { code: 'offline' } }, ''],
+])('重试 of a question is for %s', async (_, read, to) => {
+  let reads = 0;
+  const spy = serve((m, p) => {
+    if (p === '/desktop/presence') return reads++ ? { status: 200, body: { answering_id: 'bot b' } } : read;
+    return m === 'POST' && p === '/say' ? { status: 409, body: null, error: { code: 'cancelled' } } : null;
+  });
+  mount('周报');
+  await choose(ASK);
+  await waitFor(() => expect(lastToast()?.[1]?.action?.label).toBe('重试'));
+  await act(async () => lastToast()![1]!.action!.onClick!());
+  await waitFor(() => expect(posts(spy, '/say')).toHaveLength(2));
+  expect(posts(spy, '/say').map((c) => c[2])).toEqual(Array(2).fill({ text: '周报', answering: to }));
 });
 
 it('a follow-up card pressed again after a lost connection keeps its key and says what its button showed', async () => {
@@ -398,6 +415,18 @@ it('a follow-up card pressed again after a lost connection keeps its key and say
   expect([first![2], second![2]]).toEqual(Array(2).fill({ text: '讲讲怎么删旧分支', shown: '再讲讲' }));
   expect(key(first!)).toBeTruthy();
   expect(key(second!)).toBe(key(first!));
+});
+
+it('a follow-up card whose label is all it says is sent again only to who was answering', async () => {
+  let reads = 0;
+  const spy = serve((m, p) => {
+    if (p === '/desktop/presence') return { status: 200, body: { answering_id: reads++ ? 'bot b' : 'bot a' } };
+    return m === 'POST' && p === '/say' ? { status: 0, body: null, error: { code: 'offline' } } : null;
+  });
+  render(<GuideActions actions={[{ kind: 'ask_followup', label: '查看工资条', prompt: '查看工资条' }]} />, { wrapper: WithQuery });
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: /查看工资条/ })));
+  await act(async () => lastToast()![1]!.action!.onClick!());
+  expect(posts(spy, '/say').map((c) => c[2])).toEqual(Array(2).fill({ text: '查看工资条', shown: '查看工资条', answering: 'bot a' }));
 });
 
 it('undoing what she changed stays possible when it fails, and is done once', async () => {

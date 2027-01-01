@@ -298,7 +298,7 @@ export function BubbleRoot() {
   };
   // Failed lines whose 重试 is going or went: each is sent again once, and once more only if that did not go out.
   const [retried, setRetried] = useState<ReadonlySet<string>>(() => new Set());
-  const answering = usePresence()?.answering ?? '';
+  const answering = usePresence()?.answering_id ?? '';
   /** 重试 on her failed answer to a 快速输入 line still in the talk, where it can help: the same request again. */
   const retryOf = (b: Bar) => {
     const rows = talk.rows();

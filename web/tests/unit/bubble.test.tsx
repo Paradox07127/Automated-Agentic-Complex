@@ -543,13 +543,13 @@ describe('what the user writes', () => {
 
   it.each(['after she failed', 'while the line was on its way'])('is not sent again once someone else answers: a program got it or would get it (%s)', async (when) => {
     const h = mount();
-    await h.push.presence({ pilot: 'AstrBot', answering: null } as never);
+    await h.push.presence({ pilot: 'AstrBot', answering: null, answering_id: null } as never);
     let take = (_: SayResult) => {};
     vi.spyOn(h.bridge.desktop, 'say').mockImplementation(() => new Promise((done) => (take = done)));
     await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
     await send('帮我保密');
     // AstrBot drives her already: what changes is that the user opens its topic.
-    const turn = () => h.push.presence({ pilot: 'AstrBot', answering: 'AstrBot' } as never);
+    const turn = () => h.push.presence({ pilot: 'AstrBot', answering: 'AstrBot', answering_id: 'program AstrBot' } as never);
     if (when !== 'after she failed') await turn();
     await act(async () => take({ ok: true, line: 'u1' }));
     await h.push.accepted('u1');
@@ -559,6 +559,20 @@ describe('what the user writes', () => {
       within(win()!).getByRole('button', { name: '重试' });
       await turn();
     }
+    expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
+  });
+
+  it('is not sent again to another service of the same name', async () => {
+    const h = mount();
+    const turn = (id: string) => h.push.presence({ pilot: '小助手', answering: '小助手', answering_id: id } as never);
+    vi.spyOn(h.bridge.desktop, 'say').mockResolvedValue({ ok: true, line: 'u1' });
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
+    await turn('bot 1 chat https://old.example');
+    await send('帮我保密');
+    await h.push.accepted('u1');
+    await h.push.line('u1', '', { final: true, error: 'timeout' });
+    within(win()!).getByRole('button', { name: '重试' });
+    await turn('bot 1 chat https://new.example');
     expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
   });
 

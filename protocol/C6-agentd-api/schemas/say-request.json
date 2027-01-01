@@ -168,7 +168,7 @@
     },
     "answering": {
       "type": "string",
-      "description": "Who the user saw answering when he wrote this: the program's name, or empty for her. Another one does not get it: 409. Left out, it goes to who answers now."
+      "description": "Who the user saw answering when he wrote this: answering_id of GET /desktop/presence, or empty for her. Another one does not get it: 409. Left out, it goes to who answers now."
     }
   },
   "required": [

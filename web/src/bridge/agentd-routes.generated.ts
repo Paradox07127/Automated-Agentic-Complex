@@ -1238,6 +1238,7 @@ export interface DesktopPresenceResponse {
   voice: { muted: boolean };
   pilot: string | null;
   answering: string | null;
+  answering_id: string | null;
 }
 
 /** protocol/C6-agentd-api/schemas/desktop-inbox.json */

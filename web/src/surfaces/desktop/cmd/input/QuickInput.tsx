@@ -191,7 +191,7 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
   /** `apart`: a line of its own, which leaves what is in the box. */
   const say = (sent: SayRequest, apart = false) => {
     // A selection's action and a drop carry what was selected or dropped in `text`, which is for her alone.
-    const answering = apart || attachment?.kind === 'scope' ? '' : sent.answering ?? pilot ?? '';
+    const answering = apart || attachment?.kind === 'scope' ? '' : sent.answering ?? presence?.answering_id ?? '';
     const r = { ...sent, answering, surface, ...(replyTo && { reply_to: replyTo }) };
     void deliver(r.text, () => bridge.desktop.say(r).catch((e: unknown) => ({ ok: false, reason: 'rejected', detail: reasonText(e) })), r, apart);
   };

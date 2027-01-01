@@ -53,7 +53,7 @@ class TurnsMixin:
             return 409, {"error": "plugin_off", "plugin": "personal_agent"}
         chat, pilot = None, self.pilot_for(said)
         if command is None and pilot is not None:
-            if said.answering not in (None, "", pilot.name):
+            if said.answering not in (None, "", pilot.talk):
                 return 409, {"error": "cancelled"}
             if said.answering == "" or said.look or said.scope_id or said.quote or said.read_url or said.plugin or said.resume_run_id \
                     or said.look_window and said.source != "voice":
