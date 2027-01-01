@@ -194,7 +194,12 @@ def _coding_sessions(server, rows, since, stop, finished, errors):
             errors.append(_error('session', f'{source}:{ident}', at, title, session_id=f'{source}:{ident}'))
 
 
-def _failed_turns(rows, since, stop, runs, errors):
+def _piloted(rows):
+    """The turns of a program that drove her: the trace has them under the source of the user's words."""
+    return {turn_id for turn_id, in rows("SELECT turn_id FROM history_turns WHERE source='pilot'", ())}
+
+
+def _failed_turns(rows, since, stop, runs, errors, piloted):
     for turn_id, trace_id, wall, code, source in rows(
             "SELECT s.turn_id,s.trace_id,s.t_wall,json_extract(s.event,'$.attrs.error_code'),"
             "(SELECT json_extract(i.event,'$.attrs.source') FROM trace_events i"
@@ -202,6 +207,8 @@ def _failed_turns(rows, since, stop, runs, errors):
             " FROM trace_events s WHERE s.kind='turn.settled' AND s.status='failed' AND s.stored_at>=?"
             " AND julianday(s.t_wall)>=julianday(?,'unixepoch') AND julianday(s.t_wall)<julianday(?,'unixepoch')",
             (since - STORED_EARLY, since, stop)):
+        if turn_id in piloted:
+            continue
         run = runs.get(turn_id)
         if run is not None and (source == 'background' or run['task_id']):  # it names the work
             run.update(turn_id=None if source == 'background' else turn_id, trace_id=trace_id, reason=run['reason'] or code)
@@ -212,7 +219,7 @@ def _failed_turns(rows, since, stop, runs, errors):
                              run_id=run and turn_id, turn_id=turn_id, trace_id=trace_id))
 
 
-def _traces(rows, switches, spatial, since, start, stop, now):
+def _traces(rows, piloted, switches, spatial, since, start, stop, now):
     masked = Counter()
     seated, seat_spans, window_seats = {}, [], set()
     quiet, held = [], None  # held: [start, end] of the do not disturb still on
@@ -222,10 +229,10 @@ def _traces(rows, switches, spatial, since, start, stop, now):
         kinds.append('speech.finished')
     if switches['scr'] or switches['shot']:
         kinds.append('egress.checked')
-    prior = rows("SELECT kind,t_wall,json_extract(event,'$.attrs') FROM trace_events WHERE kind='quiet.changed'"
+    prior = rows("SELECT kind,turn_id,t_wall,json_extract(event,'$.attrs') FROM trace_events WHERE kind='quiet.changed'"
                  " AND julianday(t_wall)<julianday(?,'unixepoch') ORDER BY julianday(t_wall) DESC,id DESC LIMIT 1", (since,))
-    for kind, wall, raw in prior + rows(
-            f"SELECT kind,t_wall,json_extract(event,'$.attrs') FROM trace_events WHERE kind IN ({','.join('?' * len(kinds))})"
+    for kind, turn_id, wall, raw in prior + rows(
+            f"SELECT kind,turn_id,t_wall,json_extract(event,'$.attrs') FROM trace_events WHERE kind IN ({','.join('?' * len(kinds))})"
             " AND (kind!='behavior.dispatched' OR json_extract(event,'$.attrs.target_kind')='window')"
             " AND (kind NOT IN ('speech.finished','egress.checked') OR stored_at>=?)"
             " AND stored_at>=? AND julianday(t_wall) BETWEEN julianday(?,'unixepoch') AND julianday(?,'unixepoch')"
@@ -254,7 +261,7 @@ def _traces(rows, switches, spatial, since, start, stop, now):
             continue
         if not start <= at < stop:
             continue
-        if kind == 'speech.finished':
+        if kind == 'speech.finished' and turn_id not in piloted:
             voice += attrs['total_samples'] / SAMPLE_RATE
         elif kind == 'egress.checked':
             redactions += attrs['redactions']
@@ -317,7 +324,7 @@ def _outcomes(server, rows, switches, since, start, stop):
         _agent_work(server, rows, since, stop, runs, finished, errors)
     if switches['code']:
         _coding_sessions(server, rows, since, stop, finished, errors)
-    _failed_turns(_rows(server.trace), since, stop, runs, errors)
+    _failed_turns(_rows(server.trace), since, stop, runs, errors, _piloted(rows))
     return (sorted(done.values(), key=lambda d: d['at']),
             sorted((e for e in errors + list(runs.values()) if e['at'] >= start), key=lambda e: e['at']))
 
@@ -399,7 +406,7 @@ def brief_day(server, day: date, now: float):
         " AND NOT EXISTS (SELECT 1 FROM conversation_settings s WHERE s.key=?||h.event_id) GROUP BY c.id ORDER BY MIN(h.started_at)",
         (server.character, start, stop, RUNNING))] if plugins.on('light_ai') else []
     focus, fg_hours = _focus(server, switches['scr'], switches['sites'], start, end)
-    seen = _traces(_rows(server.trace), switches, server.spatial, since, start, stop, now)
+    seen = _traces(_rows(server.trace), _piloted(rows), switches, server.spatial, since, start, stop, now)
     rollup = _rollup(server, day, day)
     categories, stances, stance_hours, clips = _rolled(rollup, _motion_names(server))
     if focus['enabled'] and start < now - RETENTION:

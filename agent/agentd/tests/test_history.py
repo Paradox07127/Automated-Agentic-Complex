@@ -127,6 +127,9 @@ class HistoryTest(unittest.TestCase):
         turn("t-typed", "text", "管理员去爬山", "好的")
         turn("t-resumed", "text", "管理员去爬山", "接着办", resume_run_id="run-1")
         turn("t-tap", "tap", "<event>管理员 touched your head</event>", "别摸头")
+        turn("t-bot", "pilot", "海象住在哪里", "北边。")
+        self.assertEqual([(t["turn_id"], t["user_text"]) for t in self.history.find("海象", "aster")], [("t-bot", "海象住在哪里")])
+        self.assertEqual(self.history.search("海象", "aster", 5), [])
         self.assertEqual([t["turn_id"] for t in self.history.find("管理员", "aster")], ["t-typed"])
         self.assertEqual([(t["turn_id"], t["user_text"]) for q in ("摸头", "接着") for t in self.history.find(q, "aster")],
                          [("t-tap", ""), ("t-resumed", "")])

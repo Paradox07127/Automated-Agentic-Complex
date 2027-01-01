@@ -301,7 +301,7 @@ class History:
         phrases = words - ascii_words
         with self.lock:
             for row in self.db.execute(
-                "SELECT h.turn_id, t.conversation_id, CASE WHEN h.source IN ('text', 'voice') AND h.resume_run_id IS NULL"
+                f"SELECT h.turn_id, t.conversation_id, CASE WHEN h.source IN ('text', 'voice', '{PILOT}') AND h.resume_run_id IS NULL"
                 " THEN h.user_text ELSE '' END, h.reply, h.started_at, h.event_id FROM history_fts"
                 " JOIN history_turns h ON h.id = history_fts.rowid JOIN conversation_turns t ON t.event_id = h.event_id"
                 f" WHERE history_fts MATCH ? AND h.{FINISHED} AND h.character_id = ? ORDER BY history_fts.rowid DESC",

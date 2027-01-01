@@ -26,6 +26,7 @@ from personal.timed import Timed, merge
 from sessions.registry import Registry
 from test_user_store_migrations import old_entries
 from traces.trace_store import TURN_TRACE, TraceStore, new_trace_id
+from voice.speech import SAMPLE_RATE
 
 
 class BriefDayTest(unittest.TestCase):
@@ -261,6 +262,19 @@ class BriefDayTest(unittest.TestCase):
         self.db.execute('UPDATE conversations SET archived=0')
         plugins.resolved.update(light_ai=False)
         self.assertEqual(self.brief()['talks'], [])
+
+    def test_what_a_bot_said_through_her_is_in_no_report(self):
+        self.server.speech = object()
+        self.at = self.clock(11)
+        for ident, source in (('hers', 'text'), ('bots', 'pilot')):
+            self.history.record(turn_id=ident, source=source, character_id='birch', persona_revision='1', user_text='你好', reply='',
+                                state='failed', started_at=self.at)
+            self.trace.emit('speech.finished', new_trace_id(), turn_id=ident, attrs={'total_samples': SAMPLE_RATE * 60})
+            self.trace.emit('turn.settled', new_trace_id(), turn_id=ident, status='failed', attrs={'error_code': 'pilot_failed'})
+        report = self.brief()
+        self.assertEqual([error['turn_id'] for error in report['errors']], ['hers'])
+        self.assertEqual(report['items']['voice']['today'], 60)
+        self.assertEqual(brief_range(self.server, self.day, self.day, self.now)['days'][0]['total']['err'], 1)
 
     def test_an_error_of_a_coding_session_names_no_reason_it_does_not_know(self):
         plugins.resolved.update(coding_sessions=True)
