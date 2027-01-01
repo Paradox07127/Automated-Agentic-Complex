@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 import threading
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -147,6 +148,31 @@ class OneBotTest(BotCase):
         support.until(self, lambda: not self.server._live_lines)
         self.assertEqual(self.rows()[-1][:3], ("pilot", "几点了", "三点。"))
         self.assertNotIn("山", self.spoken())
+
+    def test_an_answer_that_never_ends_after_a_stop_holds_the_next_question_three_minutes(self):
+        self.server.mouth, self.server.gate.enabled = None, True
+        now = [1000.0]
+        with patch.object(onebot, "time", SimpleNamespace(monotonic=lambda: now[0], time=time.time)), patch.object(onebot, "QUIET", 5):
+            self.drive(self.bot)
+            self.say("今天有什么新闻")
+            self.framework.heard(self)
+            self.framework.message(self, "正在查。")
+            self.server.cancel_turn("stop")
+            support.until(self, lambda: self.server.boarded._turn is None)
+            for n in range(44):
+                now[0] += 4
+                self.framework.message(self, "还在查。", f"a{n}")
+            self.say("几点了")
+            time.sleep(.6)  # a round of the writer
+            self.assertEqual(len([e for e in self.framework.events if e["post_type"] == "message"]), 1)
+            now[0] += 4
+            self.framework.message(self, "还在查。", "b")
+            self.framework.heard(self, 2)
+            self.framework.message(self, "三点。", "c")
+            now[0] += 6
+            support.until(self, lambda: not self.server._live_lines)
+        self.assertEqual(self.rows()[-1][:3], ("pilot", "几点了", "三点。"))
+        self.assertNotIn("还在查", self.spoken())
 
     def test_what_comes_soon_after_a_stop_is_not_said_however_long_ago_its_last_message_was(self):
         self.server.mouth, self.server.gate.enabled = None, True

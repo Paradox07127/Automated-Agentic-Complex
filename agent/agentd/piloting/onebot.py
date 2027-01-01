@@ -53,6 +53,7 @@ class OneBot(Pilot):
         self._question = None  # the event with the user's words, until it is sent
         self._asked = self._last = 0.0  # when they were sent, and when its last message came; 0.0 before that
         self._stale = 0.0  # until when its messages are the rest of an answer the user cut; the next question waits for that
+        self._latest = 0.0  # but no longer than this: a bot that never falls quiet would hold it for ever
         self._message = 0
 
     def connect(self):
@@ -102,13 +103,16 @@ class OneBot(Pilot):
             if len(rest) < len(self._own):
                 self._own = rest
                 if self._sent == turn:
-                    self._stale = time.monotonic() + QUIET
+                    self._rest(time.monotonic() + QUIET)
 
     def _abandon(self):
         """Under _cv: nobody waits for the answer to the last question any more, but it can still come."""
         if self._turn is not None and self._asked:
-            self._stale = time.monotonic() + QUIET if self._last else self._asked + SILENT
+            self._rest(time.monotonic() + QUIET if self._last else self._asked + SILENT)
         self._turn = self._question = None
+
+    def _rest(self, until):
+        self._stale, self._latest = until, max(until, self._latest)
 
     def over(self, turn):
         with self._cv:
@@ -139,7 +143,7 @@ class OneBot(Pilot):
         from websockets.exceptions import ConnectionClosed
 
         def due():
-            return self._question and time.monotonic() >= self._stale and self.wanted(self._turn)
+            return self._question and time.monotonic() >= min(self._stale, self._latest) and self.wanted(self._turn)
         try:
             self._send(dict(post_type="meta_event", meta_event_type="lifecycle", sub_type="connect"))
             while self._ws.close_code is None:
@@ -151,6 +155,7 @@ class OneBot(Pilot):
                     now, question = time.monotonic(), None
                     if due():
                         question, self._question, self._asked, self._sent = self._question, None, now, self._turn
+                        self._stale, self._latest = 0.0, now + SILENT
                     own = self._own.pop(0) if self._own and (free or now - self._own[0][1] > WAITS) else None
                 if question is not None:
                     self._send(question)
