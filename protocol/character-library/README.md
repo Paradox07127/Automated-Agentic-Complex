@@ -15,7 +15,7 @@
 - `game_data` 的文件可选 `taste`：`{"picks": [系列标记], "topics": [话题标记]}`，她喜欢的礼物，对的是 `game-ui/gifts/gifts.json` 里每件礼物的 `pick` 和 `topics`（agentd 的 `character/gifts.py`）。没有它的角色对哪件礼物都一样。
 - native bundle（包内的 `bundle.json`）写 `default_clip` 和文档引用（`presentation`、`actor_archive`、`source`、`library`、`graph`、`lighting`、`library_ssaa1`、`vulkan_frame`），引用是 `{file}`，从包根起。
 - 包的身份是 id + 版本 + 包文件名；缓存另加覆盖层的修改时间（agentd 的 `Package.key`）。`check` 判断 `same` 比的是包文件字节；`outfits_left` 是新包搬不过去、又没有模组文件夹的外观，逐件在用完即删的目录里真做一遍得出，用户可先用 `outfit_tool.py import --appearance <外观 ID>` 补上文件夹再更新。
-- 线上的 `package_key`（mod 设置、动作图返回体、动作衔接提案）是字符串 `<id>@<version>#<覆盖层修订>`，覆盖层修订是覆盖目录的 mtime 纳秒，没有覆盖层为 0（`Package.key_text`）。
+- 线上的 `package_key`（mod 设置、动作图返回体、动作衔接提案）是字符串 `<id>@<包文件名，不带后缀>#<覆盖层修订>`，同一版本的另一个包因此也不同；覆盖层修订是覆盖目录的 mtime 纳秒，没有覆盖层为 0（`Package.key_text`）。
 - 改外观或动作的工具从 `Package.stamp`（包文件和覆盖层）做起，发布时它变了就拒绝（`upgrade_base_changed`）。覆盖层、导入记录和重新导入的模组文件夹由 `Library.publish_overlay` 在同一把锁里一起换；写不完时都回到改动前，中途停下的由下次清理放回（`.import-*.tmp/source-<目录的 revision>/`）。
 - 几个人或几个任务共用的库在根目录放一个空文件 `.shared`。往这样的库里换包时，库里现在的包必须在新包 `character.json` 的 `built_from` 里（它从哪些包改来，值是 `Package.content_mark`），不在就拒绝（`upgrade_base_changed`）：不拒绝会盖掉别人刚装的改动。用户的库没有这个文件，照常替换。
 

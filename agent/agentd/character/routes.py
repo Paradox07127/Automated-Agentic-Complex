@@ -163,8 +163,12 @@ def update(server, package):
     return {"update": kept and pack_changes.told(server, package, *kept)}
 
 
-@_packaged
-def close_update(server, package):
-    if (file := server.characters.library().update_file(package.id)).exists():
-        file.unlink()
-    return {"ok": True}
+def close_update(h, cid):
+    """?version=<the card's>: another is of an update the user has not seen told."""
+    try:
+        package = h.server.characters.package(cid)
+    except ValueError:
+        return h.json(404, {"error": "unknown_character"})
+    if h.arg("version") == package.version:
+        h.server.characters.library().update_file(cid, package.path).unlink(missing_ok=True)
+    h.json(200, {"ok": True})

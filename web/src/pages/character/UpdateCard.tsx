@@ -3,7 +3,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type ChainLinks } from '../../bridge';
-import { del, get, put, readBreezeVoice, readCharacterVoice, readVoiceReference, seg } from '../../bridge/agentd';
+import { del, get, put, readBreezeReferences, readBreezeVoice, readCharacterVoice, readVoiceBinding, readVoiceReference, seg } from '../../bridge/agentd';
 import type { BehaviorMotionEditsResponse, CharacterBindingResponse, CharacterUpdateResponse } from '../../bridge/agentd-routes.generated';
 import type { LibraryChange } from '../../bridge/character';
 import { ROSTER_KEY } from '../../data/roster';
@@ -44,7 +44,7 @@ async function takeTheirs(character: string, packageKey: string, rows: Both[], b
   if (motions.length > 0) await setWeights(character, motions.map((r) => ({ pool: r.scene.key, clip: r.clip, weight: r.theirs })), back);
   const chains = of('link');
   if (chains.length > 0) {
-    const { links: own } = await get<BehaviorMotionEditsResponse>(`/behavior/motion_edits?character_id=${seg(character)}`);
+    const { chain_links: own } = await get<BehaviorMotionEditsResponse>(`/behavior/motion_edits?character_id=${seg(character)}`);
     const links: ChainLinks = { ...own };
     for (const r of chains) {
       links[r.clip] = without(links[r.clip] ?? {}, r.fields);
@@ -79,7 +79,15 @@ async function takeTheirs(character: string, packageKey: string, rows: Both[], b
   } else if (clips.length > 0) {
     const { tuning } = await readBreezeVoice(character);
     const write = (to: typeof tuning) => put(`/characters/${seg(character)}/voice/breeze`, { tuning: to });
-    await write({ ...tuning, ...(clips.some((r) => r.use === '') && { reference_id: null }), emotion_references: without(tuning.emotion_references ?? {}, clips.map((r) => r.use)) });
+    const plain = clips.find((r) => r.use === ''), emotions = clips.filter((r) => r.use !== '');
+    const voice = await readVoiceBinding(character);
+    // Without a choice she speaks in the user's own recordings before her package's.
+    const recorded = voice !== null && (await readBreezeReferences(character, voice.language)).some((r) => r.source === 'user');
+    await write({
+      ...tuning,
+      ...(plain && { reference_id: recorded ? plain.theirs : null }),
+      emotion_references: { ...without(tuning.emotion_references ?? {}, emotions.map((r) => r.use)), ...(recorded && Object.fromEntries(emotions.map((r) => [r.use, r.theirs]))) },
+    });
     back.push(() => write(tuning));
   }
 }
@@ -141,10 +149,12 @@ export function UpdateCard({ character, name, update: u, lostLook, change, onUnd
   const leaveOut = (rows: Added[]) => save(t('update.leaveOut'), t('update.leftOut'), (back) => setWeights(character, rows.map((r) => ({ pool: r.scene.key, clip: r.clip, weight: null })), back));
   const close = () => {
     setBusy(true);
-    void del(`/characters/${seg(character)}/update`).then(
-      () => qc.setQueryData(updateKey(character), null),
-      (e: unknown) => (setBusy(false), toast(t('scene.failed', { what: t('update.close'), reason: failText(e) }), { severity: 'danger' })),
-    );
+    void del(`/characters/${seg(character)}/update?version=${encodeURIComponent(u.version)}`)
+      .then(
+        () => qc.invalidateQueries({ queryKey: updateKey(character) }),
+        (e: unknown) => toast(t('scene.failed', { what: t('update.close'), reason: failText(e) }), { severity: 'danger' }),
+      )
+      .finally(() => setBusy(false));
   };
   const show = (row: { name: string; play: string[] }) => (
     <IconBtn
