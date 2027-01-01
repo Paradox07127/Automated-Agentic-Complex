@@ -222,7 +222,7 @@ test('the preview is drawn at the pixels it takes on screen, a tall or wide one 
   assert.deepEqual(previewOutput({ w: 1385, h: 770 }, 2), [2768, 1540]);
   assert.deepEqual(previewOutput({ w: 1920, h: 1080 }, 2), [3072, 1728]);
   assert.deepEqual(previewOutput({ w: 2560, h: 640 }, 2), [4096, 1024]);
-  assert.deepEqual(previewOutput({ w: 300, h: 150 }, 1), [300, 240]);
+  assert.deepEqual(previewOutput({ w: 300, h: 150 }, 1), [480, 240], 'a small one larger than it stands, in its shape too');
 });
 
 test('a stage drawn at another size goes on where it was: playing, paused or at its end; another dance starts anew', () => {
@@ -298,4 +298,67 @@ test('a show asked for while the renderer restarts waits for it, and is live onc
   await shown;
   assert.equal(said, true);
   s.disconnect();
+});
+
+/** A dance drawn and played to `t` of its 60 s. */
+async function stage(t: number, playing: boolean) {
+  const o = session();
+  const loaded = o.s.load(selection({ dance: { id: 'mmd_a', folder: '/made' } }));
+  o.transport.emit({ event: 'frame', load_id: 1 }, 'surface', 1);
+  o.presenter.finish();
+  await loaded;
+  o.s.control({ op: 'resume' });
+  const position = (at: number, plays: boolean, load_id = 1) => o.transport.emit({ event: 'position', load_id, t: at, duration: 60, playing: plays });
+  position(t, playing);
+  const sent = (run: () => void) => {
+    const from = o.transport.sent.length;
+    run();
+    return o.transport.sent.slice(from).filter((m) => m.op !== 'ack');
+  };
+  const look = (active: boolean) => {
+    o.presenter.active = active;
+    o.s.syncPlayback();
+  };
+  return { ...o, position, sent, look };
+}
+
+test('a dance that has ended stands at its end after the window was away, and plays again only when asked', async () => {
+  const { s, position, sent, look } = await stage(60, false);
+  assert.deepEqual(sent(() => look(false)), [{ op: 'pause' }]);
+  assert.deepEqual(sent(() => look(true)), [{ op: 'seek', at: 60 }]);
+  position(60, false);
+  assert.deepEqual(sent(() => s.control({ op: 'resume' })), [{ op: 'seek', at: 0 }, { op: 'resume' }]);
+  position(60, false);
+  s.control({ op: 'seek', at: 30 });
+  position(30, false);
+  look(false);
+  assert.deepEqual(sent(() => look(true)), [{ op: 'seek', at: 30 }], 'the service stands where the page put an ended dance');
+  s.disconnect();
+});
+
+test('a dance that plays on a new connection after a stalled frame keeps its repeated part', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { s, transport, position, sent } = await stage(5, true);
+  s.control({ op: 'loop', part: [2, 9] });
+  position(5, true);
+  transport.rejectAcks = 2;
+  transport.emit({ event: 'frame', load_id: 0 }, 'old', 2);
+  assert.deepEqual(sent(() => t.mock.timers.tick(100)).filter((m) => m.op !== 'load' && m.op !== 'view' && m.op !== 'volume'),
+    [{ op: 'pause' }, { op: 'loop', from: 2, to: 9 }, { op: 'seek', at: 5 }, { op: 'resume' }]);
+  s.disconnect();
+});
+
+test('a dance whose first frame did not come before the window was hidden is given up on after the window is back', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { s, presenter } = session();
+  let said: unknown = null;
+  void s.load(selection({ dance: { id: 'mmd_a', folder: '/made' } })).catch((e: unknown) => { said = (e as BridgeFailure).code; });
+  presenter.active = false;
+  s.syncPlayback();
+  t.mock.timers.tick(15_000);
+  presenter.active = true;
+  s.syncPlayback();
+  t.mock.timers.tick(15_000);
+  await settle();
+  assert.equal(said, 'preview_first_frame_timeout');
 });

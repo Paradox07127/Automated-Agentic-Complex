@@ -40,6 +40,8 @@ export type GpuDevice = Pick<Adapter, 'vendorId' | 'deviceId' | 'subSysId' | 're
 
 /** Sends kept before a usable hello: the efw takes seconds to start, and the page sends `view` and `load` at once. */
 const MAX_PENDING = 16;
+/** Each of these replaces the one before it. */
+const STATES = new Set<unknown>(['view', 'volume', 'look', 'camera', 'rate']);
 const SLOTS = 3;
 
 type Json = Record<string, unknown>;
@@ -110,12 +112,17 @@ export class PipeTransport implements PreviewTransport<PreviewSurface> {
     this.receiver = onMessage;
     this.pending = [];
     if (this.peer?.adapter === 'same') this.write({ event: 'connected' });
-    else if (this.peer?.adapter === 'other') this.endStarted('preview_adapter_mismatch');
+    else if (this.peer?.adapter === 'other') {
+      // What the caller sends behind start is taken, so its load ends with this reason.
+      const generation = this.generation;
+      queueMicrotask(() => { if (generation === this.generation) this.endStarted('preview_adapter_mismatch'); });
+    }
   }
 
   send(message: Json): boolean {
     if (!this.receiver) return false;
     if (this.peer?.adapter === 'same') return this.write(message);
+    if (STATES.has(message.op)) this.pending = this.pending.filter((m) => m.op !== message.op);
     if (this.pending.length === MAX_PENDING) return false;
     this.pending.push(message);
     return true;

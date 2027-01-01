@@ -83,10 +83,10 @@ const DEFAULT_VIEW: CameraView = { turn: 0, tilt: 0, zoom: 1, pan: [0, 0], frame
 /** The most pixels a preview is drawn at; the service takes 240–4096 a side. */
 const OUTPUT_MAX = { w: 4096, h: 1728 };
 const OUTPUT_MIN = 240;
-/** The device pixels `rect` (CSS px) takes at `scale` (device px per CSS px), in its shape within OUTPUT_MAX. The width is a multiple
+/** The device pixels `rect` (CSS px) takes at `scale` (device px per CSS px), in its shape within OUTPUT_MIN and OUTPUT_MAX. The width is a multiple
  *  of 4, as the service would make it. */
 export function previewOutput(rect: { w: number; h: number }, scale: number): [number, number] {
-  const k = Math.min(scale, OUTPUT_MAX.w / rect.w, OUTPUT_MAX.h / rect.h);
+  const k = Math.min(Math.max(scale, OUTPUT_MIN / rect.w, OUTPUT_MIN / rect.h), OUTPUT_MAX.w / rect.w, OUTPUT_MAX.h / rect.h);
   return [Math.max(OUTPUT_MIN, Math.floor((rect.w * k) / 4) * 4), Math.max(OUTPUT_MIN, Math.round(rect.h * k))];
 }
 
@@ -193,7 +193,8 @@ export class PreviewSession<S> {
     this.syncPlayback();
   }
 
-  load(value: PreviewSelection): Promise<void> {
+  /** `again`: the same load on a new connection, a stage from where it was. */
+  load(value: PreviewSelection, again = false): Promise<void> {
     if (this.outdated && this.connected) this.endConnection();
     this.outdated = false;
     const changed = !sameSelection(value, this.selection);
@@ -205,7 +206,7 @@ export class PreviewSession<S> {
       return this.settled();
     }
     if (!this.connected || changed) {
-      const goesOn = this.connected && value.dance !== undefined && sameBut(value, this.selection, 'look', 'output');
+      const goesOn = (this.connected || again) && value.dance !== undefined && sameBut(value, this.selection, 'look', 'output');
       // The service keeps a view across loads and connections (a reload can reuse it), so a new connection sets this session's
       // first; a service that starts with it applies it to the actor its load builds.
       if (this.connect()) {
@@ -302,15 +303,17 @@ export class PreviewSession<S> {
     const appeared = active && !this.onScreen;
     this.onScreen = active;
     if (!this.connected || this.selection === null) return;
-    const paused = !active || this.held;
+    // Off screen the service draws nothing to wait for.
+    if (appeared && this.phase.kind === 'loading') this.awaitFirstFrame(this.loadID);
+    // `resume` would play an ended stage from its start.
+    const paused = !active || this.held || this.ended;
     if (this.servicePaused === paused) {
-      // A hide cleared the canvas: a held stage draws its frame again.
-      if (appeared && this.held) this.send({ op: 'seek', at: this.stageAt });
+      // A hide cleared the canvas: a standing stage draws its frame again.
+      if (appeared && paused) this.send({ op: 'seek', at: this.stageAt });
       return;
     }
     this.servicePaused = paused;
     this.send({ op: paused ? 'pause' : 'resume' });
-    if (!paused && this.phase.kind === 'loading') this.awaitFirstFrame(this.loadID);
   }
 
   /** The level of a stage's music, 0–1. */
@@ -336,6 +339,8 @@ export class PreviewSession<S> {
     if (c.op === 'seek') {
       this.unsettled = 0;
       this.stageAt = c.at;
+      // Moved, an ended stage still stands.
+      if (this.ended) this.held = this.servicePaused = true;
       this.ended = false;
     }
     if (c.op === 'seek' || c.op === 'rate' || c.op === 'shift') {
@@ -343,7 +348,7 @@ export class PreviewSession<S> {
       return;
     }
     // Drawn again at its end, the service no longer knows that it was played to it.
-    if (c.op === 'resume' && this.ended && this.held) this.send({ op: 'seek', at: 0 });
+    if (c.op === 'resume' && this.ended && this.servicePaused) this.send({ op: 'seek', at: 0 });
     if (c.op === 'resume') this.ended = false;
     // Sent even when it seems to change nothing: a stage played to its end stands, and `resume` plays it again from 0.
     this.held = c.op === 'pause';
@@ -494,16 +499,11 @@ export class PreviewSession<S> {
 
     const selection = this.selection;
     const resume = this.phase.kind === 'live' && this.options.presenter.active && !this.recoveredAcks;
-    const at = this.stageAt, held = this.held;
     this.endConnection();
     if (resume && selection !== null) {
       this.recoveredAcks = true;
       this.options.log(`character preview load_id=${this.loadID} reconnecting after frame acknowledgment failed`);
-      void this.load(selection).catch(() => { /* load reported the failure */ });
-      if (selection.dance !== undefined) {
-        this.control({ op: 'seek', at });
-        if (!held) this.control({ op: 'resume' });
-      }
+      void this.load(selection, true).catch(() => { /* load reported the failure */ });
     } else this.fail({ code: 'preview_disconnected', detail: 'frame acknowledgment could not be sent' });
   }
 

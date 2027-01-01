@@ -153,3 +153,29 @@ test('under the session, a frame of an older ring is acked and not drawn', async
 
 const selection = (): PreviewSelection => ({ package: 'C:\\lib\\packages\\si\\1.0.0.acchar', overlay: null, character: 'si', clip: null, expression: null,
   appearance: null, request: 0, modSettings: null, loop: false, stage: false });
+
+test('a page opened after the renderer was found on another card is told so', async () => {
+  const { t, efw } = transport();
+  efw.connect(1);
+  efw.says(hello(WARP.luid));
+  await settle();
+  const presenter = { active: true, clear() {}, present() {} };
+  const s = new PreviewSession<PreviewSurface>({ transport: t, presenter, log: () => {} });
+  for (let i = 0; i < 2; i += 1) await assert.rejects(s.load(selection()), { code: 'preview_adapter_mismatch' });
+  s.disconnect();
+});
+
+test('dragging and sliding before the renderer is ready leave only where they ended', async () => {
+  const { t, efw, listen } = transport();
+  t.start(listen);
+  t.send({ op: 'load' });
+  for (let turn = 0; turn < 40; turn += 1) {
+    assert.equal(t.send({ op: 'view', turn }), true);
+    assert.equal(t.send({ op: 'volume', gain: turn / 40 }), true);
+  }
+  assert.equal(t.send({ op: 'camera', on: true }), true);
+  efw.connect(1);
+  efw.says(hello());
+  await settle();
+  assert.deepEqual(efw.written, [{ event: 'connected' }, { op: 'load' }, { op: 'view', turn: 39 }, { op: 'volume', gain: 39 / 40 }, { op: 'camera', on: true }]);
+});
