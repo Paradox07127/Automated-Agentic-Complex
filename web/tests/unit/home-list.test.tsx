@@ -83,6 +83,46 @@ describe('home right list at its ends', () => {
     expect(back[25]).toBe(0);
   });
 
+  describe('while it moves', () => {
+    const frames: FrameRequestCallback[] = [];
+    let now = 0;
+    const play = (n: number) => {
+      for (let i = 0; i < n; i++) act(() => frames.splice(0).forEach((f) => f((now += 16))));
+    };
+    beforeEach(() => {
+      frames.length = now = 0;
+      vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => frames.push(f));
+      vi.stubGlobal('cancelAnimationFrame', () => {});
+    });
+
+    it('a wheel turn ends a fling', () => {
+      const { result } = renderHook(() => useListScroll(3000, 372, 1));
+      act(() => result.current.onPointerDown({ button: 0, clientY: 900 } as never));
+      const at = (type: string, clientY: number, timeStamp: number) => {
+        const e = new MouseEvent(type, { clientY });
+        Object.defineProperty(e, 'timeStamp', { value: timeStamp });
+        act(() => void window.dispatchEvent(e));
+      };
+      [890, 850, 800, 750].forEach((y, i) => at('pointermove', y, i * 10));
+      at('pointerup', 750, 35);
+      play(3);
+      const flung = result.current.pos;
+      expect(flung).toBeGreaterThan(160);
+      act(() => result.current.onWheel({ deltaX: 0, deltaY: -100, deltaMode: 0, timeStamp: 100 } as never));
+      play(20);
+      expect(result.current.pos).toBeCloseTo(flung - 22.5);
+    });
+
+    it('a list that gets shorter stops at its new end', () => {
+      const { result, rerender } = renderHook(({ max }) => useListScroll(max, 372, 1), { initialProps: { max: 300 } });
+      act(() => result.current.reveal(300));
+      play(1);
+      rerender({ max: 100 });
+      play(30);
+      expect(result.current.pos).toBe(100);
+    });
+  });
+
   it('keeps the keys clear of the lines over and under them, with five rows at rest', () => {
     const [over, under] = LIST_LINES;
     expect(over.top + over.height).toBeLessThanOrEqual(C.y + LIST.top);

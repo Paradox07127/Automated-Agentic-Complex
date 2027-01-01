@@ -258,7 +258,10 @@ it('reads the app in front every 5 s and what she does once, then as agentd tell
   act(() => push(snap));
   expect(card()).toContain('上网查资料中');
   act(() => push({ ...snap, visibility: { hidden: true } }));
-  expect(card()).not.toContain('上网查资料中');
+  expect(card()).not.toMatch(/上网查资料中|Blender/);
+  const before = reads('/diag/state?block=context');
+  await act(() => vi.advanceTimersByTimeAsync(15_000));
+  expect(reads('/diag/state?block=context')).toBe(before);
   waiting.forEach((done) => done({ status: 0, body: null, error: { code: 'offline' } }));
   act(() => push({ ...snap, agentd_connection: 'offline' }));
   await act(() => vi.advanceTimersByTimeAsync(100));

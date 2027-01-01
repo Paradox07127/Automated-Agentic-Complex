@@ -11,9 +11,9 @@ export interface ListKey {
   icon: IconName;
   title: string;
   hotkey?: string | undefined;
-  /** Its plug-in is off (a left key only): drawn locked, it opens the switch; the text says so on hover and to screen readers. */
+  /** Its plug-in is off (left keys only): drawn locked, it opens the switch; the text says so on hover and to screen readers. */
   dormant?: string | undefined;
-  /** A red dot on the key, and on the line over or under the list while the key is out of view. */
+  /** A red dot on the key (left keys only). */
   dot?: string | undefined;
   onClick: () => void;
 }
@@ -42,12 +42,10 @@ function hitStyle(w: number): CSSProperties {
 }
 const HIT_STYLE = { [KEY.w]: hitStyle(KEY.w), [KEY.wide]: hitStyle(KEY.wide) };
 
-/** A deco line fixed over or under the list (the bottom one turned over): it shows while there is more to scroll to that way, with the red dot of the keys out of view there. */
-const Line = memo(function Line({ box, dot, more, which }: { box: Box; dot: boolean; more: boolean; which: 'up' | 'down' }) {
+/** A deco line fixed over or under the list (the bottom one turned over): it shows while there is more to scroll to that way. */
+const Line = memo(function Line({ box, more, which }: { box: Box; more: boolean; which: 'up' | 'down' }) {
   return (
-    <WatchDeco part={which === 'up' ? 'arrowLineUp' : 'arrowLineDown'} className={styles.line} style={at(box)} data-line={which} data-more={more || undefined} aria-hidden="true">
-      {dot && <i className={styles.dot} />}
-    </WatchDeco>
+    <WatchDeco part={which === 'up' ? 'arrowLineUp' : 'arrowLineDown'} className={styles.line} style={at(box)} data-line={which} data-more={more || undefined} aria-hidden="true" />
   );
 });
 
@@ -60,8 +58,6 @@ const RightKey = memo(function RightKey({ item, left, top, width, clipTop, out }
       icon={item.icon}
       title={item.title}
       hotkey={item.hotkey}
-      dormant={item.dormant}
-      dot={item.dot}
       clip={clipTop === null ? undefined : { top: clipTop, bottom: clipTop + VIEW, fade: LIST.fade }}
       out={out}
       onClick={item.onClick}
@@ -90,7 +86,6 @@ export function RightList({ keys, scale, className, style }: { keys: ListKey[]; 
     const clipped = !out && (clipTop + LIST.fade > 0 || clipTop + VIEW - LIST.fade < box.height + PLATE_CLEARANCE);
     return { key, box, y, out, clipTop: clipped ? clipTop : null };
   });
-  const above = placed.filter((p) => p.y < IN[0]);
   const below = placed.filter((p) => p.y > IN[1]);
   const rows = Array.from({ length: Math.ceil(placed.length / 2) }, (_, r) => placed.slice(r * 2, r * 2 + 2));
 
@@ -140,8 +135,8 @@ export function RightList({ keys, scale, className, style }: { keys: ListKey[]; 
           ))}
         </div>
       ))}
-      <Line box={LIST_LINES[0]} dot={above.some((p) => p.key.dot)} more={scroll.pos > 0} which="up" />
-      <Line box={LIST_LINES[1]} dot={below.some((p) => p.key.dot)} more={scroll.pos < max} which="down" />
+      <Line box={LIST_LINES[0]} more={scroll.pos > 0} which="up" />
+      <Line box={LIST_LINES[1]} more={scroll.pos < max} which="down" />
       {below.length > 0 && (
         <button type="button" className={styles.more} style={MORE} onClick={more}>
           {t('right.more', { count: below.length })}

@@ -127,18 +127,16 @@ export function HomePage() {
   const remindersOn = plugins.light_ai;
   const deliveriesOn = plugins.personal_agent;
   const { q, data: snap } = useOverview(pendingOn);
-  // The app she reads in front, which no event names. agentd reads none while 屏幕感知 is off.
-  const front = useDiagContext({ enabled: plugins.screen_awareness, refetchInterval: 5_000, select: frontApp }).data;
-  const app = plugins.screen_awareness && front;
+  const shell = useRuntimeSnapshot();
+  // The app she reads in front, which no event names. agentd reads none while 屏幕感知 is off or she is hidden.
+  const watching = plugins.screen_awareness && shell?.visibility.hidden !== true;
+  const front = useDiagContext({ enabled: watching, refetchInterval: 5_000, select: frontApp }).data;
+  const app = watching && front;
   const { doing: herDoing, mood } = useHerNow();
   const now = useNow();
   const act = useOverviewActions(() => void q.refetch());
   const [quitting, setQuitting] = useState(false);
   const [quitBusy, setQuitBusy] = useState(false);
-  const closeQuit = () => {
-    setQuitting(false);
-    setQuitBusy(false);
-  };
   const confirmQuit = () => {
     setQuitBusy(true);
     void getBridge()
@@ -152,7 +150,6 @@ export function HomePage() {
     () => sortPending(snap.pending.filter((p) => !p.resolved && !act.decided[versionOf(p)])).filter((p) => !isExpired(p, now, snap.now)),
     [snap, now, act.decided],
   );
-  const shell = useRuntimeSnapshot();
   const conn = connOf(shell?.agentd_connection ?? null, pendingOn ? q : { data: shell ?? undefined, isError: false });
 
   useEffect(() => {
@@ -305,7 +302,7 @@ export function HomePage() {
   return (
     <div ref={fit} className={styles.page} data-page="home" onPointerMove={onMove} onPointerLeave={onLeave} onScroll={keepPut}>
       <div className={styles.stage} style={{ '--k': k, width: STAGE.w, height: STAGE.h } as CSSProperties}>
-          <div ref={tilt} className={styles.tilt} data-tilt="">
+          <div ref={tilt} className={styles.tilt}>
           <div ref={hud} className={styles.hud} data-hud="" data-g="watch">
             <Floor />
             <Backdrop />
@@ -375,10 +372,10 @@ export function HomePage() {
         open={quitting}
         danger
         title={t('common:actions.quitAgenticComplex')}
-        onClose={closeQuit}
+        onClose={() => setQuitting(false)}
         footer={
           <>
-            <Btn variant="secondary" tail="close" disabled={quitBusy} onClick={closeQuit}>
+            <Btn variant="secondary" tail="close" disabled={quitBusy} onClick={() => setQuitting(false)}>
               {t('common:actions.cancel')}
             </Btn>
             <Btn variant="danger" tail="power" loading={quitBusy} onClick={confirmQuit}>

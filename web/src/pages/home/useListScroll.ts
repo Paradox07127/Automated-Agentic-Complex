@@ -39,6 +39,8 @@ function smoothDamp(from: number, to: number, speed: number, time: number, dt: n
 
 interface Sim {
   pos: number;
+  /** The list's present end: a frame or a drag begun before it changed reads it here. */
+  max: number;
   speed: number;
   /** A press that may become a drag: where it started, and the drag's samples once it moves. */
   press: { y: number; from: number; dragging: boolean; samples: Array<[number, number]> } | null;
@@ -61,8 +63,8 @@ interface Sim {
  */
 export function useListScroll(max: number, view: number, scale: number) {
   const [pos, setPos] = useState(0);
-  const sim = useRef<Sim>({ pos: 0, speed: 0, press: null, tween: null, frame: 0, last: null, dragged: false, pushed: null });
-  const clamp = useCallback((p: number) => Math.min(Math.max(p, 0), max), [max]);
+  const sim = useRef<Sim>({ pos: 0, max, speed: 0, press: null, tween: null, frame: 0, last: null, dragged: false, pushed: null });
+  const clamp = useCallback((p: number) => Math.min(Math.max(p, 0), sim.current.max), []);
   const put = useCallback((p: number) => {
     sim.current.pos = p;
     setPos(p);
@@ -105,8 +107,11 @@ export function useListScroll(max: number, view: number, scale: number) {
 
   // A list that got shorter (开发者模式 off) keeps its offset within the new end.
   useEffect(() => {
-    if (sim.current.pos > max) put(max);
-  }, [max, put]);
+    const s = sim.current;
+    s.max = max;
+    if (s.tween) s.tween.to = clamp(s.tween.to);
+    if (s.pos > max) put(max);
+  }, [max, clamp, put]);
   useEffect(() => () => cancelAnimationFrame(sim.current.frame), []);
 
   const onWheel = (e: WheelEvent) => {
@@ -118,6 +123,7 @@ export function useListScroll(max: number, view: number, scale: number) {
     const end = clamp(raw);
     if ((raw - end) * d <= 0) {
       s.pushed = null;
+      s.speed = 0;
       put(fxCalm() ? end : raw);
     } else {
       // One push goes past the end once: each later event would fight the spring back and shake the list.

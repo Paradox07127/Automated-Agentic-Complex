@@ -22,7 +22,7 @@ const r1 = (v: number) => Math.round(v * 10) / 10;
 
 /** A `w`×`h` box centred `x`, `y` from the ring centre, in stage coordinates. */
 function box(x: number, y: number, w: number, h: number): Box {
-  return { left: r1(C.x + x - w / 2), top: r1(C.y + y - h / 2), width: r1(w), height: r1(h) };
+  return around(C.x + x, C.y + y, w, h);
 }
 
 /** A `w`×`h` box centred `x`, `y` from a node's pivot (a zero-size point). */

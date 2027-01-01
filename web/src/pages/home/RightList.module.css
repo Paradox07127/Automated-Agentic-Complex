@@ -1,3 +1,8 @@
+/* A touch drag scrolls the list, as the mouse's does; the page would take it for its own. */
+.list {
+  touch-action: none;
+}
+
 /* A name wider than the key's face goes onto two lines; a Chinese name (four characters at most) never does. */
 .list [data-g='label'] {
   width: max-content;
@@ -63,18 +68,6 @@
 
 .line:not([data-more])::before {
   opacity: 0;
-}
-
-.dot {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 8px;
-  height: 8px;
-  border: 1.5px solid var(--ef-g-watch-band);
-  background: var(--ef-g-reddot);
-  translate: -50% -50%;
-  rotate: 45deg;
 }
 
 /* English and Japanese names may take two lines: every key's icon (and the padlock's box) is smaller, so a name keeps 8 px from the key's
