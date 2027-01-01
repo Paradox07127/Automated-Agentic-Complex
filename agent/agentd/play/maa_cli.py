@@ -94,7 +94,6 @@ class MaaCli(Game):
         """folder: where the task list and the connection for maa-cli are written."""
         super().__init__(*args)
         self.folder = folder
-        self._proc = None
         self._looked = None  # (the picked program, _look() at it): the one before a start serves until the run is over
 
     @staticmethod
@@ -106,7 +105,7 @@ class MaaCli(Game):
             return None, [], False, "no_program" if picked is None else "not_found"
         if not (config := ask(found, "dir", "config")):
             return found, [], False, "not_maa"
-        own = any(Path(config.strip(), "profiles").glob("default.*"))
+        own = any(Path(config.strip(), "profiles", "default" + kind).exists() for kind in (".json", ".yaml", ".yml", ".toml"))
         # macOS keeps a .DS_Store beside the lists.
         configs = sorted({name for name in (ask(found, "list") or "").splitlines() if name and not name.startswith(".")})
         return found, configs, own, "no_core" if ask(found, "dir", "library") is None else None
@@ -157,8 +156,8 @@ class MaaCli(Game):
                     raise Refused("no_option", option=wanted["option"], now=was)
                 if len(wanted["values"]) != 1:
                     raise Refused("bad_value", option="stage", allowed="one stage code")
-                changes["stage"] = wanted["values"][0].strip()
-                changed.append({"option": "stage", "name": "Stage", "before": [row["stage"]], "now": [changes["stage"]]})
+                before, changes["stage"] = changes.get("stage", row["stage"]), wanted["values"][0].strip()
+                changed.append({"option": "stage", "name": "Stage", "before": [before], "now": [changes["stage"]]})
             self.choose(**changes)
         return {"config": was["config"], "changed": changed}
 
@@ -196,7 +195,7 @@ class MaaCli(Game):
         except OSError as error:
             raise ValueError("open_failed") from error
         track_group(proc)  # macOS's start_group leaves out that it ends with agentd
-        self._proc = proc
+        run.proc = proc
         return run, lambda: self._watch(run, proc, words)
 
     @staticmethod
@@ -220,30 +219,36 @@ class MaaCli(Game):
         if not run.stop:
             run.stop = True
             self.changed()
-            threading.Thread(target=self._leave, args=(STOP_GRACE,), name="dailies-stop", daemon=True).start()
+            threading.Thread(target=self._end, args=(run.proc, STOP_GRACE), name="dailies-stop", daemon=True).start()
         return run
 
-    def _leave(self, grace=CLOSE_GRACE):
+    def _leave(self, run):
+        self._end(run.proc)
+
+    @staticmethod
+    def _end(proc, grace=CLOSE_GRACE):
         with suppress(ProcessLookupError):  # it ended by itself
-            end_group(self._proc, grace)
+            end_group(proc, grace)
 
     def _watch(self, run, proc, words):
         """How the run ended, once its process is gone; None when it was left."""
         run.state, refused, summary = "preparing", False, None
         self.changed()
-        with proc:
-            for line in map(str.rstrip, proc.stdout):
-                if summary is not None:
-                    summary.append(line)
-                elif line == "Summary":
-                    summary = []
-                elif line.startswith(NO_GAME) and not refused:
-                    # It would go on for minutes, failing each task in turn.
-                    refused = True
-                    self._leave()
-                elif step := STEP.fullmatch(line):
-                    self._step(run, step[1])
-        release_group(proc)
+        try:
+            with proc:
+                for line in map(str.rstrip, proc.stdout):
+                    if summary is not None:
+                        summary.append(line)
+                    elif line == "Summary":
+                        summary = []
+                    elif line.startswith(NO_GAME) and not refused:
+                        # It would go on for minutes, failing each task in turn.
+                        refused = True
+                        self._end(proc)
+                    elif step := STEP.fullmatch(line):
+                        self._step(run, step[1])
+        finally:
+            release_group(proc)
         if run.left.is_set():
             return None
         told = summed(summary or (), words)

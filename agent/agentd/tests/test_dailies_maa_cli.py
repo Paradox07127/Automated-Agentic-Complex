@@ -103,6 +103,8 @@ class MaaCliTests(unittest.TestCase):
         self.assertEqual([task["on"] for task in self.game.setup()["tasks"]], [True] * 6)
         told = self.game.change("Fight", on=False, options=[{"option": "stage", "values": ["CE-6"]}])["changed"]
         self.assertEqual([(row["before"], row["now"]) for row in told], [(True, False), ([""], ["CE-6"])])
+        told = self.game.change("Fight", options=[{"option": "stage", "values": [stage]} for stage in ("1-7", "CE-5", "CE-6")])["changed"]
+        self.assertEqual([(row["before"], row["now"]) for row in told], [(["CE-6"], ["1-7"]), (["1-7"], ["CE-5"]), (["CE-5"], ["CE-6"])])
         self.game.change("Mall", on=False)
         self.game.change("Fight", on=True)
         self.assertEqual((self.game.public()["tasks"], self.game.setup("Fight")["options"][0]["values"]), (["Recruit", "Infrast", "Fight", "Award"], ["CE-6"]))
@@ -211,6 +213,30 @@ class MaaCliTests(unittest.TestCase):
             self.assertEqual(self.end(), ("stopped", "明日方舟的「标准日常」停下了，6 项里做成了 1 项"))
         self.assertFalse(alive(call["pid"]))
 
+    def test_a_stop_ends_the_run_it_was_asked_for_and_not_the_next(self):
+        self.fake(hold=1)
+        self.game.start()
+        self.at(1)
+        with patch.object(maa_cli.threading, "Thread") as late:
+            self.game.stop()
+        self.go()
+        self.end()
+        (self.folder / "go").unlink()
+        self.ended.clear()
+        self.game.start()
+        self.at(1)
+        late.call_args.kwargs["target"](*late.call_args.kwargs["args"])
+        self.assertIsNone(self.game.run.proc.poll())
+        self.go()
+        self.assertEqual(self.end()[0], "succeeded")
+
+    def test_a_line_she_cannot_say_about_a_task_does_not_end_the_run(self):
+        def broken(run):
+            raise RuntimeError("no voice")
+        with patch.object(self.game, "stepped", broken), self.assertLogs("play.dailies", "ERROR"):
+            self.game.start()
+            self.assertEqual(self.end()[0], "succeeded")
+
     def test_a_stop_that_left_no_time_for_the_summary_tells_what_was_done(self):
         for stop in ("silent", None):
             with self.subTest(stop):
@@ -267,10 +293,12 @@ class MaaCliTests(unittest.TestCase):
         self.game.choose(program=None)
         self.assertEqual(self.game.public()["connection"], maa_cli.MAA_PRESETS[0])
         (self.folder / "profiles").mkdir()
-        (self.folder / "profiles" / "default.toml").touch()
+        (self.folder / "profiles" / "default.json.bak").touch()
         self.own_list("周本", ("Fight", None))
         self.own_list(".DS_Store")
         with patch.dict(os.environ, PATH=str(self.folder)):
+            self.assertEqual(self.game.public()["connection"], maa_cli.MAA_PRESETS[0])
+            (self.folder / "profiles" / "default.toml").touch()
             shown = self.game.public()
         self.assertEqual((Path(shown["program"]), shown["picked"], shown["connection"], shown["configs"]), (self.program, False, "maa_cli", ["周本"]))
         with patch.dict(os.environ, PATH=""), patch.object(maa_cli, "agent_cli_dirs", return_value=([], [])):

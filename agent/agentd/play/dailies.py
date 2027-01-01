@@ -192,7 +192,10 @@ class Game:
         before, run.state, run.items = run.ended(), "running", items
         self.changed()
         if run.ended() - before and len(run.ended()) < len(items) and not run.stop:
-            self.stepped(run)
+            try:
+                self.stepped(run)
+            except Exception:
+                LOG.exception("dailies: a finished task was not told")
 
     def _follow(self, run, watch):
         try:
@@ -226,7 +229,7 @@ class Game:
             run, thread = self.run, self._thread
         if thread is not None:
             run.left.set()
-            self._leave()
+            self._leave(run)
             thread.join(2.0)
 
     def switch(self, on):

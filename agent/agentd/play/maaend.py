@@ -105,7 +105,7 @@ class MaaEnd(Game):
         self.changed()
         return run
 
-    def _leave(self):
+    def _leave(self, run):
         """MaaEnd goes on with the run: it is the user's own window."""
 
     def _saved(self, row):
