@@ -30,10 +30,12 @@ _FIRST_PAUSE_END = re.compile(rf"(?:{_PAUSE}|—+(?![0-9])){_CLOSER}*(?!—|{_CL
 FIRST_CLAUSE_CJK = 8
 FIRST_CLAUSE_NON_CJK = 18
 LONGEST = 60
-# Markdown that is shown but not spoken: a bare address runs to a space or a Chinese punctuation mark.
-_URL = re.compile(r"https?://[^\s。！？，、；：「」『』“”‘’（）【】《》…]*")
-_LINK = re.compile(r"\[([^\[\]\n]*)\]\([^()\n]*\)")
-_LINK_PART = re.compile(r"\[[^\[\]\n]*(?:\](?:\([^()\n]*)?)?")  # a fed text a link may still complete
+# Markdown that is shown but not spoken: a bare address runs to a space, a kana, a Han character or a Chinese
+# punctuation mark; a link's address may hold parentheses in pairs.
+_URL = re.compile(r"https?://[^\s\u3000-\u9fff！？，；：（）“”‘’…]*")
+_TARGET = r"\((?:[^()\n]|\([^()\n]*\))*"
+_LINK = re.compile(rf"\[([^\[\]\n]*)\]{_TARGET}\)")
+_LINK_PART = re.compile(rf"\[[^\[\]\n]*(?:\](?:{_TARGET}(?:\([^()\n]*)?)?)?")  # a fed text a link may still complete
 _LEAD = re.compile(r"[ \t]*(?:#{1,6}|[-*]|\d+\.)[ \t]+")  # a heading or list mark at a line's start
 _LEAD_PART = re.compile(r"[ \t]*(?:#{1,6}|[-*]|\d+\.?)?")
 _PLAIN = re.compile(r"[^`*_\[(h\n$\\]+")
