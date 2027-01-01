@@ -133,7 +133,7 @@ def figures(server, package):
 def graph(server, package):
     # Her edits are kept under her own id, whatever model she wears.
     character = package.id
-    links = server.motion_edits.links(character)
+    links = server.motion_edits.kept(character)["links"]  # the page saves them again
     package = server.characters.body(character)
     if not pack_changes.has_motions(package):
         return None

@@ -276,7 +276,7 @@ class CharacterMixin:
                 if body["chain"]["package_key"] != package.key_text:
                     return self.json(409, {"error": "stale"})
                 try:
-                    links = body["chain"].get("links", edits.links(character))
+                    links = body["chain"].get("links", edits.kept(character)["links"])
                     if body["chain"]["edits"]:
                         links = changed_links(package, links, body["chain"]["edits"])
                 except PackageError as error:
@@ -295,7 +295,7 @@ class CharacterMixin:
         chooser, edits = spatial.chooser, self.server.motion_edits
         self.json(200, {"character_id": character, "switches": chooser.switches, "adjusted": adjusted,
                         "motion_overrides": edits.overrides(character, chooser.pack), "links": chooser.pack.links,
-                        "chain_links": edits.links(character),
+                        "chain_links": edits.kept(character)["links"],
                         "clips": {r["id"]: r.get("clips") or [] for r in chooser.pack.actions},
                         "durations": chooser.pack.durations, "titles": self.server.characters.motion_titles(character)})
 

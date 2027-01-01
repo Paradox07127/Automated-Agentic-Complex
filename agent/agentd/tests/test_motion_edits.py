@@ -5,12 +5,14 @@ import shutil
 import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest import mock
 
 import support  # noqa: F401
 
 from character_library import Library  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
-from motion.edits import MotionEdits  # noqa: E402
+from infra import set_aside  # noqa: E402
+from motion.edits import MotionEdits, NotStored  # noqa: E402
 from test_character_library import fixture, tool_command  # noqa: E402
 from test_motion_chooser import edit, prefs_pack  # noqa: E402
 
@@ -230,6 +232,51 @@ class NewVersionTest(unittest.TestCase):
         new = self.install("1.0.1", other)
         self.switch(new, nod=True)
         self.assertEqual((new.disabled, self.started().disabled), ({"cheer"},) * 2)
+
+    def test_motions_that_trade_their_ids_keep_each_its_own_switch(self):
+        ids = {"idle_nod": "idle_shrug", "idle_shrug": "react_wave", "react_wave": "idle_nod"}
+        traded = rows(lambda rows: [{**r, "id": ids.get(r["id"], r["id"])} for r in rows])
+        self.switch(self.install("1.0.0"), idle_nod=False, idle_shrug=False, react_wave=False)
+        new = self.install("1.0.1", traded)
+        self.switch(new, idle_nod=True)  # wave
+        self.assertEqual((new.disabled, self.started().disabled, self.install("1.0.0").disabled), ({"nod", "shrug"},) * 3)
+
+    def test_a_motion_switched_on_leaves_off_what_a_version_made_a_chain_of_its_own(self):
+        both = lambda rows: [{**r, "clips": ["cheer", "point"]} if r["id"] == "talk_point" else r for r in rows if r["id"] != "react_cheer"]  # noqa: E731
+        self.switch(self.install("1.0.0", rows(both)), talk_point=False)
+        new = self.install("1.0.1", rows(lambda rows: [r for r in rows if r["id"] != "talk_point"]))
+        self.assertEqual(new.disabled, {"cheer", "point"})
+        self.switch(new, react_cheer=True)
+        self.assertEqual((new.disabled, self.started().disabled), ({"point"},) * 2)
+
+    def test_a_motion_switched_off_stays_off_as_a_later_clip_of_another(self):
+        self.switch(self.install("1.0.0"), talk_point=False)
+        new = self.install("1.0.1", rows(lambda rows: [{**r, "clips": ["cheer", "point"]} if r["id"] == "react_cheer" else r for r in rows if r["id"] != "talk_point"]))
+        self.assertEqual((new.disabled, new.switches["react_cheer"]), ({"cheer", "point"}, False))
+
+    def test_a_refused_switch_changes_nothing_until_the_next_start_either(self):
+        both = lambda rows: [{**r, "clips": ["cheer", "point"]} if r["id"] == "react_cheer" else r for r in rows if r["id"] != "talk_point"]  # noqa: E731
+        self.switch(self.install("1.0.0", rows(both)), react_cheer=False)
+        new = self.install("1.0.1", rows(lambda rows: [{**r, "required_reason": "always"} if r["id"] == "react_cheer" else r for r in rows if r["id"] != "talk_point"]))
+        self.assertEqual(new.disabled, {"point"})
+        spatial = SimpleNamespace(chooser=new, set_action_switches=new.set_action_switches)
+        self.assertEqual(self.edits.put_switches("aster", spatial, {"react_cheer": False}), [{"id": "react_cheer", "reason": "required"}])
+        self.assertEqual((new.disabled, self.started().disabled), ({"point"},) * 2)
+
+    def test_a_change_made_while_her_file_does_not_read_is_refused_and_loses_nothing(self):
+        chooser = self.install("1.0.0")
+        self.switch(chooser, idle_nod=False)
+        self.put_pools(chooser, {"click.single": [{"clip": "tap", "weight": 4}]})
+        kept = (self.root / "edits/aster.json").read_bytes()
+        spatial = SimpleNamespace(chooser=chooser, set_action_switches=chooser.set_action_switches,
+                                  set_motion_overrides=lambda o: chooser.set_motion_overrides(**o))
+        for change in (lambda: self.edits.put_switches("aster", spatial, {"idle_shrug": False}),
+                       lambda: self.edits.put_overrides("aster", spatial, {"pools": {"user.greet": []}, "blend_in": {}}),
+                       lambda: self.edits.kept("aster")):  # what a page shows, it saves again
+            once = mock.Mock(side_effect=[PermissionError(13, "denied"), *[mock.DEFAULT] * 9], wraps=set_aside.read_json)
+            with mock.patch("infra.set_aside.read_json", once), self.assertLogs("motion.edits", "WARNING"), self.assertRaises(NotStored):
+                change()
+            self.assertEqual(((self.root / "edits/aster.json").read_bytes(), chooser.disabled), (kept, {"nod"}))
 
     def test_of_two_actions_that_begin_with_one_clip_only_the_one_switched_off_is_off(self):
         double = rows(lambda rows: [*rows, {"id": "idle_nod_twice", "section": "idle", "clips": ["nod", "shrug"]}])
