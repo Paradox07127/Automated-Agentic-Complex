@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 import test_character_agent_semantic as semantic
 from daemon.line import Line
+from infra import plugins
 from character_agent.services.memory_service import MemoryTurn
 from support import fetch
 
@@ -105,6 +106,46 @@ class OwnershipTest(unittest.TestCase):
         self.assertEqual(hers.call('knowledge_read', {'source': 'days', 'id': day})['error']['code'], 'source_unavailable')
         for knowledge, code in ((self.c.knowledge(), 'source_unavailable'), (hers, 'source_not_permitted')):
             self.assertEqual(knowledge.call('observation_changes', {'observation_id': 'rec-1'})['error']['code'], code)
+
+    def test_a_read_of_hers_during_a_switch_gives_nothing_the_next_one_saw(self):
+        observations, server = self.c.observations, self.server
+        self.enterContext(patch.object(observations, 'consented', return_value=True))
+        now = time.time()
+        with observations.lock, observations.db:
+            observations.db.executemany("INSERT INTO observation_frames VALUES(?,?,?,'[]','k',?,'h',x'89504e47')",
+                                        [(f'obs-{who}', who, now, json.dumps({'title': 'letter report'})) for who in ('aster', 'birch')])
+        self.assertEqual([row['id'] for row in self.c.knowledge().call('knowledge_search', {'query': 'letter report', 'sources': ['observations']})['items']],
+                         ['obs-aster'])
+        for method, tool, args in (('search', 'knowledge_search', {'query': 'letter report', 'sources': ['observations']}),
+                                   ('get', 'knowledge_read', {'source': 'observations', 'id': 'obs-birch'}),
+                                   ('get', 'observation_changes', {'observation_id': 'obs-birch'}),
+                                   ('get', 'observation_image', {'observation_id': 'obs-birch'})):
+            with self.subTest(tool):
+                hers, real = self.c.knowledge(), getattr(observations, method)
+
+                def switched(*asked, **options):
+                    if server.character == 'aster':
+                        server.set_character('birch')
+                    return real(*asked, **options)
+                with patch.object(observations, method, switched):
+                    result = hers.call(tool, args)
+                self.assertEqual(server.character, 'birch')
+                server.set_character('aster')
+                self.assertNotIn('obs-birch', json.dumps(result))
+                self.assertTrue(result.get('error') or result['items'] == [])
+                self.assertEqual(hers.dependencies(), [])
+
+    def test_a_service_of_hers_reads_no_brief_once_the_daily_brief_is_off(self):
+        rest = {'inject': '', 'partial': False, 'sources': [], 'requires': []}
+        day = self.server.worklog.put_day('day', time.strftime('%Y-%m-%d'), {'headline': 'Planned a trip', 'body': {}, **rest})
+        hers, search, read = self.c.knowledge(), {'query': 'trip', 'sources': ['days']}, {'source': 'days', 'id': day}
+        self.assertEqual([row['id'] for row in hers.call('knowledge_search', search)['items']], [day])
+        self.assertTrue(hers.valid())
+        with patch.dict(plugins.resolved, daily_brief=False):
+            self.assertEqual(hers.call('knowledge_search', search)['items'], [])
+            self.assertEqual(hers.call('knowledge_read', read)['error']['code'], 'source_not_permitted')
+            self.assertEqual((hers.valid(), self.c.knowledge().valid(hers.dependencies())), (False, False))
+        self.assertEqual(hers.call('knowledge_read', read)['id'], day)
 
     def test_prompt_and_read_routes_respect_memory_ownership(self):
         for scope, text in [('character', 'tea is our nickname'), ('shared', 'tea is my preference')]:

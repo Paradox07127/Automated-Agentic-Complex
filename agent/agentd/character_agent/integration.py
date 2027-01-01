@@ -714,6 +714,8 @@ class CharacterAgentController:
         if source == "task_context": source = "behavior"
         if source in ("history", "timed"):
             return True
+        if source == 'days' and not plugins.on('daily_brief'):
+            return False
         if source in ('sessions', 'tasks', 'days'):
             return not server.observation_paused() and server.kept_allowed(row['requires'] if row else ())
         if source == "memory":
@@ -743,7 +745,8 @@ class CharacterAgentController:
                      (row is None or row["source"] in TRUSTED)) if temporary else self._permitted
         history = s.history if not words_only and plugins.on('light_ai') else None
         return KnowledgeService(s.memory, history, s.episodes if plugins.on('light_ai') or plugins.on('daily_brief') else None, s.timed,
-            egress=s.egress, permitted=permitted, character_id=cid, present=lambda: cid == s.character, behavior_context=self._behavior,
+            egress=s.egress, permitted=permitted, character_id=cid, behavior_context=self._behavior,
+            present=lambda: s.character_since if cid == s.character else None,
             tasks=self.observations.tasks if not temporary and self.observations else None,
             observations=self.observations if not temporary else None,
             worklog=s.worklog if plugins.on('daily_brief') and not temporary else None)

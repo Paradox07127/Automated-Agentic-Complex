@@ -98,7 +98,7 @@ class KnowledgeService(ToolSource):
 
     def __init__(self, memory=None, history=None, episodes=None, timed=None,
                  egress=None, permitted=None, character_id=None, behavior_context=None, clock=time.time, tasks=None, observations=None, worklog=None,
-                 present=lambda: True):
+                 present=lambda: 0):
         self.memory, self.history = memory, history
         self.episodes, self.timed = episodes, timed
         self.egress = egress if egress is not None else EgressPolicy()
@@ -107,7 +107,8 @@ class KnowledgeService(ToolSource):
         self.tasks = tasks
         self.observations = observations
         self.worklog = worklog
-        self.present = present  # whether character_id is on the desktop: the stores of the user's activity read for whoever is
+        # Since when character_id is on the desktop, None: she is not. The stores of the user's activity read for whoever is.
+        self.present = present
         self.lore = None
         self._dependencies, self._overflow, self.saw = {}, False, False
         self._pictured = []
@@ -130,9 +131,9 @@ class KnowledgeService(ToolSource):
             return self.permitted(source, row) is True
         return source not in DERIVED
 
-    def _hers(self, source):
-        """Whether more of source may be read now; what was read before a switch of character stays valid."""
-        return source not in DERIVED or source == "episodes" or self.present()
+    def _hers(self, source, came):
+        """Whether what a reading of source gives is character_id's; came: present() when it began. What was read before a switch stays valid."""
+        return source not in DERIVED or source == "episodes" or came is not None and self.present() == came
 
     def sanitize(self, value, depth=0, *, keep_work_id=False, complete=False):
         if isinstance(value,dict) and value.get('source')=='observations': complete=True
@@ -213,7 +214,8 @@ class KnowledgeService(ToolSource):
                 if self._allowed("history", row) and (item := self._history(row)) is not None}
 
     def _raw_rows(self, source, query=""):
-        if not self._allowed(source) or not self._hers(source):
+        came = self.present()
+        if not self._allowed(source) or not self._hers(source, came):
             return
         if source == "memory" and self.memory is not None:
             yield from filter(None, map(self._visible_fact, self.memory.visible(self.character_id)))
@@ -244,10 +246,10 @@ class KnowledgeService(ToolSource):
                     yield self._timed(row)
         elif source == "task_context":
             item = self._task_context()
-            if item is not None and self._allowed(source, item): yield item
+            if item is not None and self._allowed(source, item) and self._hers(source, came): yield item
         elif source == "behavior":
             item = self._behavior()
-            if item is not None and self._allowed(source, item):
+            if item is not None and self._allowed(source, item) and self._hers(source, came):
                 yield item
         elif source == 'observations' and self.observations is not None:
             words = [term for term in dict.fromkeys(terms(query)) if _content(term)][:MAX_WORDS]
@@ -255,8 +257,10 @@ class KnowledgeService(ToolSource):
             for word in words or [query]:
                 for item in self.observations.search(word)["items"]:
                     found.setdefault(item["id"], item["excerpt"])
-            for ident, excerpt in found.items():
-                row = self.observations.get(ident)
+            rows = [(self.observations.get(ident), excerpt) for ident, excerpt in found.items()]
+            if not self._hers(source, came):
+                return
+            for row, excerpt in rows:
                 if row is not None:
                     item = self._observation(row)
                     yield item if len(item["text"]) <= len(excerpt) else \
@@ -404,22 +408,24 @@ class KnowledgeService(ToolSource):
         except (ValueError, TypeError, KeyError):
             return tool_error("invalid_arguments")
 
-    def _use_observation(self, ident):
+    def _use_observation(self, ident, came):
         row=self.observations.get(ident)
-        if row is not None: self._remember(self._observation(row))
-        return row is not None
+        if row is None or not self._hers('observations', came): return False
+        self._remember(self._observation(row))
+        return True
 
     def _call(self, name, args):
         if name not in DEFINITIONS:
             return tool_error("unknown_tool")
         if name.startswith('observation_'):
-            if self.observations is None or not self._allowed('observations') or not self._hers('observations'): return tool_error('source_not_permitted')
+            came=self.present()
+            if self.observations is None or not self._allowed('observations') or not self._hers('observations', came): return tool_error('source_not_permitted')
             source_id=args.get('observation_id')
-            if source_id and not self._use_observation(source_id): return tool_error('source_unavailable')
+            if source_id and not self._use_observation(source_id, came): return tool_error('source_unavailable')
             if name=='observation_image':
                 return self.observations.image(source_id)
             result=self.observations.changes(**args)
-            if result.get('previous_available') and not self._use_observation(result['previous_id']): return tool_error('source_changed')
+            if result.get('previous_available') and not self._use_observation(result['previous_id'], came): return tool_error('source_changed')
             return self.sanitize(result)
         if name == "lore_read":
             entries = self.lore.entries if self.lore is not None else []
@@ -429,8 +435,9 @@ class KnowledgeService(ToolSource):
             source, ident = args["source"], args["id"]
             if not self._allowed(source):
                 return tool_error("source_not_permitted")
-            row = self._raw_read(source, ident) if self._hers(source) else None
-            if row is None:
+            came = self.present()
+            row = self._raw_read(source, ident) if self._hers(source, came) else None
+            if row is None or not self._hers(source, came):
                 return tool_error("source_unavailable")
             offset = args.get("offset", 0)
             item = self._render(row, args.get("max_chars", 6000), offset)
