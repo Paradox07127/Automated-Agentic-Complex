@@ -411,6 +411,86 @@ describe('舞蹈 page', () => {
     expect(view.mock.lastCall![0].free).toBeUndefined();
   });
 
+  it('shows her whole, half or close, past the camera the dance has, and keeps the place for the dance', async () => {
+    const view = vi.spyOn(bridge.avatar.preview, 'view'), setMedia = vi.spyOn(bridge.mmd, 'setMedia').mockResolvedValue(SAVED), change = vi.spyOn(bridge.dances, 'change'), s = stage();
+    await mount();
+    await waitFor(() => expect(s.show).toHaveBeenCalled());
+    const key = (name: string) => screen.getByRole('button', { name }), pick = (name: string) => click(screen.getByRole('radio', { name }));
+    // Nothing of the user's to keep: the dance moves the camera itself.
+    expect(screen.getByRole('radio', { name: '自带镜头' }).getAttribute('aria-checked')).toBe('true');
+    expect(isDisabled(key('存下这个机位'))).toBe(true);
+    await pick('近景');
+    await pick('侧面');
+    await waitFor(() => expect(view.mock.lastCall![0]).toMatchObject({ shot: 'close', turn: 90, free: true }));
+    await click(key('存下这个机位'));
+    await waitFor(() => expect(setMedia).toHaveBeenCalledWith('mmd_a', { useCamera: false }));
+    expect(change).toHaveBeenCalledWith({ op: 'view', id: 'mmd_a', view: expect.objectContaining({ shot: 'close', turn: 90, tilt: 0, zoom: 1, pan: [0, 0], fov: 30 }) });
+    expect(s.show).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts a dance from the place kept for it, goes back there, and forgets it', async () => {
+    vi.mocked(bridge.mmd.list).mockResolvedValue({ ok: true, entries: [{ ...DANCE, useCamera: false }] });
+    const kept = { shot: 'half' as const, fov: 24, turn: 180, tilt: 10, zoom: 1.5, pan: [0.1, 0] as [number, number], aspect: 1.2 };
+    await bridge.dances.change({ op: 'view', id: 'mmd_a', view: kept });
+    const view = vi.spyOn(bridge.avatar.preview, 'view'), s = stage();
+    await mount();
+    await waitFor(() => expect(s.show).toHaveBeenCalled());
+    await waitFor(() => expect(view.mock.lastCall![0]).toMatchObject(kept));
+    expect(screen.queryByRole('button', { name: '镜头回正' })).toBeNull();
+    await click(screen.getByRole('radio', { name: '全身' }));
+    await waitFor(() => expect(view.mock.lastCall![0]).toMatchObject({ shot: 'full', turn: 180, zoom: 1, pan: [0, 0] }));
+    await click(screen.getByRole('button', { name: '镜头回正' }));
+    await waitFor(() => expect(view.mock.lastCall![0]).toMatchObject(kept));
+    await click(screen.getByRole('radio', { name: '镜头' }));
+    await click(screen.getByRole('button', { name: '恢复默认' }));
+    await waitFor(() => expect(view.mock.lastCall![0]).toMatchObject({ shot: 'full', turn: 0, tilt: 0, zoom: 1, fov: 30 }));
+    expect((await bridge.dances.get()).views).toEqual({});
+  });
+
+  it('turns the camera of the dance on the desktop by the same keys', async () => {
+    let hear: (p: ActionProgress | null) => void = () => {};
+    vi.spyOn(bridge.avatar, 'onActionProgress').mockImplementation((cb) => {
+      const before = hear;
+      hear = (p) => (before(p), cb(p));
+      return () => {};
+    });
+    const control = vi.spyOn(bridge.avatar, 'controlAction').mockResolvedValue();
+    stage();
+    await mount();
+    await act(async () => hear({ id: 'mmd_a', tS: 3, durationS: 12.5, paused: false, rate: 1, shiftS: 0, part: null }));
+    await click(await screen.findByRole('radio', { name: '半身' }));
+    expect(control).toHaveBeenLastCalledWith({ op: 'view', view: expect.objectContaining({ shot: 'half' }) });
+    await click(screen.getByRole('radio', { name: '自带镜头' }));
+    expect(control).toHaveBeenLastCalledWith({ op: 'camera', on: true });
+  });
+
+  it('shows a dragged light at once, and saves it for every dance or only for this one', async () => {
+    const look = vi.spyOn(bridge.avatar.preview, 'look').mockResolvedValue(), save = vi.spyOn(bridge.settings, 'save'), s = stage();
+    await mount();
+    await waitFor(() => expect(s.show).toHaveBeenCalled());
+    await click(screen.getByRole('radio', { name: '画面' }));
+    const light = () => screen.getByRole('slider', { name: '主光源强度' });
+    const drag = async (to: number) => {
+      fireEvent.pointerDown(light());
+      fireEvent.change(light(), { target: { value: String(to) } });
+      await waitFor(() => expect(look.mock.lastCall![0]).toEqual({ 'rnd.lightStrength': to / 100 }));
+      fireEvent.pointerUp(window);
+    };
+    await drag(140);
+    expect(save).not.toHaveBeenCalled();
+    await waitFor(() => expect(save).toHaveBeenCalledWith({ 'rnd.lightStrength': 1.4 }));
+    // What was tried goes once it is saved, so that the stage shows what the settings say.
+    await waitFor(() => expect(look.mock.lastCall![0]).toBeNull());
+    await click(screen.getByRole('switch', { name: '只给这支舞' }));
+    await waitFor(async () => expect((await bridge.dances.get()).looks.mmd_a).toMatchObject({ 'rnd.lightStrength': 1.4, 'rnd.glow': expect.anything() }));
+    await drag(80);
+    await waitFor(async () => expect((await bridge.dances.get()).looks.mmd_a).toMatchObject({ 'rnd.lightStrength': 0.8 }));
+    expect(save).toHaveBeenCalledTimes(1);
+    await click(screen.getByRole('switch', { name: '只给这支舞' }));
+    await waitFor(async () => expect((await bridge.dances.get()).looks).toEqual({}));
+    expect((light() as HTMLInputElement).value).toBe('140');
+  });
+
   it('a dance counted in for the desktop can be stopped, and one her renderer did not take says why', async () => {
     let tell: (s: DancesState) => void = () => {};
     vi.spyOn(bridge.dances, 'onChange').mockImplementation((cb) => ((tell = cb), cb({ ...EMPTY_DANCES, refused: { id: 'mmd_a', reason: 'missing' } }), () => {}));

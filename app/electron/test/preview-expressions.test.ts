@@ -27,6 +27,7 @@ class FakeView implements PreviewView {
   async load(s: PreviewSelection): Promise<boolean> { this.loads.push(s); return true; }
   async sequence(): Promise<void> {}
   view(): void {}
+  look(): void {}
   hide(): void {}
   control(): void {}
   camera(): void {}

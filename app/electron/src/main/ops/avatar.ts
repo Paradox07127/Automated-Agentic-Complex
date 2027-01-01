@@ -2,8 +2,8 @@
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import type { ActionPlayed, ActionRow } from '../../common/c3.ts';
-import { playControlArg } from '../../common/play-control.ts';
-import { isSpeed, motionID, trimOf } from '../../common/character.ts';
+import { stageControlArg } from '../../common/play-control.ts';
+import { isSpeed, mmdEntries, motionID, trimOf } from '../../common/character.ts';
 import { danceChangeArg, dancePlayArg, savedDances, type SavedDances } from '../../common/dances.ts';
 import { isKey, isObject } from '../../common/json.ts';
 import { modValues, SETTING_ROWS } from '../../common/looks.ts';
@@ -269,10 +269,12 @@ class PlaylistHost {
       before = shelf.queue;
       if (result === shelf) return null;
       queueChanged = result.queue !== shelf.queue || result.loop !== shelf.loop;
-      const { queue: items, from, loop, speed, countIn, favorites, lists } = result;
-      return { ...config, motion_playlist: { items, from, loop, speed, count_in: countIn }, dance_lists: { favorites, lists, played } };
+      const { queue: items, from, loop, speed, countIn, favorites, lists, looks, views } = result;
+      return { ...config, motion_playlist: { items, from, loop, speed, count_in: countIn }, dance_lists: { favorites, lists, played, looks, views } };
     });
     if (change.op === 'speed') this.player.setSpeed(change.speed);
+    if (change.op === 'look') this.ctx.danceLookChanged?.();
+    if (change.op === 'view') this.viewChanged(change.id).catch((e: unknown) => this.ctx.log(`dances: the view of ${change.id} not changed: ${errorText(e)}`));
     if (queueChanged || change.op === 'next') {
       this.player.edit(saved!.shelf, change.op === 'next' ? change.ids : undefined, undefined, change.op === 'restore');
       if (this.counted) {
@@ -290,6 +292,13 @@ class PlaylistHost {
     return state;
   }
 
+  /** The place kept for the dance `id` changed: she is seen from it at once, unless through the camera the dance has. */
+  private async viewChanged(id: string): Promise<void> {
+    if (this.ctx.avatar.actionProgress?.id !== id) return;
+    const dance = mmdEntries(await this.ctx.dances!.list()).find((e) => e.id === id);
+    if (!dance?.hasCamera || !dance.useCamera) seeFromKept(this.ctx, id);
+  }
+
   async songs(character: string): Promise<Songs> {
     const { entries } = await this.ctx.dances!.list() as { entries: { id: string; trim: [number, number] | null; failed: Record<string, string> }[] };
     const body = this.ctx.avatar.dressed(character);
@@ -300,6 +309,13 @@ class PlaylistHost {
     this.begin();
     this.player.stop();
   }
+}
+
+/** The dance `id`, while she does it on the desktop, is seen from the place kept for it, or from the front. */
+export function seeFromKept(ctx: OpsContext, id: string): void {
+  if (ctx.avatar.actionProgress?.id !== id) return;
+  const { views } = savedDances(configStore.peek(ctx.config.path) ?? {}).shelf;
+  ctx.avatar.controlAction({ op: 'view', view: views[id] ?? null }).catch((e: unknown) => ctx.log(`dances: the view of ${id} not changed: ${errorText(e)}`));
 }
 
 const playlistHosts = new WeakMap<AvatarHost, PlaylistHost>();
@@ -559,7 +575,7 @@ export function avatarOps(ctx: OpsContext): PageOps {
       return null;
     }),
     'avatar.controlAction': ([value]) => {
-      const control = playControlArg(value);
+      const control = stageControlArg(value);
       return bridged(async () => {
         await link.controlAction(control);
         if (control.op === 'seek') playlistHosts.get(link)?.player.sought();

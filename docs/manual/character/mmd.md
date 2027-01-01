@@ -96,9 +96,26 @@ related: motions, motion-capture, wheel
 | 转角度 | 按住 {key:hk_figure} 拖动，或按住鼠标中键拖动 | 拖动 |
 | 平移 | 按住 {key:hk_figure} 和 {key:hk_rise} 拖动 | 右键拖动，或按住 Shift 拖动 |
 | 拉近拉远 | 按住 {key:hk_figure} 滚动滚轮，或捏合 | 滚动滚轮，或捏合 |
-| 复位 | 按住 {key:hk_figure} 双击她 | 点右下角的「镜头回正」 |
+| 复位 | 按住 {key:hk_figure} 双击她 | 点「存下这个机位」旁边的「镜头回正」 |
 
 舞蹈自带的镜头也能这样调，它的运镜照常。这支舞跳完就恢复，不影响她平时的镜头。
+
+画面下方有一排按键：「自带镜头」用舞里编好的镜头，没有镜头的舞不显示它；「全身」「半身」「近景」换成跟着她走的镜头，看她多大一部分；「正面」「侧面」「背面」「俯视」换一边看。她在桌面上跳这支舞时，这些键改的是桌面上的画面。
+
+**记住一个机位**：选好取景、角度和远近，点「存下这个机位」。以后放这支舞，预览和桌面都从这里开始。这支舞有自带的镜头时，会同时改成不用它。
+
+列表上方的「镜头」写着现在用的是哪个镜头，还能开关自带的镜头、调「视野」（15° 到 60°，越大，近大远小越明显，背景露出越多），或点「恢复默认」不再用存下的机位。
+
+### 调灯光、泛光、描边和色调
+
+点列表上方的「画面」，改主光的方向和强度、泛光、描边、影子、色调和滤镜。拖动时预览马上变，舞不停。
+
+| 「只给这支舞」 | 改的是 |
+| --- | --- |
+| 关（默认） | 所有时候的画面，和[设置 › 画面](app:settings/render/rnd.lightStrength)是同一份，在哪边改，两边都变 |
+| 开 | 只有这支舞。打开时先照搬平常的画面，以后预览或在桌面上放它都用这一份，跳完变回平常的样子 |
+
+点最下面的「恢复默认」，上面选的那一份回到游戏里的样子。关掉「只给这支舞」，这支舞就不再有自己的画面。
 
 ### 桌面上的播放条
 
@@ -160,8 +177,8 @@ related: motions, motion-capture, wheel
 | {key:hk_dance_slower}、{key:hk_dance_faster} | 放慢、加快 |
 | {key:hk_dance_mark} | 在这里加标记；停在标记上时删掉它 |
 | {key:hk_dance_zoom} | 放大进度条、看全曲 |
-| {key:hk_dance_view_front}、{key:hk_dance_view_side}、{key:hk_dance_view_back}、{key:hk_dance_view_top} | 预览里看正面、侧面、背面、从上往下看，不用舞蹈自带的镜头 |
-| {key:hk_dance_view_own} | 预览里换回舞蹈自带的镜头 |
+| {key:hk_dance_view_front}、{key:hk_dance_view_side}、{key:hk_dance_view_back}、{key:hk_dance_view_top} | 看正面、侧面、背面、从上往下看，不用舞蹈自带的镜头 |
+| {key:hk_dance_view_own} | 换回舞蹈自带的镜头 |
 
 这些键都能在[设置 › 快捷键 › 舞蹈页](app:settings/keys/hk_dance_play)里改。想在别的应用里也能暂停、换下一支，在同一页给[播放或暂停舞蹈](app:settings/keys/hk_song_toggle)等几行录一个键，默认都没有设。
 

@@ -83,6 +83,8 @@ related: camera, window-play, app-look, avatar-missing
 
 强度都是 100% 为游戏的样子，拖动滑杆可以停在任意数值。
 
+舞蹈页的「画面」里也有其中几项，和这里是同一份。在那里打开「只给这支舞」，可以给一支舞单独设一份，见[舞蹈](../character/mmd.md)。
+
 | 设置 | 效果 | 范围 |
 | --- | --- | --- |
 | [描边](app:settings/render/rnd.line) | 五官、头发和衣服边缘的深色线条 | 开关 |

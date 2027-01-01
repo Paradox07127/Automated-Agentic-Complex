@@ -97,6 +97,8 @@ export class WindowPreview {
     this.session?.view(v);
   }
 
+  look(look: Record<string, unknown>): void { this.session?.look(look); }
+
   control(c: PlayControl): void { this.session?.control(c); }
 
   camera(id: string, on: boolean): void { this.session?.camera(id, on); }

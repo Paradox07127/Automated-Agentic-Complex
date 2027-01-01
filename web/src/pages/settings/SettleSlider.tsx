@@ -7,10 +7,12 @@ const SETTLE_MS = 300;
 interface SettleSliderProps extends Omit<SliderProps, 'onChange'> {
   /** Takes the value the slider came to rest at. Resolves false when it was not saved: the slider goes back to `value`. */
   onSettle: (v: number) => void | Promise<boolean>;
+  /** Each value on the way there. */
+  onDrag?: ((v: number) => void) | undefined;
 }
 
 /** A settings slider: the handle and the reading follow every move, the setting changes once, SETTLE_MS after the last one; leaving the page sends what still waits. */
-export function SettleSlider({ value, onSettle, ...slider }: SettleSliderProps) {
+export function SettleSlider({ value, onSettle, onDrag, ...slider }: SettleSliderProps) {
   // The moved-to value until the saved one catches up with it.
   const [live, setLive] = useState<number | null>(null);
   if (live !== null && live === value) setLive(null);
@@ -58,6 +60,7 @@ export function SettleSlider({ value, onSettle, ...slider }: SettleSliderProps) 
         value={live ?? value}
         onChange={(v) => {
           setLive(v);
+          onDrag?.(v);
           waiting.current = v;
           if (!drag.current) rest();
         }}

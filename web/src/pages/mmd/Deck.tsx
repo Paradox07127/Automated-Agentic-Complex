@@ -17,6 +17,7 @@ import { Lanes } from './Lanes';
 import { MarkName, Marks } from './Marks';
 import { Timer } from './Timer';
 import { PART_S, trimmed } from './trim';
+import type { Side } from './stageView';
 import { useTimeView, type TimeView } from './useTimeView';
 import type { Placed } from './useSound';
 import { Wave } from './Wave';
@@ -31,11 +32,10 @@ const SEEK_MS = 400;
 /** A mark is on the place she is at within it: half a frame while she stands, and a moment while she dances. */
 const ON_MARK_S = { still: FRAME_S / 2 + ROUND_S, moving: 0.15 };
 const ONCE: ReadonlySet<string> = new Set(['hk_dance_play', 'hk_dance_previous', 'hk_dance_next', 'hk_dance_part_start', 'hk_dance_part_end', 'hk_dance_mark', 'hk_dance_zoom']);
-/** The keys that turn the stage to a side of her, in degrees about her and up; null for the dance's own camera. */
-const VIEWS: Record<string, [turn: number, tilt: number] | null> = {
-  hk_dance_view_front: [0, 0], hk_dance_view_side: [90, 0], hk_dance_view_back: [180, 0], hk_dance_view_top: [0, 80], hk_dance_view_own: null,
+/** The keys that turn the stage to a side of her; null for the dance's own camera. */
+const VIEWS: Record<string, Side | null> = {
+  hk_dance_view_front: 'front', hk_dance_view_side: 'side', hk_dance_view_back: 'back', hk_dance_view_top: 'top', hk_dance_view_own: null,
 };
-
 
 /** The part that repeats: from `a` to `b`, null until the user has set its end. */
 interface Part { a: number; b: number | null }
@@ -81,7 +81,7 @@ interface DeckProps {
   /** Null until read. */
   queue: DancesState | null;
   onQueue: (c: DancesChange) => void;
-  onView: (view: [turn: number, tilt: number] | null) => void;
+  onView: (view: Side | null) => void;
   /** Told where she is, null while no position is known. */
   here: { current: () => number | null };
   /** The bar is zoomed, and taller. */

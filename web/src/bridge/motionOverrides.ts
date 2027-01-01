@@ -1,4 +1,5 @@
 // `avatar.motionOverrides.*`, `avatar.playChain` and `avatar.preview.sequence` types, re-exported by protocol.ts.
+import type { DanceShot } from '../../../protocol/ui-bridge/dances.mts';
 import type { ModSettingsOps } from './modSettings';
 import type { MotionChainOps } from './motionChain';
 
@@ -50,6 +51,10 @@ export interface PreviewView {
   silhouette?: number;
   /** Through the camera that follows her, not the one the dance has. */
   free?: boolean;
+  /** On a dance's stage, through that camera: how much of her it shows, its vertical FOV in degrees, and the picture `zoom` and `pan` were made in. */
+  shot?: DanceShot;
+  fov?: number;
+  aspect?: number;
 }
 
 /** A stage preview's playhead: `t` seconds of `duration` into her clip. */

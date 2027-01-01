@@ -1,6 +1,7 @@
 // The character page's live preview from the desktop renderer: one connection while the window lives and the preview was on
 // screen within RELEASE_AFTER_MS.
 import type { PlayControl } from '../../../../../protocol/ui-bridge/motion.mts';
+import type { DanceShot } from '../../../../../protocol/ui-bridge/dances.mts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { detailOf, type Failure, failureOf } from '../../common/c3.ts';
 
@@ -62,7 +63,8 @@ interface StagePosition { t: number; duration: number; playing: boolean; action:
 
 /** Preview `view`: `turn` degrees on her camera yaw, `tilt` degrees on its pitch (±80), `zoom` the share 0.1–2 of the fitted
  *  frame shown, `pan` the shown centre's offset from the fit's in fitted-frame sizes (y down), `frame` where the fit sits in the
- *  output as x, y, w, h shares of it (y down), `silhouette` the share of its opacity her side view on the 3D stage is drawn at, `free` whether a dance is seen through the camera that follows her instead of its own. */
+ *  output as x, y, w, h shares of it (y down), `silhouette` the share of its opacity her side view on the 3D stage is drawn at, `free` whether a dance is seen through the camera that follows her instead of its own. `shot`, `fov` and `aspect`, on a dance's stage: how
+ *  much of her that camera shows, its vertical FOV in degrees, and the picture `zoom` and `pan` were made in. */
 export interface CameraView {
   turn: number;
   tilt: number;
@@ -71,6 +73,9 @@ export interface CameraView {
   frame: [number, number, number, number];
   silhouette: number;
   free: boolean;
+  shot?: DanceShot;
+  fov?: number;
+  aspect?: number;
 }
 
 const DEFAULT_VIEW: CameraView = { turn: 0, tilt: 0, zoom: 1, pan: [0, 0], frame: [0, 0, 1, 1], silhouette: 0, free: false };
@@ -253,6 +258,13 @@ export class PreviewSession<S> {
       this.awaitFirstFrame(expected);
     }
     return this.settled();
+  }
+
+  /** The load on its way or on screen in another look, if it takes that without a new one. */
+  look(look: Record<string, unknown>): void {
+    const old = this.selection?.look;
+    if (!this.connected || old === undefined || JSON.stringify(look) === JSON.stringify(old) || JSON.stringify(look.build) !== JSON.stringify(old.build)) return;
+    if (this.send({ op: 'look', look: lookLine(look) })) this.selection = { ...this.selection!, look };
   }
 
   async sequence(clips: string[], blendSeconds: number[]): Promise<void> {

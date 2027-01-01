@@ -19,7 +19,7 @@ type PhotoTarget = Pick<HostLink, 'capabilities' | 'capture' | 'on' | 'sendSetRe
 export interface PhotoPorts {
   link: PhotoTarget;
   poses: { list(): PhotoPose[]; current(): string | null; set(id: string | null): Promise<void> };
-  /** The saved 拍照滤镜. */
+  /** The 拍照滤镜 she has without this page: the saved one, or that of the dance she does. */
   filter(): string;
   /** The renderer's `--agentic-complex-capture-dir`. */
   captureDir: string;
@@ -44,8 +44,8 @@ interface PhotoOverlayOptions extends OverlayOptions, PhotoPorts {
 export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> {
   readonly states = new PushSource('state');
   private state: PhotoOverlayState | null = null;
-  /** Her pose and the filter before this opening changed them; undefined while it has not. */
-  private before: { pose?: string | null; filter?: string } = {};
+  /** Her pose before this opening changed it; undefined while it has not. */
+  private before: { pose?: string | null } = {};
   /** This opening's last picture. */
   private shot: string | null = null;
   /** The folder's window is open over this one, which waits. */
@@ -123,9 +123,8 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
         return null;
       },
       'photo.filter': ([id]) => {
-        const { filter } = opened();
+        opened();
         if (typeof id !== 'string') throw new BridgeFailure('invalid_args', 'filter');
-        this.before.filter ??= filter;
         this.setFilter(id);
         this.push({ filter: id });
         return null;
@@ -185,7 +184,8 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
   protected end(): void {
     this.unlink?.();
     this.unlink = null;
-    if (this.before.filter !== undefined && this.before.filter !== this.state?.filter) this.setFilter(this.before.filter);
+    const filter = this.o.filter();
+    if (this.state && this.state.filter !== filter) this.setFilter(filter);
     // Also when she did not tell of the last one yet: the renderer takes them in the order sent.
     if (this.before.pose !== undefined) {
       void this.o.poses.set(this.before.pose).catch((e: unknown) => this.o.log(`photo: her pose is not back: ${errorText(e)}`));

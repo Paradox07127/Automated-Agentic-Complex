@@ -1,0 +1,24 @@
+/* 画面 and 镜头 in the list's place. */
+.panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ef-sp-6);
+  min-height: 0;
+  padding-right: var(--ef-sp-6);
+  overflow-y: auto;
+}
+
+.panel > * {
+  flex: none;
+}
+
+.foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-block: var(--ef-sp-6);
+}
+
+.now {
+  font-weight: var(--ef-fw-semibold);
+}

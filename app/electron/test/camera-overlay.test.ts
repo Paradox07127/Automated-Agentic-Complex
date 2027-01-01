@@ -65,7 +65,7 @@ function cameraRig(t: TestContext, saved: Record<string, string | number> = { fr
   let o!: ReturnType<typeof overlayWith>;
   const shell = shellCamera({
     link: { connected: true, lastPipeline: null, get currentCharacter() { return mac.link.currentCharacter; },
-      sendCameraLive: () => true, sendSetRender: (p) => { renders.push(p.camera as Record<string, unknown>); return true; },
+      danceLook: {}, sendCameraLive: () => true, sendSetRender: (p) => { renders.push(p.camera as Record<string, unknown>); return true; },
       sendCloseup: () => true, sendSetPose: () => true, hidden: false, hiddenLayers: [], speaking: false, on: mac.link.on },
     configPath, save: (v) => {
       if (disk.full) throw Object.assign(new Error('full'), { code: 'ENOSPC' });
@@ -86,7 +86,7 @@ test('during a dance 调整全身 says how to move its camera, and leaves hers',
   const told: unknown[] = [], opened: unknown[] = [];
   const shell = shellCamera({
     link: { connected: true, currentCharacter: 'aster', lastPipeline: { render: { camera: { stage: true } } } as never,
-      sendCameraLive: () => true, sendSetRender: () => true, sendCloseup: () => true, sendSetPose: () => true, hidden: false, hiddenLayers: [], speaking: false, on: () => () => {} },
+      danceLook: {}, sendCameraLive: () => true, sendSetRender: () => true, sendCloseup: () => true, sendSetPose: () => true, hidden: false, hiddenLayers: [], speaking: false, on: () => () => {} },
     configPath: '/nonexistent', save: () => {}, restartAvatar: () => {}, figure: () => ({ x: 100, y: 100, w: 200, h: 400 }), standing: () => { throw new Error('no size or height gesture here'); }, log: () => {},
     notice: (text, receipt) => told.push([/⌘.*⇧|Alt.*Shift/.test(text), receipt]), overlay: () => ({ open: false, begin: (...a) => opened.push(a), leave: () => {} }),
   });

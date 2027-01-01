@@ -118,7 +118,9 @@ A changed picture setting does not load her again: the main process sends `look`
 
 `PlaylistHost` in `src/main/ops/avatar.ts` runs the play queue. When a setting, a package install or the like asks for a renderer restart, it keeps the dance on stage and its position, and once she is back plays on from there with the `at_s` of `play_action`, and with `paused` for one that was paused, which stands there without a sound; a dance already taken out of the queue goes on too, and then the queue from its place; after another restart before that dance has reported a position, it does the same again. It does not when the user stops it, hides her or plays another dance meanwhile, when the renderer fails to start, or when she is not back within 60 seconds. It does not after a crash of the renderer, nor for a dance an external agent asked for: agentd has told that agent that the dance was interrupted.
 
-When a dance's own camera is switched partway, `mmd.setMedia` sends `camera` to the desktop and the preview as well, and the renderer moves from one camera to the other in 0.8 seconds.
+When a dance's own camera is switched partway, `mmd.setMedia` tells the desktop and the preview as well: the preview gets `camera`; the desktop gets `camera` when it goes on and `view` when it goes off, with the view kept for the dance, or all of her from the front without one. The renderer moves from one camera to the other in 0.8 seconds.
+
+The look and the view kept for a dance are in the saved state of `dances` (`looks` and `views` in `protocol/ui-bridge/dances.mts`). When a dance with a look of its own starts, `src/main/renderer/dance-look.ts` lays it over the saved settings and sends `set_render`; after the dance it sends the usual ones again. The view goes to the renderer as `view` of `play_action`, and only the camera that goes along with her uses it; a change halfway through goes as `view` of `control_action`, but not for a dance seen through its own camera, whose picture stays. While a slider is dragged in the preview, `avatar.preview.look` lays the values not yet saved over the look and writes no setting.
 
 ## Platform helper
 

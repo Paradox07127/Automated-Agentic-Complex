@@ -1,7 +1,8 @@
 // The bridge's `avatar` ops: her stats, the desktop play and its transport, and the character page's live preview.
 import type { RenderSample } from '../domain/system';
 import type { AvatarAction, AvatarDetails, AvatarSwitchReply } from './avatarDetails';
-import type { PlayControl } from '../../../protocol/ui-bridge/motion.mts';
+import type { DanceLook } from '../../../protocol/ui-bridge/dances.mts';
+import type { PlayControl, StageControl } from '../../../protocol/ui-bridge/motion.mts';
 import type { MotionAvatarOps, PreviewPosition, PreviewView } from './motionOverrides';
 import type { Unsubscribe } from './protocol';
 
@@ -34,6 +35,8 @@ interface PreviewOps {
   hide(): Promise<void>;
   /** The inspection camera; absent `tilt`, `pan`, `frame` are 0, [0, 0], [0, 0, 1, 1]. The shell keeps it across loads. */
   view(v: PreviewView): Promise<void>;
+  /** Shows these values over the look she has, at once and unsaved, until null or a hide. */
+  look(tried: DanceLook | null): Promise<void>;
   /** `{ fraction }` 0–1 while a load builds her anew; null once none does (drawn, failed, replaced). A clip change reports none. */
   onProgress(cb: (p: { fraction: number } | null) => void): Unsubscribe;
   /** Acts on the stage preview; nothing without one, but `rate` also holds for those after it. */
@@ -67,7 +70,7 @@ export type AvatarOps = MotionAvatarOps & {
    * Acts on that play; `not_implemented` when her renderer does not list `action_transport`, `not_playing` when none plays. A `rate`
    * also holds for the dances after it in the queue.
    */
-  controlAction(c: PlayControl): Promise<void>;
+  controlAction(c: StageControl): Promise<void>;
   /** That play as it stands, then each report; null once it ends. Nothing while her renderer reports none. */
   onActionProgress(cb: (p: ActionProgress | null) => void): Unsubscribe;
   /** `character` is the one the page shows; another current character rejects with `character_changed`, as do the calls below that take one. */

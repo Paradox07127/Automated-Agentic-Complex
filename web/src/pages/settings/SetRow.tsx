@@ -1,7 +1,7 @@
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DevMark, Receipt, SRow } from '../../ui';
-import { useSettings } from './ctx';
+import { SettingsCtx, useSettings } from './ctx';
 import { DEV_ROWS, pluginOffText, useRowOff, useRowShown } from './registry';
 import styles from './rows.module.css';
 
@@ -40,11 +40,11 @@ export function SetRow(p: SetRowProps) {
   return <Row {...p} />;
 }
 
-/** 已保存 beside a row's title for a moment after its save; with the marks, so the control keeps its width. */
+/** 已保存 beside a row's title for a moment after its save on the settings page; with the marks, so the control keeps its width. */
 export function SavedMark({ id }: { id: string }) {
-  const { model } = useSettings();
+  const model = useContext(SettingsCtx)?.model;
   const { t } = useTranslation('common');
-  return model.ok === id && (
+  return model?.ok === id && (
     <div className={styles.saved}>
       <Receipt>{t('status.saved')}</Receipt>
     </div>

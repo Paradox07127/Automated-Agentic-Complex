@@ -17,7 +17,7 @@ import { hotkeyLabel } from '../../../../../protocol/ui-bridge/hotkey.mts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
 export interface CameraPorts {
-  link: Pick<HostLink, 'lastPipeline' | 'connected' | 'currentCharacter' | 'sendCameraLive' | 'sendSetRender'>;
+  link: Pick<HostLink, 'lastPipeline' | 'connected' | 'currentCharacter' | 'sendCameraLive' | 'sendSetRender' | 'danceLook'>;
   configPath: string;
   /** Merges `values` into config.json as a settings save does; throws when it is not written. */
   save(values: Record<string, string | number | boolean>): void;

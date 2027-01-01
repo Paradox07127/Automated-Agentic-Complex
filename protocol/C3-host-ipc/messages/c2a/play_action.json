@@ -41,6 +41,9 @@
     },
     "paused": {
       "type": "boolean"
+    },
+    "view": {
+      "$ref": "../dance_view.json"
     }
   },
   "required": [
@@ -69,7 +72,17 @@
       "speed": 1,
       "dance": "/Users/me/library/mmd-library/cache/mmd_dance/aster@1.0.0",
       "at_s": 41.5,
-      "paused": true
+      "paused": true,
+      "view": {
+        "shot": "half",
+        "fov": 35,
+        "turn": -30,
+        "tilt": 5,
+        "zoom": 0.9,
+        "pan_x": 0.05,
+        "pan_y": -0.02,
+        "aspect": 1.6
+      }
     }
   ]
 }

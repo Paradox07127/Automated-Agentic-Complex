@@ -14,6 +14,7 @@ import type { Dances } from '../src/main/dances.ts';
 import { countedIn, danceKey, danceLibraryChanged, playlistSides, type AvatarHost } from '../src/main/ops/avatar.ts';
 import { registry } from '../src/main/ops/index.ts';
 import { opsContext } from './ops-context.ts';
+import { settle } from './wait.ts';
 
 const IDS = ['mmd_a', 'mmd_b', 'mmd_c', 'mmd_d', 'mmd_e'];
 
@@ -41,13 +42,14 @@ function show(list: Saved) {
       return `play-${played.push(id)}`;
     },
   };
-  const dances: { list(): Promise<{ entries: { id: string; trim?: [number, number]; failed: Record<string, string> }[] }>; ahead(c: string, id: string): void } = {
+  const dances: { list(): Promise<{ entries: { id: string; has_camera?: boolean; use_camera?: boolean; trim?: [number, number]; failed: Record<string, string> }[] }>; ahead(c: string, id: string): void } = {
     list: async () => ({ entries: [...IDS.map((id) => ({ id, failed: {} })), { id: 'mmd_bad', failed: { si: 'missing' } }] }),
     ahead: (_: string, id: string) => made.push(id),
   };
   const receipts: unknown[] = [], program = danceCommands({ link: link as unknown as AvatarHost, folder: () => 'made', log: () => {},
     post: async (path, body) => { if (path === '/shell/receipts') receipts.push(body); return { status: 200 }; } });
-  const ctx: ReturnType<typeof opsContext> = opsContext(dir, { programDance: program.owns, avatar: link as unknown as AvatarHost, dances: dances as unknown as Dances, queueChanged: () => void bars.push(countedIn(ctx)) });
+  let looked = 0;
+  const ctx: ReturnType<typeof opsContext> = opsContext(dir, { danceLookChanged: () => { looked += 1; }, programDance: program.owns, avatar: link as unknown as AvatarHost, dances: dances as unknown as Dances, queueChanged: () => void bars.push(countedIn(ctx)) });
   const page = new PageSession((_, stream, _kind, e) => { if (stream === 'dances.onChange') states.push(JSON.parse(e!.data)); });
   const surfaces = { main: registry(ctx), stack: registry({ ...ctx, surface: 'stack' }) };
   const call = async (op: string, arg?: unknown, on: 'main' | 'stack' = 'main') => {
@@ -57,6 +59,7 @@ function show(list: Saved) {
   };
   return {
     played, made, save, call, link, bars, states, stops, speeds, loops, from, held, controls, solo, dances, path: ctx.config.path,
+    looked: () => looked,
     sides: () => playlistSides(ctx),
     changed: () => danceLibraryChanged(ctx),
     get: () => call('dances.get') as Promise<DancesState>,
@@ -319,6 +322,33 @@ test('the shared lists preserve other settings and reject bad edits or an unread
     assert.equal((await s.call(op, op === 'dances.get' ? undefined : { op: 'delete', list: 'mine' }) as { code: string }).code, 'op_failed');
   }
   assert.equal(readFileSync(s.path, 'utf8'), '{');
+});
+
+test('a dance keeps a look and a first view of its own, which go to her while she does it, beside what the lists have', async () => {
+  const s = show({}), own = () => s.get().then(({ looks, views }) => ({ looks, views }));
+  const look = { 'rnd.glow': 1.5, 'rnd.filter': 'warm' }, view = { shot: 'half', fov: 45, turn: 390, tilt: 100, zoom: 3, pan: [0, 0.5], aspect: 1.6 };
+  for (const bad of [{ op: 'look', id: 'mmd_a', look: { 'rnd.aa': 'taa' } }, { op: 'look', id: 'mmd_a', look: { 'rnd.glow': [] } }, { op: 'look', id: '', look }, { op: 'look', id: 'mmd_a' },
+    { op: 'view', id: 'mmd_a', view: { ...view, shot: 'side' } }, { op: 'view', id: 'mmd_a', view: { ...view, pan: [0] } }]) {
+    assert.equal((await s.call('dances.change', bad) as { code: string }).code, 'invalid_args', JSON.stringify(bad));
+  }
+  await s.call('dances.change', { op: 'look', id: 'mmd_a', look });
+  s.link.actionProgress = { id: 'mmd_a', paused: false };
+  await s.call('dances.change', { op: 'view', id: 'mmd_a', view });
+  const kept = { shot: 'half', fov: 45, turn: 30, tilt: 80, zoom: 2, pan: [0, 0.5], aspect: 1.6 };
+  assert.deepEqual([await own(), s.controls, s.looked()], [{ looks: { mmd_a: look }, views: { mmd_a: kept } }, [{ op: 'view', view: kept }], 1]);
+  await s.call('dances.play', { start: 'mmd_a' });
+  s.hears('started');
+  await s.call('dances.change', { op: 'add', to: 'favorites', ids: ['mmd_a'] });
+  await s.call('dances.change', { op: 'view', id: 'mmd_b', view });
+  assert.deepEqual([(await own()).looks, s.controls.length], [{ mmd_a: look }, 1], 'not of a dance she does not do');
+  for (const change of [{ op: 'look', id: 'mmd_a', look: null }, { op: 'view', id: 'mmd_a', view: null }, { op: 'view', id: 'mmd_b', view: null }]) await s.call('dances.change', change);
+  assert.deepEqual([await own(), s.controls.at(-1), s.looked()], [{ looks: {}, views: {} }, { op: 'view', view: null }, 2]);
+  // Through the camera the dance has, the place only waits: her picture stays.
+  const moved = s.controls.length;
+  s.dances.list = async () => ({ entries: [{ id: 'mmd_a', has_camera: true, use_camera: true, failed: {} }] });
+  for (const to of [view, null]) await s.call('dances.change', { op: 'view', id: 'mmd_a', view: to });
+  await settle();
+  assert.equal(s.controls.length, moved);
 });
 
 test('a dance played alone before any queue opens goes into the same history', async () => {

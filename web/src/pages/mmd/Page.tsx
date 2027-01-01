@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type ComponentProps } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { DanceLoop, DancesPlay } from '../../../../protocol/ui-bridge/dances.mts';
-import type { DanceTrim, MmdMedia, PlayControl } from '../../../../protocol/ui-bridge/motion.mts';
+import type { DanceLook, DanceLoop, DancesPlay, DanceView } from '../../../../protocol/ui-bridge/dances.mts';
+import type { DanceTrim, MmdMedia, PlayControl, StageControl } from '../../../../protocol/ui-bridge/motion.mts';
 import { getBridge, type CharacterEntry, type MmdEntry } from '../../bridge';
 import type { PreviewPosition } from '../../bridge/motionOverrides';
 import { useRoster } from '../../data/roster';
@@ -15,31 +15,36 @@ import { usePlugins } from '../../shell/plugins';
 import { navigate } from '../../shell/nav';
 import { offReason, switchRoute } from '../../shell/switches';
 import { toast } from '../../shell/toast';
-import { Btn, IconBtn, Menu, ReadIssue } from '../../ui';
-import { LoadBar, PowerState } from '../../ui/game';
+import { Btn, Menu, ReadIssue } from '../../ui';
+import { GameSeg, LoadBar, PowerState } from '../../ui/game';
 import { Confirm, usePageParams } from '../../shell/feedback';
 import { HeadStrip } from '../character/HeadStrip';
 import opStyles from '../character/Operator.module.css';
 import { useSceneReport, type SceneReport } from '../character/operatorScene';
 import { Rail } from '../character/Rail';
 import { goTo } from '../character/Side';
-import { useInspect } from '../character/useInspect';
+import { useInspect, type Camera } from '../character/useInspect';
 import type { SwitchState } from '../character/useSwitch';
 import { useSettingsModel } from '../settings/model';
 import { SettingsOverlays } from '../settings/SettingsOverlays';
 import { motionImportReason, PLAY_REFUSED, playRefusedSeverity, playStopped } from '../../features/character/labels';
 import { MotionEditDialog, type MotionEdit } from '../../features/character/MotionEditDialog';
 import { useDances } from '../../features/character/useDances';
-import { currentOf, RUNTIME_DOWN, useHostCharacter, useMmdBakes } from '../../features/character/useHostCharacter';
+import { currentOf, drawnPlain, RUNTIME_DOWN, useHostCharacter, useMmdBakes } from '../../features/character/useHostCharacter';
 import { importStageLabel, useImportState } from '../../features/character/useImportState';
 import { useLivePreview } from '../../features/character/usePreview';
 import { DanceLyrics } from '../../features/character/DanceLyrics';
+import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { Backdrop } from './Backdrop';
+import { CameraPanel } from './CameraPanel';
 import { Deck } from './Deck';
 import { ImportDialog } from './ImportDialog';
+import { LookPanel } from './LookPanel';
 import { MediaDialog } from './MediaDialog';
 import { Offsets } from './Offsets';
 import { Shelf, type ShelfHandle } from './Shelf';
+import { StageKeys } from './StageKeys';
+import { restOf, seenOf, SIDES, type Side, type StageSeen, viewOf } from './stageView';
 import { Status, type StatusLine } from './Status';
 import { notPlayable } from './shelfRows';
 import { useMmdImport } from './useMmdImport';
@@ -65,6 +70,18 @@ export interface MmdShell {
 
 /** What a dance removed in one go names in its confirm; more are only counted. */
 const NAMED = 12;
+
+const PANELS = ['list', 'look', 'camera'] as const;
+type Panel = (typeof PANELS)[number];
+
+/** The stage's camera, for the keys and the panel beside it. */
+interface StageCamera {
+  look: (to: Partial<Camera>) => void;
+  /** Back to where the dance is first seen. */
+  reset: () => void;
+  view: () => DanceView;
+}
+const NO_CAMERA: StageCamera = { look: () => {}, reset: () => {}, view: () => viewOf(restOf(undefined), 1) };
 
 type Answer = { ok: true } | { ok: false; reason: string; detail?: string };
 /** Why a change of the library did not go through; null when it did. */
@@ -245,7 +262,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const desk = onDesk !== undefined;
   /** What moves on the desktop is no dance: the controls of one are not for it. */
   const other = run !== null && !entries.some((e) => e.id === run.id);
-  const controlDesk = (c: PlayControl) => void (other || getBridge().avatar.controlAction(c).catch(() => {}));
+  const controlDesk = (c: StageControl) => void (other || getBridge().avatar.controlAction(c).catch(() => {}));
   showing.current = picked?.id;
   const faulty = picked ? why(picked) : null;
   const playable = picked != null && faulty == null;
@@ -440,7 +457,46 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const withDeck = dance && entries.length > 0;
   const [zoomed, setZoomed] = useState(false);
   const here = useRef<() => number | null>(() => null);
-  const view = useRef<(to: [turn: number, tilt: number] | null) => void>(() => {});
+  // Through the camera the dance has, as saved; null when it has none.
+  const own = picked?.hasCamera ? picked.useCamera : null;
+  const kept = picked && dances.state?.views[picked.id];
+  const camera = useRef<StageCamera>(NO_CAMERA);
+  const [stageSeen, setStageSeen] = useState<StageSeen>(() => seenOf(restOf(undefined), false, false));
+  /** The stage's view goes to the desktop while she dances there. */
+  const see = (to: Partial<Camera>) => {
+    camera.current.look(to);
+    if (desk) controlDesk({ op: 'view', view: camera.current.view() });
+  };
+  const seeSide = (side: Side) => see({ turn: SIDES[side][0], tilt: SIDES[side][1], pan: [0, 0] });
+  const seeOwn = () => {
+    if (!picked || own === null) return camera.current.reset();
+    if (!own) return void option(picked.id, { useCamera: true });
+    camera.current.reset();
+    if (desk) controlDesk({ op: 'camera', on: true });
+  };
+  const backToStart = () => {
+    camera.current.reset();
+    if (desk) controlDesk(own ? { op: 'camera', on: true } : { op: 'view', view: kept ?? null });
+  };
+  const putOwn = (id: string, c: { look: DanceLook | null } | { view: DanceView | null }) => dances.change('look' in c ? { op: 'look', id, ...c } : { op: 'view', id, ...c }).then(() => true, (e: unknown) => {
+    failed('inspector.offsetFailed')(e);
+    return false;
+  });
+  const saveOff = desk ? t('view.saveDesk') : stageSeen.shot === null ? t('view.saveOwn') : editOff;
+  const keepView = async () => {
+    const { id, title } = picked!, was = kept ?? null;
+    if (!(await putOwn(id, { view: camera.current.view() }))) return;
+    if (own) await option(id, { useCamera: false });
+    const undo = async () => void ((await putOwn(id, { view: was })) && own && (await option(id, { useCamera: true })));
+    toast(t('view.saved', { title }), { action: { label: t('common:actions.undo'), onClick: () => void undo() } });
+  };
+  const forgetView = async () => {
+    const { id, title } = picked!, was = kept!;
+    if (!(await putOwn(id, { view: null }))) return;
+    toast(t('view.forgotten', { title }), { action: { label: t('common:actions.undo'), onClick: () => void putOwn(id, { view: was }) } });
+  };
+  const [panel, setPanel] = useState<Panel>('list');
+  const plain = drawnPlain(ch, useRuntimeSnapshot()?.avatar.appearance ?? null);
   const besides = order.some((id) => id !== picked?.id);
 
   return (
@@ -482,7 +538,12 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
               blocked={offline || switching}
               why={ch ? (offline ? t('page.processDown') : switching ? t('page.switching') : null) : null}
               desk={desk}
-              view={view}
+              subject={`${current}|${picked?.id ?? ''}`}
+              camera={camera}
+              own={own === true}
+              rest={own ? undefined : restOf(kept)}
+              onSeen={setStageSeen}
+              keys={playable ? <StageKeys seen={stageSeen} hasOwn={own !== null} saveOff={saveOff} onShot={(shot) => (shot ? see({ shot, zoom: 1, pan: [0, 0] }) : seeOwn())} onSide={seeSide} onSave={() => void keepView()} onReset={backToStart} /> : null}
               stageError={stageError}
               lyrics={placed?.lyrics?.shown && detailQ.data?.lyrics ? { words: detailQ.data.lyrics, offsetS: (placed.bgm?.offsetS ?? 0) + placed.lyrics.offsetS, rate: speed } : null}
               failure={failedSwitch ? { text: t('page.switchFailed', { name: failedSwitch.target.name, reason: failedSwitch.reason }), onRetry: shell.onRetry, onDismiss: shell.onDismiss } : null}
@@ -495,6 +556,14 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
             ) : noCharacter ? (
               <p className={styles.why}>{noCharacter}</p>
             ) : (
+              <>
+              <GameSeg label={t('panel.aria')} size="sm" width="auto" options={PANELS.map((value) => ({ value, label: t(`panel.${value}`) }))} value={panel} onChange={(v) => setPanel(v as Panel)} />
+              {panel === 'look' && native && <LookPanel key={picked?.id} native={native} model={settings} title={picked?.title ?? null} own={(picked && dances.state?.looks[picked.id]) ?? null} onOwn={(look) => putOwn(picked!.id, { look })} plain={plain} />}
+              {panel === 'camera' && picked && (
+                <CameraPanel seen={stageSeen} own={own} saved={kept} editOff={editOff} onOwn={(on) => void option(picked.id, { useCamera: on })}
+                  onFov={(fov, settled) => (settled ? see({ fov }) : camera.current.look({ fov }))} onForget={() => void forgetView()} />
+              )}
+              <div className={styles.shelf} hidden={panel !== 'list'}>
               <Shelf
                 ref={shelf}
                 entries={ch ? list.data : undefined}
@@ -520,6 +589,8 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
                 onRemove={setRemoving}
                 offsets={(e) => <Offsets entry={e} sound={sound} editOff={editOff} here={e.id === picked?.id && e.id === (desk ? run?.id : stands) ? () => here.current() : null} />}
               />
+              </div>
+              </>
             )}
           </section>
           {withDeck && (
@@ -542,7 +613,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
               editOff={editOff}
               queue={dances.state}
               onQueue={(c) => void (asking.current = dances.change(c).catch(failed('inspector.offsetFailed')))}
-              onView={(to) => view.current(to)}
+              onView={(side) => (side ? seeSide(side) : seeOwn())}
               here={here}
               onZoomed={setZoomed}
               onStep={step}
@@ -608,8 +679,15 @@ interface StageProps {
   blocked: boolean;
   why: string | null;
   desk: boolean;
-  /** Turns the picture to a side of her; null puts it back. */
-  view: { current: (to: [turn: number, tilt: number] | null) => void };
+  /** What the stage shows; another one starts from `rest` again. */
+  subject: string;
+  /** Where the camera that goes with her starts; absent for a dance seen through its own. */
+  rest: Camera | undefined;
+  own: boolean;
+  camera: { current: StageCamera };
+  onSeen: (seen: StageSeen) => void;
+  /** Over the foot of the picture. */
+  keys: ReactNode;
   /** Why what stands behind her does not show, as the renderer says it. */
   stageError: string | undefined;
   /** Those of `action` to show over its preview. */
@@ -626,13 +704,15 @@ function Stage(p: StageProps) {
     if (preview.phase === 'live') p.onLive();
   }, [preview.phase]);
   const on = !!p.character;
-  const inspect = useInspect(on ? grip : null, el, `${p.character}|${p.action ?? ''}`);
-  p.view.current = (to) => !p.desk && (to ? inspect.look(...to) : inspect.reset());
+  const inspect = useInspect(on ? grip : null, el, p.subject, p.rest);
+  p.camera.current = { look: inspect.look, reset: inspect.reset, view: () => viewOf(inspect.camera(), el!.clientWidth / el!.clientHeight) };
+  const seen = seenOf(inspect, p.own, inspect.moved);
+  useEffect(() => p.onSeen(seen), [JSON.stringify(seen)]);
   const why = p.why ?? (p.action && preview.phase === 'failed' && preview.failure.code === 'plugin_off' ? offReason('dance') : null);
   const failed = !why && preview.phase === 'failed' ? preview.message : null;
   const making = p.making != null ? t('page.making') : null;
   return (
-    <div ref={setEl} className={styles.stage} data-preview-stage="" data-live={preview.phase === 'live' || undefined}>
+    <div ref={setEl} className={styles.stage} data-preview-stage="" data-desk={p.desk || undefined} data-live={preview.phase === 'live' || undefined}>
       {on && <div ref={setGrip} className={styles.grip} data-inspect="" />}
       {(p.making ?? preview.progress) != null && (
         <div className={styles.load}>
@@ -640,11 +720,7 @@ function Stage(p: StageProps) {
         </div>
       )}
       {p.action && p.lyrics && !p.why && <StageLyrics key={p.action} action={p.action} {...p.lyrics} />}
-      {on && !p.desk && inspect.moved && (
-        <span className={styles.reset}>
-          <IconBtn icon="look" label={t('character:stage.resetView')} onClick={inspect.reset} />
-        </span>
-      )}
+      {on && p.keys}
       {p.desk && !p.blocked && (
         <div className={styles.desk} role="status">
           <b>{t('page.onDesk')}</b>

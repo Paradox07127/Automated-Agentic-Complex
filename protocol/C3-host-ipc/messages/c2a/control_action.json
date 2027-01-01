@@ -23,7 +23,8 @@
         "rate",
         "loop",
         "shift",
-        "camera"
+        "camera",
+        "view"
       ]
     },
     "at_s": {
@@ -50,6 +51,9 @@
     },
     "on": {
       "type": "boolean"
+    },
+    "view": {
+      "$ref": "../dance_view.json"
     }
   },
   "required": [
@@ -70,7 +74,8 @@
         "from_s": false,
         "to_s": false,
         "by_s": false,
-        "on": false
+        "on": false,
+        "view": false
       },
       "required": [
         "at_s"
@@ -85,7 +90,8 @@
         "from_s": false,
         "to_s": false,
         "by_s": false,
-        "on": false
+        "on": false,
+        "view": false
       },
       "required": [
         "rate"
@@ -99,7 +105,8 @@
         "at_s": false,
         "rate": false,
         "by_s": false,
-        "on": false
+        "on": false,
+        "view": false
       },
       "required": [
         "from_s",
@@ -115,7 +122,8 @@
         "rate": false,
         "from_s": false,
         "to_s": false,
-        "on": false
+        "on": false,
+        "view": false
       },
       "required": [
         "by_s"
@@ -130,10 +138,27 @@
         "rate": false,
         "from_s": false,
         "to_s": false,
-        "by_s": false
+        "by_s": false,
+        "view": false
       },
       "required": [
         "on"
+      ]
+    },
+    {
+      "properties": {
+        "op": {
+          "const": "view"
+        },
+        "at_s": false,
+        "rate": false,
+        "from_s": false,
+        "to_s": false,
+        "by_s": false,
+        "on": false
+      },
+      "required": [
+        "view"
       ]
     },
     {
@@ -150,7 +175,8 @@
         "from_s": false,
         "to_s": false,
         "by_s": false,
-        "on": false
+        "on": false,
+        "view": false
       }
     }
   ],
@@ -186,6 +212,23 @@
       "play_id": "e-4242-mmd-1",
       "op": "camera",
       "on": false
+    },
+    {
+      "v": 1,
+      "type": "control_action",
+      "req": 7,
+      "play_id": "e-4242-mmd-1",
+      "op": "view",
+      "view": {
+        "shot": "half",
+        "fov": 35,
+        "turn": -30,
+        "tilt": 5,
+        "zoom": 0.9,
+        "pan_x": 0.05,
+        "pan_y": -0.02,
+        "aspect": 1.6
+      }
     }
   ]
 }

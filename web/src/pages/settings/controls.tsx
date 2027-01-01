@@ -53,10 +53,13 @@ interface RowProps {
   disabled?: boolean;
   disabledReason?: string | undefined;
   onChange: (v: SettingValue) => void | Promise<boolean>;
+  /** A slider's values on the way to the one it changes to. */
+  onDrag?: ((v: SettingValue) => void) | undefined;
 }
 
 /** A slider row's control: its range, step and unit from the schema; a typed value is kept as typed. */
-function RowSlider({ row, value, label = row?.label ?? '', disabled, disabledReason, onChange }: RowProps) {
+function RowSlider({ row, value, label = row?.label ?? '', disabled, disabledReason, onChange, onDrag }: RowProps) {
+  const stored = (n: number) => Number((n / scale(row)).toFixed(6));
   return (
     <SettleSlider
       label={label}
@@ -68,7 +71,8 @@ function RowSlider({ row, value, label = row?.label ?? '', disabled, disabledRea
       unit={UNIT[row?.format ?? '']}
       disabled={disabled}
       disabledReason={disabledReason}
-      onSettle={(n) => onChange(Number((n / scale(row)).toFixed(6)))}
+      onSettle={(n) => onChange(stored(n))}
+      onDrag={onDrag && ((n) => onDrag(stored(n)))}
     />
   );
 }

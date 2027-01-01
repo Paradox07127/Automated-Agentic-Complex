@@ -340,5 +340,62 @@
     "detail": "the dance’s details",
     "mocap": "the motion capture service status",
     "mocapOptions": "the recognition settings"
+  },
+  "panel": {
+    "aria": "List, graphics and camera",
+    "list": "List",
+    "look": "Graphics",
+    "camera": "Camera"
+  },
+  "look": {
+    "only": "Only for This Dance",
+    "onlyOn": "Changes “{{title}}” only. It looks like this on the desktop too, and your usual graphics come back after it",
+    "onlyOff": "Changes how everything is drawn, the same as Settings › Graphics",
+    "reset": "Graphics set back to default",
+    "shared": "“{{title}}” uses your usual graphics again"
+  },
+  "view": {
+    "shot": "Framing",
+    "shots": {
+      "own": "Its Own",
+      "full": "Full",
+      "half": "Half",
+      "close": "Close"
+    },
+    "side": "Seen from",
+    "sides": {
+      "front": "Front",
+      "side": "Side",
+      "back": "Back",
+      "top": "Top"
+    },
+    "save": "Save This View",
+    "saveTip": "This dance starts from here next time",
+    "saveOwn": "The dance is using its own camera. Choose a framing first, then save",
+    "saveDesk": "It’s playing on the desktop. Stop it, set the view here, then save",
+    "saved": "“{{title}}” now starts from this view",
+    "forgotten": "“{{title}}” no longer uses a saved view",
+    "now": "Camera in Use",
+    "nowIs": {
+      "own": "The dance’s own",
+      "kept": "Your saved view",
+      "follow": "Follows the Operator"
+    },
+    "nowDesc": {
+      "own": "Moves as the dance was filmed. Choose a framing to switch to the camera that follows the Operator",
+      "kept": "Follows the Operator from the view you saved",
+      "follow": "Follows the Operator. Drag the picture to turn it, scroll to move closer"
+    },
+    "useOwn": "Use the Dance’s Own Camera",
+    "useOwnOn": "The dance starts with it, here and on the desktop. A saved view waits meanwhile",
+    "useOwnOff": "The dance starts with the camera that follows the Operator",
+    "fov": "Field of View",
+    "fovDesc": "Wider makes near things larger against far ones, and shows more of the background",
+    "fovOwn": "The dance’s own camera has its own field of view",
+    "spot": "Saved View",
+    "spotIs": "{{shot}}, {{fov}}° field of view",
+    "spotUsed": "{{spot}}. This dance starts from it, here and on the desktop",
+    "spotWaits": "{{spot}}. Used once the dance’s own camera is off",
+    "spotNone": "None yet. Set the picture, then choose “Save This View”"
   }
 }

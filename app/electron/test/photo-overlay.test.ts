@@ -40,9 +40,9 @@ test('over C3: a picture goes into the chosen folder; her pose and filter last u
   const captureDir = join(dir, 'Pictures', 'Agentic Complex');
   let chosen = join(dir, 'chosen');
   mkdirSync(chosen);
-  let held: string | null = 'sit', posed = Promise.resolve();
+  let held: string | null = 'sit', posed = Promise.resolve(), worn = 'film';
   const o = overlayWith({
-    link, captureDir, captureSaved: (path) => saved.push(path), log: () => {}, filter: () => 'warm',
+    link, captureDir, captureSaved: (path) => saved.push(path), log: () => {}, filter: () => worn,
     folder: () => photoFolder(dir) ?? captureDir, pickFolder: async () => {
       o.overlay.setClicksAgain();
       assert.equal(clicks(), 'ignore true', 'hidden behind the folder\'s window');
@@ -90,6 +90,8 @@ test('over C3: a picture goes into the chosen folder; her pose and filter last u
     await shoot('later', async () => { await o.call('photo.folder'); });
     assert.equal(saved.at(-1), join(pressed, 'Endfield-aster-20261120-101010-3.png'), 'the folder of the press');
 
+    // The dance with a filter of its own ended meanwhile.
+    worn = 'warm';
     await o.call('photo.close');
     assert.deepEqual(poses, ['pose', 'sit']);
     assert.ok(await until(1, () => a.last('set_render')?.filter === 'warm'));

@@ -250,7 +250,8 @@ over('mmd.setMedia sets how a dance is played: its own camera, its foot IK, its 
 });
 
 over('the camera of a dance is switched at once where it is shown, and back when that is not saved', async (f) => {
-  const seen: unknown[] = [];
+  const seen: unknown[] = [], kept = { shot: 'half', fov: 24, turn: 180, tilt: 10, zoom: 0.8, pan: [0.1, 0], aspect: 1.2 };
+  writeFileSync(join(f.dir, 'config.json'), JSON.stringify({ dance_lists: { views: { mmd_a: kept } } }));
   Object.assign(f.link, { actionProgress: { id: 'mmd_a' }, controlAction: async (c: unknown) => { seen.push(['desk', c]); } });
   f.ctx.preview = { camera: (id: string, on: boolean) => { seen.push([id, on]); } } as unknown as NonNullable<OpsContext['preview']>;
   f.tool = () => {
@@ -266,7 +267,7 @@ over('the camera of a dance is switched at once where it is shown, and back when
   seen.length = 0;
   await f.call('mmd.setMedia', 'mmd_a', { useCamera: false });
   assert.deepEqual(seen.filter((s) => (s as unknown[])[0] === 'mmd_a'), [['mmd_a', false], ['mmd_a', true]]);
-  assert.deepEqual(seen.filter((s) => (s as unknown[])[0] === 'desk'), [false, true].map((on) => ['desk', { op: 'camera', on }]));
+  assert.deepEqual(seen.filter((s) => (s as unknown[])[0] === 'desk'), [['desk', { op: 'view', view: kept }], ['desk', { op: 'camera', on: true }]], 'without its own, from the place saved now');
 });
 
 over('a stage picked anywhere is one of the song\'s to import with, and one of its own panel changes a dance\'s', async (f) => {

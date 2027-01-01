@@ -1,7 +1,8 @@
 // The argument of `avatar.controlAction` and `avatar.preview.control`.
-import type { PlayControl } from '../../../../protocol/ui-bridge/motion.mts';
+import type { PlayControl, StageControl } from '../../../../protocol/ui-bridge/motion.mts';
 import { BridgeFailure } from './bridge.ts';
 import { isSpeed } from './character.ts';
+import { danceViewArg } from './dances.ts';
 import { finite, isObject } from './json.ts';
 
 const from0 = (v: unknown): v is number => finite(v) && v >= 0;
@@ -18,4 +19,12 @@ export function playControlArg(c: unknown): PlayControl {
     }
   }
   throw new BridgeFailure('invalid_args', "{op: 'pause' | 'resume'} | {op: 'seek', at} | {op: 'rate', rate: 0.25–2} | {op: 'loop', part: [from, to] | null} | {op: 'shift', by: ±3600}");
+}
+
+export function stageControlArg(c: unknown): StageControl {
+  if (isObject(c)) {
+    if (c.op === 'camera' && typeof c.on === 'boolean') return { op: 'camera', on: c.on };
+    if (c.op === 'view') return { op: 'view', view: danceViewArg(c.view) };
+  }
+  return playControlArg(c);
 }

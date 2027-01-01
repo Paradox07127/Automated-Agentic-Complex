@@ -1,0 +1,59 @@
+{
+  "type": "object",
+  "description": "How the camera that goes with her shows a dance: the shot, its vertical FOV, the turn about her and the tilt in degrees, the share zoom of the shot shown and the shown middle's offset in shots, y down, in a picture aspect times as wide as high.",
+  "properties": {
+    "shot": {
+      "enum": [
+        "full",
+        "half",
+        "close"
+      ]
+    },
+    "fov": {
+      "type": "number",
+      "minimum": 15,
+      "maximum": 60
+    },
+    "turn": {
+      "type": "number",
+      "minimum": -36000,
+      "maximum": 36000
+    },
+    "tilt": {
+      "type": "number",
+      "minimum": -80,
+      "maximum": 80
+    },
+    "zoom": {
+      "type": "number",
+      "minimum": 0.1,
+      "maximum": 2
+    },
+    "pan_x": {
+      "type": "number",
+      "minimum": -4,
+      "maximum": 4
+    },
+    "pan_y": {
+      "type": "number",
+      "minimum": -4,
+      "maximum": 4
+    },
+    "aspect": {
+      "type": "number",
+      "minimum": 0.05,
+      "maximum": 20
+    }
+  },
+  "required": [
+    "shot",
+    "fov",
+    "turn",
+    "tilt",
+    "zoom",
+    "pan_x",
+    "pan_y",
+    "aspect"
+  ],
+  "additionalProperties": false
+}

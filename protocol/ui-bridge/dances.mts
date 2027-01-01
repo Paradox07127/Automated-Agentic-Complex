@@ -9,6 +9,20 @@ export type DanceLoop = typeof DANCE_LOOPS[number];
 /** A list of the user's own; `items` are dance ids, each once. */
 export interface DanceList { id: string; name: string; items: string[] }
 
+/** The picture settings a dance can have of its own, by their rows in `protocol/settings/settings.json`. */
+export const DANCE_LOOK = ['rnd.lightYaw', 'rnd.lightPitch', 'rnd.lightStrength', 'rnd.glow', 'rnd.line', 'rnd.lineWidth', 'rnd.outline', 'rnd.ground', 'rnd.selfShadow',
+  'rnd.grading', 'rnd.filter'] as const;
+/** Values of some of them. */
+export type DanceLook = Partial<Record<typeof DANCE_LOOK[number], boolean | number | string>>;
+
+/** How much of her the camera that goes with her shows: all of her, down to her thighs, or her face. */
+export const DANCE_SHOTS = ['full', 'half', 'close'] as const;
+export type DanceShot = typeof DANCE_SHOTS[number];
+/** Degrees of that camera's vertical FOV. */
+export const DANCE_FOV = { min: 15, max: 60, rest: 30 } as const;
+/** A place that camera sees her from, as `PreviewView` has it; `aspect` is that of the picture `zoom` and `pan` were made in. */
+export interface DanceView { shot: DanceShot; fov: number; turn: number; tilt: number; zoom: number; pan: [number, number]; aspect: number }
+
 /** Ids of dances no longer in the library stay in place, for `mmd.restore`; the pages leave them out. */
 export interface DanceShelf {
   /** Each once. */
@@ -21,6 +35,10 @@ export interface DanceShelf {
   countIn: number;
   favorites: string[];
   lists: DanceList[];
+  /** The dances with a look of their own, over the user's picture settings while she does them. */
+  looks: Record<string, DanceLook>;
+  /** The dances with a place they are first seen from, while she is not seen through the camera they have. */
+  views: Record<string, DanceView>;
 }
 
 /** `dances.get` and `dances.onChange`. */
@@ -68,6 +86,9 @@ export type DancesChange =
   | { op: 'speed'; speed: number }
   | { op: 'countIn'; seconds: number }
   | { op: 'left'; count: number | null }
+  /** null: as any other dance. */
+  | { op: 'look'; id: string; look: DanceLook | null }
+  | { op: 'view'; id: string; view: DanceView | null }
   /** Undo: puts these back as they were. */
   | { op: 'restore'; shelf: Partial<Pick<DanceShelf, 'queue' | 'from' | 'favorites' | 'lists'>> };
 
@@ -78,11 +99,14 @@ export type DancesPlay = { ids?: string[]; from?: string | null; start?: string 
 /** `empty`: nothing in the queue that she can play. `not_started`: the avatar took nothing. */
 export type DancesPlayResult = { ok: true } | { ok: false; reason: 'empty' | 'not_started' };
 
-export const EMPTY_SHELF: DanceShelf = { queue: [], from: null, loop: 'all', speed: 1, countIn: 0, favorites: [], lists: [] };
+export const EMPTY_SHELF: DanceShelf = { queue: [], from: null, loop: 'all', speed: 1, countIn: 0, favorites: [], lists: [], looks: {}, views: {} };
 /** With no dance on the desktop. */
 export const EMPTY_DANCES: DancesState = { ...EMPTY_SHELF, played: {}, now: null, resume: null, coming: null, startsAt: null, left: null, sides: { previous: false, next: false }, refused: null, library: 0 };
 
 const placed = <T,>(all: readonly T[], moved: readonly T[], at: number): T[] => [...all.slice(0, at), ...moved, ...all.slice(at)];
+
+const kept = <T,>(all: Record<string, T>, id: string, value: T | null): Record<string, T> =>
+  ({ ...Object.fromEntries(Object.entries(all).filter(([key]) => key !== id)), ...(value !== null && { [id]: value }) });
 
 const sameItems = (a: string[], b: string[]) => a === b || (a.length === b.length && a.every((id, i) => id === b[i]));
 
@@ -135,6 +159,8 @@ export function changedShelf(shelf: DanceShelf, change: DancesChange, now: strin
     case 'loop': return change.loop === shelf.loop ? shelf : { ...shelf, loop: change.loop };
     case 'speed': return change.speed === shelf.speed ? shelf : { ...shelf, speed: change.speed };
     case 'countIn': return change.seconds === shelf.countIn ? shelf : { ...shelf, countIn: change.seconds };
+    case 'look': return change.look === null && !(change.id in shelf.looks) ? shelf : { ...shelf, looks: kept(shelf.looks, change.id, change.look) };
+    case 'view': return change.view === null && !(change.id in shelf.views) ? shelf : { ...shelf, views: kept(shelf.views, change.id, change.view) };
     // The player's own: no show after this one has it.
     case 'left': return shelf;
     case 'restore': {

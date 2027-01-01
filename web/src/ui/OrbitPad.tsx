@@ -19,6 +19,8 @@ export interface OrbitPadProps {
   x: OrbitAxis;
   y: OrbitAxis;
   onChange: (x: number, y: number) => void | Promise<unknown>;
+  /** Each pair on the way to the one a drag ends with. */
+  onDrag?: ((x: number, y: number) => void) | undefined;
 }
 
 const keep = (a: OrbitAxis, v: number) => tidy(clamp(v, a.min, a.max));
@@ -72,7 +74,7 @@ function Reading({ a, v, onCommit }: { a: OrbitAxis; v: number; onCommit: (v: nu
 
 const KEYS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
 
-export function OrbitPad({ label, x, y, onChange }: OrbitPadProps) {
+export function OrbitPad({ label, x, y, onChange, onDrag }: OrbitPadProps) {
   const { t } = useTranslation('ui');
   const disc = useRef<HTMLDivElement>(null);
   // Measured once per drag: the disc does not move while dragged.
@@ -101,13 +103,17 @@ export function OrbitPad({ label, x, y, onChange }: OrbitPadProps) {
     return { x: valueAt(x, p.x), y: valueAt(y, p.y) };
   };
 
+  const to = (p: { x: number; y: number }) => {
+    setDrag(p);
+    onDrag?.(p.x, p.y);
+  };
   const down = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     box.current = disc.current!.getBoundingClientRect();
-    setDrag(read(e));
+    to(read(e));
   };
-  const move = (e: PointerEvent) => drag && setDrag(read(e));
+  const move = (e: PointerEvent) => drag && to(read(e));
   const up = (e: PointerEvent) => {
     if (!drag) return;
     const p = read(e);

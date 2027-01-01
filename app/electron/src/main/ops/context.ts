@@ -98,6 +98,8 @@ export interface OpsContext {
   dances?: Pick<Dances, keyof Dances> | null;
   /** Whether another program and not the user had her dance the play `playId`. */
   programDance?(playId: string): boolean;
+  /** A dance has another look of its own, or none any more. */
+  danceLookChanged?(): void;
   /** Refresh the desktop strip's previous and next buttons. */
   queueChanged?(): void;
   /** Where she stands on the desktop. */

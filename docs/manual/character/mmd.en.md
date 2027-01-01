@@ -96,9 +96,26 @@ While she dances full screen on the desktop, hold {key:hk_figure} and use the po
 | Turn | Hold {key:hk_figure} and drag, or drag with the middle mouse button | Drag |
 | Pan | Hold {key:hk_figure} and {key:hk_rise} and drag | Right-drag, or hold Shift and drag |
 | Zoom | Hold {key:hk_figure} and scroll, or pinch | Scroll, or pinch |
-| Reset | Hold {key:hk_figure} and double-click her | Click "Reset Camera" at the bottom right |
+| Reset | Hold {key:hk_figure} and double-click her | Click "Reset Camera" beside "Save This View" |
 
 This works on a dance's own camera too, whose moves go on as usual. It lasts until the dance ends and doesn't change her everyday camera.
+
+Below the picture is a row of buttons. "Its Own" uses the camera that comes with the dance; a dance without one doesn't show it. "Full", "Half" and "Close" switch to a camera that goes along with her and choose how much of her you see. "Front", "Side", "Back" and "Top" look at her from there. While she dances this dance on the desktop, they change the picture on the desktop.
+
+**To keep a view**: set the framing, the angle and the distance, then click "Save This View". From then on the dance starts from there, in the preview and on the desktop. If it has a camera of its own, that camera is switched off at the same time.
+
+"Camera", above the list, says which camera is in use. There you can also switch the dance's own camera on or off, change the "Field of View" (15° to 60°: wider makes near things larger against far ones and shows more of the background), or click "Reset to Default" to stop using the saved view.
+
+### Change the light, bloom, outlines and colours
+
+Click "Graphics" above the list to change the direction and strength of the main light, bloom, outlines, shadows, colour grading and the photo filter. The preview follows as you drag, and the dance goes on.
+
+| "Only for This Dance" | What changes |
+| --- | --- |
+| Off (default) | How everything is drawn, the same as [Settings › Graphics](app:settings/render/rnd.lightStrength): a change in either place shows in both |
+| On | This dance only. It starts as a copy of your usual graphics, is used for this dance in the preview and on the desktop, and your usual graphics come back after it |
+
+"Reset to Default" at the bottom puts the set you are changing back to the game's look. Turn "Only for This Dance" off and the dance no longer has graphics of its own.
 
 ### The player bar on the desktop
 
@@ -160,8 +177,8 @@ The bar along the top of it is the playback position. When she is dancing this d
 | {key:hk_dance_slower}, {key:hk_dance_faster} | Slower, faster |
 | {key:hk_dance_mark} | Add a mark here; on a mark, delete it |
 | {key:hk_dance_zoom} | Zoom the bar in, or show the whole song |
-| {key:hk_dance_view_front}, {key:hk_dance_view_side}, {key:hk_dance_view_back}, {key:hk_dance_view_top} | In the preview, see her from the front, the side, the back or above, without the dance's own camera |
-| {key:hk_dance_view_own} | In the preview, go back to the dance's own camera |
+| {key:hk_dance_view_front}, {key:hk_dance_view_side}, {key:hk_dance_view_back}, {key:hk_dance_view_top} | See her from the front, the side, the back or above, without the dance's own camera |
+| {key:hk_dance_view_own} | Go back to the dance's own camera |
 
 Change any of them in [Settings › Shortcuts › Dance Page](app:settings/keys/hk_dance_play). To pause or go to the next dance from another app, record a key on that page for [Play or Pause the Dance](app:settings/keys/hk_song_toggle) and the rows after it; they have none at first.
 

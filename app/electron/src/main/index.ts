@@ -38,6 +38,7 @@ import { componentOf, Downloads } from '../common/downloads.ts';
 import { wishFile } from './component-wishes.ts';
 import { parseJson } from '../common/json.ts';
 import { diagVoicePids, RuntimeState, ttsView, type ServiceView } from '../common/runtime.ts';
+import { lookConfig, savedDances } from '../common/dances.ts';
 import { captureMode, current, danceCacheBytes, desktopHotkeys, settingValues, stayInPlace, windowHotkeys } from '../common/settings.ts';
 import { CharacterSwitch } from '../common/switch.ts';
 import { ORIGIN, SCHEME } from '../common/ui.ts';
@@ -132,6 +133,7 @@ import { HostLink, hostPipePath, hostSocketPath } from './renderer/link.ts';
 import { AvatarLooks, linkSwitchPorts, rememberedLooks } from './renderer/looks.ts';
 import { rendererReports } from './renderer/reports.ts';
 import { CaptureExclusion } from './renderer/captures.ts';
+import { followDanceLook } from './renderer/dance-look.ts';
 import { sendLiveRender } from './renderer/saved.ts';
 import { RendererSupervisor } from './renderer/supervisor.ts';
 import { TableGuests } from './renderer/table-guests.ts';
@@ -439,6 +441,7 @@ const hostSettings = {
 };
 /** The last call a page made, for the line of a main-loop stall. */
 let pageCall = { op: 'no page call', at: 0 };
+const danceLook = (id: string) => lookConfig(savedDances(peekObject()).shelf.looks[id]);
 const hostLink = new HostLink({
   ...hostSettings,
   doing: () => `${pageCall.op} ${Math.round(performance.now() - pageCall.at)} ms before`,
@@ -449,6 +452,7 @@ const hostLink = new HostLink({
     if (folder instanceof Promise && !mainWindow.window?.isFocused()) void danceNotice('danceMaking', id);
     return folder;
   },
+  danceLook, danceView: (id) => savedDances(peekObject()).shelf.views[id] ?? null,
   path: transport === 'pipe' ? hostPipePath(supportDir) : hostSocketPath(supportDir, process.getuid?.() ?? 0),
   defaultCharacter: () => childCharacter(config) || null,
   recordError: (e) => recordError(supportDir, e),
@@ -505,6 +509,8 @@ hostLink.on((e) => {
   const changed = e.kind === 'lost' ? play.lost() : e.kind === 'message' && e.message.type === 'action_played' && play.played(e.message as ActionPlayed);
   if (changed || e.kind === 'hello' || e.kind === 'lost' || e.kind === 'performing') desktop?.pushState();
 });
+const sendRender = (keys: string[]) => sendLiveRender(hostLink, readObject(), keys, () => { void renderer.restart(); }, companionLog);
+const desktopLook = followDanceLook(hostLink, () => sendRender(['dance_lists']));
 let programDances: DanceCommands | null = null;
 let cardTable: CardTable | null = null;
 const tableGuests = new TableGuests({
@@ -719,7 +725,7 @@ const preview = previewTransport ? new PreviewController({
     const character = config.worn.find((w) => w.id === id)?.by ?? id;
     return packageSettings(looks.modSettings(character), character, id, (look) => config.worn.some((w) => w.id === look));
   },
-  look: () => previewLook(renderSettings(readObject(), shellPlatform())),
+  look: (dance, tried) => previewLook(renderSettings({ ...readObject(), ...(dance !== null && danceLook(dance)), ...lookConfig(tried) }, shellPlatform())),
   dance: (character, id, signal) => danceFolder(character, id, signal),
 }) : null;
 const danceVolume = () => renderSettings(readObject(), shellPlatform()).dance_volume as number;
@@ -1469,6 +1475,7 @@ function opsContext(surface: Surface): OpsContext {
     processHistory, voicePids: async () => (agentdState.kind === 'running' ? diagVoicePids(await readConnections()) : null),
     looks, switcher, dances,
     programDance: (playId) => programDances?.owns(playId) === true,
+    danceLookChanged: () => { preview?.lookChanged(); desktopLook.changed(); },
     queueChanged: () => void tellDance(),
     placement: placer,
     preview,
@@ -1540,7 +1547,7 @@ function opsContext(surface: Surface): OpsContext {
       touch: () => { hostLink.touchSettingsChanged(); },
       soundOutput: () => { hostLink.soundOutputChanged(); },
       renderLive: (keys) => {
-        sendLiveRender(hostLink, readObject(), keys, () => { void renderer.restart(); }, companionLog);
+        sendRender(keys);
         captures?.saved();
         tableGuests.captureSettingsChanged();
       },
@@ -2032,7 +2039,7 @@ void app.whenReady().then(async () => {
       acting: targets => collaboration.makeWay(targets),
       dance: { enabled: () => !stopping && !hostLink.hidden, bar: () => readObject().desktop_dance_bar !== false, onHer: () => hovered(0), volume: danceVolume, setVolume: (volume) => {
         saveSettings(configPath, { dance_volume: volume });
-        sendLiveRender(hostLink, readObject(), ['dance_volume'], () => { void renderer.restart(); }, companionLog);
+        sendRender(['dance_volume']);
         settingsKeysChanged(['dance_volume']);
       } },
       visitor: { welcome: () => !quitting && !hostLink.hidden && !(attention?.frontFullscreen ?? false) && readObject().desktop_visitor !== false },
@@ -2046,7 +2053,7 @@ void app.whenReady().then(async () => {
         } },
       photo: { link: hostLink, captureDir: CAPTURE_DIR, folder: () => photoFolder(config.supportDir) ?? CAPTURE_DIR, log: companionLog,
         poses: { list: () => photoPoses(camera.poses, readObject().framing === 'bust'), current: () => camera.poses.current, set: (id) => camera.poses.set(id) },
-        filter: () => settingsNow().render_photo_filter as string,
+        filter: () => ({ ...settingsNow(), ...hostLink.danceLook }).render_photo_filter as string,
         pickFolder: async () => {
           const folder = await pick('photo', ['openDirectory'], i18n.t('appMain:picker.folders.photo'));
           if (folder !== null) savePhotoFolder(config.supportDir, folder);

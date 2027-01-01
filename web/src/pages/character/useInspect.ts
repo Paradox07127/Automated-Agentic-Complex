@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { DanceShot } from '../../../../protocol/ui-bridge/dances.mts';
 import { PREVIEW_LAYER } from '../../../../protocol/ui-bridge/shell.mts';
 import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 import { getBridge, type PreviewView } from '../../bridge';
@@ -13,17 +14,23 @@ const PINCH_PER_PX = 0.01;
 /** Pixels a line of a line-mode wheel counts. */
 const LINE_PX = 33;
 
-interface Camera {
+export interface Camera {
   turn: number;
   tilt: number;
   zoom: number;
   pan: [number, number];
   /** Through the camera that follows her, not the one the dance has. */
   free?: true;
+  /** PreviewView's. */
+  shot?: DanceShot;
+  fov?: number;
+  aspect?: number;
 }
 
 const home = (): Camera => ({ turn: 0, tilt: 0, zoom: 1, pan: [0, 0] });
-const atHome = (c: Camera) => c.turn === 0 && c.tilt === 0 && c.zoom === 1 && c.pan[0] === 0 && c.pan[1] === 0 && !c.free;
+/** The same picture, from as many turns about her as may be. */
+const same = (a: Camera, b: Camera) => Math.abs(Math.sin(((a.turn - b.turn) * Math.PI) / 360)) < 1e-6 && a.tilt === b.tilt && a.zoom === b.zoom && a.pan[0] === b.pan[0] && a.pan[1] === b.pan[1]
+  && !a.free === !b.free && a.shot === b.shot && a.fov === b.fov;
 const send = (v: PreviewView) => void getBridge().avatar.preview.view(v).catch((e: unknown) => console.error('preview view failed', e));
 /** A drag of (dx, dy) CSS px on her: dragging down raises the camera. */
 const spun = (c: Camera, dx: number, dy: number) => {
@@ -90,29 +97,45 @@ function followStage(stage: HTMLElement, camera: () => Camera = home, room: Elem
   return { flush, schedule, stop };
 }
 
-/** `subject`: what the camera looks at; another one starts from the front again. */
-export function useInspect(grip: HTMLElement | null, stage: HTMLElement | null, subject: string) {
+/** `subject`: what the camera looks at; another one starts from `rest` again, as does another `rest`: from the front without one. */
+export function useInspect(grip: HTMLElement | null, stage: HTMLElement | null, subject: string, rest?: Camera) {
   const [moved, setMoved] = useState(false);
-  const [look, setLook] = useState({ turn: 0, tilt: 0 });
-  const camera = useRef(home());
-  const reset = useRef(() => {});
-  const update = useRef(() => {});
-  useEffect(() => reset.current(), [subject]);
+  const starts = JSON.stringify(rest ?? home());
+  const start = useRef(starts);
+  start.current = starts;
+  const atRest = (): Camera => JSON.parse(start.current);
+  const [look, setLook] = useState(atRest);
+  const camera = useRef(look);
+  /** Sends the camera; nothing while there is no stage, whose first view has it. */
+  const sending = useRef({ flush: () => {}, schedule: () => {} });
+  const show = () => {
+    setMoved(!same(camera.current, atRest()));
+    setLook({ ...camera.current });
+  };
+  const changed = () => {
+    show();
+    sending.current.schedule();
+  };
+  const reset = () => {
+    camera.current = atRest();
+    show();
+    sending.current.flush();
+  };
+  useEffect(() => {
+    // Where the user has it already it stays, however often it went round.
+    if (!same(camera.current, atRest())) reset();
+    else show();
+  }, [subject, starts]);
   useEffect(() => {
     if (!grip || !stage) return;
     let drag: { id: number; x: number; y: number; pan: boolean } | null = null;
-    const { flush, schedule, stop } = followStage(stage, () => camera.current, document.querySelector('[data-training-room]:not([data-page-exit] *)'));
-    const changed = () => {
-      setMoved(!atHome(camera.current));
-      setLook({ turn: camera.current.turn, tilt: camera.current.tilt });
-      schedule();
-    };
-    update.current = changed;
-    reset.current = () => {
-      camera.current = home();
-      setMoved(false);
-      setLook({ turn: 0, tilt: 0 });
-      flush();
+    const { stop, ...follow } = followStage(stage, () => camera.current, document.querySelector('[data-training-room]:not([data-page-exit] *)'));
+    sending.current = follow;
+    /** A picture that shows all of its shot until now is this stage's from here on. */
+    const frames = (c: Camera) => {
+      if (c.zoom !== 1 || c.pan[0] !== 0 || c.pan[1] !== 0) return;
+      const s = stage.getBoundingClientRect();
+      c.aspect = s.width / s.height;
     };
     // The first pointer down drags until it is released, on the grip or past it; another finger meanwhile does nothing.
     const down = (e: PointerEvent) => {
@@ -134,6 +157,7 @@ export function useInspect(grip: HTMLElement | null, stage: HTMLElement | null, 
         // The point under the pointer stays under it: a stage width of drag is `zoom` fit widths.
         const s = stage.getBoundingClientRect();
         if (s.width <= 0 || s.height <= 0) return;
+        frames(c);
         c.pan = [c.pan[0] - (dx / s.width) * c.zoom, c.pan[1] - (dy / s.height) * c.zoom];
       } else {
         spun(c, dx, dy);
@@ -153,6 +177,7 @@ export function useInspect(grip: HTMLElement | null, stage: HTMLElement | null, 
       const zoom = clampZoom(c.zoom * Math.exp(dy * (e.ctrlKey ? PINCH_PER_PX : ZOOM_PER_PX)));
       const s = stage.getBoundingClientRect();
       if (s.width > 0 && s.height > 0) {
+        frames(c);
         const q = [(e.clientX - s.left) / s.width - 0.5, (e.clientY - s.top) / s.height - 0.5] as const;
         c.pan = [c.pan[0] + q[0] * (c.zoom - zoom), c.pan[1] + q[1] * (c.zoom - zoom)];
       }
@@ -170,28 +195,28 @@ export function useInspect(grip: HTMLElement | null, stage: HTMLElement | null, 
     return () => {
       listening.abort();
       stop();
-      reset.current = () => {};
-      update.current = () => {};
+      sending.current = { flush: () => {}, schedule: () => {} };
       delete grip.dataset.grabbing;
     };
   }, [grip, stage]);
   return {
     moved,
-    reset: () => reset.current(),
+    reset,
     ...look,
+    camera: () => camera.current,
     aim: (turn: number, tilt: number) => {
       camera.current.turn = turn;
       camera.current.tilt = tilt;
-      update.current();
+      changed();
     },
-    /** At her from a side, whatever camera the dance has. */
-    look: (turn: number, tilt: number) => {
-      camera.current = { ...camera.current, turn, tilt, pan: [0, 0], free: true };
-      update.current();
+    /** At her as `to` says, whatever camera the dance has. */
+    look: (to: Partial<Camera>) => {
+      camera.current = { ...camera.current, ...to, free: true };
+      changed();
     },
     spin: (dx: number, dy: number) => {
       spun(camera.current, dx, dy);
-      update.current();
+      changed();
     },
   };
 }

@@ -1,14 +1,38 @@
 // The shared dance shelf at the config.json and page boundaries.
-import { COUNT_IN_MAX, DANCE_LOOPS, EMPTY_SHELF, LEFT_MAX, type DanceList, type DancesChange, type DanceShelf, type DancesPlay, type DancesState } from '../../../../protocol/ui-bridge/dances.mts';
+import { COUNT_IN_MAX, DANCE_FOV, DANCE_LOOK, DANCE_LOOPS, DANCE_SHOTS, EMPTY_SHELF, LEFT_MAX, type DanceList, type DanceLook, type DanceView, type DancesChange, type DanceShelf, type DancesPlay, type DancesState } from '../../../../protocol/ui-bridge/dances.mts';
 import { BridgeFailure } from './bridge.ts';
 import { isSpeed, motionID, motionTitle } from './character.ts';
 import { finite, isObject, oneOf } from './json.ts';
+import { rowById, type SettingValue } from './settings.ts';
+import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 
 export interface SavedDances { shelf: DanceShelf; played: DancesState['played'] }
 
 const isCountIn = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= COUNT_IN_MAX;
 const validId = (v: unknown): v is string => motionID(v) !== null;
 const savedIds = (v: unknown): string[] => Array.isArray(v) ? [...new Set(v.filter(validId))] : [];
+
+/** null for anything else. A value its row does not take reads as the row's default, as in the settings. */
+function lookOf(v: unknown): DanceLook | null {
+  return isObject(v) && Object.entries(v).every(([row, x]) => oneOf(DANCE_LOOK, row) && ['boolean', 'number', 'string'].includes(typeof x)) ? v as DanceLook : null;
+}
+
+const pair = (v: unknown): v is [number, number] => Array.isArray(v) && v.length === 2 && v.every(finite);
+
+/** In the ranges of C3's dance_view.json; null for anything else. */
+function viewOf(v: unknown): DanceView | null {
+  if (!isObject(v) || !oneOf(DANCE_SHOTS, v.shot) || ![v.fov, v.turn, v.tilt, v.zoom, v.aspect].every(finite) || !pair(v.pan)) return null;
+  const { shot, fov, turn, tilt, zoom, aspect, pan } = v as unknown as DanceView;
+  return { shot, fov: clamp(fov, DANCE_FOV.min, DANCE_FOV.max), turn: turn % 360, tilt: clamp(tilt, -80, 80), zoom: clamp(zoom, 0.1, 2),
+    pan: [clamp(pan[0], -4, 4), clamp(pan[1], -4, 4)], aspect: clamp(aspect, 0.05, 20) };
+}
+
+const byDance = <T>(v: unknown, of: (x: unknown) => T | null): Record<string, T> =>
+  Object.fromEntries(Object.entries(isObject(v) ? v : {}).flatMap(([id, x]) => { const own = validId(id) ? of(x) : null; return own === null ? [] : [[id, own]]; }));
+
+/** A dance's look by config key, to go over config.json's values. */
+export const lookConfig = (look: DanceLook | null | undefined): Record<string, SettingValue> =>
+  Object.fromEntries(Object.entries(look ?? {}).map(([row, v]) => [rowById(row)!.key, v]));
 
 export function savedDances(config: Record<string, unknown>): SavedDances {
   const q = isObject(config.motion_playlist) ? config.motion_playlist : {};
@@ -24,7 +48,8 @@ export function savedDances(config: Record<string, unknown>): SavedDances {
     if (validId(id) && finite(at)) played[id] = at;
   }
   return { shelf: { queue: savedIds(q.items), from: motionID(q.from), loop: oneOf(DANCE_LOOPS, q.loop) ? q.loop : EMPTY_SHELF.loop,
-    speed: isSpeed(q.speed) ? q.speed : EMPTY_SHELF.speed, countIn: isCountIn(q.count_in) ? q.count_in : EMPTY_SHELF.countIn, favorites: savedIds(own.favorites), lists }, played };
+    speed: isSpeed(q.speed) ? q.speed : EMPTY_SHELF.speed, countIn: isCountIn(q.count_in) ? q.count_in : EMPTY_SHELF.countIn, favorites: savedIds(own.favorites), lists,
+    looks: byDance(own.looks, lookOf), views: byDance(own.views, viewOf) }, played };
 }
 
 function invalid(): never { throw new BridgeFailure('invalid_args', 'dance queue or list'); }
@@ -32,6 +57,10 @@ function invalid(): never { throw new BridgeFailure('invalid_args', 'dance queue
 const id = (v: unknown): string => motionID(v) ?? invalid();
 const optionalId = (v: unknown) => v === null ? null : id(v);
 const name = (v: unknown) => motionTitle(v) ?? invalid();
+/** `of` of it, null for null. */
+const ownArg = <T>(v: unknown, of: (x: unknown) => T | null): T | null => v === null ? null : of(v) ?? invalid();
+export const danceLookArg = (v: unknown): DanceLook | null => ownArg(v, lookOf);
+export const danceViewArg = (v: unknown): DanceView | null => ownArg(v, viewOf);
 const ids = (v: unknown): string[] => Array.isArray(v) ? v.map(id) : invalid();
 
 export function danceChangeArg(c: unknown): DancesChange {
@@ -49,6 +78,8 @@ export function danceChangeArg(c: unknown): DancesChange {
     case 'speed': return isSpeed(c.speed) ? { op: c.op, speed: c.speed } : invalid();
     case 'countIn': return isCountIn(c.seconds) ? { op: c.op, seconds: c.seconds } : invalid();
     case 'left': return c.count === null || (Number.isInteger(c.count) && (c.count as number) >= 1 && (c.count as number) <= LEFT_MAX) ? { op: c.op, count: c.count as number | null } : invalid();
+    case 'look': return { op: c.op, id: id(c.id), look: danceLookArg(c.look) };
+    case 'view': return { op: c.op, id: id(c.id), view: danceViewArg(c.view) };
     case 'restore': {
       if (!isObject(c.shelf)) invalid();
       const restore: DancesChange = { op: c.op, shelf: {} };

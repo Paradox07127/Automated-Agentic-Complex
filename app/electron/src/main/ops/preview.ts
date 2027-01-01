@@ -1,8 +1,10 @@
 // `avatar.preview.*`: the character page's live preview.
+import { DANCE_FOV, DANCE_SHOTS } from '../../../../../protocol/ui-bridge/dances.mts';
 import { asObject, clamp } from '../../../../../protocol/ui-bridge/values.mts';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
-import { finite, isObject, utf8Bytes } from '../../common/json.ts';
+import { finite, isObject, oneOf, utf8Bytes } from '../../common/json.ts';
+import { danceLookArg } from '../../common/dances.ts';
 import { playControlArg } from '../../common/play-control.ts';
 import type { GeneratedFiles } from '../preview/controller.ts';
 import type { CameraView } from '../preview/session.ts';
@@ -73,12 +75,18 @@ export function previewOps(ctx: OpsContext): PageOps {
       });
     },
     'avatar.preview.view': ([v]) => {
-      const { turn, zoom, tilt = 0, pan = [0, 0], frame = [0, 0, 1, 1], silhouette = 0, free = false } = asObject(v) ?? {};
-      if (!finite(turn) || !finite(zoom) || !finite(tilt) || !finite(silhouette) || !numbers(pan, 2) || !numbers(frame, 4) || !inside(frame) || typeof free !== 'boolean') {
-        throw new BridgeFailure('invalid_args', '{turn, tilt?, zoom, pan?: [x, y], frame?: [x, y, w, h] inside 0–1, silhouette?, free?: boolean}: finite numbers');
+      const { turn, zoom, tilt = 0, pan = [0, 0], frame = [0, 0, 1, 1], silhouette = 0, free = false,
+        shot = 'full', fov = DANCE_FOV.rest, aspect = 0 } = asObject(v) ?? {};
+      if (!finite(turn) || !finite(zoom) || !finite(tilt) || !finite(silhouette) || !numbers(pan, 2) || !numbers(frame, 4) || !inside(frame) || typeof free !== 'boolean'
+        || !oneOf(DANCE_SHOTS, shot) || !finite(fov) || !finite(aspect)) {
+        throw new BridgeFailure('invalid_args', '{turn, tilt?, zoom, pan?: [x, y], frame?: [x, y, w, h] inside 0–1, silhouette?, free?: boolean, shot?: full | half | close, fov?, aspect?}: finite numbers');
       }
       host('avatar.preview.view').view({ turn, tilt: clamp(tilt, -80, 80), zoom: clamp(zoom, 0.1, 2), pan: pan as CameraView['pan'], frame: frame as CameraView['frame'],
-        silhouette: clamp(silhouette, 0, 1), free });
+        silhouette: clamp(silhouette, 0, 1), free, shot, fov: clamp(fov, DANCE_FOV.min, DANCE_FOV.max), aspect });
+      return null;
+    },
+    'avatar.preview.look': ([values]) => {
+      host('avatar.preview.look').tryLook(danceLookArg(values));
       return null;
     },
   };

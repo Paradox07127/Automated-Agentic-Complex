@@ -56,6 +56,7 @@
   inset: 0 var(--beside) var(--foot) 0;
   z-index: 1;
   overflow: hidden;
+  container: stage / inline-size;
 }
 
 .load {
@@ -78,19 +79,24 @@
   cursor: grabbing;
 }
 
-/* At the foot of the picture, clear of the key in its corner. */
+/* She dances on the desktop: a drag on the empty stage would turn nothing. */
+.stage[data-desk] .grip {
+  pointer-events: none;
+}
+
+/* Over the keys at the foot of the picture (StageKeys.module.css). */
 .lyrics {
   position: absolute;
-  inset: auto 56px 18px;
+  inset: auto 24px 52px;
   font-size: 18px;
   pointer-events: none;
 }
 
-.reset {
-  position: absolute;
-  right: 12px;
-  bottom: 18px;
-  display: flex;
+/* Two rows of keys. */
+@container stage (max-width: 620px) {
+  .lyrics {
+    bottom: 84px;
+  }
 }
 
 /* The desktop plays the dance: the preview has stopped. */
@@ -141,6 +147,21 @@
   flex-direction: column;
   width: var(--list);
   min-height: 0;
+}
+
+.list > [data-stub='GameSeg'] {
+  flex: none;
+  align-self: flex-start;
+  margin-bottom: var(--ef-sp-8);
+}
+
+.shelf {
+  flex: 1;
+  min-height: 0;
+}
+
+.shelf[hidden] {
+  display: none;
 }
 
 .why {

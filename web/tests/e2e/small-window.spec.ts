@@ -151,6 +151,12 @@ for (const lang of ['zh-Hans', 'en', 'ja'])
     });
     expect(await crossed('[data-preview-stage], [data-pane="mmd"], [data-page="mmd"] > nav, [data-page="mmd"] > section[data-source]')).toEqual([]);
     expect(await crossed('[data-page="mmd"] > section[data-source] :is(button, [data-stub="Slider"])')).toEqual([]);
+    expect(await crossed('[data-stage-keys] > *, [data-pane="mmd"]'), 'the view keys on the stage').toEqual([]);
+    for (const at of [1, 2, 0]) {
+      await page.locator('[data-pane="mmd"] [role="radio"]').nth(at).click();
+      expect(await sideways(page), `panel ${at}`).toEqual([]);
+      expect(await cramped(page, '[data-page="mmd"] [role="radio"]'), `panel ${at}`).toEqual([]);
+    }
     const cut = await page.locator('[data-page="mmd"] :is(nav, section[data-source]) :is(button, [data-label])').evaluateAll((all) =>
       all.filter((e) => e.scrollWidth > e.clientWidth + 1 && !/とても長い/.test(e.textContent!)).map((e) => e.textContent));
     expect(cut, 'words cut').toEqual([]);

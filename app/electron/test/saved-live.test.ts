@@ -7,7 +7,7 @@ import { sendLiveRender } from '../src/main/renderer/saved.ts';
 function setup() {
   const renders: Record<string, unknown>[] = [], results: ((r: CommandResult) => void)[] = [];
   const state = { sent: true, restarts: 0 };
-  const link = { sendSetRender: (payload: Record<string, unknown>, onResult?: (r: CommandResult) => void) => {
+  const link = { danceLook: {} as Record<string, unknown>, sendSetRender: (payload: Record<string, unknown>, onResult?: (r: CommandResult) => void) => {
     renders.push(payload);
     results.push(onResult!);
     return state.sent;

@@ -369,13 +369,23 @@ export interface C2a {
     type: 'control_action';
     req: number;
     play_id: string;
-    op: 'pause' | 'resume' | 'seek' | 'rate' | 'loop' | 'shift' | 'camera';
+    op: 'pause' | 'resume' | 'seek' | 'rate' | 'loop' | 'shift' | 'camera' | 'view';
     at_s?: number;
     rate?: number;
     from_s?: number;
     to_s?: number;
     by_s?: number;
     on?: boolean;
+    view?: {
+      shot: 'full' | 'half' | 'close';
+      fov: number;
+      turn: number;
+      tilt: number;
+      zoom: number;
+      pan_x: number;
+      pan_y: number;
+      aspect: number;
+    };
   };
   covered: {
     v: 1;
@@ -433,6 +443,16 @@ export interface C2a {
     dance?: string;
     at_s?: number;
     paused?: boolean;
+    view?: {
+      shot: 'full' | 'half' | 'close';
+      fov: number;
+      turn: number;
+      tilt: number;
+      zoom: number;
+      pan_x: number;
+      pan_y: number;
+      aspect: number;
+    };
   };
   play_chain: { v: 1; type: 'play_chain'; req: number; play_id: string; character: string; start: string; speed?: number };
   point_at: {

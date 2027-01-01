@@ -1,6 +1,8 @@
 // The motion side of the pages' bridge that the pages and the shell both spell out: generation's prompt limit, the import
 // formats, the play speeds and the player's keys, the length of a name, the MMD library's scan, plan and bake, and the import running now.
 
+import type { DanceView } from './dances.mts';
+
 /** `motion.tryGenerate`'s prompt limit in characters: agentd's performer.PROMPT_MAX. */
 export const MOTION_PROMPT_MAX = 300;
 
@@ -25,6 +27,8 @@ export const nameOk = (name: string): boolean => {
  *  it until null; `shift` brings the music so much earlier than it was. */
 export type PlayControl = { op: 'pause' } | { op: 'resume' } | { op: 'seek'; at: number } | { op: 'rate'; rate: number }
   | { op: 'loop'; part: [from: number, to: number] | null } | { op: 'shift'; by: number };
+/** Of the dance on the desktop: also through its own camera or not, or anew through the one that goes with her, null as at rest. */
+export type StageControl = PlayControl | { op: 'camera'; on: boolean } | { op: 'view'; view: DanceView | null };
 
 /** The loudest a dance's vocal is mixed over its music; 1 is as its file has it. */
 export const VOCAL_VOLUME_MAX = 4;

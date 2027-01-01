@@ -1,6 +1,7 @@
 // The Companion's end of C3: on macOS it listens on <support>/run/avatar.sock and the renderer connects; on Windows it dials
 // the named pipe the renderer creates, while a renderer process runs. One connection at a time.
-import type { PlayControl } from '../../../../../protocol/ui-bridge/motion.mts';
+import { DANCE_FOV, type DanceView } from '../../../../../protocol/ui-bridge/dances.mts';
+import type { StageControl } from '../../../../../protocol/ui-bridge/motion.mts';
 import { chmodSync, lstatSync, mkdirSync, rmSync } from 'node:fs';
 import { createServer, connect, type Server, type Socket } from 'node:net';
 import { dirname } from 'node:path';
@@ -12,6 +13,7 @@ import {
   type ReactionTrigger, SPEECH_CANCEL_REASONS, TERMINAL_BEHAVIOR_PHASES,
   fpsTier, MAX_LINE, type Stats, type UserFps, Watchdog,
 } from '../../common/c3.ts';
+import type { SettingValue } from '../../common/settings.ts';
 import type { PictureEffects } from '../../common/camera-model.ts';
 import { type A2c, type A2cMessage, a2cProblem, type C2a, type C2aMessage, isA2c } from '../../common/c3.generated.ts';
 import { type AppearanceOption, type LayerOption, MODEL_LOOK, type ModReceipt, type ModValues, packageSettings } from '../../common/looks.ts';
@@ -124,7 +126,8 @@ type TouchSettings = Omit<C2a['touch_settings'], 'v' | 'type'>;
 /** The `ack` of a command, or `timeout` / `disconnected`. */
 export type CommandResult = { ok: true } | { ok: false; reason: string };
 /** `camera`: whether a dance is seen through its own camera; the page saves it (`mmd.setMedia`) instead of asking for it. */
-type StageControl = PlayControl | { op: 'camera'; on: boolean };
+const viewLine = ({ pan: [pan_x, pan_y], ...view }: DanceView) => ({ ...view, pan_x, pan_y });
+const AT_REST: DanceView = { shot: 'full', fov: DANCE_FOV.rest, turn: 0, tilt: 0, zoom: 1, pan: [0, 0], aspect: 1 };
 const controlFields = (c: StageControl) => {
   switch (c.op) {
     case 'seek': return { op: c.op, at_s: c.at };
@@ -132,6 +135,7 @@ const controlFields = (c: StageControl) => {
     case 'loop': return { op: c.op, ...(c.part && { from_s: c.part[0], to_s: c.part[1] }) };
     case 'shift': return { op: c.op, by_s: c.by };
     case 'camera': return { op: c.op, on: c.on };
+    case 'view': return { op: c.op, view: viewLine(c.view ?? AT_REST) };
     default: return { op: c.op };
   }
 };
@@ -192,6 +196,10 @@ export interface LinkOptions {
   onActionPlayed?(played: Body<A2c['action_played']>): void;
   /** The baked folder of the dance `id`, at once or after its bake, which `signal` gives up; null for an action of her package. */
   dance?(character: string, id: string, signal: AbortSignal): string | Promise<string> | null;
+  /** The place the dance `id` is first seen from; null without one of its own. */
+  danceView?(id: string): DanceView | null;
+  /** The look of the dance `id` by config key; empty without one of its own. */
+  danceLook?(id: string): Record<string, SettingValue>;
   onMotionRequest?(request: Body<A2c['motion_request']>): void;
   onClick?(e: ClickEvent): void;
   /** `reason` is agentd's `/speech/cancel` one. */
@@ -1062,6 +1070,9 @@ export class HostLink {
     return newest !== undefined && newest.baking === null ? newest : this.live ?? newest ?? null;
   }
 
+  /** The look of the dance a frame of hers shows. */
+  get danceLook(): Record<string, SettingValue> { return (this.live && this.options.danceLook?.(this.live.id)) ?? {}; }
+
   private get newest(): SentPlay | undefined { return [...this.sent.values()].at(-1); }
 
   /** Acts on the play shown; resolves on her `ack` ok. */
@@ -1138,7 +1149,8 @@ export class HostLink {
   private sendAction(character: string, id: string, speed: number, loop: boolean, waiter: SentPlay['waiter'], from?: PlayFrom): SentPlay | null {
     if (!this.capabilities.includes('actions')) return null;
     const playId = `e-${process.pid}-${Date.now().toString(36)}-${++this.playCounter}`;
-    const line = { v: 1 as const, type: 'play_action' as const, play_id: playId, character, id, speed, ...(loop && { loop }), ...(from && { at_s: from.at, paused: from.paused }) };
+    const view = this.options.danceView?.(id) ?? null;
+    const line = { v: 1 as const, type: 'play_action' as const, play_id: playId, character, id, speed, ...(loop && { loop }), ...(from && { at_s: from.at, paused: from.paused }), ...(view && { view: viewLine(view) }) };
     const baking = new AbortController();
     const dance = this.options.dance?.(character, id, baking.signal) ?? null;
     if (!(dance instanceof Promise)) return this.sendPlay(playId, id, speed, () => this.send({ ...line, ...(dance !== null && { dance }) }), waiter);

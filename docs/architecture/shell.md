@@ -118,7 +118,9 @@ macOS 上主窗口的角色页的预览由桌面渲染器进程（`MacOS/Agentic
 
 `src/main/ops/avatar.ts` 的 `PlaylistHost` 管播放队列。设置、装包等要求渲染器重启时，它记下正在跳的舞和位置，她回来后用 `play_action` 的 `at_s` 从那里接着放，原来暂停着的带上 `paused`，停在那里不出声；跳着的舞已从队列里删掉也接着放，之后从它原来的位置接着放队列；接着放的舞还没报出位置又重启一次，仍从那里接着放。用户在这期间点了停止、隐藏了她、另放了一支，渲染器没起来，或 60 秒内没回来，就不接着放。渲染器自己崩溃时不接着放，外部智能体让她跳的舞也不接着放：agentd 已经告诉它舞断了。
 
-跳到一半开关舞蹈自带的镜头时，`mmd.setMedia` 同时给桌面和预览发 `camera`，渲染端用 0.8 秒从一个镜头过到另一个。
+跳到一半开关舞蹈自带的镜头时，`mmd.setMedia` 同时告诉桌面和预览：预览收到 `camera`；桌面在打开时收到 `camera`，关掉时收到 `view`，里面是存下的机位，没有存就是正面全身。渲染端用 0.8 秒从一个镜头过到另一个。
+
+按舞记的画面和机位在 `dances` 的存档里（`protocol/ui-bridge/dances.mts` 的 `looks`、`views`）。有自己画面的舞开始时，`src/main/renderer/dance-look.ts` 把它盖在存下的设置上发 `set_render`，跳完发回平常的。机位随 `play_action` 的 `view` 给渲染端，只用在跟着她走的镜头上；跳到一半改机位发 `control_action` 的 `view`；正用着自带镜头的舞不发，画面不动。预览里拖滑杆时，`avatar.preview.look` 把还没存的值盖上去，不写设置。
 
 ## 平台 helper
 

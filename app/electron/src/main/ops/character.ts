@@ -35,7 +35,7 @@ import { LiveFollow } from '../stream/follow.ts';
 import { readCatalogDocument } from '../catalog.ts';
 import { drawn } from '../config.ts';
 import { type Character, type Listed, ownLooks, type Roster } from '../roster.ts';
-import { type AvatarHost, LIBRARY, libraryMotion, MOTION_EDITS, stopDances } from './avatar.ts';
+import { type AvatarHost, LIBRARY, libraryMotion, MOTION_EDITS, seeFromKept, stopDances } from './avatar.ts';
 import type { OpsContext, PageOps } from './context.ts';
 import type { OpAnswer } from '../../common/op-types.ts';
 import type { ImportedMotion, MmdDetail, ModelOrigin, MotionFileResult } from '../../../../../web/src/bridge/protocol.ts';
@@ -1260,7 +1260,8 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
   /** The dance `id` is seen through its own camera or not, in the preview and on the desktop, where it plays there. */
   const seenThroughOwn = (id: string, on: boolean) => {
     ctx.preview?.camera(id, on);
-    if (ctx.avatar.actionProgress?.id === id) ctx.avatar.controlAction({ op: 'camera', on }).catch((e: unknown) => ctx.log(`dances: the camera of ${id} not switched: ${errorText(e)}`));
+    if (!on) seeFromKept(ctx, id);
+    else if (ctx.avatar.actionProgress?.id === id) ctx.avatar.controlAction({ op: 'camera', on }).catch((e: unknown) => ctx.log(`dances: the camera of ${id} not switched: ${errorText(e)}`));
   };
   const danceArg = (value: unknown, op: string) => {
     const id = motionID(value);

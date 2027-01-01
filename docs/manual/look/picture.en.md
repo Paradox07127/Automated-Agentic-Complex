@@ -83,6 +83,8 @@ By default she is drawn as she looks in the game. If you do not like one of the 
 
 For every strength, 100% is the game's look, and the slider can stop at any value.
 
+**Graphics** on the Dance page has some of these rows too, and they are the same settings. Turn on **Only for This Dance** there to give one dance a set of its own: see [Dance](../character/mmd.en.md).
+
 | Setting | Effect | Range |
 | --- | --- | --- |
 | [Outlines](app:settings/render/rnd.line) | The dark lines around her face, hair and clothes | On or off |

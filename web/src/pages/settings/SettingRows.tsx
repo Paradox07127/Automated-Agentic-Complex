@@ -19,7 +19,9 @@ import styles from './SettingRows.module.css';
 
 interface SettingRowsProps {
   n: Native;
-  tab: CharTab;
+  /** Its sections, or `only` these rows, without one. */
+  tab?: CharTab;
+  only?: readonly string[];
   /** Resolves false when the save failed. */
   set: (id: string, v: SettingValue) => void | Promise<boolean>;
   /** Several values of the row `id`. */
@@ -30,6 +32,8 @@ interface SettingRowsProps {
   plain?: boolean;
   /** Puts these rows back to the game's look. */
   toGame?: (ids: string[]) => void;
+  /** Values on the way to the one a slider or ball changes to. */
+  onDrag?: (values: Record<string, SettingValue>) => void;
 }
 
 const visible = (n: Native, id: string) =>
@@ -55,7 +59,7 @@ export const isChanged = (n: Native, id: string) => n.saved[id] !== n.rows[id]?.
 const axisOf = (r: SchemaRow, v: SettingValue | undefined, label: string): OrbitAxis =>
   ({ label, value: Number(v ?? r.default), min: r.min!, max: r.max!, step: r.step!, defaultValue: Number(r.default), format: (x) => valueText(r, x) });
 
-export function SettingRows({ n, tab, set, setMany, pending, lead, plain = false, toGame }: SettingRowsProps) {
+export function SettingRows({ n, tab, set, setMany, pending, lead, plain = false, toGame, only, onDrag }: SettingRowsProps) {
   const { t, i18n } = useTranslation('character');
   const filters = usePhotoFilters();
   // Without the art the page's light stays, whatever is saved.
@@ -114,7 +118,7 @@ export function SettingRows({ n, tab, set, setMany, pending, lead, plain = false
           control={
             <>
               {cost && <Pill title={t('renderLoad.impactTip', { what: cost })}>{cost}</Pill>}
-              <RowControl row={r} value={value} disabled={held} disabledReason={why} onChange={save} />
+              <RowControl row={r} value={value} disabled={held} disabledReason={why} onChange={save} onDrag={onDrag && ((v) => onDrag({ [id]: v }))} />
             </>
           }
         />
@@ -142,21 +146,21 @@ export function SettingRows({ n, tab, set, setMany, pending, lead, plain = false
             x={axisOf(yaw, n.saved[p.yaw], t(`rows.${p.text}.yaw`))}
             y={axisOf(pitch, n.saved[p.pitch], t(`rows.${p.text}.pitch`))}
             onChange={(x, y) => setMany(p.yaw, { [p.yaw]: x, [p.pitch]: y }, title)}
+            onDrag={onDrag && ((x, y) => onDrag({ [p.yaw]: x, [p.pitch]: y }))}
           />
         }
       />
     );
   };
 
+  /** The rows `ids`, a pad for each pair of them that has one. */
+  const draw = (ids: readonly string[]) => {
+    const pads = PADS.filter((p) => ids.includes(p.yaw) && ids.includes(p.pitch));
+    return ids.map((id) => (pads.some((p) => p.pitch === id) ? null : pads.some((p) => p.yaw === id) ? pad(pads.find((p) => p.yaw === id)!) : row(id)));
+  };
   const section = (key: string, title: string, all: string[], first?: ReactNode) => {
     const ids = all.filter((id) => shown(id) || offOf(id));
     if (ids.length === 0 && !first) return null;
-    const pads = PADS.filter((p) => ids.includes(p.yaw) && ids.includes(p.pitch));
-    const inPad = new Set(pads.map((p) => p.pitch));
-    const draw = (list: string[]) =>
-      list.map((id) =>
-        pads.some((p) => p.yaw === id) ? pad(pads.find((p) => p.yaw === id)!) : inPad.has(id) ? null : row(id),
-      );
     const customRows = key === CUSTOM_ROWS.section ? ids.filter((id) => id in CUSTOM_ROWS.rows) : [];
     const more = ids.filter((id) => MORE_ROWS.has(id));
     const own = key === 'render/effects' ? ids.filter((id) => isChanged(n, id)) : [];
@@ -176,5 +180,6 @@ export function SettingRows({ n, tab, set, setMany, pending, lead, plain = false
     );
   };
 
+  if (only) return <>{draw(only.filter((id) => visible(n, id) && shown(id)))}</>;
   return <>{CHAR_SECTIONS.filter((s) => s.tab === tab).map((s, i) => section(s.id, s.title(), s.rows.filter((id) => visible(n, id)), i === 0 ? lead : undefined))}</>;
 }

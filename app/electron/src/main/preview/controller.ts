@@ -1,6 +1,7 @@
 // `avatar.preview.*` over the main window's preview.
 import { existsSync } from 'node:fs';
 import type { PlayControl } from '../../../../../protocol/ui-bridge/motion.mts';
+import type { DanceLook } from '../../../../../protocol/ui-bridge/dances.mts';
 import { i18n, sentenceKey } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { knownFailure } from '../../common/agentd.ts';
@@ -16,7 +17,7 @@ import { codeFault, type Fault } from '../../../../../protocol/errors/fault.ts';
 /** A generated clip's files, which agentd may delete at any time. */
 export interface GeneratedFiles { meta: string; keys: string }
 
-export type PreviewView = Pick<WindowPreview, 'place' | 'load' | 'sequence' | 'view' | 'hide' | 'control' | 'camera' | 'setVolume' | 'onReload' | 'packagesChanged'>
+export type PreviewView = Pick<WindowPreview, 'place' | 'load' | 'sequence' | 'view' | 'look' | 'hide' | 'control' | 'camera' | 'setVolume' | 'onReload' | 'packagesChanged'>
   & { readonly progress: EventSource; readonly position: EventSource };
 
 interface PreviewControllerOptions {
@@ -27,7 +28,8 @@ interface PreviewControllerOptions {
   library(character: string): Promise<MotionLibrary | null>;
   /** The character's remembered mod settings by appearance (`avatar.modSettings.*`). */
   modSettings(character: string): Record<string, Record<string, number>>;
-  look(): Record<string, unknown>;
+  /** previewLook, under the look of the dance on the page, null for none, and what the page tries. */
+  look(dance: string | null, tried: DanceLook | null): Record<string, unknown>;
   /** The dance `id` baked for the character, made first when it is not; `signal` gives up the wait. */
   dance(character: string, id: string, signal: AbortSignal): string | Promise<string>;
 }
@@ -70,6 +72,8 @@ export class PreviewController {
   /** The generated clip playing in place of the action, until the page shows another action or revision. */
   private generated: (GeneratedFiles & { character: string; take: number }) | null = null;
   private takes = 0;
+  /** Values the page's sliders are dragged to, not saved yet. */
+  private tried: DanceLook | null = null;
   /** Ends the wait for the dance the last load shows. */
   private making: AbortController | null = null;
 
@@ -150,11 +154,22 @@ export class PreviewController {
     const expression = this.expression?.character === id ? this.expression.id : null;
     return this.options.view.load({ package: library.package, overlay: library.overlay, character: library.character, clip, expression,
       appearance: avatar.appearance, request: revision, modSettings: Object.keys(mods).length > 0 ? mods : null,
-      loop: loop && (clip !== null || folder !== null), stage, look: this.options.look(),
+      loop: loop && (clip !== null || folder !== null), stage, look: this.lookOf(shown),
       ...(avatar.hiddenLayers?.length ? { hiddenLayers: avatar.hiddenLayers } : {}),
       ...(folder !== null ? { dance: { id: action!, folder } } : {}),
       ...(generated ? { generated } : {}) });
   }
+
+  private lookOf({ stage, action }: Shown) { return this.options.look(stage ? action : null, this.tried); }
+
+  /** Shows her last show as `tried` has it, null as saved, without loading her again. */
+  tryLook(tried: DanceLook | null): void {
+    this.tried = tried;
+    this.lookChanged();
+  }
+
+  /** The look of a dance changed. */
+  lookChanged(): void { if (this.shown !== null && this.placed !== null) this.options.view.look(this.lookOf(this.shown)); }
 
   /** Holds emotion pose `id` (null: none) on her face over her last show; false before the page has shown her. */
   facial(id: string | null): Promise<boolean> {
@@ -186,6 +201,7 @@ export class PreviewController {
     this.request += 1;
     this.placed = null;
     this.latest = null;
+    this.tried = null;
     this.making?.abort();
     this.options.view.hide(serviceEnding);
   }

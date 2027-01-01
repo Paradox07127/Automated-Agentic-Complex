@@ -1,0 +1,23 @@
+/* Over the foot of the picture, the drag on her between them. */
+.keys {
+  position: absolute;
+  inset: auto 12px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ef-sp-6) var(--ef-sp-10);
+  pointer-events: none;
+
+  --plate-seg-track: var(--ef-k-b60);
+}
+
+.keys > * {
+  pointer-events: auto;
+}
+
+.save {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ef-sp-6);
+}

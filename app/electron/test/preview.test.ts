@@ -275,7 +275,7 @@ test('a show asked for while the renderer restarts waits for it, and is live onc
   const s = new PreviewSession<string>({ transport, presenter, log: () => {}, reload: () => reload() });
   const controller = new PreviewController({
     view: {
-      place() {}, load: async (value) => { await s.load(value); return true; }, sequence: async () => {}, view() {}, control() {}, camera() {}, setVolume() {}, packagesChanged() {},
+      place() {}, load: async (value) => { await s.load(value); return true; }, sequence: async () => {}, view() {}, look() {}, control() {}, camera() {}, setVolume() {}, packagesChanged() {},
       hide: () => { presenter.active = false; }, onReload: (f) => { reload = f; }, progress: new PushSource('progress'), position: new PushSource('position'),
     },
     avatar: () => ({ character: 'si', appearance: null }), library: async () => ({ package: '/b.acchar', overlay: null, character: 'si', clips: [] }),

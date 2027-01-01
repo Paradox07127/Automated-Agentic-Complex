@@ -62,6 +62,7 @@
     "avatar.preview.sequence": {"on": ["main"]},
     "avatar.preview.onProgress": {"on": ["main"], "kind": "watch"},
     "avatar.preview.view": {"on": ["main"]},
+    "avatar.preview.look": {"on": ["main"]},
     "avatar.preview.control": {"on": ["main"]},
     "avatar.preview.onPosition": {"on": ["main"], "kind": "watch"},
     "avatar.preview.facial": {"on": ["main"]},
