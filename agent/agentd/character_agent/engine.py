@@ -13,7 +13,7 @@ from character_agent.services.providers import KEYED
 from character_agent.services.settings import RuntimeSettings, engine_defaults, engine_on
 from infra import paths, plugins
 from infra.platform import shell_quote
-from infra.secrets import ModelError
+from infra.secrets import ModelError, saved_key
 from infra.urls import api_url_problem, on_local_network
 
 # The trace format refuses an empty model.
@@ -106,7 +106,7 @@ class Engine:
                 account = now["backends"][now["provider"]]
                 if now["provider"] in ("chatgpt", "pi_catalog"):  # an engine cannot name these: moved, its work would go to her account
                     return
-                keyless = now["provider"] == "compatible" and (behind["auth_source"] == "local_no_auth" or not account.get("api_key"))
+                keyless = now["provider"] == "compatible" and (behind["auth_source"] == "local_no_auth" or not saved_key(account))
                 saved["background"] = {**behind, "provider": now["provider"], "model": behind["model"] or account["model"],
                                        "auth_source": "local_no_auth" if keyless else "api_key"}
                 self.settings.save(saved)
@@ -145,9 +145,9 @@ class Engine:
         backend = self.server.models.snapshot()["backends"].get(provider, {})
         if backend.get("base_url") and api_url_problem(backend["base_url"]):
             raise ValueError("invalid_api_url")
-        if not backend.get("api_key"):
+        if not (key := saved_key(backend)):
             raise ValueError("missing_provider_api_key")
-        return backend["api_key"]
+        return key
 
     def installed_runtimes(self, *, wait=True, selected=None):
         if self.discovery is None:
@@ -498,7 +498,7 @@ class Engine:
         return None
 
     def deepseek_key(self):
-        return self.server.models.snapshot()["backends"]["deepseek"].get("api_key")
+        return saved_key(self.server.models.snapshot()["backends"]["deepseek"])
 
     def _logged_in(self, backend):
         with self._lock:

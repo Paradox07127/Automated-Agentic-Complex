@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import Callable, Optional
 
 from infra import paths
-from infra.secrets import ModelError
+from infra.secrets import ModelError, saved_key
 from infra.urls import api_url_problem
 
 from . import acp_agents, deepseek, pi_config
@@ -116,9 +116,9 @@ def openai_access(integration):
     saved = integration.server.models.snapshot().get("backends", {}).get("openai") or {}
     if saved.get("base_url") and api_url_problem(saved["base_url"]):
         raise ValueError("invalid_api_url")
-    if not saved.get("api_key"):
+    if not (key := saved_key(saved)):
         raise ValueError("missing_provider_api_key")
-    return saved["api_key"], saved["base_url"].rstrip("/") if saved.get("base_url") else None
+    return key, saved["base_url"].rstrip("/") if saved.get("base_url") else None
 
 
 def _codex_session(integration, config, common, definitions):

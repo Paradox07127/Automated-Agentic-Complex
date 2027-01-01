@@ -20,6 +20,7 @@ import httpx
 from fsutil import atomic_write_json
 from infra.local_server import LocalServer
 from infra.secrets import ModelError
+from infra.set_aside import move_aside
 from infra.platform import lock_file, unlock_file
 from infra.tokens import ensure_state_dir, read_token, secret_fd
 
@@ -34,7 +35,7 @@ def read_json(path, default):
         raw = read_token(path)
     except FileNotFoundError:
         return default
-    except (OSError, SystemExit) as error:
+    except OSError as error:
         raise ModelError("credential_permissions") from error
     return json.loads(raw)
 
@@ -48,35 +49,44 @@ class ChatGPTAuth:
         self.refreshing = threading.Lock()
         self.pending = None
         self.error = None
-        self.listener = None
+        self.listener = self.expiry = None
         self.on_change = None
-        fresh ={"host_id": "urn:uuid:" + str(uuid.uuid4()), "active": None, "profiles": {}}
+        self.data = fresh = {"host_id": "urn:uuid:" + str(uuid.uuid4()), "active": None, "profiles": {}}
         try:
-            self.data = fresh
             with self._storage():
-                self._save()
-        except (ModelError, ValueError) as error:
-            self.data = fresh
-            self.error = str(error) if isinstance(error, ModelError) else "settings_unreadable"
+                if self.data is fresh:  # no file yet
+                    self._save()
+        except (ModelError, OSError) as error:
+            self.error = str(error) if isinstance(error, ModelError) else "credential_permissions"
 
     @contextlib.contextmanager
     def _alone(self, suffix):
         """One at a time among the agentd processes sharing this directory."""
         try:
             fd = secret_fd(str(self.path) + suffix, os.O_RDWR | os.O_CREAT)
-        except (OSError, SystemExit) as error:
+        except OSError as error:
             raise ModelError("credential_permissions") from error
         try:
             lock_file(fd)
-            yield
+            try:
+                yield
+            finally:
+                unlock_file(fd)
         finally:
-            unlock_file(fd)
             os.close(fd)
 
     @contextlib.contextmanager
     def _storage(self):
         with self._alone(".lock"):
-            self.data = read_json(self.path, self.data)
+            try:
+                data = read_json(self.path, self.data)
+                if not (isinstance(data, dict) and {"host_id", "active"} <= data.keys() and isinstance(data.get("profiles"), dict)
+                        and all(isinstance(profile, dict) for profile in data["profiles"].values())):
+                    raise ValueError
+            except ValueError:
+                move_aside(self.path)  # the next use starts from the accounts in memory
+                raise ModelError("settings_unreadable") from None
+            self.data = data
             yield
 
     def _save(self):
@@ -87,7 +97,10 @@ class ChatGPTAuth:
         with self.lock:
             profiles = []
             for key, profile in self.data["profiles"].items():
-                connected = self._connected(profile, self._credentials(key))
+                try:
+                    connected = self._connected(profile, self._credentials(key))
+                except ModelError:  # signed in, and the store does not give the tokens: a run on this account says so
+                    connected = "expires_at" in profile
                 profiles.append({"id": key, "email": profile.get("email", ""),
                                  "connected": connected,
                                  "sharing": connected and "chatgpt.tokens.use.direct" in profile.get("scopes", [])})
@@ -120,10 +133,11 @@ class ChatGPTAuth:
                     pass  # callback queries contain credentials
 
                 def do_GET(self):
-                    if urlparse(self.path).path != "/auth/callback":
+                    url = urlparse(self.path)
+                    if url.path != "/auth/callback":
                         self.send_error(404)
                         return
-                    ok = auth.finish(parse_qs(urlparse(self.path).query))
+                    ok = auth.finish(parse_qs(url.query))
                     body = ("Sign-in complete. Return to Agentic Complex." if ok else
                             "Sign-in could not be completed. Return to Agentic Complex settings.").encode()
                     self.send_response(200 if ok else 400)
@@ -134,7 +148,6 @@ class ChatGPTAuth:
                     self.wfile.write(body)
 
             self.listener = LocalServer(("127.0.0.1", 0), Callback)
-            self.listener.daemon_threads = True
             redirect = f"http://127.0.0.1:{self.listener.server_port}/auth/callback"
             state, nonce, verifier = (secrets.token_urlsafe(32) for _ in range(3))
             self.pending = {"id": profile_id, "state": state, "nonce": nonce, "verifier": verifier,
@@ -153,13 +166,18 @@ class ChatGPTAuth:
                 params["login_hint"] = profile["email"]
             listener = self.listener
             threading.Thread(target=listener.serve_forever, daemon=True).start()
-            timer = threading.Timer(180, self._expire, args=(state,))
-            timer.daemon = True
-            timer.start()
-            if not webbrowser.open(ISSUER + "/api/accounts/authorize?" + urlencode(params)):
+            self.expiry = threading.Timer(180, self._expire, args=(state,))
+            self.expiry.daemon = True
+            self.expiry.start()
+            try:
+                if not webbrowser.open(ISSUER + "/api/accounts/authorize?" + urlencode(params)):
+                    raise ModelError("browser_unavailable")
+                return self.state()
+            except Exception as error:
                 self.cancel()
-                raise ModelError("browser_unavailable")
-            return self.state()
+                if isinstance(error, (OSError, webbrowser.Error)):
+                    raise ModelError("browser_unavailable") from error
+                raise
 
     def _expire(self, state):
         with self.lock:
@@ -172,6 +190,8 @@ class ChatGPTAuth:
             self.pending = None
             listener, self.listener = self.listener, None
             if listener:
+                self.expiry.cancel()
+
                 def close():
                     listener.shutdown()
                     listener.server_close()
@@ -210,7 +230,8 @@ class ChatGPTAuth:
     def finish(self, query):
         with self.lock:
             attempt = self.pending
-            if not attempt or not attempt["state"] or not hmac.compare_digest(query.get("state", [""])[0], attempt["state"]):
+            if not attempt or not attempt["state"] or not hmac.compare_digest(
+                    query.get("state", [""])[0].encode(), attempt["state"].encode()):
                 return False  # an unrelated callback must not consume the pending attempt
             attempt["state"] = None  # answered: the page loaded again redeems the code no second time, and it no longer expires
         ident = attempt["id"]
@@ -223,26 +244,24 @@ class ChatGPTAuth:
             if not client_id or client_id == "dynamic_agent_client" or (
                     attempt["client_id"] and client_id != attempt["client_id"]):
                 raise ModelError("invalid_registration")
-            with self.lock, self._storage():
-                self.data["profiles"].setdefault(ident, {})["client_id"] = client_id
-                self._save()
             code = query.get("code", [""])[0]
             if not code:
                 raise ModelError("invalid_registration")
-            tokens = self._token({"grant_type": "authorization_code", "client_id": client_id, "code": code,
-                                  "code_verifier": attempt["verifier"], "redirect_uri": attempt["redirect"],
-                                  "resource": RESOURCE})
+            # An answer without "scope" grants what was asked for.
+            tokens = {"scope": SCOPE, **self._token({
+                "grant_type": "authorization_code", "client_id": client_id, "code": code, "code_verifier": attempt["verifier"],
+                "redirect_uri": attempt["redirect"], "resource": RESOURCE})}
             identity = self._identity(tokens["id_token"], client_id, attempt["nonce"])
             with self.lock, self._storage():
                 if self.pending is not attempt:
                     return False  # canceled during the request: that stands
-                profile = self.data["profiles"][ident]
+                profile = self.data["profiles"].get(ident, {})
                 if profile.get("subject") and (identity["sub"] != profile["subject"] or identity["iss"] != profile["issuer"]):
                     raise ModelError("account_mismatch")
-                updated = dict(profile)
+                updated = {**profile, "client_id": client_id}
                 self._store_tokens(ident, updated, tokens, self._credentials(ident))
                 updated.update(subject=identity["sub"], issuer=identity["iss"], email=identity.get("email", ""))
-                profile.update(updated)
+                self.data["profiles"][ident] = updated
                 self.data["active"] = ident
                 self._save()
                 self.error = None
@@ -263,10 +282,15 @@ class ChatGPTAuth:
         return json.loads(raw) if raw is not None else {}
 
     def _store_tokens(self, profile_id, profile, tokens, previous):
-        if not tokens.get("access_token") or str(tokens.get("token_type", "")).lower() != "bearer":
+        try:
+            scopes = tokens["scope"].split() if "scope" in tokens else profile["scopes"]
+            expires_at = time.time() + int(tokens["expires_in"])
+            usable = tokens["access_token"].strip() and tokens["token_type"].lower() == "bearer"
+        except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
+            usable = False
+        if not usable:
             raise ModelError("invalid_token_response")
-        profile.update(scopes=tokens.get("scope", " ".join(profile.get("scopes", []))).split(),
-                       expires_at=time.time() + float(tokens["expires_in"]))
+        profile.update(scopes=scopes, expires_at=expires_at)
         credentials = {key: tokens.get(key, previous.get(key)) for key in ("access_token", "refresh_token", "id_token")}
         self.secrets.put("chatgpt-" + profile_id, json.dumps(credentials).encode())
         return credentials
@@ -335,13 +359,17 @@ class ChatGPTAuth:
             profile = self.data["profiles"].get(profile_id)
             if profile is None:
                 raise ModelError("unknown_profile")
-            token, client_id = self._credentials(profile_id).get("refresh_token"), profile["client_id"]
+            try:
+                token = self._credentials(profile_id).get("refresh_token")
+                revoked = not token
+            except ModelError:  # it goes from here all the same; nothing can be revoked
+                token, revoked = None, False
+            client_id = profile["client_id"]
             self.secrets.delete("chatgpt-" + profile_id)
             for name in ("expires_at", "scopes"):
                 profile.pop(name, None)
             self.error = None
             self._save()
-        revoked = not token
         if token:
             try:
                 url = httpx.get(ISSUER + "/.well-known/openid-configuration", timeout=15).json()["revocation_endpoint"]

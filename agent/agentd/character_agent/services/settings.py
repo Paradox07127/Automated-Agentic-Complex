@@ -4,7 +4,7 @@ from pathlib import Path
 import threading
 
 from fsutil import atomic_write_json
-from infra.secrets import ModelError
+from infra.secrets import ModelError, saved_key
 from models.model_auth import read_json
 from models.usage import NO_LIMITS
 from infra import proxies
@@ -325,6 +325,6 @@ class RuntimeSettings:
         base_url = config.get("base_url")
         if base_url and api_url_problem(base_url):
             raise ValueError("invalid_api_url")
-        if config.get("api_key"):
-            return config["api_key"]
+        if key := saved_key(config):
+            return key
         raise ValueError("missing_anthropic_api_key")

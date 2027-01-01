@@ -46,3 +46,10 @@ def setting_secret(store, previous, prefix, value):
                 store.delete(unused)
             except (ModelError, OSError) as error:
                 LOG.warning("secrets: an unused credential stayed in the store: %s", type(error).__name__)
+
+
+def saved_key(row):
+    """The key in a provider's row of ModelSettings.snapshot(), None without one. Raises when the store holds one and does not give it."""
+    if error := row.get("key_error"):
+        raise ModelError(error)
+    return row.get("api_key")

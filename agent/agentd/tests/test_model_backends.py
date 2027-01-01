@@ -19,10 +19,10 @@ import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from infra.secrets import MemorySecrets, ModelError
+from infra.secrets import MemorySecrets, ModelError, saved_key
 from fsutil import atomic_write_json
 from models.model_auth import ChatGPTAuth, ISSUER, read_json
-from models.model_backends import ModelSettings
+from models.model_backends import ModelSettings, check_response
 from daemon.agentd_server import AgentdServer
 import support
 from support import give_stores, assert_private, link_file, serve_in_thread
@@ -66,6 +66,15 @@ class CredentialFileTests(unittest.TestCase):
             link_file(self, link, target)
             with self.assertRaisesRegex(ModelError, "credential_permissions"):
                 read_json(link, {})
+
+
+class CheckResponseTests(unittest.TestCase):
+    def test_a_refused_key_is_told_whatever_the_service_puts_in_its_code(self):
+        for code in ("bad", ["bad"], {"bad": 1}):
+            refused = httpx.Response(401, json={"error": {"code": code, "message": "no"}}, request=httpx.Request("GET", "https://m.example/v1"))
+            for signed_in, told in ((False, "credentials_rejected"), (True, "auth_expired")):
+                with self.subTest(code=code, signed_in=signed_in), self.assertRaisesRegex(ModelError, told):
+                    check_response(refused, "key", signed_in)
 
 
 class ModelsTest(unittest.TestCase):
@@ -191,10 +200,73 @@ class ModelsTest(unittest.TestCase):
         backends = reread.public()["backends"]
         self.assertEqual((backends["deepseek"]["has_key"], backends["compatible"]["has_key"]), (True, True))
 
+    def test_a_save_writes_no_defaults_over_a_settings_file_that_opens_again_while_it_is_checked(self):
+        self.config("deepseek")
+        refused, real = iter((True, True)), read_json  # the start and the save's first look
+
+        def read(path, default):
+            if next(refused, False):
+                raise ModelError("credential_permissions")
+            return real(path, default)
+        with patch("models.model_backends.read_json", side_effect=read):
+            loaded = self.reload()
+            with contextlib.suppress(ModelError):
+                loaded.save({"provider": "openai", "model": "gpt-x", "api_key": "other-key"})
+        self.assertTrue(self.reload().public()["backends"]["deepseek"]["has_key"])
+
+    def test_an_entry_put_right_on_disk_works_without_a_restart(self):
+        self.config("compatible")
+        intact = self.settings.path.read_text(encoding="utf-8")
+        stored = json.loads(intact)
+        stored["backends"]["compatible"]["context_window"] = "64000"
+        atomic_write_json(self.settings.path, stored)
+        loaded = self.reload()
+        self.assertEqual(loaded.public()["error"], "settings_unreadable")
+        self.settings.path.write_text(intact, encoding="utf-8")
+        self.assertEqual((loaded.connection()[0], loaded.public()["error"]), ("compatible", None))
+
+    def test_the_settings_in_use_stay_while_a_file_with_a_damaged_entry_cannot_be_opened(self):
+        self.settings.save({"provider": "openai", "model": "m", "api_key": "dummy-key"})
+        stored = json.loads(self.settings.path.read_text(encoding="utf-8"))
+        stored["backends"]["anthropic"] = None
+        self.settings.path.write_text(json.dumps(stored), encoding="utf-8")
+        settings = self.reload()
+        with patch("models.model_auth.read_token", side_effect=PermissionError(13, "in use")):
+            provider, _, key = settings.connection()
+        self.assertEqual((provider, key), ("openai", "dummy-key"))
+
+    def test_a_credential_that_does_not_read_stops_only_its_own_provider(self):
+        for provider in ("openai", "anthropic"):
+            self.settings.save({"provider": provider, "model": "m", "api_key": "dummy-" + provider})
+        damaged = [self.settings.data["backends"]["openai"]["key_refs"]["openai"], "chatgpt-old"]
+        self.settings.auth.data["profiles"]["old"] = {"client_id": "c", "expires_at": 0, "scopes": []}
+        self.settings.auth._save()
+        read = self.settings.secrets.get
+
+        def get(name):
+            if name in damaged:
+                raise ModelError("secret_store_unavailable")
+            return read(name)
+        with patch.object(self.settings.secrets, "get", side_effect=get):
+            self.assertEqual(self.settings.connection()[2], "dummy-anthropic")
+            self.assertEqual(saved_key(self.settings.snapshot()["backends"]["anthropic"]), "dummy-anthropic")
+            public = self.settings.save({"provider": "anthropic", "model": "other"})
+            self.assertEqual([public["backends"][name]["has_key"] for name in ("openai", "anthropic", "deepseek")], [True, True, False])
+            self.assertEqual([row["connected"] for row in public["chatgpt"]["profiles"]], [True])
+            self.assertNotIn("key_error", json.dumps(public))
+            self.settings.save({"provider": "openai", "model": "m"})
+            for needs in (self.settings.connection, lambda: saved_key(self.settings.snapshot()["backends"]["openai"])):
+                with self.assertRaisesRegex(ModelError, "secret_store_unavailable"):
+                    needs()
+            self.assertEqual(self.settings.auth.logout("old"), {"revoked": False})
+            self.assertFalse(self.settings.auth.state()["profiles"][0]["connected"])
+            self.settings.save({"provider": "openai", "api_key": "dummy-again"})
+            self.assertEqual(self.settings.connection()[2], "dummy-again")
+
     def test_a_save_while_the_settings_file_is_past_reading_keeps_it_aside_and_writes_only_this_save(self):
         self.config("deepseek")
         # Cut short, and no settings object at all.
-        for n, damaged in enumerate((self.settings.path.read_bytes()[:-3], b"[1, 2]"), 1):
+        for n, damaged in enumerate((self.settings.path.read_bytes()[:-3], b"[1, 2]", b"null"), 1):
             with self.subTest(damaged=damaged):
                 self.settings.path.write_bytes(damaged)
                 self.reload().save({"provider": "openai", "model": "gpt-x", "api_key": "other-key"})
@@ -500,6 +572,14 @@ class AuthTest(unittest.TestCase):
         host = self.auth.data["host_id"]
         self.assertEqual(ChatGPTAuth(self.tmp.name, MemorySecrets()).data["host_id"], host)
 
+    def test_a_sign_in_that_does_not_start_leaves_none_waiting(self):
+        for broken, told in ((patch("models.model_auth.webbrowser.open", side_effect=OSError("no launcher")), "browser_unavailable"),
+                             (patch.object(self.auth, "state", side_effect=ModelError("credential_permissions")), "credential_permissions")):
+            with self.subTest(told=told):
+                with broken, self.assertRaisesRegex(ModelError, told):
+                    self.auth.start()
+                self.assertEqual((self.auth.pending, self.auth.listener), (None, None))
+
     def test_identity_only_cannot_infer_and_account_mismatch_keeps_tokens(self):
         self.assertTrue(self.finish(scope="openid email"))
         selected = self.auth.data["active"]
@@ -600,6 +680,47 @@ class AuthTest(unittest.TestCase):
                 lambda: self.auth.logout(profile["id"]), lambda: self.auth.state()["profiles"][0]["connected"],
                 httpx.Response(503)), ([{"revoked": False}], [False]))
 
+    def test_a_callback_with_a_state_in_other_letters_is_another_pages(self):
+        self.auth.start()
+        self.assertFalse(self.auth.finish({"state": ["\u72b6\u6001"], "code": ["code"]}))
+        self.assertIsNotNone(self.auth.pending)
+
+    def test_a_token_answer_that_is_not_one_is_refused_and_the_saved_account_stays(self):
+        active = self.expire()
+        whole = self.tokens()
+        for answer in ([whole], {**whole, "access_token": 5}, {**whole, "scope": None}, {**whole, "expires_in": "NaN"},
+                       {**whole, "token_type": None}, {key: whole[key] for key in whole if key != "expires_in"}):
+            with self.subTest(answer=answer), patch("httpx.post", return_value=httpx.Response(200, json=answer)):
+                with self.assertRaisesRegex(ModelError, "invalid_token_response"):
+                    self.auth.access_token()
+                self.assertEqual(self.auth._credentials(active)["access_token"], "access")
+
+    def test_an_answer_that_names_no_scope_grants_what_was_asked_for(self):
+        self.auth.start()
+        attempt, answer = dict(self.auth.pending), self.tokens()
+        del answer["scope"]
+        with patch.object(self.auth, "_token", return_value=answer), patch.object(self.auth, "_identity", return_value=self.identity()):
+            self.assertTrue(self.auth.finish({"state": [attempt["state"]], "code": ["code"], "client_id": ["issued-client"]}))
+        self.assertEqual(self.auth.access_token(), "access")
+
+    def test_a_damaged_account_file_is_kept_aside_and_signing_in_works_again(self):
+        for n, damaged in enumerate((b"{", b"null", b"{}", b'{"host_id": "h", "active": null, "profiles": [1]}'), 1):
+            with self.subTest(damaged=damaged):
+                self.auth.path.write_bytes(damaged)
+                self.auth = ChatGPTAuth(self.tmp.name, MemorySecrets()); self.addCleanup(self.auth.cancel)
+                self.assertEqual(self.auth.state()["error"], "settings_unreadable")
+                aside = self.auth.path.with_name("chatgpt-auth.json.unreadable" + ("" if n == 1 else f"-{n}"))
+                self.assertEqual(aside.read_bytes(), damaged)
+                self.assertTrue(self.finish())
+                self.assertEqual((self.auth.state()["error"], self.auth.access_token()), (None, "access"))
+
+    def test_a_disk_that_takes_no_write_stops_no_start_and_signs_nobody_out(self):
+        self.assertTrue(self.finish())
+        with patch("models.model_auth.atomic_write_json", side_effect=OSError(28, "No space left on device")):
+            self.assertTrue(ChatGPTAuth(self.tmp.name, self.auth.secrets).state()["profiles"][0]["connected"])
+            self.auth.path.unlink()
+            self.assertEqual(ChatGPTAuth(self.tmp.name, self.auth.secrets).state()["profiles"], [])
+
     def test_a_sign_in_canceled_during_its_request_connects_nothing_and_leaves_the_next_one_alone(self):
         self.auth.start()
         callback = {"state": [self.auth.pending["state"]], "code": ["code"], "client_id": ["issued-client"]}
@@ -614,7 +735,7 @@ class AuthTest(unittest.TestCase):
                 self.assertEqual((done, len(seen)), ([False], 1))
                 self.assertIs(self.auth.pending, seen[0])
                 state = self.auth.state()
-                self.assertEqual((state["active"], state["error"], any(p["connected"] for p in state["profiles"])), (None, None, False))
+                self.assertEqual((state["active"], state["error"], state["profiles"]), (None, None, []))
                 callback["state"] = [self.auth.pending["state"]]
 
     def test_an_account_whose_refresh_is_refused_is_signed_out_and_one_without_a_network_is_not(self):

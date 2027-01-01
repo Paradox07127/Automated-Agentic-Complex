@@ -17,7 +17,7 @@ from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra import plugins  # noqa: E402
 from live import provider  # noqa: E402
 from live.credential import LiveCredential  # noqa: E402
-from infra.secrets import MemorySecrets  # noqa: E402
+from infra.secrets import MemorySecrets, ModelError  # noqa: E402
 from models.model_backends import ModelSettings  # noqa: E402
 from live_support import Talk, until  # noqa: E402
 
@@ -201,6 +201,26 @@ class LiveRoutesTest(unittest.TestCase):
         until(lambda: self.opened[-1].closed)
         self.assertEqual(self.request("GET", "/live/key"), (200, none))
         self.assertFalse(self.secrets._values)
+
+    def test_a_key_that_does_not_read_stops_no_save_of_the_model_settings(self):
+        models = self.server.models = ModelSettings(self.config.parent, self.secrets)
+        self.server.live_key = LiveCredential(self.config.parent, self.secrets, models.openai_key)
+        read = self.secrets.get
+        for own in (False, True):
+            with self.subTest(own=own):
+                models.save({"provider": "openai", "api_key": "lost-key"})
+                if own:
+                    self.server.live_key.save("lost-own")
+                damaged = set(self.secrets._values)
+
+                def get(name):
+                    if name in damaged:
+                        raise ModelError("secret_store_unavailable")
+                    return read(name)
+                with patch.object(self.secrets, "get", side_effect=get):
+                    for body in ({"provider": "deepseek", "api_key": "other-key"}, {"provider": "openai", "api_key": "new-key"}):
+                        self.assertEqual(self.request("POST", "/model/settings", body)[0], 200)
+                    self.assertEqual(models.openai_key(), "new-key")
 
     def test_the_models_to_pick_are_those_of_each_account_and_one_without_any_says_why(self):
         self.server.live_key.save("sk")

@@ -48,11 +48,16 @@ class SettingsMixin:
     @_model_route
     def _model_settings_post(self, models, body):
         before, live = models.snapshot(), self.server.live_key
-        key = live and live.read()
+
+        def live_key():
+            try: return live and live.read()
+            except ModelError: return None  # damaged: it stops no save, which may bring a new one
+
+        key = live_key()
         result = models.save(body)
         if body["provider"] == "compatible" and "model" in body and models.read_abilities():
             result = models.public()
-        if live and live.read() != key:
+        if live_key() != key:
             self.server.live.stop("key_changed")
         agent = self.server.character_agent
         after = models.snapshot()

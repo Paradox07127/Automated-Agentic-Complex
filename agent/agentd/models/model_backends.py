@@ -31,7 +31,7 @@ ABILITIES = ("supports_images", "context_window", "reasoning")
 # key_url: the address the key was saved for; key_urls: {provider of Pi: the addresses it had then}.
 PRIVATE = ("key_refs", "key_url", "key_urls", "chosen", "abilities_url")
 MIN_WINDOW = 16384  # tokens: her persona and the descriptions of her tools fit
-LIMITS = {"subscription_sharing_usage_limit_exceeded", "subscription_sharing_usage_unavailable"}
+LIMITS = ("subscription_sharing_usage_limit_exceeded", "subscription_sharing_usage_unavailable")
 
 
 def check_response(response, key, signed_in):
@@ -45,12 +45,10 @@ def check_response(response, key, signed_in):
         pass
     if code in LIMITS:
         raise ModelError(code, detail)
-    found = classify_failure(response.text, status=response.status_code)["code"]
-    if found in ("quota_exhausted", "rate_limited", "provider_overloaded"):
+    found = classify_failure(response.text, status=response.status_code, auth_source=None if signed_in else "api_key")["code"]
+    if found in ("quota_exhausted", "rate_limited", "provider_overloaded", "auth_expired", "credentials_rejected"):
         raise ModelError(found, detail)
-    rejected = "auth_expired" if signed_in else "credentials_rejected"
-    raise ModelError({"auth_expired": rejected, "access_denied": "model_access_denied"}.get(
-        found, "model_list_unavailable"), detail)
+    raise ModelError("model_access_denied" if found == "access_denied" else "model_list_unavailable", detail)
 
 
 def _ollama(method, base_url, route, **options):
@@ -88,9 +86,9 @@ def served_window(base_url, model):
 
 
 def _read(path):
-    """The settings file's object, None without a file; ValueError when it is no object of entries."""
-    stored = read_json(path, None)
-    if stored is not None and not (isinstance(stored, dict) and isinstance(stored.get("backends", {}), dict)):
+    """The settings file's object, {} without a file; ValueError when it is no object of entries."""
+    stored = read_json(path, {})
+    if not (isinstance(stored, dict) and isinstance(stored.get("backends", {}), dict)):
         raise ValueError("settings_unreadable")
     return stored
 
@@ -144,39 +142,38 @@ class ModelSettings:
         self.auth = ChatGPTAuth(directory, secrets)
 
     def _load(self):
-        error, stored, broken = None, None, {}
+        error, stored, broken = None, {}, {}
         try:
             stored = _read(self.path)
         except (ModelError, ValueError) as failure:
             error = str(failure) if isinstance(failure, ModelError) else "settings_unreadable"
         defaults = {"provider": "chatgpt", "backends": DEFAULTS}
         data = copy.deepcopy(defaults)
-        if stored is not None:
-            data["provider"] = stored.get("provider", defaults["provider"])
-            if "backends" in stored:
-                for provider, config in data["backends"].items():
-                    fields = (*config, *PRIVATE)
-                    saved = stored["backends"].get(provider, {})
-                    if not isinstance(saved, dict) or not isinstance(saved.get("key_refs", {}), dict) \
-                            or not isinstance(saved.get("key_urls", {}), dict) or any(
-                            field in saved and type(saved[field]) is not type(config[field]) for field in config) or not isinstance(
-                            saved.get("key_url"), (str, type(None))):
-                        broken[provider] = saved
-                        continue
-                    if provider == "compatible":
-                        config["chosen"] = [field for field in ABILITIES if saved.get(field, config[field]) != config[field]]
-                    config.update({field: saved[field] for field in fields if field in saved})
-                    if provider == "compatible":
-                        if config.get("abilities_url", self.llm_url) != self.llm_url:  # another server's are not known yet
-                            _forget_abilities(config)
-                        config["context_window"] = max(config["context_window"], MIN_WINDOW)
-                    if "key_refs" in config:
-                        config["key_refs"] = {slot: ref for slot, ref in config["key_refs"].items()
-                                              if isinstance(ref, str) and ref.startswith("provider-")}
-                        if provider == "compatible" and config["key_refs"]:
-                            config.setdefault("key_url", "")  # a key that names no address goes to none
-            if not isinstance(data["provider"], str) or data["provider"] not in DEFAULTS:
-                data["provider"], error = defaults["provider"], "settings_unreadable"
+        data["provider"] = stored.get("provider", defaults["provider"])
+        if "backends" in stored:
+            for provider, config in data["backends"].items():
+                fields = (*config, *PRIVATE)
+                saved = stored["backends"].get(provider, {})
+                if not isinstance(saved, dict) or not isinstance(saved.get("key_refs", {}), dict) \
+                        or not isinstance(saved.get("key_urls", {}), dict) or any(
+                        field in saved and type(saved[field]) is not type(config[field]) for field in config) or not isinstance(
+                        saved.get("key_url"), (str, type(None))):
+                    broken[provider] = saved
+                    continue
+                if provider == "compatible":
+                    config["chosen"] = [field for field in ABILITIES if saved.get(field, config[field]) != config[field]]
+                config.update({field: saved[field] for field in fields if field in saved})
+                if provider == "compatible":
+                    if config.get("abilities_url", self.llm_url) != self.llm_url:  # another server's are not known yet
+                        _forget_abilities(config)
+                    config["context_window"] = max(config["context_window"], MIN_WINDOW)
+                if "key_refs" in config:
+                    config["key_refs"] = {slot: ref for slot, ref in config["key_refs"].items()
+                                          if isinstance(ref, str) and ref.startswith("provider-")}
+                    if provider == "compatible" and config["key_refs"]:
+                        config.setdefault("key_url", "")  # a key that names no address goes to none
+        if not isinstance(data["provider"], str) or data["provider"] not in DEFAULTS:
+            data["provider"], error = defaults["provider"], "settings_unreadable"
         # A key for these services only ever goes to the service's own address.
         data["backends"]["chatgpt"]["base_url"] = RESOURCE
         data["backends"]["deepseek"]["base_url"] = DEEPSEEK_BASE_URL
@@ -184,10 +181,10 @@ class ModelSettings:
 
     def _recover(self):
         with self.lock:
-            if self.error:
+            if self.error or self.broken:
                 data, error, broken = self._load()
-                if error is None:
-                    self.data, self.error, self.broken = data, None, broken
+                if self.error or error != "credential_permissions":  # else what is in memory is whole but for the broken entries
+                    self.data, self.error, self.broken = data, error, broken
 
     @staticmethod
     def _with_broken(data, broken):
@@ -249,21 +246,24 @@ class ModelSettings:
         return is_loopback(pi_address(user, model or config.get("model")) or config.get("base_url") or "")
 
     def snapshot(self):
+        """The settings with each provider's key as api_key, or key_error when the store does not give it: saved_key() reads the two."""
         with self.lock:
             data = copy.deepcopy(self.data)
             for provider, config in data["backends"].items():
-                key = self._key(provider, config)
+                try:
+                    found = {"api_key": key} if (key := self._key(provider, config)) else {}
+                except ModelError as error:
+                    found = {"key_error": str(error)}
                 for private in PRIVATE:
                     config.pop(private, None)
-                if key:
-                    config["api_key"] = key
+                config.update(found)
             return data
 
     def public(self):
         self._recover()
         data = self.snapshot()
         for config in data["backends"].values():
-            config["has_key"] = bool(config.pop("api_key", None))
+            config["has_key"] = bool(config.pop("api_key", None) or config.pop("key_error", None))
         pi = data["backends"]["pi_catalog"]
         try:
             pi["user_key"] = self.user_key(pi["pi_provider"])
@@ -281,14 +281,8 @@ class ModelSettings:
             "model", "base_url", "reasoning_effort", *ABILITIES))
         self._recover()
         with self.lock:
-            damaged = False
-            if self.error:
-                try:
-                    _read(self.path)
-                except ModelError:
-                    raise ModelError(self.error) from None
-                except ValueError:
-                    damaged = True
+            if self.error == "credential_permissions":
+                raise ModelError(self.error)
             updated = copy.deepcopy(self.data)
             config = updated["backends"][provider]
             if provider == "pi_catalog":
@@ -351,7 +345,7 @@ class ModelSettings:
             if not key_only:
                 updated["provider"] = provider
             ensure_state_dir(self.path.parent)
-            if damaged:
+            if self.error:
                 try:
                     set_aside(self.path)
                 except OSError:
