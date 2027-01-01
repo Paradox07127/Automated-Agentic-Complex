@@ -86,13 +86,14 @@ def public_commit(commit):
                           encoding='utf-8').stdout.strip()
 
 
-def built_from(releases):
-    """{platform: the APP_FIELDS} of the packages in these releases directories, all of one commit."""
+def built_from(version, releases):
+    """{platform: the APP_FIELDS} of the packages of version in these releases directories, all of one commit."""
     apps = {}
     for path in releases:
         receipt = json.loads((Path(path).parent / 'release-receipt.json').read_bytes())
         if not receipt['publish']: raise ValueError(f'{path} is a {"trial" if receipt.get("trial") else "local"} package; publish one packed for publishing')
-        platform = platform_of(channel(path))
+        name = channel(path); platform = platform_of(name); package = f'AgenticComplex-{version}-{name}-full.nupkg'
+        if not (Path(path) / package).is_file(): raise ValueError(f'{path} lacks {package}')
         if platform in apps: raise ValueError(f'two releases for {platform} in one publish')
         apps[platform] = {field: receipt[field] for field in APP_FIELDS}
     if apps: build_commit(apps.values())
@@ -118,11 +119,9 @@ def create_downloads_command(repo):
             '--title', 'Component downloads', '--notes', DOWNLOADS_NOTES]
 
 
-def publish_command(repo, version, releases, commit, notes=None, title=None):
-    """A beta channel among releases makes it a prerelease."""
+def publish_command(repo, version, beta, commit, notes, title=None):
     return ['gh', 'release', 'edit', 'v' + version, '--repo', repo.removeprefix('https://github.com/'), '--draft=false', '--target', commit,
-            *(['--title', title] if title else []), *(['--notes', notes] if notes else []),
-            *([f"--prerelease={str(any(channel(path).endswith('-beta') for path in releases)).lower()}"] if releases else [])]
+            *(['--title', title] if title else []), '--notes', notes, f'--prerelease={str(beta).lower()}']
 
 
 def download_command(name, releases, repo=DEFAULT_REPO):
@@ -142,7 +141,7 @@ def download_previous(vpk, name, releases, env=None):
 
 # The app cuts a mail at these (web/src/pages/inbox/notes.ts). The Japanese part is one comment, so only the app shows it.
 MARKS = {'<!-- mail: … -->': r'<!--\s*mail:', '<!-- lang:zh -->': r'<!--\s*lang:zh\s*-->', '<!-- lang:en -->': r'<!--\s*lang:en\s*-->',
-         '<!-- lang:ja … -->': r'(?ms)<!--\s*lang:ja\s*$.*?^-->'}
+         '<!-- lang:ja … -->': r'(?ms)<!--\s*lang:ja\s*$(?:(?!-->).)*^-->'}
 # Of one language.
 MAX_ENTRIES = 20
 
@@ -153,7 +152,7 @@ def read_notes(notes):
     missing = [mark for mark, pattern in MARKS.items() if not re.search(pattern, text)]
     if missing: raise ValueError(f"{notes} lacks {', '.join(missing)}; nothing was uploaded")
     for part in re.split(r'<!--\s*lang:', text)[1:]:
-        entries = len(re.findall(r'(?m)^[-*] ', part))
+        entries = len(re.findall(r'(?m)^(?:[-*]|\d+\.)\s+\S', part))
         if entries > MAX_ENTRIES: raise ValueError(f'{notes} has {entries} entries in {part[:2]}, more than {MAX_ENTRIES}; nothing was uploaded')
     return text
 
@@ -239,11 +238,11 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
         vpk, env = release.prepare_vpk(ROOT / '.local/cache/velopack')
     gh = os.environ | {'GH_TOKEN': os.environ['VPK_TOKEN']}
     # All built first: a directory without its feed stops the publish before any upload.
-    commands = [upload_command(vpk, repo, version, path) for path in releases]
+    uploads = [upload_command(vpk, repo, version, path) for path in releases]
     names = [channel(path) for path in releases]
     # A beta channel makes the whole release a prerelease, which stable updaters do not see.
     if len({name.endswith('-beta') for name in names}) > 1: raise ValueError('stable and beta releases in one publish: ' + ', '.join(names))
-    apps = built_from(releases)
+    apps = built_from(version, releases)
     if downloads: components = [*components, *(entry for path in releases for entry in sorted((Path(path).parent / 'components').glob('*.json')))]
     for asset in (*map(archive_of, components), *([dmg] if dmg is not None else [])):
         if not Path(asset).is_file(): raise FileNotFoundError(f'{asset} is missing; nothing was uploaded')
@@ -253,7 +252,6 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
             raise ValueError(f'{archive} is not the file {entry} describes; nothing was uploaded')
 
     def gh_run(command):
-        commands.append(command)
         run(command, env=gh, check=True)
 
     def remote(route, query):
@@ -284,14 +282,19 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
                              'its index was not written. Give --new-list only when none was ever published there')
         return {}
 
-    uploads, tag = list(commands), 'v' + version
+    tag = 'v' + version
     with tempfile.TemporaryDirectory() as out:
         # The first run creates the draft.
-        draft = assets(tag) or {}
+        draft = {name for name, state in (assets(tag) or {}).items() if state not in UNFINISHED}
         uploaded = {platform: json.loads(download(tag, APP.format(platform), out).read_bytes())
                     for platform in PLATFORMS.values() if APP.format(platform) in draft}
+        published = uploaded | apps
+        # By the packages: a stable app has a beta feed too.
+        packages = [*draft, *(f'{name}-full.nupkg' for name in names)]
+        stable = any(name.endswith('-stable-full.nupkg') for name in packages)
+        if stable and any(name.endswith('-beta-full.nupkg') for name in packages): raise ValueError(f'the draft {tag} would hold stable and beta packages; nothing was uploaded')
         if publish or apps:
-            commit = build_commit([*uploaded.values(), *apps.values()])
+            commit = build_commit(published.values())
             if missing := release.unpassed(ROOT, commit):
                 raise ValueError(f"{commit[:12]} has not passed {', '.join(missing)}; nothing was uploaded")
         if publish:
@@ -310,16 +313,19 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
             components = not_listed(components, listed, there, lambda name: digest(download(DOWNLOADS_TAG, name, out)))
             if components: listed = component_index.index(components, base_url, out, listed)
         if publish:
-            published = uploaded | apps
             for name in draft:
                 if (feed := re.fullmatch(r'releases\.(.+)\.json', name)) and (platform := platform_of(feed[1])) not in published:
                     raise ValueError(f'the draft has an app for {platform} without its {APP.format(platform)}; upload its packages again')
-            check_downloads(published, listed)
-            beta = not any(feed.endswith('-stable.json') for feed in (*draft, *(f'releases.{name}.json' for name in names)))
+            archives = {*(name for name, state in there.items() if state not in UNFINISHED), *(archive_of(entry).name for entry in components)}
+            check_downloads(published, {key: doc for key, doc in listed.items() if component_index.archive_name(doc) in archives})
             # Beta updaters see every release, stable ones only those that are no prerelease.
             previous = remote('releases?per_page=100', '[.[] | select((.draft | not) and (.tag_name | startswith("v")) and .tag_name != "%s"%s)]'
-                              ' | max_by(.published_at).tag_name // ""' % (tag, '' if beta else ' and (.prerelease | not)'))
+                              ' | max_by(.published_at).tag_name // ""' % (tag, '' if not stable else ' and (.prerelease | not)'))
             body = release_body(text, repo, tag, published, previous)
+            # GitHub puts a dot for a space in a name.
+            files = {*draft, *(file.name for path in releases for file in Path(path).iterdir()), *([Path(dmg).name.replace(' ', '.')] if dmg else [])}
+            if lacking := {*re.findall(rf'/releases/download/{tag}/([^)]+)', body)} - {(shown(name) or (name,))[0] for name in files}:
+                raise ValueError(f"the draft {tag} lacks {', '.join(sorted(lacking))}, which the notes link; nothing was uploaded")
         for command in uploads: run(command, env=os.environ | env, check=True)
         for path in releases:
             name = channel(path)
@@ -348,11 +354,10 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
         for name, address in files.items():
             if as_shown := shown(name):
                 gh_run(['gh', 'api', '-X', 'PATCH', address, '-f', f'name={as_shown[0]}', '-f', f'label={as_shown[1]}', '--silent'])
-        gh_run(publish_command(repo, version, releases, commit, body, title))
+        gh_run(publish_command(repo, version, not stable, commit, body, title))
         # Only the runs up to here read these. Last, so a run that stops before can be repeated.
         for name in (APP.format(platform) for platform in PLATFORMS.values()):
             if name in files: gh_run(['gh', 'release', 'delete-asset', tag, name, '--repo', repo.removeprefix('https://github.com/'), '--yes'])
-    return commands
 
 
 if __name__ == '__main__':

@@ -101,7 +101,9 @@ class PublishGithubTests(unittest.TestCase):
         """<root>/<channel>/releases, a release.py or package_windows.py output's, beside its receipt."""
         path = Path(root) / channel / 'releases'; path.mkdir(parents=True)
         (path.parent / 'release-receipt.json').write_text(json.dumps(dict(commit=commit, publish=publish, accepts=accepts or ACCEPTS, **receipt)), encoding='utf-8')
-        for name in (f'releases.{channel}.json', f'assets.{channel}.json', f'AgenticComplex-{VERSION}-{channel}-full.nupkg'):
+        # The DMG, which --dmg names, stands among them.
+        installers = ('Agentic.Complex.dmg',) if channel.startswith('osx') else (f'AgenticComplex-{channel}-Setup.exe',)
+        for name in (f'releases.{channel}.json', f'AgenticComplex-{VERSION}-{channel}-full.nupkg', f'AgenticComplex-{channel}-Portable.zip', *installers):
             (path / name).write_text('{}', encoding='utf-8')
         return path
 
@@ -329,7 +331,13 @@ class PublishGithubTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, f'the app would find no {missing} for windows-x64 that it can run'):
                     self.publish(github, [], components=components, notes=notes, publish=True)
             self.assertEqual(github.public, [])
-            self.publish(github, [], components=[engine, mocap, motion, table('2')], notes=notes, publish=True)
+            self.publish(github, [], components=[engine, mocap, motion, table('2')])
+            # A listed one whose archive is gone is none either.
+            archive = github.releases[DOWNLOADS].pop('service.mocap-1.0-windows-x64.tar.gz')
+            with self.assertRaisesRegex(ValueError, 'no service.mocap for windows-x64'): self.publish(github, [], notes=notes, publish=True)
+            self.assertEqual(github.public, [])
+            github.releases[DOWNLOADS]['service.mocap-1.0-windows-x64.tar.gz'] = archive
+            self.publish(github, [], notes=notes, publish=True)
             self.assertEqual(github.public, [DRAFT])
 
     def test_a_stable_release_also_carries_its_feed_as_the_beta_feed_and_a_beta_one_does_not(self):
@@ -377,7 +385,10 @@ class PublishGithubTests(unittest.TestCase):
             mac, other = self.releases(tmp, 'osx-arm64-stable'), self.releases(tmp, 'win-x64-stable', commit='d' * 40)
             local = self.releases(Path(tmp) / 'local', 'osx-arm64-stable', publish=False)
             trial = self.releases(Path(tmp) / 'trial', 'win-x64-stable', publish=False, trial=True)
-            for releases, reason in (([mac, other], 'different commits'), ([local], 'is a local package'), ([mac, trial], 'is a trial package')):
+            old = self.releases(Path(tmp) / 'old', 'win-x64-stable')
+            (old / f'AgenticComplex-{VERSION}-win-x64-stable-full.nupkg').rename(old / 'AgenticComplex-0.3.0-20261202.1-win-x64-stable-full.nupkg')
+            for releases, reason in (([mac, other], 'different commits'), ([local], 'is a local package'), ([mac, trial], 'is a trial package'),
+                                     ([mac, old], f'lacks AgenticComplex-{VERSION}-win-x64-stable-full.nupkg')):
                 run = mock.Mock()
                 with self.subTest(reason), mock.patch.dict('os.environ', {'VPK_TOKEN': 't'}), self.assertRaisesRegex(ValueError, reason):
                     publish_github.publish(VERSION, releases, vpk=Path('/tools/vpk'), run=run)
@@ -398,6 +409,28 @@ class PublishGithubTests(unittest.TestCase):
             with mock.patch.dict('os.environ', {'VPK_TOKEN': 't'}), self.assertRaisesRegex(ValueError, 'stable and beta'):
                 publish_github.publish(VERSION, [win, mac], vpk=Path('/tools/vpk'), run=run)
             run.assert_not_called()
+            # Nor does a later run add one kind to a draft of the other.
+            mac_stable = self.releases(tmp, 'osx-arm64-stable')
+            for first, second in ((win, mac), (mac, win), (mac, mac_stable), (mac_stable, mac)):
+                github = GitHub(); self.publish(github, [first], downloads=False); github.uploaded.clear()
+                with self.subTest(f'{first.parent.name}, {second.parent.name}'), self.assertRaisesRegex(ValueError, 'stable and beta'): self.publish(github, [second], downloads=False)
+                self.assertEqual(github.uploaded, [])
+
+    def test_a_draft_is_published_only_with_every_file_its_notes_link(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            notes = Path(tmp) / 'notes.md'; notes.write_text(NOTES, encoding='utf-8')
+            github, mac = GitHub(), self.releases(tmp, 'osx-arm64-stable')
+            self.offered(mac, 'macos-arm64')
+            (mac / 'Agentic.Complex.dmg').unlink()
+            self.publish(github, [mac])
+            with self.assertRaisesRegex(ValueError, 'lacks Agentic.Complex-macOS.dmg'): self.publish(github, [], notes=notes, publish=True)
+            # An asset whose upload was cut is not there.
+            github.releases[DRAFT]['Agentic.Complex.dmg'] = None
+            with self.assertRaisesRegex(ValueError, 'lacks Agentic.Complex-macOS.dmg'): self.publish(github, [], notes=notes, publish=True)
+            self.assertEqual(github.public, [])
+            dmg = Path(tmp) / 'Agentic Complex.dmg'; dmg.write_bytes(b'dmg')
+            self.publish(github, [], notes=notes, publish=True, dmg=dmg)
+            self.assertEqual(github.public, [DRAFT])
 
     def test_the_published_notes_get_the_downloads_of_their_channel_and_the_commits_since_the_last_release(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -421,9 +454,6 @@ class PublishGithubTests(unittest.TestCase):
             for name in ('stable', 'beta'):
                 github, dmg = GitHub(), Path(tmp) / 'Agentic.Complex.dmg'; dmg.write_bytes(b'dmg')
                 mac, win = self.releases(tmp, f'osx-arm64-{name}'), self.releases(tmp, f'win-x64-{name}')
-                for path, kinds in ((mac, ('Portable.zip',)), (win, ('Portable.zip', 'Setup.exe'))):
-                    (path / f'assets.{path.parent.name}.json').unlink()
-                    for kind in kinds: (path / f'AgenticComplex-{path.parent.name}-{kind}').write_bytes(b'x')
                 self.offered(mac, 'macos-arm64'); self.offered(win, 'windows-x64')
                 self.publish(github, [mac], dmg=dmg); self.publish(github, [win])
                 before = set(github.releases[DRAFT])
@@ -441,7 +471,8 @@ class PublishGithubTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             notes = Path(tmp) / 'notes.md'
             for text, reason in ((NOTES.replace('lang:en', ''), 'lang:en'), (NOTES.replace('lang:ja', 'lang:ja -->'), 'lang:ja'),
-                                 (NOTES.replace('- One\n', '- One\n' * 21), '21 entries')):
+                                 (NOTES.replace('lang:ja\n', 'lang:ja\na --> b\n'), 'lang:ja'),
+                                 (NOTES.replace('- One\n', '- One\n' * 21), '21 entries'), (NOTES.replace('- One\n', '1. One\n' * 21), '21 entries')):
                 notes.write_text(text, encoding='utf-8')
                 run = mock.Mock()
                 with self.subTest(reason), mock.patch.dict('os.environ', {'VPK_TOKEN': 't'}), self.assertRaisesRegex(ValueError, reason):
