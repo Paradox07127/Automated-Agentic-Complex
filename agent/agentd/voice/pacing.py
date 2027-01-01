@@ -122,6 +122,10 @@ class Cuts:
         self._give(out, None)
         return out + [(index, bytes(2 * self.frame)) for index in range(self.index + self.begun, len(self.sizes))]
 
+    def kept(self):
+        """Seconds the audio fed so far plays, without the silence left out."""
+        return (self.given + len(self.held)) * FRAME_S / self.frame
+
     def heard_pace(self):
         """The pace of the whole request."""
         return self.sounded[-1] * FRAME_S / sum(self.sizes)

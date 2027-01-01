@@ -444,6 +444,39 @@ class UtteranceTest(unittest.TestCase):
         time.sleep(0.2)
         self.assertEqual(len(tts.bodies), 1)
 
+    def test_silence_also_ends_the_line_before_that_still_plays_to_its_end(self):
+        for texts in ([], ["下一句。"]):
+            with self.subTest(texts=texts):
+                tts, relay, release = self.held(1, segments=2)
+                before, (playing,) = self.spoken(relay, ["上一句还在说。"], interrupt_policy="clause_end")
+                self.assertEqual(self.states(relay, before, 1), ["ready"])
+                relay.receipt(playing, "started", 0, 48000)
+                utterance = relay.begin_utterance("line-2")
+                for text in texts:
+                    relay.add_clause(utterance, text)
+                self.assertTrue(wait_for(lambda: len(tts.bodies) == 1 + len(texts)))
+                self.assertEqual(relay.cancel(immediate=True), playing)
+                self.assertFalse(relay.cancel(immediate=True))
+                release.set()
+
+    def test_silence_names_the_newest_clause_once_its_last_audio_is_out(self):
+        _, relay = self.relay(segments=2)
+        before, (playing,) = self.spoken(relay, ["上一句还在说。"], interrupt_policy="clause_end")
+        self.assertEqual(self.states(relay, before, 1), ["ready"])
+        relay.receipt(playing, "started", 0, 48000)
+        told, go_on = threading.Event(), threading.Event()
+        self.addCleanup(go_on.set)
+        relay.on_event = lambda kind, *_: kind == "speech.finished" and (told.set(), go_on.wait(5))
+        newest = relay.add_clause(relay.begin_utterance("line-2"), "下一句。")
+        self.assertTrue(told.wait(5))
+        cut = []
+        silence = threading.Thread(target=lambda: cut.append(relay.cancel(immediate=True)))
+        silence.start()
+        self.assertTrue(wait_for(lambda: relay._speeches[newest].reason))
+        go_on.set()
+        silence.join(5)
+        self.assertEqual(cut, [newest])
+
 
 RATE = 24000  # Breeze PCM
 
@@ -844,6 +877,34 @@ class BreezePacingTest(unittest.TestCase):
                 engine.synthesize_clause = late
                 self.say(relay, texts)
                 self.assertEqual(relay._utterance.whole, False)
+                self.say(relay, texts)
+                self.assertEqual(relay._utterance.whole, waits)
+
+    def test_automatic_counts_the_wait_she_is_heard_to_make(self):
+        texts = ["嗯，我现在就回来了，", "刚才那个问题，我看了一下，还得再想一想。"]
+        quiet = bytes(2 * 3 * RATE)  # of which a pause keeps LONGEST_FRAMES
+        # the pieces of her second request: (seconds the engine takes, audio)
+        for name, whole, pieces, waits in (
+                ("the silence left out of a pause plays no time", False,
+                 [(0.1, tone(2.0) + quiet), (5.5, tone(2.0))], True),
+                ("a whole reply's short first piece plays once the audio before it is over", True,
+                 [(0.1, tone(0.2)), (1.0, tone(3.0))], False)):
+            with self.subTest(name):
+                relay, engine, now, _ = self.slow_relay(texts, "auto", lambda: 0.1)
+                synthesize = engine.synthesize_clause
+
+                def second(request):
+                    for seconds, pcm in pieces:
+                        now[0] += seconds
+                        yield speech_module.AudioChunk(pcm, RATE)
+                engine.synthesize_clause = lambda request: (
+                    second(request) if request.text == texts[1] else synthesize(request))
+                if whole:
+                    relay._dry.append(True)
+                    self.say(relay, texts, {texts[1]: "worried"})
+                    self.assertEqual(list(relay._dry)[1:], [False, False])
+                    continue
+                self.say(relay, texts)
                 self.say(relay, texts)
                 self.assertEqual(relay._utterance.whole, waits)
 

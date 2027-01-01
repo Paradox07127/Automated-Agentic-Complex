@@ -85,14 +85,13 @@ class _Lateness:
 
     def __init__(self, due=None):
         """due: clock time the audio before the request plays to, None when its first audio is not waited for."""
-        self.seconds, self.due, self.end = 0.0, due, None  # end: clock time the audio that came plays to
+        self.seconds, self.end, self.kept = 0.0, due, 0.0  # end: clock time the audio that came plays to
 
-    def came(self, now, chunk, begun=0.0):
-        """begun: clock time the first audio can play, when that is after now."""
-        if self.end is None:
-            self.seconds, self.end = max(0.0, now - (now if self.due is None else self.due)), max(now, begun)
-        self.seconds = max(self.seconds, now - self.end)
-        self.end = max(self.end, now) + len(chunk.pcm) / 2 / chunk.sample_rate
+    def came(self, now, kept):
+        """kept: seconds all the request's audio so far plays."""
+        if self.end is not None:
+            self.seconds = max(self.seconds, now - self.end)
+        self.end, self.kept = max(self.end or now, now) + kept - self.kept, kept
 
 
 class _Speech:
@@ -153,6 +152,8 @@ class _Out:
 
     def _publish(self, line):
         with self.relay._lock:
+            if line["event"] == "complete":  # with the line: from now on cancel() must name this clause
+                self.speech.total_samples = line["total_samples"]
             if self.speech.speech_id in self.relay._speeches:
                 self.relay.lines.publish(None, line)
 
@@ -180,7 +181,6 @@ class _Out:
             })
         if event == "complete":
             relay.on_event("speech.finished", speech.speech_id, {"total_samples": line["total_samples"]})
-            speech.total_samples = line["total_samples"]
             if self.first_audio is not None:
                 before = speech.after.playback_end if speech.after is not None else None
                 start = self.first_audio if before is None else max(self.first_audio, before)
@@ -620,19 +620,19 @@ class SpeechRelay:
             finished.set()
 
     def cancel(self, reason="client_cancel", immediate=False):
-        """Cancel the latest utterance by its interrupt_policy, or as immediate, else the clause an utterance before
-        still plays to its end: the speech_id cut (True when only clauses still to come were), False when none plays."""
+        """Cancel the latest utterance by its interrupt_policy, or as immediate; then, or when it had nothing left, the
+        clause an utterance before still plays to its end: the speech_id cut (True when only clauses still to come were),
+        False when none plays."""
         with self._cutting() as stopped:
-            if self._utterance is not None:
-                cut = self._cut(self._utterance, reason, stopped, immediate)
-                if cut:
-                    return cut
-            speech = self._current
-            if not self._playing(speech):
-                return False
-            self._stop(speech, reason, stopped)
-            speech.interrupted = True  # after `complete` the avatar host still plays its buffer
-            return speech.speech_id
+            cut = self._utterance is not None and self._cut(self._utterance, reason, stopped, immediate)
+            # The avatar host ends one utterance per speech_id: audio it has whole is told first, the rest by the next cut.
+            if cut and (not immediate or cut is not True and self._speeches[cut].total_samples is not None):
+                return cut
+            for speech in [c for u in self._utterances.values() for c in u.clauses if self._playing(c)]:
+                self._stop(speech, reason, stopped)
+                speech.interrupted = True  # after `complete` the avatar host still plays its buffer
+                cut = speech.speech_id
+            return cut
 
     def close(self):
         """Cuts every line for good, one that plays to its end too: per utterance the speech_ids it had still to play."""
@@ -991,14 +991,12 @@ class SpeechRelay:
             group, failure = [first], _why(e)
         for _ in range(0 if failure else 2):
             try:
-                chunks = self._take(utterance, first, request)
+                chunks, cuts = self._take(utterance, first, request, requests, pace)
             except (EngineError, OSError, ValueError, KeyError) as e:
                 failure = _why(e)
                 continue
             if chunks is None:
                 return
-            cuts = pacing.Cuts([sum(pacing.sounding(r.text) for r in requests)], [0], chunks[0].sample_rate, pace)
-            cuts.feed(b"".join(chunk.pcm for chunk in chunks))
             heard = cuts.heard_pace()
             off = abs(math.log(max(0.01, heard) / pace)) if pace_key in self._paces else 0.0
             if best is None or off < best[0]:
@@ -1021,28 +1019,31 @@ class SpeechRelay:
             self.on_event("speech.off_pace", group[-1].speech_id, {"ratio": round(heard / pace, 2), "clauses": len(group)})
         _remember(self._paces, pace_key, min(2.0, max(0.5, 0.7 * pace + 0.3 * heard)))
 
-    def _take(self, utterance, first, request):
-        """All the engine's chunks for request, None once the clause first was cut."""
+    def _take(self, utterance, first, request, requests, pace):
+        """(all the engine's chunks for request, the Cuts of them as one clause); the chunks None once the clause first
+        was cut. requests, pace: as _requests gave them."""
         # A request after the first is made while PACE_S of audio plays; the first may wait for the model to load.
         late = _Lateness(None if first.after is None else self.clock() + pacing.PACE_S)
         stream = self.engine.synthesize_clause(request)
         with self._lock:
             utterance.making = stream
         try:
-            chunks = []
+            chunks, cuts = [], None
             for chunk in stream if not self._superseded(first) else ():
                 if self._superseded(first):
-                    return None
+                    return None, None
                 if not isinstance(chunk, AudioChunk) or chunks and chunk.sample_rate != chunks[0].sample_rate:
                     raise ValueError("not audio at one rate")
-                late.came(self.clock(), chunk)
+                cuts = cuts or pacing.Cuts([sum(pacing.sounding(r.text) for r in requests)], [0], chunk.sample_rate, pace)
+                cuts.feed(chunk.pcm)
+                late.came(self.clock(), cuts.kept())
                 chunks.append(chunk)
             if self._superseded(first):
-                return None
+                return None, None
             if not chunks:
                 raise EngineError(EMPTY_STREAM)
             self._dry.append(late.seconds > DRY_S)
-            return chunks
+            return chunks, cuts
         finally:
             with self._lock:
                 utterance.making = None
@@ -1108,11 +1109,12 @@ class SpeechRelay:
                     begun = max(came, before or 0)
                 now, last = self.clock(), came
                 came = now
-                late.came(now, item, begun)
                 left = begun + sum(c.sent_samples for c in group) / SAMPLE_RATE - now
                 # The engine's pieces grow, and on a busy machine the next may take twice as long as this one did.
                 # Audio made ahead is all there: where to cut it is decided at its end.
-                going = deliver(cuts.feed(item.pcm, 0.0 if made else pacing.SPARE_S + 2.2 * (now - last) - left))
+                pieces = cuts.feed(item.pcm, 0.0 if made else pacing.SPARE_S + 2.2 * (now - last) - left)
+                late.came(now, cuts.kept())
+                going = deliver(pieces)
                 if not going:
                     break
             if going and cuts is not None and not made:
