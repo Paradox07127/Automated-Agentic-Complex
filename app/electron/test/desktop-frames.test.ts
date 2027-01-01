@@ -418,7 +418,7 @@ test('the large view follows the pointer while no request runs, and stays with t
     try {
       await done.promise;
       assert.deepEqual(events, busy ? [[right, left], [right, left]] : [[right, left], 'view_changed', [left, right]]);
-      assert.deepEqual(requests.map(r => r.tiles.map(t => t.id)), [['two', 'one'], busy ? ['two', 'one'] : ['one', 'two']]);
+      assert.deepEqual([...new Set(requests.map(r => r.tiles.map(t => t.id).join()))], busy ? ['two,one'] : ['two,one', 'one,two']);
       assert.deepEqual(tracks, [['one', 'two']]);
     } finally { stop(); }
   }
@@ -441,7 +441,8 @@ test('the window in front alone shows, on its own display: what is over it is ma
     await done.promise;
     assert.deepEqual(events, [[[right], 42], [[right], 42]]);
     assert.deepEqual(tracks, [['one'], ['two']]);
-    assert.deepEqual(requests.map(r => [r.allowed, r.masks]), [[[target], [over.bounds]], [[menu.bounds, target], [over.bounds]]]);
+    const asked = new Set(requests.map(r => JSON.stringify([r.allowed, r.masks])));
+    assert.deepEqual([...asked].map(r => JSON.parse(r)), [[[target], [over.bounds]], [[menu.bounds, target], [over.bounds]]]);
   } finally { stop(); }
 });
 
@@ -477,6 +478,67 @@ test('sharing one window, a look goes by the window in front now and never shows
     await sent.promise;
     assert.deepEqual([between.requests[0].allowed, between.requests[0].masks], [[target], [letter.bounds]]);
   } finally { stop(); }
+});
+
+test('a picture taken before the window or page in front changed never leaves', async () => {
+  const secret = { ...privateWindow, bounds: target }, display = { id: PUSHED_FEED + '2', bounds: right, points: 1920 };
+  const page = (title: string) => ({ ...foreground, app_id: 'com.google.Chrome', app_name: 'Google Chrome', title });
+  type Fixture = ReturnType<typeof fixture>['h'];
+  const away = { front: { windowId: 43, pid: 11, bundleId: 'secret' } } as AttentionSample;
+  const hide = (h: Fixture) => { h.windows = [secret, foreground]; h.front = away; };
+  // Each: from the view sent first to the one in front again, with the excluded one on the screen between them.
+  const cases: [string, boolean, (h: Fixture, back: () => void) => void][] = [
+    ['a look sees the excluded window', true, (h, back) => { hide(h); setTimeout(back, 150); }],
+    ['it is there only once the picture is taken', true, (h, back) => { h.onDraw = () => { h.onDraw = () => {}; hide(h); setTimeout(back, 50); }; setTimeout(back, 150); }],
+    ...[true, false].map(only => ['a page passed by between two looks', only, (h, back) => { h.windows = [page('Three')]; back(); }] as typeof cases[number]),
+  ];
+  for (const [name, only, change] of cases) {
+    const { h, hub, reader } = fixture(), sent: string[] = [], editor = h.front, first = Promise.withResolvers<void>();
+    let done = first;
+    h.displays = [display];
+    h.windows = [foreground, secret];
+    if (name.includes('page')) {
+      h.rules = parseBlacklist({ domains: ['bank.example'] });
+      h.windows = [page('One')];
+    }
+    const share = hub.share({ side: 2576, only, chosen: () => null, busy: () => true }, async f => { sent.push(f.picture.data); done.resolve(); return true; }, () => {});
+    try {
+      await first.promise;
+      sent.length = 0;
+      done = Promise.withResolvers();
+      const returned = Promise.withResolvers<void>();
+      change(h, () => {
+        if (!name.includes('page')) [h.windows, h.front] = [[foreground, secret], editor];
+        returned.resolve();
+      });
+      const taken = Date.now();
+      h.captured = () => taken;
+      h.data = 'of the excluded one';
+      await returned.promise;
+      await new Promise(resolve => setTimeout(resolve, 220));
+      assert.deepEqual(sent, [], name);
+      h.captured = () => Date.now();
+      h.data = 'of now';
+      reader.drawn!(display.id, Date.now());
+      await done.promise;
+      assert.equal(sent[0], 'of now', name);
+    } finally { share.stop(); }
+  }
+});
+
+test('sharing one window, a small window that keeps changing over it holds no picture back', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });
+  const { h, hub } = fixture(), id = PUSHED_FEED + '2';
+  let sent = 0;
+  h.displays = [{ id, bounds: right, points: 1920 }];
+  const share = hub.share({ side: 2576, only: true, chosen: () => null, busy: () => true }, async () => { sent++; return true; }, () => {});
+  try {
+    for (let n = 0; n < 30; n++) {
+      h.windows = [{ ...foreground, pid: 99, window_id: 88, app_id: 'ime', app_name: 'IME', bounds: { x: 50, y: 60, width: 200 + n * 10, height: 30 } }, foreground];
+      for (let i = 0; i < 20; i++) { t.mock.timers.tick(10); await settle(); }
+    }
+    assert.ok(sent > 20, `${sent} in 6 s`);
+  } finally { share.stop(); }
 });
 
 test('sharing one window, its sheet shows with it at any size, and a larger document centred over it does not', async () => {

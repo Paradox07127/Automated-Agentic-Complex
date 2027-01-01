@@ -120,6 +120,8 @@ interface Snapshot {
   masks: Mask[];
   /** Each refused window whole, left out or not: a crop next to one is refused. */
   whole: Rect[];
+  /** A picture from before the view changed may show what the user excluded, or with `only` another window. */
+  exposed: boolean;
   allowed: Rect[] | undefined;
   /** The refused windows; empty when the front window shows alone, where a menu that opens is no other view. A browser
    *  behind is not among them: its page may be read at any time, and that is no other view. */
@@ -333,8 +335,10 @@ async function snapshot(p: Ports, look: Look, retryCanvas = true): Promise<Snaps
     const { windowId } = windows[i];
     if (!leftOut.includes(windowId)) masks.push(...showing(windows, i, refused).map(r => ({ ...r, windowId })));
   }
+  const exposed = !!only || page !== null && rules.domains.length > 0
+    || refused.some(i => !own.includes(windows[i].pid) && !leftOut.includes(windows[i].windowId));
   const behindPanel = !target && bar !== null && front?.windowId === bar;
-  return { panel: barFocused, behindPanel, masks, whole, allowed: only ? visible : undefined,
+  return { panel: barFocused, behindPanel, exposed, masks, whole, allowed: only ? visible : undefined,
     blocked, refusal, target, windows, shown: may, page, pages: shows,
     front: only && target?.windowId !== sharedFront?.windowId ? null : sharedFront };
 }
@@ -419,7 +423,8 @@ export class FrameHub {
     this.only = o.only;
     this.p.sharing(true);
     let timer: ReturnType<typeof setTimeout> | undefined, next: (() => void) | null = null;
-    let input: { at: number } | null = null, came = false, seen = '';
+    /** `drawn`: the change is on the screen already, and only its picture is still to come. */
+    let input: { at: number; drawn?: boolean } | null = null, came = false, seen = '';
     /** When the last picture of each display was captured. */
     const pushed = new Map<string, number>();
     const pace = () => o.busy() ? BUSY_MS : IDLE_MS;
@@ -469,7 +474,12 @@ export class FrameHub {
       };
       await open(o.only ? [active] : tiles);
       let last = '', covered = '', force = true, refused = '', picked = 'null', sent = false;
-      let canvas = this.p.drawing(), hidden: number | null = null;
+      let canvas = this.p.drawing(), hidden: number | null = null, exposed = o.only, restarted = o.only;
+      /** Nothing of the last view counts for the next picture. */
+      const restart = () => {
+        last = '';
+        force = restarted = true;
+      };
       const pages = new Pages(this.p.helper);
       const desktopSnapshot = async (shown?: ReadonlySet<number>) => {
         const read = () => snapshot(this.p, { current, retained: this.focus, pages, shown, only: o.only, on: this.aside });
@@ -507,10 +517,9 @@ export class FrameHub {
         timer = setTimeout(next, came || due() ? 0 : delay);
       };
       const lost = (reason: string) => {
-        force = true;
         if (reason && reason !== refused) failed(reason);
         else if (last) failed('view_changed');
-        last = '';
+        restart();
         refused = reason;
       };
       const retryAfterPanel = () => {
@@ -529,9 +538,8 @@ export class FrameHub {
           // agentd asked for this change and dropped the old view itself.
           picked = JSON.stringify(chosen);
           this.focus = null;
-          last = '';
           sent = false;
-          force = true;
+          restart();
         }
         this.aside = wanted?.bounds ?? null;
         if (!o.only) active = wanted ?? ((o.busy() && sent ? null : under()) ?? active);
@@ -567,9 +575,12 @@ export class FrameHub {
         const key = viewKey(active.id, before), masks = JSON.stringify([before.masks, before.allowed]);
         if (last && key !== last) {
           failed('view_changed');
-          force = true;
-          last = '';
+          restart();
         }
+        // A picture taken before the view changed can hold what is hidden now.
+        if (restarted && (exposed || before.exposed) && input?.at !== Infinity) input = { at: Date.now(), drawn: true };
+        exposed = before.exposed;
+        restarted = false;
         // Watching costs the media page a comparison: none while a change would bring no look sooner.
         const watch = spare(start);
         const pending = input, asked = Date.now(), steady = this.p.reader.steady?.() ?? 0, newest = pushed.get(active.id) ?? 0;
@@ -583,7 +594,7 @@ export class FrameHub {
           // A track gives the time its picture is read, not when it was taken.
           // A display can push one more picture after an input before the app has drawn what the input did.
           const pushes = active.id.startsWith(PUSHED_FEED), same = picture.data === seen;
-          const lag = same || pushes && newest < (pending?.at ?? 0) ? STILL_MS : PUSH_LAG_MS;
+          const lag = !pending?.drawn && (same || pushes && newest < (pending?.at ?? 0)) ? STILL_MS : PUSH_LAG_MS;
           if (pending && (pushes ? same ? 0 : picture.at : asked - lag) < pending.at) {
             const left = Math.max(pending.at + lag, steady + PUSH_LAG_MS) - asked;
             if (left > 0) return schedule(Math.min(left, BUSY_MS));
@@ -603,8 +614,7 @@ export class FrameHub {
             return retryAfterPanel();
           }
           if (key !== viewKey(active.id, after) || this.p.hidden()) {
-            force = true;
-            last = '';
+            restart();
             this.focus = null;
             failed('view_changed');
           } else if (masks !== JSON.stringify([after.masks, after.allowed]) || JSON.stringify(o.chosen()) !== picked) {
