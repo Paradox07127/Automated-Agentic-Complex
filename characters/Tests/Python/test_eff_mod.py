@@ -218,7 +218,7 @@ path=controls.effres
 
 
 def mod_fixture(root, ini=MOD_INI):
-    files = {'textures/skin.effres': effres(3), 'textures/skin.dds': b'DDS ', 'textures/skin_n.effres': effres(3),
+    files = {'textures/skin.dds': b'DDS ',
              'textures/skin_n.dds': b'DDS ', 'materials/body.effres': effres(2, b'm', b'format=EFFMAT'),
              'meshes/body.effres': mesh_effres(), 'meshes/extra.effres': mesh_effres(), 'controls.effres': effres(6, b'c'),
              'mod.ini': ini.encode()}

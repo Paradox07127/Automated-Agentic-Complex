@@ -168,7 +168,6 @@ def load_eff(root):
     for n in names:
         s = ini[n]
         if n.startswith('Texture'):
-            file(key(s, 'path'))
             out.textures[n] = Texture(file(key(s, 'dds')), truth(s.get('linear', '')))
     for n in names:
         s = ini[n]
@@ -447,4 +446,4 @@ def read_mesh(path):
         return EffMesh(vertex_data['m_VertexCount'], channels, submeshes, list(mesh['m_BoneNameHashes']),
                        [list(m.values()) for m in mesh['m_BindPose']], len(mesh['m_Shapes']['shapes']))
     except Malformed as e:raise ValueError(f'unsupported_mod:eff_mesh:{path.name}:{e}') from None
-    except (KeyError, TypeError) as e:raise ValueError(f'unsupported_mod:eff_mesh:{path.name}:field:{e}') from None
+    except (KeyError, TypeError, AttributeError) as e:raise ValueError(f'unsupported_mod:eff_mesh:{path.name}:field:{e}') from None

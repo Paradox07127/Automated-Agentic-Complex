@@ -443,6 +443,28 @@ class ImportOutfitTests(unittest.TestCase):
                 result = efmi_geometry.component_geometry(mod, component, 'Body', source, dict(meshes=[dict(mesh='Body', bones=[])]), lambda r: blobs[r['file']], set(), {})
                 self.assertEqual(result and (result.group_textures, result.replacement.channels[4]), ([{'rabbitfx:glow:1': 'glow.dds'}], blobs['uvs']) if glow else None)
 
+    def test_a_part_whose_second_uvs_alone_changed_is_the_mod_s(self):
+        blobs = {'indices': struct.pack('<3H', 0, 1, 2), 'positions': struct.pack('<9f', *range(9)), 'uvs': struct.pack('<6f', *range(6)), 'uvs1': struct.pack('<6f', *range(6, 12))}
+        source = dict(draws=[dict(mesh='Body', material='M', pass_name='ForwardLit', index_component_bytes=2, index_count=3, vertex_count=3, indices=dict(file='indices'), resources=[],
+                                  attributes=[dict(source_channel=c, file=f, stride=w, format=fmt) for c, f, w, fmt in
+                                              ((0, 'positions', 12, 'R32G32B32_SFLOAT'), (4, 'uvs', 8, 'R32G32_SFLOAT'), (5, 'uvs1', 8, 'R32G32_SFLOAT'))])])
+        ini = (f'[TextureOverrideBody]\nhash = {efmi_geometry.crc32c(blobs["indices"]):08x}\nhandling = skip\nib = ResourceIB\nvb0 = ResourceVB\nvb1 = ResourceUV\ndrawindexed = 3, 0, 0\n'
+               '[ResourceIB]\nformat = R16_UINT\nfilename = body.ib\n[ResourceVB]\nstride = 12\nfilename = body.vb\n[ResourceUV]\nstride = 16\nfilename = body.uv\n')
+        for second, changed in ((range(6, 12), False), ([0.5]*6, True)):
+            with self.subTest(changed=changed), tempfile.TemporaryDirectory() as folder:
+                uv = np.hstack([np.float32([[0, 1], [2, 3], [4, 5]]), np.float32([*second]).reshape(3, 2)]).tobytes()
+                for name, data in (('mod.ini', ini.encode()), ('body.ib', blobs['indices']), ('body.vb', blobs['positions']), ('body.uv', uv)):(Path(folder)/name).write_bytes(data)
+                mod = efmi_mod.load_mod(folder); [component] = mod.components.values()
+                result = efmi_geometry.component_geometry(mod, component, 'Body', source, dict(meshes=[dict(mesh='Body', bones=[])]), lambda r: blobs[r['file']], set(), {})
+                self.assertEqual(result and result.replacement.channels[5], struct.pack('<6f', *second) if changed else None)
+
+    def test_only_the_resources_of_a_file_tell_its_stride(self):
+        mod = SimpleNamespace(custom_shaders={'CustomShaderMove': 'geometry'}, sections=[efmi_mod.Section('ResourceBase', [efmi_mod.Entry('stride', '12'), efmi_mod.Entry('filename', 'body.vb')]),
+                                                                                         efmi_mod.Section('Metadata', [efmi_mod.Entry('filename', 'body.vb')])])
+        component = SimpleNamespace(id=0, deform=dict(writers=['CustomShaderMove']), shape_keys={})
+        stream = SimpleNamespace(rw=True, resource='ResourceOut', base_file='body.vb', stride=12)
+        self.assertEqual(efmi_geometry.stream_file(mod, component, stream, []), 'body.vb')
+
     def test_an_effect_on_both_sides_of_a_shell_leaves_each_its_normals(self):
         def words(z):return mesh_codec.encode_tbn(np.outer([0., 0., z], np.ones(3)), np.outer([1., 0., 0.], np.ones(3)), np.ones(3))
         blobs = {'indices': struct.pack('<6H', 0, 1, 2, 3, 5, 4), 'positions': struct.pack('<9f', 0, 0, 0, 1, 0, 0, 0, 1, 0)*2, 'uvs': struct.pack('<6f', 0, 0, 1, 0, 0, 1)*2,

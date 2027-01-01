@@ -141,7 +141,7 @@ def stream_file(mod, component, stream, warnings):
         if any(v != 0 for v in component.shape_keys.values()):raise ValueError(f'unsupported_geometry:shapekey_default:{component.id}')
         warnings.append('shapekey_ignored')
     if writers:
-        strides = {int(s.get('stride') or 0) for s in mod.sections if s.get('filename') == base}
+        strides = {int(s.get('stride') or 0) for s in mod.sections if s.get('filename') == base and s.name.lower().startswith('resource')}
         if strides != {stream.stride} or any(mod.custom_shaders.get(w) != 'geometry' for w in writers):raise ValueError(output)
         warnings.append('morph_ignored')
     elif not component.shape_keys:raise ValueError(output)
@@ -243,6 +243,9 @@ def template_of(mesh, draws, read_blob):
             any(d['pass_name'] == 'CharacterOutline' for d in draws))
 
 
+def same_uvs(a, b):return len(a) == len(b) and bool(np.all(np.abs(a-b) <= UV_TOLERANCE))
+
+
 def read_component(mod, component, mesh, source, read_blob):
     warnings = []
     draws = [d for d in source['draws'] if d['mesh'] == mesh]
@@ -267,8 +270,7 @@ def read_component(mod, component, mesh, source, read_blob):
         # A shader whose state a group is drawn under is the import's to approximate.
         if ran and kind != 'state' and name not in writers and name not in states:warnings.append('custom_shader_ignored:'+name)
     uvs = found.get('TEXCOORD0', (None,))[0]
-    same_uvs = uvs is None or t_uvs is None or (len(uvs) == len(t_uvs) and bool(np.all(np.abs(uvs-t_uvs) <= UV_TOLERANCE)))
-    unmodified = (np.array_equal(found['POSITION0'][0], t_positions) and same_uvs and
+    unmodified = (np.array_equal(found['POSITION0'][0], t_positions) and (uvs is None or t_uvs is None or same_uvs(uvs, t_uvs)) and
                   np.array_equal(drawn, mesh_codec.widen_indices(read_blob(hit['indices']), hit['index_component_bytes'])))
     return Parts(mesh, submesh, n, found, color, groups, template, t_positions, t_uvs, outline, unmodified, warnings, states)
 
@@ -507,5 +509,7 @@ def component_geometry(mod, component, mesh, source, palette, read_blob, rig_ids
     bone = component_bones(parts, mod, component, palette, mesh_of_component)
     # A part only another shader of RabbitFX changes is the mod's too.
     effects = any('rabbitfx:' in slot for _, files in parts.groups for slot in files)
-    if parts.unmodified and not effects and same_skin(parts, palette, rig_ids, bone, read_blob):return None
+    second = parts.elements.get('TEXCOORD1', (None,))[0]
+    repainted = second is not None and written(parts.template, 5) and not same_uvs(second, np.frombuffer(read_blob(parts.template[5]), np.float32))
+    if parts.unmodified and not effects and not repainted and same_skin(parts, palette, rig_ids, bone, read_blob):return None
     return build(parts, palette, read_blob, rig_ids, bone)
