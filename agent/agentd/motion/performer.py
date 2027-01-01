@@ -511,7 +511,8 @@ class Performer:
         return [row for row in self.tried.rows(package) if row["playable"]] if package else []
 
     def recent_prompts(self):
-        return [prompt for _, prompt in self.tried.recent]
+        package = self._current()
+        return list(self.tried.recent.get(package.id, ())) if package else []
 
     def library_prompts(self):
         seen, prompts = {prompt_key(prompt) for prompt in self.recent_prompts()}, []
@@ -977,7 +978,7 @@ class TriedStore:
         self._rows = {}
         self._temporary = {}
         self._owners = {}
-        self.recent = ()
+        self.recent = {}  # {character: the last RECENT prompts she did}
         self._offered = {}
         self._body = (None, None)  # the key of the latest package asked for, its _rig
 
@@ -1003,7 +1004,7 @@ class TriedStore:
         remembered."""
         with self._lock:
             if prompt is not None and self.current(draft):
-                self.recent = (*self.recent, (draft.package.id, prompt))[-RECENT:]
+                self.recent[draft.package.id] = (*self.recent.get(draft.package.id, ()), prompt)[-RECENT:]
 
     def current(self, draft):
         return self._owners.get(draft.package.id) is draft.owner
@@ -1018,7 +1019,7 @@ class TriedStore:
             # A generation or a video begun before removal must not recreate her files, even after a reinstall.
             self._rows.pop(folder, None)
             self._temporary = {key: value for key, value in self._temporary.items() if value[0] != cid}
-            self.recent = tuple(row for row in self.recent if row[0] != cid)
+            self.recent.pop(cid, None)
             if self._body[0] and self._body[0][0] == cid:
                 self._body = (None, None)
             try:

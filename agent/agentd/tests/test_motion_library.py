@@ -167,6 +167,29 @@ class ReuseTest(base.MotionCase):
         self.assertTrue(base.wait_for(lambda: len(self.traced) == 2))
         self.assertEqual([row["plays"] for row in performer.library()], [1] + [0] * (LIBRARY_LOOSE - 1))
 
+    def test_what_she_did_lately_is_told_to_her_alone(self):
+        current = ["aster"]
+        performer = self.performer(lambda: base.fixture_package(self.state / current[0]))
+        performer.offer = lambda spec: (True, None)
+
+        def does(prompt):
+            count = len(self.traced)
+            performer.start([(prompt, 2.0)], 4, prompt)
+            self.assertTrue(base.wait_for(lambda: len(self.traced) > count and not performer.generating()))
+        does("waves")
+        does("bows")
+        current[0] = "birch"
+        self.assertEqual(performer.recent_prompts(), [])
+        does("nods")
+        does("bows")
+        current[0] = "aster"
+        does("spins around once")
+        self.assertEqual(performer.recent_prompts(), ["waves", "bows", "spins around once"])
+        performer.tried.forget_character("birch")
+        self.assertEqual(performer.recent_prompts(), ["waves", "bows", "spins around once"])
+        current[0] = "birch"
+        self.assertEqual(performer.recent_prompts(), [])
+
     def test_another_motion_model_makes_its_own_and_repeats_only_what_the_user_kept(self):
         performer = self.performer()
         for prompt in ("waves", "bows"):
