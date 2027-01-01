@@ -15,6 +15,8 @@ related: move, quick-input, usage-cap
 | 在头顶来回移动鼠标 | 摸头，不用按着。只点一下头顶不算 |
 | 连点两下 | 打开和她的[对话](app:chat) |
 | 按住脸颊拖动 | 捏脸 |
+| 按住她的手拖动 | 拉她的手。拉紧了，她会朝你迈一步；拉得太远，她就被拎起来 |
+| 按住她的头发、飘带或外套下摆拖动 | 扯一扯，松手就弹回去。扯太多次，她会不高兴 |
 | 右键点 | 打开[快捷轮盘](wheel.md) |
 | 停在她身上 | 旁边浮出「对话」等按键；会压住旁边的对话窗或卡片时不浮出 |
 
@@ -35,7 +37,7 @@ related: move, quick-input, usage-cap
 
 | 设置 | 作用 | 默认 |
 | --- | --- | --- |
-| [触碰互动](app:settings/behavior/beh.touch) | 摸头，和不同部位的不同反应。关掉后点她仍有一般的反应 | 开 |
+| [触碰互动](app:settings/behavior/beh.touch) | 摸头，拉手和扯衣角，和不同部位的不同反应。关掉后点她仍有一般的反应，按住手和衣角就是[拖动她](move.md) | 开 |
 | [捏脸互动](app:settings/behavior/beh.pinch) | 按住脸颊拖动 | 开 |
 | [鼠标视线跟随](app:settings/behavior/beh.mouse) | 视线跟着鼠标 | 开 |
 | [唤醒或解锁时问候](app:settings/behavior/beh.greet) | 你离开一阵再回来时，她看你一眼或打招呼，见[她平时会做什么](behavior.md) | 开 |
