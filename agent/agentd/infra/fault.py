@@ -10,7 +10,7 @@ import ssl
 import traceback
 import urllib.error
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).parents[1]
 PLACES, LINKS = 8, 4
 SLIPS = (ArithmeticError, AssertionError, AttributeError, ImportError, LookupError, NameError, NotImplementedError,
          RecursionError, SyntaxError, TypeError)
@@ -43,9 +43,13 @@ def slip(error, **fields):
 
 
 def told_by(lines, folder=None, name=""):
-    """{cause, errors} as far as a process's own output lines tell them, by its last traceback or else its last lines; folder:
+    """{cause, errors} as far as a process's own output lines tell them, by its last traceback if near the end, else its last lines; folder:
     where its script is, whose files are named `services/<name>/<file>:<line>:0`."""
     start = next((i for i in range(len(lines) - 1, -1, -1) if lines[i].startswith("Traceback (most recent call last):")), None)
+    if start is not None:
+        end = next((i for i in range(start + 1, len(lines)) if lines[i].strip() and not lines[i][0].isspace()), start)
+        if len(lines) - end > LAST_LINES:
+            start = None  # it went on after that failure
     last = lines[-LAST_LINES:] if start is None else lines[start:]
     cause = next(("gpu_out_of_memory" if CARD.search(line) else "out_of_memory" for line in last if NO_MEMORY.search(line)), None) \
         or next(("gpu_lost" for line in last if CARD_LOST.search(line)), None)
@@ -92,7 +96,8 @@ def errno_of(error):
     for link in _chain(error):
         if isinstance(link, sqlite3.Error) and getattr(link, "sqlite_errorname", None):
             return link.sqlite_errorname
-        if isinstance(link, OSError) and link.errno in errno.errorcode:
+        # those two number their errors by themselves
+        if isinstance(link, OSError) and not isinstance(link, (ssl.SSLError, socket.gaierror)) and link.errno in errno.errorcode:
             return errno.errorcode[link.errno]
     return None
 

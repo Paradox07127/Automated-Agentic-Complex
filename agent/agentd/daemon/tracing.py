@@ -36,9 +36,7 @@ class TracingMixin:
             event_id = self.trace.emit(kind, trace_id, **fields)
         except (sqlite3.Error, ValueError) as e:
             self.trace_errors += 1
-            # the store's reasons quote the refused values, which may be the user's text: names only
-            reason = re.sub(r"(bad [\w.]+): [^;]*", r"\1", str(e)).replace("\n", " ")[:300]
-            LOG.warning("trace %s refused: %s", kind, reason)
+            LOG.warning("trace %s refused: %s", kind, e)
             return None
         if event_id is None:
             return None

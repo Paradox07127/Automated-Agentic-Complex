@@ -20,6 +20,13 @@ def request(params, request_id=1):
 
 
 class ServeStdioTest(unittest.TestCase):
+    def test_a_result_that_cannot_be_written_fails_its_own_call_alone(self):
+        with self.assertLogs("infra.mcp_stdio", "ERROR"):
+            answers = replies([request({"name": "bytes"}, 1), request({"name": "text"}, 2)],
+                              lambda name, arguments: {"bytes": b"x", "text": "ok"}[name])
+        self.assertEqual([reply.get("error", reply.get("result")) for reply in answers],
+                         [{"code": -32603, "message": "Internal error"}, "ok"])
+
     def test_a_malformed_request_is_the_clients_error_and_a_failing_tool_the_servers(self):
         def call(name, arguments):
             if name == "rpc":
@@ -29,11 +36,12 @@ class ServeStdioTest(unittest.TestCase):
         no_version = json.dumps({"id": 3, "method": "tools/call"}).encode()
         oversized = request({"name": "x" * 5000}, 6)  # ends the loop: the line after it is never read as a request
         with self.assertLogs("infra.mcp_stdio", "ERROR") as logs:
-            answers = replies([b"{bad", request([1], 2), no_version, request({"name": "rpc"}, 4),
+            answers = replies([b"{bad", request([1], 2), request([], 8), no_version, request({"name": "rpc"}, 4),
                                request({"name": "x"}, 5), oversized, request({"name": "x"}, 7)], call)
         invalid = {"code": -32600, "message": "Invalid request"}
         self.assertEqual(answers, [{"jsonrpc": "2.0", "id": None, "error": invalid},
                                    {"jsonrpc": "2.0", "id": 2, "error": invalid},
+                                   {"jsonrpc": "2.0", "id": 8, "error": invalid},
                                    {"jsonrpc": "2.0", "id": None, "error": invalid},
                                    {"jsonrpc": "2.0", "id": 4, "error": {"code": -32602, "message": "bad arguments"}},
                                    {"jsonrpc": "2.0", "id": 5, "error": {"code": -32603, "message": "Internal error"}}])

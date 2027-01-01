@@ -49,25 +49,24 @@ def serve_stdio(source, output, name, tools, call, max_request, on_initialize=la
             return call(params.get("name"), params.get("arguments", {}))
         raise RpcError(-32601, "Method not found")
 
-    def write(request_id, error, result):
-        response = {"jsonrpc": "2.0", "id": request_id, **({"error": error} if error else {"result": result})}
+    def write(request_id, **outcome):
+        response = json.dumps({"jsonrpc": "2.0", "id": request_id, **outcome}, ensure_ascii=False)
         with lock:
-            output.write(json.dumps(response, ensure_ascii=False) + "\n")
+            output.write(response + "\n")
             output.flush()
 
     def answer(request_id, method, run):
-        error, result = None, None
         try:
             result = run()
+            if isinstance(result, Later):
+                threading.Thread(target=answer, args=(request_id, method, result.answer), daemon=True).start()
+            else:
+                write(request_id, result=result)
         except RpcError as exc:
-            error = {"code": exc.code, "message": exc.message}
+            write(request_id, error={"code": exc.code, "message": exc.message})
         except Exception:
             LOG.exception("mcp request %s failed", method)
-            error = {"code": -32603, "message": "Internal error"}
-        if isinstance(result, Later):
-            threading.Thread(target=answer, args=(request_id, method, result.answer), daemon=True).start()
-        else:
-            write(request_id, error, result)
+            write(request_id, error={"code": -32603, "message": "Internal error"})
 
     while True:
         line = source.readline(max_request + 1)
@@ -80,12 +79,12 @@ def serve_stdio(source, output, name, tools, call, max_request, on_initialize=la
                 raise ValueError("invalid request")
             request_id = message.get("id")
             method = message.get("method")
-            params = message.get("params") or {}
+            params = {} if message.get("params") is None else message["params"]
             if request_id is None:
                 continue
             if not isinstance(params, dict):
                 raise ValueError("params is not an object")
         except ValueError:
-            write(request_id, {"code": -32600, "message": "Invalid request"}, None)
+            write(request_id, error={"code": -32600, "message": "Invalid request"})
         else:
             answer(request_id, method, lambda: handle(method, params))

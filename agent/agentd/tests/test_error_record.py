@@ -2,7 +2,9 @@
 import json
 import logging
 from pathlib import Path
+import socket
 import sqlite3
+import ssl
 import threading
 import time
 import unittest
@@ -14,7 +16,7 @@ import httpx
 import support
 from daemon.agentd_server import AgentdServer
 from daemon.error_record import WINDOW_S, ErrorLog, appender, exception_detail, failure, record_unhandled
-from infra.fault import cause_of, fault, located, slip, told_by
+from infra.fault import cause_of, errno_of, fault, located, slip, told_by
 from infra.secrets import ModelError
 import test_trace_server
 
@@ -34,6 +36,12 @@ class CauseTest(unittest.TestCase):
                              (urllib.error.URLError(ConnectionRefusedError()), "offline")):
             with self.subTest(error=error):
                 self.assertEqual(cause_of(error), cause)
+
+    def test_the_own_numbers_of_tls_and_name_lookup_are_not_read_as_system_errors(self):
+        for error, name in ((ssl.SSLError(1, "bad record"), None), (socket.gaierror(8, "not known"), None),
+                            (PermissionError(1, "no"), "EPERM")):
+            with self.subTest(error=error):
+                self.assertEqual(errno_of(error), name)
 
 
 class ExceptionDetailTest(unittest.TestCase):
@@ -60,6 +68,8 @@ class ToldByTest(unittest.TestCase):
     def test_other_output_and_what_came_long_before_tell_no_cause(self):
         self.assertEqual(told_by(["CUDA out of memory"] + ["ready"] * 30), {})
         self.assertEqual(told_by([]), {})
+        recovered = ["Traceback (most recent call last):", '  File "/s/tts.py", line 5, in run', "torch.OutOfMemoryError: CUDA out of memory."]
+        self.assertEqual(told_by([*recovered, *["ready"] * 30, "vk::Queue::submit: ErrorDeviceLost"]), {"cause": "gpu_lost"})
 
 
 class UnhandledTest(unittest.TestCase):
