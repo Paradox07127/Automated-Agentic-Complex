@@ -10,7 +10,7 @@ export interface MotionPoolEntry {
 
 /**
  * The current character's whole override set as agentd keeps it. Keys are 1–128 bytes.
- * `pools`: event key (may end in `@posture`) or idle tier `idle.t<N>` →
+ * `pools`: event key (may end in `@posture`), idle tier `idle.t<N>`, `mood.<name>`, `intent.<name>` or `talk.<feeling>` →
  * the whole pool, ≤64 pools of ≤64 distinct clips, none taking nothing. `blend_in`: clip → seconds 0–2, ≤512. `{}` leaves that kind to the pack.
  */
 export interface MotionOverrides {

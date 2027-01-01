@@ -12,6 +12,7 @@ import { DarkRow, GameSeg } from '../../ui/game';
 import type { MotionsLibraryItemResponse } from '../../bridge/agentd-routes.generated';
 import { forgetHerMotion, herMotionReason, keepHerMotion, nameHerMotion, readHerMotions } from './api';
 import { failed } from './operatorScene';
+import { go } from './Side';
 import styles from './HerMotions.module.css';
 
 interface HerMotionsProps {
@@ -51,6 +52,11 @@ export function HerMotions(p: HerMotionsProps) {
   // The row whose keys show; one that cannot play opens too, to be deleted.
   const [open, setOpen] = useState<string | null>(null);
   const library = useMotionLibrary(p.character);
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => void (here.current = false);
+  }, []);
   // agentd lets an old recent one go and says nothing: the bar must not keep playing it.
   const lost = list.data != null && p.selected != null && list.data.pick === p.selected && !list.data.rows.some((m) => m.id === p.selected);
   useEffect(() => {
@@ -82,6 +88,23 @@ export function HerMotions(p: HerMotionsProps) {
       p.toast(t('herMotions.added', { title: r.action.title }));
       library.refresh();
     }, (e: unknown) => fail('add', herMotionReason(e), m.id)).finally(() => setAddingId(null));
+  };
+  /** Opens 动作编排 asking for its occasion, once it is in her table. */
+  const putInto = async (m: MotionsLibraryItemResponse) => {
+    if (m.action !== null) return go({ pane: 'chain', sel: m.action });
+    setAddingId(m.id);
+    try {
+      if (!m.kept) await keepHerMotion(m.id, true);
+      const r = await getBridge().character.addHerMotion(p.character, m.id, m.title);
+      if (!r.ok) return fail('add', motionImportReason(r.reason, r.detail), m.id);
+      settled([rowOf('add', m.id)]);
+      library.refresh();
+      if (here.current) go({ pane: 'chain', sel: r.action.id });
+    } catch (e) {
+      fail('add', herMotionReason(e), m.id);
+    } finally {
+      setAddingId(null);
+    }
   };
   const drop = (id: string) => {
     setBusyId(id);
@@ -176,6 +199,9 @@ export function HerMotions(p: HerMotionsProps) {
                       {t('herMotions.addToTable')}
                     </Btn>
                   )}
+                  <Btn size="sm" disabled={offFor(m) != null || addingId != null || busyId === m.id} disabledReason={offFor(m) ?? (addingId != null ? t('herMotions.adding') : undefined)} onClick={() => void putInto(m)}>
+                    {t('herMotions.putInto')}
+                  </Btn>
                   <IconBtn icon="star" size="sm" label={m.kept ? t('herMotions.unkeep') : t('herMotions.keep')} pressed={m.kept} disabled={!m.playable || busyId === m.id} disabledReason={m.playable ? undefined : t('herMotions.oldBody')} onClick={() => keep(m)} />
                   {keys(m.id, m.title, busyId === m.id || (m.action !== null && library.busy))}
                 </div>

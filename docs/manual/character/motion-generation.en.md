@@ -65,6 +65,7 @@ All generated motions are under "Operator’s Motions" below. Click one to see i
 - **Recent**: keeps only the newest 10. Beyond that, the oldest are deleted first.
 - **Favorites**: click the star icon to keep one, up to 200.
 - **Add to Library**: only for favorites. Once added, it sits with her other motions and can be used in the motion editor, and its line says "In the motion library". A motion that walks can be added too: she really walks across the desktop, and skips it when there is no room beside her.
+- **Add to…**: has her do it on her own. It is made a favorite and added to the Library first if it isn't yet; then you choose its occasion in the [Motion Editor](motion-graph.en.md).
 - **Imported**: motions you imported are listed here too, except dances. Click one to see it in "Library".
 - Click "Rename" to rename one, or the delete icon to delete it after you confirm. Deleting can't be undone. For one in the motion library, both places change together.
 

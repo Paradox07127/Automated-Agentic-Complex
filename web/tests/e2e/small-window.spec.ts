@@ -36,6 +36,7 @@ for (const lang of ['en', 'ja'])
     expect(await sideways(page)).toEqual([]);
 
     await open(page, 'character?plugins=all&pane=chain', lang);
+    await page.getByRole('radio', { name: lang === 'en' ? 'Wiring' : '配線図' }).click();
     const inspector = page.locator('aside [data-inspector]');
     const wide = () => inspector.evaluate((e) => e.scrollWidth - e.clientWidth);
     await page.getByRole('button', { name: lang === 'en' ? /^Trigger/ : /^トリガー/ }).first().dispatchEvent('click');
@@ -159,6 +160,7 @@ for (const lang of ['zh-Hans', 'en', 'ja'])
 
 test('an open list shows its longest option whole', async ({ page }) => {
   await open(page, 'character?plugins=all&pane=chain', 'en');
+  await page.getByRole('radio', { name: 'Wiring' }).click();
   await page.locator('[data-stub="Select"][data-look="dark"] button').click();
   const cut = await page.getByRole('option').locator('span').evaluateAll((spans) => spans.filter((s) => s.scrollWidth > s.clientWidth).map((s) => s.textContent));
   expect(cut).toEqual([]);
@@ -242,6 +244,33 @@ test('the smallest page on Windows keeps what a step waits for on one row with i
   const [waits, count] = await page.locator('[role="listitem"][data-cur] :is(em, em + small)').evaluateAll((all) => all.map((e) => e.getBoundingClientRect().top));
   expect(waits).toBe(count);
 });
+
+for (const size of [{ width: 768, height: 394 }, { width: 900, height: 600 }, { width: 1280, height: 800 }])
+  for (const lang of ['zh-Hans', 'en', 'ja'])
+    test(`the occasions of 动作编排 hold their words and show the stage whole at ${size.width} × ${size.height} (${lang})`, async ({ page }) => {
+      await page.setViewportSize(size);
+      const fits = async (what: string) => {
+        expect.soft(await sideways(page), what).toEqual([]);
+        expect.soft(await cramped(page, '[data-motion-graph] :is(button, h2, small, dt, dd):visible'), what).toEqual([]);
+        await expect.soft(page.locator('[data-preview-stage]'), what).toBeInViewport({ ratio: 1 });
+      };
+      await open(page, 'character?plugins=all&pane=chain', lang);
+      await fits('the first occasion');
+      if (size.width <= 900) {
+        await page.locator('[data-scene-motions] [data-stub="Select"] button').click();
+        await page.getByRole('option').filter({ hasText: /思考中|Thinking/ }).first().click();
+      } else await page.locator('[data-scene="session.thinking"] button').click();
+      await page.locator('[data-entry="ponder_start"] button').first().click();
+      await fits('another motion');
+      await page.getByRole('button', { name: { 'zh-Hans': '放一个动作', en: 'Add a Motion', ja: 'モーションを入れる' }[lang]! }).click();
+      // The last row lies as low as in a pack's long list.
+      await page.addStyleTag({ content: '[data-pick] { margin-bottom: 70px !important }' });
+      await page.locator('[data-pick] button').last().click();
+      await fits('a motion to put in');
+      await open(page, 'character?plugins=all&pane=chain&sel=wave', lang);
+      await page.locator('[data-scene-ask] [data-scene] button').first().waitFor();
+      expect.soft(await sideways(page), 'which occasion').toEqual([]);
+    });
 
 test('a step of 首次设置 scrolled in a low window stays under the header', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 560 });

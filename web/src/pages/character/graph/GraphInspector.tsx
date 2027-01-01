@@ -23,7 +23,8 @@ const FOLLOW_MAX = 12;
 /** 单独预览 and 从图里拿掉 split the 224 px under the inspector's padding. */
 const ACT_W = 108;
 
-export interface GraphCtx {
+/** What both views of the editor show and change. */
+export interface EditorCtx {
   g: MotionGraph;
   ix: GraphIndex;
   pools: Pool[];
@@ -41,8 +42,11 @@ export interface GraphCtx {
   onSwitch: (a: AvatarAction, on: boolean) => void;
   /** useGraphEdit's. */
   change: (mark: string | null, next: MotionOverrides, drag?: boolean) => void;
-  edit: (e: ChainEdit) => Promise<boolean>;
   toast: Toast;
+}
+
+interface GraphCtx extends EditorCtx {
+  edit: (e: ChainEdit) => Promise<boolean>;
 }
 
 const BAND_TONE = { 0: 'neutral', 1: 'success', 2: 'neutral', 3: 'warn', 4: 'danger' } as const;
@@ -61,7 +65,7 @@ function Head({ tags, title, sub }: { tags: ReactNode; title: string; sub?: stri
 }
 
 /** Why the last change made with a control did not come about. */
-function Mark({ c, at }: { c: GraphCtx; at: string }) {
+export function Mark({ c, at }: { c: EditorCtx; at: string }) {
   return c.marks[at] ? <p className={styles.bad} role="alert">{c.marks[at]}</p> : null;
 }
 
@@ -100,7 +104,7 @@ function useFits(g: MotionGraph, at: string, edits: ChainEdit[]) {
 }
 
 /** `clip`'s part of what `pool` draws, else that it is off; nothing where the pool never plays it. */
-function Share({ c, pool, clip }: { c: GraphCtx; pool: Pool; clip: string }) {
+export function Share({ c, pool, clip }: { c: EditorCtx; pool: Pool; clip: string }) {
   const { t } = useTranslation('motions');
   if (refusal(c.g, c.ix, pool, clip) !== null) return null;
   const drawn = c.entriesOf(pool).filter((e) => c.chainOn(e.clip) && refusal(c.g, c.ix, pool, e.clip) === null);
@@ -109,7 +113,7 @@ function Share({ c, pool, clip }: { c: GraphCtx; pool: Pool; clip: string }) {
 }
 
 /** How often `pool` draws `clip`, or why it never does; nothing where it is the only one. */
-function Often({ c, pool, clip }: { c: GraphCtx; pool: Pool; clip: string }) {
+export function Often({ c, pool, clip }: { c: EditorCtx; pool: Pool; clip: string }) {
   const { t } = useTranslation('motions');
   const entries = c.entriesOf(pool);
   const why = refusal(c.g, c.ix, pool, clip);

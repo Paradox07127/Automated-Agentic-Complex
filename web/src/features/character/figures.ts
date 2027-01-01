@@ -6,7 +6,7 @@ export type Figure = [kind: 'arm' | 'leg' | 'trunk' | 'head', ...at: number[]][]
 
 const NONE: Record<string, Figure> = {};
 
-/** The figures of `character`'s motions by action id, none until they are drawn. */
+/** The figures of `character`'s motions by action id, or by its first clip for one no action holds; none until they are drawn. */
 export function useFigures(character: string): Record<string, Figure> {
   return useQuery({
     queryKey: ['character', 'motions', character, 'figures'],

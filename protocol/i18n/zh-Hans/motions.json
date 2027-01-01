@@ -65,9 +65,7 @@
     "noCandidates": "无可用的同姿态动作链起始项",
     "add": "添加同姿态动作链起始项",
     "locked": {
-      "activity": "活动动作池由行为系统控制，不可在此修改",
-      "intent": "对话意图动作池不可在此修改",
-      "speech": "对话手势动作池不可在此修改"
+      "activity": "这个场合跟着{{ta}}正在做的事走，只能看，不能改"
     },
     "kind": {
       "intent": "对话意图",
@@ -142,6 +140,10 @@
         "greet": "向你问候",
         "hover": "光标悬停"
       }
+    },
+    "intent": {
+      "greet": "打招呼",
+      "acknowledge": "点头答应"
     }
   },
   "path": {
@@ -317,7 +319,6 @@
       "noViaHard": "无过渡片段（将直接跳切）"
     },
     "tierName": "空闲 · 第 {{n}} 档",
-    "tierWhen": "空闲 · {{when}}",
     "restAs": {
       "stand": "站着待机",
       "sit": "坐着待机",
@@ -401,6 +402,133 @@
       "then": "之后",
       "noRepeat": "不重复",
       "last_other": "最近 {{count}} 条"
+    },
+    "tier": {
+      "1": "站着 · 刚歇下",
+      "2": "站着 · 歇了几分钟",
+      "3": "站着 · 歇了很久"
+    },
+    "tierOf": {
+      "sit": "坐着",
+      "floor": "坐在地上",
+      "lie": "躺着",
+      "boss": "浮在空中"
     }
+  },
+  "scene": {
+    "view": "怎么看",
+    "scenes": "场合",
+    "wiring": "接线图",
+    "search": "搜场合或动作",
+    "noMatch": "没有符合搜索的场合",
+    "group": {
+      "you": "和你互动",
+      "talk": "{{ta}}在说话",
+      "work": "你在工作",
+      "idle": "平时"
+    },
+    "count_other": "{{count}} 个动作",
+    "changed": "改过",
+    "off": "已关，不会做",
+    "turnOn": "打开",
+    "none": "{{ta}}在这个场合还没有动作",
+    "put": "放一个动作",
+    "make": "生成一个",
+    "try": "试一下「{{name}}」",
+    "more": "「{{name}}」的更多操作",
+    "swap": "换掉",
+    "takeOut": "从这里拿掉",
+    "takeOutWhat": "只有这个场合不做",
+    "turnOff": "关掉",
+    "turnOffWhat": "所有场合都不做",
+    "wire": "看接线",
+    "whole": "从站姿演一遍",
+    "alsoIn": "也用在",
+    "nowhere": "没有别的场合",
+    "putInto": "放进「{{name}}」",
+    "swapOut": "换掉「{{name}}」",
+    "putIn": "放进来",
+    "swapIn": "换成这个",
+    "closePick": "不放了",
+    "searchMotion": "搜名字、说明、标签",
+    "kindLabel": "筛选动作",
+    "kind": {
+      "all": "全部",
+      "game": "自带",
+      "imported": "导入",
+      "generated": "{{ta}}做的",
+      "prop": "带道具",
+      "seated": "坐着"
+    },
+    "nothingFits": "没有符合的动作能放进这里",
+    "where": "把「{{name}}」放进哪个场合？",
+    "has": "已经有了",
+    "unread": "还没有读到这个动作，请稍后再试",
+    "line": "{{when}}，从下面抽一个做。",
+    "when": {
+      "character": {
+        "debut": "你们第一次见面时",
+        "enter": "{{ta}}出现在桌面上时"
+      },
+      "click": {
+        "cheek": "你点{{ta}}的脸颊时",
+        "chest": "你点{{ta}}的胸口时",
+        "face": "你点{{ta}}的脸时",
+        "hand": "你点{{ta}}的手时",
+        "head": "你点{{ta}}的头顶时",
+        "repeat": "你连着点{{ta}}时",
+        "single": "你点{{ta}}一下时",
+        "waist": "你点{{ta}}的腰时"
+      },
+      "drag": {
+        "land": "你把{{ta}}放下时",
+        "lift": "你把{{ta}}拎起来时"
+      },
+      "look": {
+        "left": "{{ta}}左边打开了面板时",
+        "right": "{{ta}}右边打开了面板时"
+      },
+      "pat": {
+        "head": "你摸{{ta}}的头时"
+      },
+      "pinch": {
+        "annoyed": "你一直捏{{ta}}的脸时",
+        "cheek": "你捏{{ta}}的脸时"
+      },
+      "present": {
+        "snap": "{{ta}}把东西给你看时"
+      },
+      "rest": {
+        "sleep": "{{ta}}困了睡着时"
+      },
+      "session": {
+        "approval": "任务停下来等你同意时",
+        "background": "任务在后台跑着时",
+        "done": "任务做完时",
+        "error": "任务出错时",
+        "input": "任务等你回话时",
+        "stale": "任务很久没有动静时",
+        "subagent": "任务分给帮手去做时",
+        "thinking": "任务在想怎么做时",
+        "tool": "任务正在动手做时"
+      },
+      "user": {
+        "greet": "你离开一阵子回来时",
+        "hover": "光标停在{{ta}}身上时"
+      },
+      "mood": {
+        "low": "{{ta}}闲着、心情低落时",
+        "lively": "{{ta}}闲着、很有精神时"
+      },
+      "intent": {
+        "greet": "{{ta}}说话时跟你打招呼",
+        "acknowledge": "{{ta}}说话时答应你"
+      },
+      "talk": "{{ta}}带着「{{feeling}}」的心情说话时",
+      "plain": "{{ta}}平常说话时",
+      "think": "{{ta}}边想边说时",
+      "idle": "{{ta}}闲着，过了 {{range}} 时"
+    },
+    "wholeElse": "从原来的姿势演一遍"
   }
 }

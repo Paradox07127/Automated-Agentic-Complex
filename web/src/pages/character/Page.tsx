@@ -287,7 +287,7 @@ export function CharacterPage() {
     body = (
       <>
         <FullWindow />
-        <MotionGraph character={cur} name={name} switching={switching} offline={offline} toast={fb.toast} ask={fb.ask} />
+        <MotionGraph put={params.get('sel')} character={cur} name={name} switching={switching} offline={offline} toast={fb.toast} ask={fb.ask} />
       </>
     );
   else if (mmd)

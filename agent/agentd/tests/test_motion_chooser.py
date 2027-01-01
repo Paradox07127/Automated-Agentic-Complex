@@ -415,6 +415,64 @@ class WhenTest(unittest.TestCase):
         self.show.send(kind="clause", intent="greet", emotion="sad")
         self.assertEqual([c for c in self.show.run(4) if c != "base_loop"][:1], ["wave"], "her only greeting, though she just made it")
 
+    def spoken(self, lists=None, rounds=8):
+        """Her gestures through sentences of feelings, greetings and nods, with the lists the user made of hers."""
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        pack = acting_pack(root)
+        rows = {"wave": ["intent.greet", "talk.happy"], "nod": ["intent.acknowledge", "talk.happy"], "cheer": ["intent.greet", "talk.happy"],
+                "shrug": ["talk.sad", "talk.explain"], "point": ["talk.explain", "talk.sad"], "tap": ["talk.sad"]}
+        edit(pack, "animation/intent-motion-map.json", lambda m: m["motion_library"].update(
+            {c: {"reviewed": True, "contexts": keys, "weight": 1 + i} for i, (c, keys) in enumerate(rows.items())}))
+        show = Show(MotionChooser(pack))
+        pools = {key: [{"clip": c, "weight": w} for c, w in clips] for key, clips in (lists(show.chooser.pack) if lists else {}).items()}
+        self.assertEqual(show.chooser.set_motion_overrides(pools, {}), [])
+        show.send(kind="voice", on=True)
+        for _ in range(rounds):
+            for intent, emotion in (("greet", "happy"), ("none", "sad"), ("none", "happy"), ("acknowledge", None), ("explain", None)):
+                show.send(kind="clause", intent=intent, emotion=emotion)
+                show.run(5)
+        return [clip for _, clip in show.body.shown if clip != "base_loop"]
+
+    def test_the_gestures_of_a_character_the_user_left_as_she_is_come_in_a_fixed_order(self):
+        """The draws of a version that let the user change no gesture."""
+        self.assertEqual(self.spoken(rounds=4), ["wave", "tap", "cheer", "nod", "shrug", "wave", "tap", "cheer", "nod", "point",
+                                                 "wave", "tap", "nod", "nod", "point", "wave", "shrug", "nod", "nod", "point"])
+        own = lambda pack: {p["key"]: pack.base_pool(p["key"]) for p in pack.pools() if p["kind"] in ("intent", "speech")}  # noqa: E731
+        self.assertEqual(self.spoken(own), self.spoken())
+
+    def test_a_gesture_list_the_user_changed_is_the_one_she_draws_from(self):
+        mine = {"intent.greet": [("doze_start", 1)], "talk.happy": [("tap", 1)], "intent.acknowledge": [("tap", 1)]}
+        self.assertLessEqual({"wave", "cheer", "nod"}, {*self.spoken()})
+        self.assertEqual({"wave", "cheer", "nod", "doze_start", "tap"} & {*self.spoken(lambda _: mine)}, {"doze_start", "tap"})
+
+    def test_a_gesture_list_takes_no_motion_she_has_no_way_into_as_she_speaks_or_that_leaves_her_seated(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        pack = acting_pack(root)
+        add_clips(pack, {"leap": (1.0, False, "stand", "stand", {}), "perch": (1.0, False, "stand", "stand", {"next": "perch_loop"}),
+                         "perch_loop": (1.0, True, "stand", "sit", {"hold_policy": "while_requested", "next": "base_loop"})})
+        edit(pack, "animation/pose-families.json", lambda d: d["clips"].update(
+            leap={"start": "other", "end": "dialog"}, perch={"start": "dialog", "end": "dialog"}))
+        edit(pack, "animation/intent-motion-map.json", lambda m: m["motion_library"].update(nod={"reviewed": True, "contexts": ["talk.happy"]}))
+        show = Show(MotionChooser(pack))
+        mine = {"talk.happy": [{"clip": c, "weight": 1} for c in ("leap", "perch", "tap")]}
+        self.assertEqual([(a["clip"], a["reason"]) for a in show.chooser.set_motion_overrides(mine, {})],
+                         [("leap", "excluded_family"), ("perch", "no_return")])
+        self.assertEqual(show.chooser.set_motion_overrides({"idle.t1": mine["talk.happy"]}, {}), [], "a pause has time for both")
+
+    def test_a_greeting_her_package_names_by_intent_alone_gives_way_to_the_user_s(self):
+        chooser = self.show.chooser
+        primary = "wave"
+        chooser.pack.entries[primary].intents = ["greet"]
+        self.assertEqual([p["clips"] for p in chooser.pack.pools() if p["key"] == "intent.greet"], [{primary: 1}])
+        self.assertEqual(chooser.set_motion_overrides({"intent.greet": [{"clip": "tap", "weight": 1}]}, {}), [])
+        self.show.send(kind="voice", on=True)
+        self.show.send(kind="clause", intent="greet")
+        self.assertEqual([c for c in self.show.run(4) if c != "base_loop"][:1], ["tap"])
+        chooser.set_motion_overrides({"intent.greet": [{"clip": "tap", "weight": 1}], "user.greet": []}, {})
+        self.assertEqual(chooser.greet_seated().clip, "tap")
+
     def test_a_character_without_a_table_keeps_the_gestures_of_the_intent(self):
         self.show.chooser.pack.contexts.update({"intent.explain": ["wave"], "speech.gesture": ["cheer"]})
         self.show.send(kind="voice", on=True)

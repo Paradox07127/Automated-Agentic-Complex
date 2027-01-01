@@ -370,6 +370,8 @@ class Pack:
             return list(dict([*tier.pool, *rows]).items()) if tier.posture == "stand" else list(tier.pool)
         if rows:
             return rows
+        if key.startswith("intent."):
+            return [(c, 1) for c in [self.primary(key[len("intent."):])] if c]
         return list(self.events[key].pool) if key in self.events else []
 
     def _draws(self, rows, posture="stand"):
@@ -381,7 +383,6 @@ class Pack:
     def pools(self):
         """Every pool her motions are drawn from, {"kind", "key", "posture", "clips": {clip: weight}}, with the clips she can draw
         there; an event's stays without one."""
-        own = lambda context: [(c, self.weight(c, context)) for c in self.contexts.get(context, ())]  # noqa: E731
         drawn = lambda kind, key, rows, **more: dict(kind=kind, key=key, posture=self.pool_posture(key),  # noqa: E731
                                                      clips=self._draws(rows, self.pool_posture(key)), **more)
         pools = [drawn("event", key, self.base_pool(key), no_repeat=self.events[key].no_repeat) if key in self.events
@@ -398,16 +399,16 @@ class Pack:
         pools += [dict(kind="activity", key=name, posture="stand", clips=self._draws(rows.items())) for name, rows in activities.items()]
         for name in dict.fromkeys([i for entry in self.entries.values() for i in entry.intents]
                                   + [c.removeprefix("intent.") for c in self.contexts if c.startswith("intent.")]):
-            pools.append(dict(kind="intent", key=name, posture="stand", clips=self._draws(own("intent." + name) or [(self.primary(name), 1)])))
-        pools += [dict(kind="speech", key=key, posture="stand", clips=self._draws(own(key)), interval_s=self.gesture_interval_s)
+            pools.append(drawn("intent", "intent." + name, self.base_pool("intent." + name)))
+        pools += [drawn("speech", key, self.base_pool(key), interval_s=self.gesture_interval_s)
                   for key in self.contexts if key.startswith("talk.") or key == "speech.gesture"]
         return [p for p in pools if p["clips"] or p["kind"] == "event"]
 
-    def talk_pools(self, intent, emotion=None):
-        """The pools of a line's gesture, the first one first: her table's for what she feels, `talk.<feeling>`, or the
-        intent's own where she has no table. A greeting or a nod is one whatever she feels."""
+    def talk_pools(self, intent, emotion=None, mine=()):
+        """The pools of a line's gesture among hers and mine, the keys of the user's lists, the first one first: her table's for what
+        she feels, `talk.<feeling>`, or the intent's own where she has no table. A greeting or a nod is one whatever she feels."""
         table, own = ["talk." + f for f in (emotion, INTENT_FEELINGS.get(intent)) if f], ["intent." + intent]
-        return [c for c in dict.fromkeys(table + own if intent in INTENT_FEELINGS else own + table) if c in self.contexts]
+        return [c for c in dict.fromkeys(table + own if intent in INTENT_FEELINGS else own + table) if c in self.contexts or c in mine]
 
     def answers(self, clip):
         """Whether clip is one of her greetings or nods."""
@@ -460,12 +461,24 @@ class Pack:
         return chain[1:], loop, timed
 
     def pool_posture(self, key):
-        """The posture of the event pool `key` agentd knows, or of the idle tier or mood pool `key`; None for none of them."""
+        """The posture of the event pool `key` agentd knows, or of the idle tier, the mood pool or the pool of her gestures as she
+        speaks `key`; None for none of them."""
         if key in EVENT_RULES:
             return key.split("@", 1)[1] if "@" in key else "stand"
-        if key in MOOD_POOLS.values():
+        if key in MOOD_POOLS.values() or self._said(key) and self.base_pool(key):
             return "stand"
         return next((t.posture for i, t in enumerate(self.tiers) if "idle.t%d" % (i + 1) == key), None)
+
+    @staticmethod
+    def _said(key):
+        """Whether `key` is a pool of her gestures as she speaks."""
+        return key.startswith(("talk.", "intent.")) or key == "speech.gesture"
+
+    def seamless(self, source, to):
+        """Whether the graph's edge from source to `to` is one she goes over without a clip between."""
+        e = self.edges[source][to]
+        gap = e["runtime_gap_cm"] if e.get("runtime_gap_cm") is not None else e.get("gap")
+        return "bridge" in (e.get("kinds") or [e.get("kind")]) or gap is None or gap <= SEAMLESS_CM
 
     def pool_refusals(self, key, clips):
         """{clip: why} of those of clips the pool `key` never draws. What her package has her draw there she draws, in a list the
@@ -481,6 +494,12 @@ class Pack:
             return "unknown_clip"
         if self.start_posture(clip) != posture and key not in ARRIVALS:
             return "stance_mismatch"
+        if self._said(key):  # as she speaks she plays only what she has a way into and stands up from
+            if self.families.start_family(clip) == OTHER_FAMILY and (self.talk, clip) not in self.moves \
+                    and not (clip in self.edges.get(self.talk, {}) and self.seamless(self.talk, clip)):
+                return "excluded_family"
+            if self.posture(self.held_chain(clip)[-1]) != "stand":
+                return "no_return"
         grounded = posture != "stand" and posture not in LIFTED
         if grounded and self.requested_loop(clip) is not None:
             return "no_return"
@@ -878,7 +897,11 @@ class MotionChooser:
         return self.seat is None and self.next is None and (self.play is None or self.play.rests)
 
     def has(self, intent):
-        return bool(self.pack.primary(intent) or self.pack.talk_pools(intent))
+        return bool(self._primary(intent) or self.pack.talk_pools(intent, mine=self.pool_overrides))
+
+    def _primary(self, intent):
+        """The clip her package names by the intent alone; None once the user made a list for it."""
+        return None if "intent." + intent in self.pool_overrides else self.pack.primary(intent)
 
     def gesture_ready(self, intent):
         return self.ready() and self.clip in self.pack.idle_bases and self.has(intent)
@@ -1005,9 +1028,9 @@ class MotionChooser:
     def greet_seated(self):
         """The wave or other greeting she gives from her seat, a nod where she has none."""
         p, greets = self.pack, "intent.greet"
-        pool = [c for c, _ in self.pool_overrides.get("user.greet", p.base_pool("user.greet"))]
-        for clips, context in ((pool, greets), ([p.primary("greet")], greets), (p.contexts.get(greets, []), greets),
-                               (p.contexts.get("intent.acknowledge", []), "intent.acknowledge")):
+        pool = lambda key: [c for c, _ in self._rows(key)]  # noqa: E731
+        for clips, context in ((pool("user.greet"), greets), ([self._primary("greet")], greets), (pool(greets), greets),
+                               (pool("intent.acknowledge"), "intent.acknowledge")):
             clips = [c for c in clips if c is not None and self._drawable(c) and not p.loop(self._steps(c)[0][-1])]
             if clips:
                 clip = self._draw(clips, [1] * len(clips), 1, "gesture")
@@ -1042,7 +1065,7 @@ class MotionChooser:
             self.gesture_at = self.now + self._range(p.gesture_interval_s, "gesture")
         plain = [PLAIN_TALK] if PLAIN_TALK in p.contexts else []
         if said:
-            pools = [*p.talk_pools(*said), *(plain if self.feeling else ())]
+            pools = [*p.talk_pools(*said, mine=self.pool_overrides), *(plain if self.feeling else ())]
         else:
             pools = [*([c] if (c := f"talk.{self.feeling}") in p.contexts else ()), *plain] or ["speech.gesture"]
         way = lambda c: p.posture(self._steps(c)[0][-1]) == "stand" and (  # noqa: E731
@@ -1054,7 +1077,7 @@ class MotionChooser:
         for pool, ok in tries:
             if clip := self._draw(*self._pool(pool, ok), 3, "gesture"):
                 return self._play(clip, pool, ("gesture", said and said[0]))
-        clip = said and p.primary(said[0])
+        clip = said and self._primary(said[0])
         return self._play(clip, "intent." + said[0], ("gesture", said[0])) if clip and self._enabled(clip) and way(clip) else None
 
     def _own(self):
@@ -1276,8 +1299,8 @@ class MotionChooser:
         """The motion of her intent. A nod and a greeting answer somebody, so what she does in a feeling's pool here is neither."""
         p = self.pack
         ok = lambda c: intent not in INTENT_FEELINGS or not p.answers(c)  # noqa: E731
-        clip, context = next(((c, pool) for pool in p.talk_pools(intent) if (c := self._draw(*self._pool(pool, ok), 3, "activity"))),
-                             (p.primary(intent), "intent." + intent))
+        clip, context = next(((c, pool) for pool in p.talk_pools(intent, mine=self.pool_overrides) if (c := self._draw(*self._pool(pool, ok), 3, "activity"))),
+                             (self._primary(intent), "intent." + intent))
         play = self._play(clip, context, ("intent", intent)) if clip is not None and clip not in p.idle_bases \
             and ok(clip) and self.open(clip) else None
         if play is None and self.intent_due == intent:
@@ -1516,8 +1539,11 @@ class MotionChooser:
 
     def _pool(self, context, allowed=None, posture=None):
         ok = lambda c: self.open(c, posture) and (allowed is None or allowed(c))  # noqa: E731
-        rows = self.pool_overrides[context] if context in self.pool_overrides else self.pack.base_pool(context)
+        rows = self._rows(context)
         return [c for c, _ in rows], [w if ok(c) else 0 for c, w in rows]
+
+    def _rows(self, context):
+        return self.pool_overrides[context] if context in self.pool_overrides else self.pack.base_pool(context)
 
     def _enabled(self, clip):
         if clip in self.walks:
@@ -1616,10 +1642,8 @@ class MotionChooser:
                 if p.start_posture(to) != stance:
                     if source == frm and AUTHORED.intersection(kinds):
                         out.append(to)
-                else:
-                    gap = e["runtime_gap_cm"] if e.get("runtime_gap_cm") is not None else e.get("gap")
-                    if "bridge" in kinds or gap is None or gap <= SEAMLESS_CM:
-                        out.append(to)
+                elif p.seamless(source, to):
+                    out.append(to)
         return [c for c in dict.fromkeys(out) if c != frm and c in p.rules and self._enabled(c)
                 and (self._place(c) != at or self._start_place(c) != at)]
 

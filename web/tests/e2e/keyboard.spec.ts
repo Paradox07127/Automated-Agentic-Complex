@@ -34,7 +34,7 @@ test('⌘F goes to the search box of the page that is open', async ({ page }) =>
     ['character?plugins=all&pane=mmd&songs=12', '搜索舞蹈'],
     ['character?plugins=all&pane=motion', '搜索动作'],
     ['character?plugins=all&pane=motion', '搜索表情', '表情'],
-    ['character?plugins=all&pane=chain', '搜索片段或触发'],
+    ['character?plugins=all&pane=chain', '搜场合或动作'],
   ] as const) {
     await open(page, `${hash}&still=1`);
     if (tab) await page.getByRole('tab', { name: tab }).click();

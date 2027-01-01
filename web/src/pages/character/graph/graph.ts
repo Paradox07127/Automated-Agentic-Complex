@@ -21,6 +21,11 @@ export interface GraphClip {
   blend_in_s?: number;
   /** A held loop's hold in seconds. */
   hold_s?: number;
+  /** What she does in it, a sentence of her package; empty when it has none. */
+  note: string;
+  tags: string[];
+  /** She holds, wears or sits on a thing in it. */
+  prop: boolean;
 }
 
 /** A clip's 17 key-bone points of its first and last frame, aligned, in cm. */
@@ -42,6 +47,8 @@ export interface GraphPool {
   key: string;
   kind: 'event' | 'tier' | 'mood' | 'activity' | 'intent' | 'speech';
   group: string;
+  /** Under which heading the user finds it; null for one nothing asks her for. */
+  scene: 'you' | 'talk' | 'work' | 'idle' | null;
   posture: string;
   clips: MotionPoolEntry[];
   /** An idle tier's first draw, this many seconds idle (low, high). */

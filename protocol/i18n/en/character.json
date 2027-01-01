@@ -337,7 +337,8 @@
     "adding": "Adding to the Library",
     "imported": "Imported",
     "inTable": "In the motion library",
-    "removeBothNote": "This deletes it from the Operator’s motions and from the motion library, and cannot be undone. The Operator will reload afterward."
+    "removeBothNote": "This deletes it from the Operator’s motions and from the motion library, and cannot be undone. The Operator will reload afterward.",
+    "putInto": "Add to…"
   },
   "commit": {
     "offline": "Operator Not Running",

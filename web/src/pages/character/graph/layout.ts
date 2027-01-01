@@ -74,62 +74,80 @@ const pose = (id: string, stance: string | undefined, y = POSE_Y): CanvasPort =>
 const WHEN: Record<string, string> = labelTable(['sit', 'floor', 'lie', 'boss'] as const, (id) => i18next.t(`motions:loop.when.${id}`));
 
 /** The event pools agentd draws from (motion/chooser.py), without their posture suffix. */
-const EVENT: Record<string, string> = labelTable(
-  [
-    'character.debut',
-    'character.enter',
-    'click.cheek',
-    'click.chest',
-    'click.face',
-    'click.hand',
-    'click.head',
-    'click.repeat',
-    'click.single',
-    'click.waist',
-    'drag.land',
-    'drag.lift',
-    'look.left',
-    'look.right',
-    'pat.head',
-    'pinch.annoyed',
-    'pinch.cheek',
-    'present.snap',
-    'rest.sleep',
-    'session.approval',
-    'session.background',
-    'session.done',
-    'session.error',
-    'session.input',
-    'session.stale',
-    'session.subagent',
-    'session.thinking',
-    'session.tool',
-    'user.greet',
-    'user.hover',
-  ] as const,
-  (id) => i18next.t(`motions:pool.event.${id}`),
-);
+const EVENTS = [
+  'character.debut',
+  'character.enter',
+  'click.cheek',
+  'click.chest',
+  'click.face',
+  'click.hand',
+  'click.head',
+  'click.repeat',
+  'click.single',
+  'click.waist',
+  'drag.land',
+  'drag.lift',
+  'look.left',
+  'look.right',
+  'pat.head',
+  'pinch.annoyed',
+  'pinch.cheek',
+  'present.snap',
+  'rest.sleep',
+  'session.approval',
+  'session.background',
+  'session.done',
+  'session.error',
+  'session.input',
+  'session.stale',
+  'session.subagent',
+  'session.thinking',
+  'session.tool',
+  'user.greet',
+  'user.hover',
+] as const;
+const EVENT: Record<string, string> = labelTable(EVENTS, (id) => i18next.t(`motions:pool.event.${id}`));
 
-const ACTIVITY: Record<string, string> = labelTable(['relax', 'sleep', 'yawn', 'fidget', 'think', 'wait', 'react', 'welcome_back', 'seat'] as const, (id) =>
+const ACTIVITY: Record<string, string> = labelTable(['relax', 'sleep', 'yawn', 'fidget', 'think', 'wait', 'react', 'guard', 'fly', 'welcome_small', 'welcome_back', 'seat'] as const, (id) =>
   i18next.t(`motions:pool.activity.${id}`),
 );
 const MOOD: Record<string, string> = labelTable(['mood.low', 'mood.lively'] as const, (id) => i18next.t(`motions:pool.${id}`));
-const FEELING: Record<string, string> = labelTable(EMOTIONS, (id) => i18next.t(`character:breeze.emotion.${id}`));
+const FEELING: Record<string, string> = labelTable([...EMOTIONS, 'calm'] as const, (id) => i18next.t(`character:breeze.emotion.${id}`));
 /** What a pool of her gestures as she speaks, `talk.<feeling>`, is for. */
 const talkName = (key: string) => (key === 'talk.explain' ? i18next.t('character:breeze.plain') : (FEELING[key.slice(5)] ?? ACTIVITY[key.slice(5)] ?? key));
+const INTENT: Record<string, string> = labelTable(['intent.greet', 'intent.acknowledge'] as const, (id) => i18next.t(`motions:pool.${id}`));
 const KIND: Record<string, string> = labelTable(['intent', 'speech'] as const, (id) => i18next.t(`motions:pool.kind.${id}`));
+const TIER: Record<string, string> = labelTable(['idle.t1', 'idle.t2', 'idle.t3'] as const, (id) => i18next.t(`motions:graph.tier.${id.slice(6) as '1'}`));
+const TIER_OF: Record<string, string> = labelTable(['sit', 'floor', 'lie', 'boss'] as const, (id) => i18next.t(`motions:graph.tierOf.${id}`));
 
-export function triggerName(p: Pool): string {
-  if (p.kind === 'tier') {
-    return p.posture === 'stand'
-      ? i18next.t('motions:graph.tierName', { n: /^idle\.t(\d+)$/.exec(p.key)?.[1] ?? '?' })
-      : i18next.t('motions:graph.tierWhen', { when: WHEN[p.posture] ?? stanceWord(p.posture) });
-  }
+/** What the user calls the occasion `p` is drawn for. */
+export function sceneName(p: Pool): string {
+  if (p.kind === 'tier') return (p.posture === 'stand' ? TIER[p.key] : TIER_OF[p.posture]) ?? i18next.t('motions:graph.tierName', { n: /\d+$/.exec(p.key)?.[0] ?? '' });
   const base = p.key.split('@')[0]!;
   const name =
-    (p.kind === 'event' ? EVENT[base] : p.kind === 'activity' ? ACTIVITY[base] : p.kind === 'mood' ? MOOD[base] : undefined) ??
-    (base === p.group ? groupName(p.group) : KIND[p.kind] ? `${KIND[p.kind]} ${base.startsWith('talk.') ? talkName(base) : base}` : base);
+    (p.kind === 'event' ? EVENT[base] : p.kind === 'activity' ? ACTIVITY[base] : p.kind === 'mood' ? MOOD[base] : p.kind === 'intent' ? INTENT[base] : talkName(base)) ??
+    (base === p.group ? groupName(p.group) : base);
   return p.key.includes('@') ? `${name} │ ${stanceWord(p.posture)}` : name;
+}
+
+export const triggerName = (p: Pool): string => (KIND[p.kind] ? `${KIND[p.kind]} ${sceneName(p)}` : sceneName(p));
+
+const MOMENT: Record<string, string> = labelTable(EVENTS, (id) => i18next.t(`motions:scene.when.${id}`));
+const MOMENT_MOOD: Record<string, string> = labelTable(['mood.low', 'mood.lively'] as const, (id) => i18next.t(`motions:scene.when.${id}`));
+const MOMENT_INTENT: Record<string, string> = labelTable(['intent.greet', 'intent.acknowledge'] as const, (id) => i18next.t(`motions:scene.when.${id}`));
+const MOMENT_TALK: Record<string, string> = labelTable(['explain', 'think'] as const, (id) => i18next.t(`motions:scene.when.${id === 'explain' ? 'plain' : id}`));
+
+/** When she does a motion of `p`, as its occasion tells the user; for an occasion that cannot be changed, that. */
+export function sceneLine(p: Pool): string {
+  if (p.locked) return p.locked;
+  const base = p.key.split('@')[0]!;
+  const when =
+    p.kind === 'tier'
+      ? i18next.t('motions:scene.when.idle', { range: rangeText(p.after_s ?? [0, 0]) })
+      : p.kind === 'speech'
+        ? (MOMENT_TALK[base.slice(5)] ?? i18next.t('motions:scene.when.talk', { feeling: talkName(base) }))
+        : (MOMENT[base] ?? MOMENT_MOOD[base] ?? MOMENT_INTENT[base] ?? sceneName(p));
+  return i18next.t('motions:scene.line', { when });
 }
 
 /** When a trigger first draws, as its node says it: an idle tier's first draw; an event pool's posture; null when the pack names neither. */

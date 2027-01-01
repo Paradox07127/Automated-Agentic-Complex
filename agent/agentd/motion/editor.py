@@ -1,13 +1,20 @@
 """What the motion editor shows of a package beside its motion graph."""
 import re
 
+from motion.chooser import LOOP_S
+
 # The parts of the editor; what belongs to several is in the first of them.
 GROUPS = ("base", "session.thinking", "session.tool", "session.subagent", "session.approval", "session.input", "session.done",
           "session.error", "click", "idle", "speech", "seat", "rest", "unwired")
-EVENTS = {"session": "session.thinking", **dict.fromkeys(("click", "pat", "pinch", "drag", "character", "user"), "click"), "present": "speech",
-          "rest": "rest"}
+EVENTS = {"session": "session.thinking", **dict.fromkeys(("click", "pat", "pinch", "drag", "character", "user", "look"), "click"),
+          "present": "speech", "rest": "rest"}
 ACTIVITIES = {"relax": "rest", "sleep": "rest", "yawn": "rest", "think": "session.thinking", "wait": "speech", "react": "speech",
-              "welcome_back": "click", "seat": "seat"}
+              "welcome_back": "click", "welcome_small": "click", "seat": "seat"}
+# When she draws from a list, as the user sees it: as they turn to her, as she speaks, as they work, else as nothing goes on.
+SCENES = {"click": "you", "speech": "talk", **{group: "work" for group in GROUPS if group.startswith("session.")}}
+UNASKED = frozenset(["welcome_back", "welcome_small", "seat"])  # activities of packages that nothing has her do
+# What a package's tags call a thing she holds, wears or sits on.
+PROPS = frozenset(["道具", "武器", "座椅", "持枪", "持剑", "弓", "平板", "耳机", "书写", "阅读", "吃的", "吃东西"])
 
 
 def _group(kind, key):
@@ -72,10 +79,37 @@ def _names(graph, pack, titles):
                            parts.get(clip["name"])) for clip in graph["clips"]}
 
 
+def _scene(pool):
+    return None if pool["kind"] == "activity" and pool["key"] in UNASKED else SCENES.get(_group(pool["kind"], pool["key"]), "idle")
+
+
+def _said(graph, pack):
+    """{clip: {"note": a sentence of what she does in it, "tags", "prop": whether she has a thing in it}}, of her package."""
+    of = {clip: row for row in reversed(pack.actions) for clip in row.get("clips") or ()}
+    found = {}
+    for name in (clip["name"] for clip in graph["clips"]):
+        rows = [pack.library.get(name, {}), of.get(name, {})]
+        tags = next((r["tags"] for r in rows if r.get("tags")), [])
+        found[name] = {"note": next((r["description"] for r in rows if r.get("description")), ""), "tags": tags,
+                       "prop": not PROPS.isdisjoint(tags)}
+    return found
+
+
+def with_drawn(graph, pools):
+    """graph with a chain for each motion one of pools draws: the package has none for one that another leads to and nothing follows."""
+    drawn = {clip for pool in pools for clip in pool["clips"]} - graph["chains"].keys()
+    alone = {clip["name"]: [{"clip": clip["name"], **{k: clip[k] for k in ("length_s", "loop") if k in clip},
+                             **({"hold_range_s": [clip.get("hold_s", LOOP_S)] * 2} if clip.get("loop") else {})}]
+             for clip in graph["clips"] if clip["name"] in drawn}
+    return {**graph, "chains": {**graph["chains"], **alone}}
+
+
 def shown(graph, pack, titles, made):
-    """graph with the pools she draws from, her base loops, and each clip's part of the editor, name and whether a switch can stop it.
+    """graph with the pools she draws from, her base loops, and each clip's part of the editor, name, what her package says of it and
+    whether a switch can stop it.
     titles: {action id: the name the user gave it}; made: the clips generated for the user, every other one of hers being her package's."""
-    pools = [{**pool, "group": _group(pool["kind"], pool["key"])} for pool in pack.pools()]
+    pools = [{**pool, "group": _group(pool["kind"], pool["key"]), "scene": _scene(pool)} for pool in pack.pools()]
+    graph = with_drawn(graph, pools)
     played = [(pool["group"], pool["clips"]) for pool in pools]
     played += [("base", pack.fixed_clips), ("click", [pack.point_clip]), ("rest", [v for e in pack.entries.values() for v in e.idle_variants])]
     played += [("seat", [u.get("enter"), u["loop"], u.get("exit"), *(v["clip"] for v in u.get("variants", ()))]) for u in pack.uses]
@@ -86,17 +120,17 @@ def shown(graph, pack, titles, made):
     named += [(_context_group(context), clips) for context, clips in pack.contexts.items()]
     named += [("speech", [c for c, e in pack.entries.items() if e.intents])]
     group = {**_groups(named, graph["chains"]), **_groups(played, graph["chains"])}
-    names = _names(graph, pack, titles)
+    names, said = _names(graph, pack, titles), _said(graph, pack)
     # A pool the user may change names the table of the chains it does not take, {the clip each starts with: why not}, the key of the
     # first pool it holds for.
     refusals = {}
     for pool in pools:
-        if pool["kind"] in ("event", "tier", "mood"):
+        if pool["kind"] != "activity":
             refused = pack.pool_refusals(pool["key"], graph["chains"])
             pool["refusals"] = next((key for key, table in refusals.items() if table == refused), pool["key"])
             refusals.setdefault(pool["refusals"], refused)
     bases = pack.families.bases
-    return {**graph, "clips": [{**clip, "group": group.get(clip["name"], "unwired"), **dict(zip(("title", "part"), names[clip["name"]])),
+    return {**graph, "clips": [{**clip, "group": group.get(clip["name"], "unwired"), **dict(zip(("title", "part"), names[clip["name"]])), **said[clip["name"]],
                                 "origin": "game" if clip.get("origin") == "generated" and clip["name"] not in made else clip.get("origin"),
                                 "fixed": clip["name"] in pack.fixed_clips} for clip in graph["clips"]],
             "pools": [{**pool, "clips": [{"clip": c, "weight": w} for c, w in pool["clips"].items()]} for pool in pools],

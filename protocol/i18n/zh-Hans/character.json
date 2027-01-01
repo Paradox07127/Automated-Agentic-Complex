@@ -335,7 +335,8 @@
     "adding": "正在加入动作库",
     "imported": "导入",
     "inTable": "已在动作库",
-    "removeBothNote": "{{ta}}的动作和动作库里的都会删除，无法恢复；{{ta}}会自动重新加载。"
+    "removeBothNote": "{{ta}}的动作和动作库里的都会删除，无法恢复；{{ta}}会自动重新加载。",
+    "putInto": "放进…"
   },
   "commit": {
     "offline": "角色未运行",

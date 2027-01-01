@@ -1,5 +1,6 @@
 // The fake bridge's imported motions: per-character imports, the shared MMD library (`mmd.*`), their `avatar.actions()` rows
 // the library's bake after a switch, and the progress of a running import.
+import { addGenerated } from '../../mock/motionGraph';
 import { hashQuery } from '../../ui/pageQuery';
 import type { AvatarAction, AgenticComplexBridge, ImportedMotion, MmdEntry } from '../protocol';
 import { IMPORT_IDLE, type ImportStage, type ImportState, type LyricLine, type MmdScan, type MmdSong } from '../../../../protocol/ui-bridge/motion.mts';
@@ -121,8 +122,9 @@ export function fakeImports(character: () => string) {
         const action = { id: `generated_${id}`, title, durationS: 3, hasBgm: false, format: 'generated', warnings: [] };
         list.push({
           id: action.id, label: title, enabled: true, section: 'idle', trigger: '生成 · 手动播放', durationS: 3, missingReason: null, playable: true,
-          media: { bgm: false, face: false },
+          media: { bgm: false, face: false }, clips: [`imported_${action.id}`],
         });
+        addGenerated(`imported_${action.id}`, title);
         return { ok: true as const, action };
       }).catch(busyReply);
     },

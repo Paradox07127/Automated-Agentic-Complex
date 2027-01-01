@@ -1,0 +1,416 @@
+/* The occasions: the list 216 px, the motions of one, the stage 352 px. In a narrow window the list is a drop-down over the
+   motions and the stage stands under the picked one. */
+.scenes {
+  grid-column: 1 / -1;
+  grid-row: 2 / -1;
+  z-index: 4;
+  display: grid;
+  grid-template: minmax(0, 1fr) / 216px minmax(0, 1fr) 352px;
+  min-height: 0;
+  background: var(--ef-g-state-ink);
+  --ink: var(--ef-mission-row-text);
+  --line: color-mix(in srgb, var(--ef-list) 22%, transparent);
+}
+
+.scenes[data-narrow] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-8);
+  min-height: 0;
+  padding: var(--ef-sp-12) 0 0 var(--ef-sp-12);
+  box-shadow: inset calc(var(--ef-lw-hair) * -1) 0 0 var(--line);
+}
+
+.find {
+  margin-right: var(--ef-sp-12);
+}
+
+.navList {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--ef-sp-12) var(--ef-sp-12) 0;
+}
+
+.group {
+  margin: var(--ef-sp-12) 0 var(--ef-sp-6);
+  color: var(--ef-text-2);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.2 var(--ef-font-sans);
+}
+
+.navList > .group:first-child {
+  margin-top: var(--ef-sp-4);
+}
+
+.rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ef-sp-4);
+}
+
+.rows [data-off],
+.pick[data-off] {
+  opacity: 0.55;
+}
+
+/* A long name takes another line, not the count's place. */
+.rows [data-scene] [data-stub='DarkRow'] > :first-child {
+  flex: 1 1 0;
+}
+
+.rows [data-scene] [data-stub='DarkRow'] > :first-child > :first-child {
+  padding-block: var(--ef-sp-4);
+  line-height: 1.3;
+  white-space: normal;
+}
+
+.rows [data-sub] {
+  flex: 0 1 auto;
+}
+
+.count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ef-sp-6);
+  padding-right: var(--ef-sp-4);
+  color: var(--ef-text-2);
+  font: var(--ef-t-num);
+}
+
+/* A changed occasion. */
+.count i {
+  width: 6px;
+  height: 6px;
+  background: var(--ef-accent);
+  transform: rotate(45deg);
+}
+
+.none {
+  margin: var(--ef-sp-12) 0;
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-12);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--ef-sp-20) 0 0 var(--ef-sp-24);
+}
+
+.main > :not(.scroll) {
+  margin-right: var(--ef-sp-24);
+}
+
+/* The list would stand here twice. */
+.scenes:not([data-narrow]) .main[data-scene-ask] {
+  grid-column: 1 / 3;
+}
+
+.scenes[data-narrow] .main {
+  gap: var(--ef-sp-8);
+  padding: var(--ef-sp-12) 0 0 var(--ef-sp-16);
+}
+
+.scenes[data-narrow] .main > :not(.scroll) {
+  margin-right: var(--ef-sp-16);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ef-sp-16);
+}
+
+.head > div {
+  min-width: 0;
+}
+
+/* The heading and its occasion, whole. */
+.scenes .head [data-look='dark'] {
+  max-width: none;
+}
+
+.head h2 {
+  margin: 0;
+  color: var(--ink);
+  font: var(--ef-t-h2);
+  overflow-wrap: anywhere;
+}
+
+.head p {
+  margin: var(--ef-sp-4) 0 0;
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+}
+
+.changed {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+  white-space: nowrap;
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-8);
+}
+
+.tools > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--ef-sp-1) var(--ef-sp-24) var(--ef-sp-20) 0;
+}
+
+.scenes[data-narrow] .scroll {
+  padding-right: var(--ef-sp-16);
+}
+
+/* A motion of the occasion: its figure, its name and what it is over how often it comes, its keys. */
+.card {
+  position: relative;
+  display: grid;
+  grid-template: minmax(34px, auto) auto / 72px minmax(0, 1fr) auto;
+  column-gap: var(--ef-sp-14);
+  min-height: 84px;
+  margin-bottom: var(--ef-sp-8);
+  background: var(--ef-k-trk);
+  color: var(--ink);
+}
+
+.card[data-on] {
+  outline: var(--ef-lw-hair) solid var(--ef-accent);
+  outline-offset: calc(var(--ef-lw-hair) * -1);
+}
+
+/* The key is the whole card; the slider and the keys lie on it. */
+.face {
+  grid-area: 1 / 1 / 3 / 3;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: start;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+
+.face::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.card:hover .face::after {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+
+.face:focus-visible {
+  outline: none;
+}
+
+.face:focus-visible::after {
+  outline: 2px solid var(--ef-focus, currentColor);
+  outline-offset: -3px;
+}
+
+.figure {
+  display: grid;
+  align-self: stretch;
+  place-items: center;
+  min-height: 84px;
+  background: var(--ef-k-trk-lead);
+}
+
+.card[data-off] .figure {
+  opacity: 0.5;
+}
+
+.text {
+  padding-top: var(--ef-sp-10);
+  overflow-wrap: anywhere;
+  font: var(--ef-fw-bold) var(--ef-fs-14h) / 1.3 var(--ef-font-sans);
+}
+
+.text small {
+  margin-left: var(--ef-sp-8);
+  color: var(--ef-k-w80);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.3 var(--ef-font-sans);
+}
+
+/* Without a slider under it. */
+.card:not(:has(.often)) .text {
+  align-self: center;
+  padding: 0;
+}
+
+.card[data-off] .text {
+  color: var(--ef-text-2);
+}
+
+/* What the card holds besides its key. */
+.often,
+.end {
+  position: relative;
+  z-index: 1;
+}
+
+.often {
+  grid-area: 2 / 2;
+  justify-self: start;
+  padding-bottom: var(--ef-sp-8);
+}
+
+/* The share beside it says what the scale's own number would. */
+.often [data-stub='Slider'] > :not(:first-child) {
+  display: none;
+}
+
+.end {
+  grid-area: 1 / 3 / 3 / 4;
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-10);
+  padding-right: var(--ef-sp-10);
+}
+
+/* ▶ white, as the game's own round key. */
+.end > button[data-shape='round'] {
+  --plate: var(--ef-hud-ink);
+  width: 32px;
+  height: 32px;
+  color: var(--ef-bubble-me-text);
+}
+
+.end > span {
+  min-width: 3em;
+  text-align: right;
+}
+
+.wrong {
+  grid-column: 2 / 4;
+  position: relative;
+  z-index: 1;
+  padding: 0 var(--ef-sp-10) var(--ef-sp-8) 0;
+}
+
+.wrong:empty {
+  display: none;
+}
+
+.under {
+  grid-column: 1 / -1;
+  position: relative;
+  z-index: 1;
+  padding: var(--ef-sp-8);
+}
+
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ef-sp-8);
+  padding-top: var(--ef-sp-6);
+}
+
+.pick {
+  min-height: 34px;
+  margin-bottom: var(--ef-sp-4);
+}
+
+.stage {
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--ef-sp-12);
+  box-shadow: inset var(--ef-lw-hair) 0 0 var(--line);
+}
+
+.host {
+  display: contents;
+}
+
+/* The stage over what it says of the motion; beside it under a row. */
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-12);
+}
+
+.side > [data-preview-stage] {
+  flex: none;
+  height: clamp(220px, 52vh, 460px);
+  margin: 0;
+}
+
+.under .side {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+}
+
+/* Under a row it has to fit in the list whole, or the shell does not show her: a low window leaves the list about 180px. */
+.under .side > [data-preview-stage] {
+  height: clamp(120px, 100vh - 240px, 260px);
+}
+
+.about {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: var(--ef-sp-10);
+  min-width: 0;
+}
+
+.about > dl {
+  width: 100%;
+}
+
+.about dt {
+  flex: none;
+}
+
+/* The row's own plate is the one these have beside it. */
+.under .parts > span {
+  background: var(--ef-k-trk-lead);
+}
+
+/* Start, loop, end: each as long as it takes, and never narrower than its words. */
+.parts {
+  display: flex;
+  gap: var(--ef-sp-2);
+  width: 100%;
+  overflow: hidden;
+}
+
+.parts > span {
+  flex: var(--w) 1 0;
+  min-width: max-content;
+  padding: var(--ef-sp-6) var(--ef-sp-8);
+  background: var(--ef-k-trk);
+  color: var(--ink);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.3 var(--ef-font-sans);
+}
+
+.parts small {
+  display: block;
+  color: var(--ef-text-2);
+  font: var(--ef-t-num);
+  font-size: var(--ef-fs-caption);
+}

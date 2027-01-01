@@ -8,7 +8,7 @@ from character.mood import Temper
 from character_library import PackageError, read_json
 from motion.chooser import Pack
 from motion.edits import edits_taken, motion_graph
-from motion.editor import shown
+from motion.editor import shown, with_drawn
 from motion_tool import content_module
 
 EDITABLE = ("name", "identity", "personality", "relationship", "tone_rules", "catchphrases")
@@ -111,7 +111,7 @@ _figures = {}  # {package key: its answer} of the last package asked for
 
 @_packaged
 def figures(server, package):
-    """The flat figure of each of her motions."""
+    """The flat figure of each of her actions, and of each chain of her graph no action holds, by the clip it starts with."""
     package = server.characters.body(package.id)
     if package.native_entry is None:
         return dict(figures={})
@@ -119,6 +119,10 @@ def figures(server, package):
     answer = _figures.get(key)
     if answer is None:
         actions = [row for section in ("animation", "interaction") for row in read_json(package.root / section / "actions.json")["actions"]]
+        if _has_graph(package):
+            held = {clip for row in actions for clip in row.get("clips") or ()}
+            chains = with_drawn(read_json(package.root / "animation" / "motion-graph.json"), Pack(package.root).pools())["chains"]
+            actions += [{"id": clip, "clips": [part["clip"] for part in chain]} for clip, chain in chains.items() if clip not in held]
         drawn = content_module("motion_figure").figures(package.root, actions)
         answer = dict(figures=drawn)
         _figures.clear()

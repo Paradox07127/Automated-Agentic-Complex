@@ -63,7 +63,7 @@ When it says "Imported", you're done. Back in "Library", the new motion has the 
 > [!TIP]
 > You can also drag a `.bvh` or `.vrma` file onto her on the desktop. Drag it together with an audio file to add music. Every motion in the file is imported, and one undo takes them all back. For other formats, use the steps above.
 
-Imported motions play only when you click them; she won't do them on her own. To have her do one on her own, add it to a trigger in the [Motion Editor](motion-graph.en.md).
+Imported motions play only when you click them; she won't do them on her own. To have her do one on her own, add it to an occasion in the [Motion Editor](motion-graph.en.md).
 
 | Limit | How much |
 | --- | --- |

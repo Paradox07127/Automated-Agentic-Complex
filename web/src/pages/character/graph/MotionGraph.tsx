@@ -1,37 +1,35 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { getBridge, type AvatarAction, type ChainEdit, type MotionOverrides } from '../../../bridge';
+import { getBridge, type AvatarAction, type MotionOverrides } from '../../../bridge';
 import { get } from '../../../bridge/agentd';
 import type { BehaviorMotionEditsResponse } from '../../../bridge/agentd-routes.generated';
 import { useAgentdConnection } from '../../../data/runtimeSnapshot';
 import { EdgeDeco } from '../../../shell/EdgeDeco';
 import type { ConfirmSpec, Toast } from '../../../shell/feedback';
-import { Btn, CountBadge, Icon, IconBtn, Pill, ReadIssue, Row, Select, Skel } from '../../../ui';
-import { Canvas, revealView, useKept, type CanvasLegendItem, type CanvasPoint, type CanvasView } from '../../../ui/canvas';
+import { Btn, CountBadge, Icon, IconBtn, ReadIssue, Skel } from '../../../ui';
 import { pageKeysOff } from '../../../ui/overlay';
-import { RoundKey } from '../../../ui/game';
+import { GameSeg, RoundKey } from '../../../ui/game';
 import { bridgeFailure, shellReason } from '../../../domain/errorText';
 import { PLAY_REFUSED, playRefusedSeverity } from '../../../features/character/labels';
 import { useHostCharacter } from '../../../features/character/useHostCharacter';
 import { go } from '../Side';
 import { indexGraph } from './chainPath';
 import { clipName, readGraph, type MotionGraph as Graph } from './graph';
-import { GraphInspector, MAX_ENTRIES, type GraphCtx } from './GraphInspector';
-import { DRAG_TYPE, GraphLibrary } from './GraphLibrary';
-import { canvasOf } from './GraphNodes';
-import { GraphTimeline } from './GraphTimeline';
-import { layoutView, triggerName, viewsOf, type GraphRef } from './layout';
-import { chainJoints, type Junction } from './joints';
-import { libraryItems, type LibraryItem } from './library';
-import { poolsOf, refusal, type Pool } from './pools';
-import { useGraphEdit, withValue } from './useGraphEdit';
+import type { EditorCtx } from './GraphInspector';
+import { chainJoints } from './joints';
+import { poolsOf, type Pool } from './pools';
+import { SceneView, type ScenePick } from './SceneView';
+import { useGraphEdit } from './useGraphEdit';
 import { useMotions } from '../useMotions';
+import { WiringView } from './WiringView';
 import styles from './MotionGraph.module.css';
 
 interface MotionGraphProps {
   character: string;
   name: string;
+  /** The action 「放进场合」 was pressed on: the editor opens asking which occasion it is for. */
+  put: string | null;
   switching: boolean;
   offline: boolean;
   toast: Toast;
@@ -39,9 +37,7 @@ interface MotionGraphProps {
 }
 
 const KEPT = { staleTime: Infinity, refetchOnWindowFocus: 'always' } as const;
-const NO_POSITIONS: Record<string, CanvasPoint> = {};
 const NO_ACTIONS: AvatarAction[] = [];
-const HOME_VIEW: CanvasView = { x: 12, y: 0, zoom: 1 };
 
 export function MotionGraph(p: MotionGraphProps) {
   // Another character starts over: the steps and the selection belong to the one left.
@@ -71,7 +67,7 @@ function Reader(p: MotionGraphProps) {
     return (
       <>
         {issues}
-        <Editor {...p} g={graph.data} reread={async () => (await graph.refetch()).data} stored={ov.data} actions={actions.data ?? NO_ACTIONS} table={switches.data} />
+        <Editor {...p} g={graph.data} reading={graph.isFetching} reread={async () => (await graph.refetch()).data} stored={ov.data} actions={actions.data ?? NO_ACTIONS} table={switches.data} />
       </>
     );
   else body = <Skel rows={6} label={t('settings.loading')} still={graph.isError || ov.isError} />;
@@ -87,6 +83,8 @@ function Reader(p: MotionGraphProps) {
 
 interface EditorProps extends MotionGraphProps {
   g: Graph;
+  /** The graph is being read again. */
+  reading: boolean;
   reread: () => Promise<Graph | null | undefined>;
   stored: MotionOverrides;
   actions: AvatarAction[];
@@ -94,7 +92,7 @@ interface EditorProps extends MotionGraphProps {
   table: BehaviorMotionEditsResponse | undefined;
 }
 
-function Editor({ character: id, name, switching, offline, toast, ask, g, reread, stored, actions, table }: EditorProps) {
+function Editor({ character: id, name, put, switching, offline, toast, ask, g, reading, reread, stored, actions, table }: EditorProps) {
   const { t } = useTranslation(['motions', 'common']);
   const qc = useQueryClient();
   const ix = useMemo(() => indexGraph(g), [g]);
@@ -108,16 +106,13 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
   }, [actions, table, ix]);
   const switches = useMotions({ character: id, actions, toast });
   const pools = useMemo(() => poolsOf(g), [g]);
-  const views = useMemo(() => viewsOf(g, ix, pools), [g, ix, pools]);
-  const firstView = pools.find((x) => x.kind === 'tier')?.group ?? views[0]?.id ?? '';
-  const [view, setView] = useState(firstView);
-  const [sel, setSel] = useState<string | null>(null);
-  const [wire, setWire] = useState<string | null>(null);
-  const [side, setSide] = useState<'inspect' | 'check'>('inspect');
-  const [cam, setCam] = useState<CanvasView>(HOME_VIEW);
-  const [positions, setPositions] = useKept<Record<string, Record<string, CanvasPoint>>>(`ef.graph.places.${id}`, {});
+  const [view, setView] = useState<'scenes' | 'wiring'>('scenes');
+  const [start, setStart] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [chain, setChain] = useState<string | null>(null);
+  const [bar, setBar] = useState<HTMLElement | null>(null);
+  const [scene, setScene] = useState<ScenePick>({ key: null, chain: null, put });
   const [noPlay, setNoPlay] = useState(false);
-  const cvRef = useRef<HTMLDivElement>(null);
   const nameOf = useCallback((c: string) => clipName(ix, c), [ix]);
   const save = useGraphEdit({
     character: id,
@@ -140,27 +135,6 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
   };
   const lock = offline ? t('shared.processNotRunning') : switching ? t('shared.switching') : null;
 
-  const layoutFor = (v: string) => layoutView(g, ix, pools, v, entriesOf);
-  // The graph shows which chains a trigger draws, not how often, and which are off: a dragged weight draws it no more.
-  const listed = JSON.stringify(pools.map((p) => entriesOf(p).map((e) => e.clip)));
-  const offs = JSON.stringify(Object.keys(g.chains).filter((k) => !chainOn(k)));
-  const laid = useMemo(() => layoutFor(view), [g, ix, pools, view, listed]);
-  const placed = positions[view] ?? NO_POSITIONS;
-  const picked = laid.nodes.find((n) => n.id === sel) ?? null;
-  const pickedWire = laid.wires.find((w) => `${w.from}>${w.to}` === wire) ?? null;
-  const chainOfSel = picked
-    ? 'chain' in picked.ref
-      ? picked.ref.chain
-      : picked.ref.kind === 'trigger'
-        ? (entriesOf(picked.ref.pool).find((e) => g.chains[e.clip])?.clip ?? null)
-        : null
-    : (pickedWire?.chain ?? null);
-
-  const text = { g, ix, nameOf, chainOn };
-  const drawn = useMemo(() => {
-    const c = canvasOf(laid, text, chainOfSel);
-    return { ...c, nodes: c.nodes.map((n) => ({ ...n, ...placed[n.id] })) };
-  }, [laid, placed, chainOfSel, offs]);
   const { problems, fine } = useMemo(() => {
     const joints = Object.keys(g.chains).flatMap((chain) => chainJoints(g, ix, chain).junctions.map((j) => ({ chain, j })));
     const faulty = joints.filter((x) => x.j.fault);
@@ -168,85 +142,12 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
     return { problems: faulty.sort((a, b) => Number(a.j.fault !== 'gap') - Number(b.j.fault !== 'gap')), fine: joints.length - faulty.length };
   }, [g, ix]);
 
-  const show = (v: string, pick: (ref: GraphRef) => boolean) => {
-    const target = layoutFor(v).nodes.find((n) => pick(n.ref));
-    const from = v === view ? cam : HOME_VIEW;
-    if (v !== view) setView(v);
-    if (target && cvRef.current) {
-      const box = { x: target.x, y: target.y, w: target.w, h: target.h, ...positions[v]?.[target.id] };
-      setCam(revealView(from, box, { w: cvRef.current.clientWidth, h: cvRef.current.clientHeight }));
-    } else setCam(from);
-    setSel(target?.id ?? null);
-    setWire(null);
-  };
-  const viewOfChain = (chain: string) => ix.clips.get(chain)?.group ?? view;
-  const chainView = (chain: string) => (laid.nodes.some((n) => n.ref.kind === 'seg' && n.ref.chain === chain) ? view : viewOfChain(chain));
-
-  /** The segment an edit under way puts in, shown once the graph has it. */
-  const placing = useRef<{ chain: string; index: number } | null>(null);
-  useEffect(() => {
-    const p = placing.current;
-    placing.current = null;
-    if (p) show(chainView(p.chain), (r) => r.kind === 'seg' && r.chain === p.chain && r.index === p.index);
-  }, [g]);
-  const edit = async (e: ChainEdit, mark?: null) => {
-    if (e.op === 'set') return save.edit(e);
-    // chain_edit rewrites links by clip: a clip the chain already plays would splice it into another chain.
-    if (g.chains[e.chain]!.some((s) => s.clip === e.clip)) {
-      toast(t('graph.inChain', { name: nameOf(e.clip) }), { severity: 'warning' });
-      return false;
-    }
-    if (!save.busy) placing.current = { chain: e.chain, index: e.index };
-    const saved = await save.edit(e, mark);
-    if (!saved && !save.busy) placing.current = null;
-    return saved;
-  };
-  const insert = (chain: string, index: number, clip: string) => void edit({ op: 'insert', chain, index, clip }, null);
-
-  const place = (item: LibraryItem, target: GraphRef | null) => {
-    if (item.pool) return show(item.pool.group, (r) => r.kind === 'trigger' && r.pool.key === item.pool!.key);
-    if (item.group === 'pose') {
-      const isBase = (r: GraphRef) => r.kind === 'base' && r.base.clip === item.id;
-      const at = [view, ...views.map((x) => x.id)].find((v) => layoutFor(v).nodes.some((n) => isBase(n.ref)));
-      if (at == null) return toast(t('graph.notInView', { name: item.name }), { severity: 'warning' });
-      return show(at, isBase);
-    }
-    if (lock) return toast(lock, { severity: 'warning' });
-    const clip = item.id;
-    if (target?.kind === 'gap' || target?.kind === 'seg') {
-      if (target.index === 0) return toast(t('reasons.bad_index'), { severity: 'warning' });
-      return insert(target.chain, target.index, clip);
-    }
-    if (target?.kind === 'back') return insert(target.chain, laid.nodes.filter((n) => n.ref.kind === 'seg' && n.ref.chain === target.chain).length, clip);
-    if (target?.kind === 'trigger') {
-      const pool = target.pool;
-      const entries = entriesOf(pool);
-      if (pool.locked) return toast(pool.locked, { severity: 'warning' });
-      if (!g.chains[clip]) return toast(t('graph.notChainStart', { name: item.name }), { severity: 'warning' });
-      if (entries.some((e) => e.clip === clip)) return toast(t('graph.already', { name: item.name, pool: triggerName(pool) }), { severity: 'warning' });
-      if (entries.length >= MAX_ENTRIES) return toast(t('shared.poolFull', { max: MAX_ENTRIES }), { severity: 'warning' });
-      const why = refusal(g, ix, pool, clip);
-      if (why !== null) return toast(t('graph.wontPlay', { name: item.name, pool: triggerName(pool), reason: why }), { severity: 'warning' });
-      return save.change(null, withValue(over, 'pools', pool.key, [...entries, { clip, weight: 1 }]));
-    }
-    toast(t('graph.pickTarget'), { severity: 'warning' });
-  };
-
-  const drop = (p: CanvasPoint, data: DataTransfer) => {
-    const item = library.find((x) => x.id === data.getData(DRAG_TYPE));
-    if (!item) return;
-    const under = drawn.nodes.find((n) => p.x >= n.x && p.x <= n.x + n.w && p.y >= n.y && p.y <= n.y + n.h);
-    place(item, laid.nodes.find((n) => n.id === under?.id)?.ref ?? null);
-  };
-
-  const library = useMemo(() => libraryItems(g, ix, pools), [g, ix, pools]);
-
-  const playBlock = offline ? t('shared.processNotRunning') : noPlay ? t('settings.noPlay') : chainOfSel == null ? t('graph.playPick') : null;
+  const playBlock = offline ? t('shared.processNotRunning') : noPlay ? t('settings.noPlay') : chain === null ? t('graph.playPick') : null;
   const play = async () => {
-    if (!chainOfSel) return;
+    if (chain === null) return;
     try {
-      await getBridge().avatar.playChain(id, chainOfSel);
-      toast(t('settings.playing', { name: nameOf(chainOfSel) }));
+      await getBridge().avatar.playChain(id, chain);
+      toast(t('settings.playing', { name: nameOf(chain) }));
     } catch (e) {
       const f = bridgeFailure(e);
       if (f.code === 'not_implemented') {
@@ -257,20 +158,19 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
   };
 
   const leave = () => go({ pane: 'motion' });
-  // The window's top bar is hidden while the editor is open, so Esc going up a level is the editor's; a picked wire lets go first.
-  const escRef = useRef(leave);
-  escRef.current = pickedWire ? () => setWire(null) : leave;
+  // The window's top bar is hidden while the editor is open, so Esc going up a level is the editor's.
+  const esc = useRef<(() => void) | null>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.defaultPrevented || pageKeysOff(e)) return;
       e.preventDefault();
-      escRef.current();
+      (esc.current ?? leave)();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const ctx: GraphCtx = {
+  const ctx: EditorCtx = {
     g,
     ix,
     pools,
@@ -284,55 +184,38 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
     chainOn,
     onSwitch: switches.apply,
     change: save.change,
-    edit,
     toast,
   };
 
-  const legend: CanvasLegendItem[] = [
-    { mark: 'blue', label: t('loop.stance.stand') },
-    { mark: 'green', label: t('loop.stance.sit') },
-    { mark: 'violet', label: t('loop.stance.floor') },
-    { mark: 'trigger', label: t('graph.trigger') },
-    { mark: 'lit', tone: 'blue', label: t('graph.legend.joined'), sep: true },
-    { mark: 'hard', label: t('graph.legend.hard') },
-    { mark: 'missing', label: t('graph.gap') },
-    { mark: 'lock', label: t('graph.origin.game'), sep: true },
-  ];
-  const count = (fault: Junction['fault']) => problems.filter((x) => x.j.fault === fault).length;
-  const jump = (chain: string, j: Junction) =>
-    show(viewOfChain(chain), (r) =>
-      j.fault === 'gap'
-        ? r.kind === 'gap' && r.chain === chain && r.junction.from === j.from && r.junction.to === j.to
-        : r.kind === 'seg' && r.chain === chain && r.seg.clip === (j.where === 'exit' ? j.from : j.to),
-    );
-
+  const wire = (on: string | null, check: boolean) => {
+    setStart(on);
+    setChecking(check);
+    setView('wiring');
+  };
+  const shared = { c: ctx, onChain: setChain, esc };
   return (
-    <section className={styles.root} aria-label={t('graph.title')} data-motion-graph="" data-theme="dark">
+    <section className={styles.root} aria-label={t('graph.title')} data-motion-graph={view} data-theme="dark">
       <EdgeDeco />
       <div className={styles.top}>
         <RoundKey kind="back" label={t('graph.back')} onClick={leave} />
         <span className={styles.crumb}>
           <Icon name="hub" size={20} />
-          {name}
+          <span>{name}</span>
           <em>/</em>
           <span>{t('graph.title')}</span>
-          <em>/</em>
         </span>
-        <Select
-          look="dark"
-          label={t('graph.viewLabel')}
+        <GameSeg
+          label={t('scene.view')}
+          size="sm"
+          width="auto"
           value={view}
-          options={views.map((x) => ({ value: x.id, label: x.title }))}
-          onChange={(v) => {
-            setView(v);
-            setSel(null);
-            setWire(null);
-            setCam(HOME_VIEW);
-          }}
+          options={(['scenes', 'wiring'] as const).map((v) => ({ value: v, label: t(`scene.${v}`) }))}
+          onChange={(v) => (v === 'wiring' ? wire(null, false) : setView('scenes'))}
         />
+        <span ref={setBar} className={styles.slot} />
+        <span className={styles.sp} />
         <IconBtn icon="undo" shape="disc" label={t('graph.undo')} disabled={!save.canUndo || lock != null} disabledReason={lock ?? undefined} onClick={save.undo} />
         <IconBtn icon="redo" shape="disc" label={t('graph.redo')} disabled={!save.canRedo || lock != null} disabledReason={lock ?? undefined} onClick={save.redo} />
-        <span className={styles.sp} />
         {Object.keys(g.chain_links).length > 0 && (
           <Btn
             variant="secondary"
@@ -345,7 +228,7 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
           </Btn>
         )}
         <span className={styles.chk}>
-          <Btn variant="secondary" size="sm" pressed={side === 'check'} onClick={() => setSide(side === 'check' ? 'inspect' : 'check')}>
+          <Btn variant="secondary" size="sm" pressed={view === 'wiring' && checking} onClick={() => (view === 'wiring' ? setChecking(!checking) : wire(null, true))}>
             {t('graph.check')}
           </Btn>
           {problems.length > 0 && <CountBadge count={problems.length} label={t('graph.problems', { count: problems.length })} />}
@@ -354,72 +237,11 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, reread
           {t('graph.play')}
         </Btn>
       </div>
-      <GraphLibrary items={library} onPick={(x) => place(x, picked?.ref ?? null)} />
-      <div ref={cvRef} className={styles.cv}>
-        <Canvas
-          label={t('graph.canvas')}
-          nodes={drawn.nodes}
-          wires={drawn.wires}
-          groups={drawn.groups}
-          view={cam}
-          onView={setCam}
-          selected={sel}
-          onSelect={(x) => {
-            setSel(x);
-            if (x) {
-              setWire(null);
-              setSide('inspect');
-            }
-          }}
-          selectedWire={pickedWire ? wire : null}
-          onSelectWire={(w) => {
-            setWire(w);
-            if (w) {
-              setSel(null);
-              setSide('inspect');
-            }
-          }}
-          onDropItem={drop}
-          onMove={(m) => setPositions({ ...positions, [view]: { ...placed, ...m } })}
-          onArrange={() => setPositions({ ...positions, [view]: NO_POSITIONS })}
-          legend={legend}
-          look="editor"
-        />
-      </div>
-      <GraphTimeline character={id} g={g} ix={ix} blends={over.blend_in} nodes={laid.nodes} chain={chainOfSel} picked={sel} nameOf={nameOf} blocked={lock} toast={toast} />
-      <aside className={styles.ins} aria-label={t('graph.inspector')}>
-        {side === 'check' ? (
-          <div data-check-list="">
-            <div className={styles.chkHead}>
-              <b>{t('graph.check')}</b>
-              <small>{t('graph.checkSum', { gaps: count('gap'), hard: count('hard') })}</small>
-              <IconBtn icon="close" size="sm" label={t('graph.closeCheck')} onClick={() => setSide('inspect')} />
-            </div>
-            <div className={styles.list}>
-              {problems.map(({ chain, j }, i) => {
-                const title = `${nameOf(j.from)} → ${nameOf(j.to)}`;
-                const sub = j.fault === 'hard' ? t('graph.hardSub', { gap: Math.round(j.gap! * 10) / 10 }) : t('graph.gapSub');
-                return (
-                  <Row
-                    key={i}
-                    height="compact"
-                    title={title}
-                    sub={sub}
-                    tip={`${title}\n${sub}`}
-                    badge={<Pill tone={j.fault === 'hard' ? 'warn' : 'danger'}>{t(`graph.sev.${j.fault!}`)}</Pill>}
-                    attention={j.fault === 'gap'}
-                    onClick={() => jump(chain, j)}
-                    data-problem={j.fault}
-                  />
-                );
-              })}
-            </div>
-            <p className={styles.ok}>{t('graph.fine', { count: fine })}</p>
-          </div>
-        ) : (
-          <GraphInspector c={ctx} sel={picked?.ref ?? null} wire={pickedWire} />
-        )}
-      </aside>
+      {view === 'wiring' ? (
+        <WiringView {...shared} save={save} start={start} checking={checking} onChecking={setChecking} problems={problems} fine={fine} bar={bar} />
+      ) : (
+        <SceneView {...shared} reading={reading} pick={scene} onPick={setScene} onWire={(k) => wire(k, false)} />
+      )}
     </section>
   );
 }

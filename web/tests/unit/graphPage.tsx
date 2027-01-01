@@ -22,15 +22,32 @@ export const still = (dx: number) => ({ start: pose(dx), end: pose(dx) });
 
 export const click = (el: Element) => act(async () => void fireEvent.click(el));
 
-export async function mount(toast: Toast = () => {}, o: { ask?: (s: ConfirmSpec) => void; offline?: boolean; switching?: boolean } = {}) {
+interface Open {
+  ask?: (s: ConfirmSpec) => void;
+  offline?: boolean;
+  switching?: boolean;
+  put?: string;
+}
+
+/** The editor as it opens, on the occasions. */
+export async function mountScenes(toast: Toast = () => {}, o: Open = {}) {
   const view = render(
     <QueryClientProvider client={createQueryClient()}>
-      <PageReads><MotionGraph character="si" name="祀" switching={!!o.switching} offline={!!o.offline} toast={toast} ask={o.ask ?? ((s) => s.onConfirm())} /></PageReads>
+      <PageReads><MotionGraph character="si" name="祀" put={o.put ?? null} switching={!!o.switching} offline={!!o.offline} toast={toast} ask={o.ask ?? ((s) => s.onConfirm())} /></PageReads>
     </QueryClientProvider>,
   );
-  await screen.findByRole('group', { name: '动作图' });
+  await screen.findByRole('radio', { name: '接线图' });
   return view;
 }
+
+/** The editor with its wiring open. */
+export async function mount(toast?: Toast, o?: Open) {
+  const view = await mountScenes(toast, o);
+  await toWiring();
+  return view;
+}
+
+export const toWiring = () => click(screen.getByRole('radio', { name: '接线图' }));
 
 export const canvas = () => screen.getByRole('group', { name: '动作图' });
 export const nodes = () => [...canvas().querySelectorAll<HTMLElement>('[data-node]')];

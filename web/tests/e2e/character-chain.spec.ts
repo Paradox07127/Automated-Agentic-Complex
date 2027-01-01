@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('a stand-up clip dragged from the library onto the missing transition fills it', async ({ page }) => {
   await page.goto('main.html#/character?still=1&pane=chain');
+  await page.getByRole('radio', { name: '接线图' }).click();
   const graph = page.getByRole('group', { name: '动作图' });
   await page.getByRole('button', { name: '检查' }).click();
   await page.locator('[data-problem="gap"]').click();
@@ -20,6 +21,7 @@ test('a stand-up clip dragged from the library onto the missing transition fills
 test('at the smallest window no two seconds of the ruler touch and the legend leaves the canvas free', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 600 });
   await page.goto('main.html#/character?still=1&pane=chain');
+  await page.getByRole('radio', { name: '接线图' }).click();
   const graph = page.getByRole('group', { name: '动作图' });
   await graph.locator('[data-node^="seg/"]').first().click();
   const marks = page.locator('[data-timeline] b', { hasText: /^\d+( 秒)?$/ });

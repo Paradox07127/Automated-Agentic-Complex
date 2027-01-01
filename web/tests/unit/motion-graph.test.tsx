@@ -10,7 +10,7 @@ import { isDisabled, whyOff } from './dom';
 import type { ConfirmSpec, Toast } from '../../src/shell/feedback';
 import { setNavRouter } from '../../src/shell/nav';
 import { toast as pushToast, ToastHost } from '../../src/shell/toast';
-import { FIDGET, IDLE, PAT, PONDER, PONDER_END, PONDER_LOOP, THINK, WAVE, canvas, click, inspector, mount as mountGraph, node, nodes, openFold, pick, pose, still, toView, trigger } from './graphPage';
+import { FIDGET, IDLE, PAT, PONDER, PONDER_END, PONDER_LOOP, THINK, WAVE, canvas, click, inspector, mount as mountGraph, node, nodes, openFold, pick, pose, still, toView, toWiring, trigger } from './graphPage';
 import { mountPage } from './mountPage';
 
 const TO_RELAX = 'relax_in_a';
@@ -274,7 +274,7 @@ describe('动作编排 › 触发和播放参数', () => {
     try {
       await bridge.avatar.motionOverrides.set('si', { pools: { 'idle.t1': [FIDGET, THINK, PAT].map((clip) => ({ clip, weight: 1 })) }, blend_in: {} });
       await mount();
-      await pick(trigger('空闲 · 第 1 档'));
+      await pick(trigger('站着 · 刚歇下'));
       expect(rows()).toEqual([[FIDGET, '50%', undefined], [THINK, undefined, '不会播：它开头的姿势和这里不一样'], [PAT, '50%', undefined]]);
       await click(within(inspector()).getByRole('button', { name: /^向.*添加/ }));
       expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([TO_RELAX, PONDER, '挥手']);
@@ -298,7 +298,7 @@ describe('动作编排 › 触发和播放参数', () => {
     Object.assign(clip, { title: '挠头', part: 'start' });
     try {
       await mount();
-      const pane = await pick(trigger('空闲 · 第 1 档'));
+      const pane = await pick(trigger('站着 · 刚歇下'));
       expect(within(pane).getAllByText(/最近 3 条/)).toHaveLength(1);
       expect(within(pane).getByText('挠头 · 起')).toBeTruthy();
     } finally {
@@ -310,7 +310,7 @@ describe('动作编排 › 触发和播放参数', () => {
 
   it('keeps the last motion of a pool', async () => {
     await mount();
-    await pick(trigger('空闲 · 第 1 档'));
+    await pick(trigger('站着 · 刚歇下'));
     await click(within(inspector()).getByRole('button', { name: `移除「${FIDGET}」` }));
     expect(inspector().querySelector(`[data-entry="${FIDGET}"]`)).not.toBeNull();
     expect((await stored()).pools).toEqual({});
@@ -318,7 +318,7 @@ describe('动作编排 › 触发和播放参数', () => {
 
   it('stays open when reading the graph again fails, and says so above it', async () => {
     await mount();
-    await pick(trigger('空闲 · 第 1 档'));
+    await pick(trigger('站着 · 刚歇下'));
     vi.spyOn(bridge.agentd, 'request').mockRejectedValue({ code: 'internal', detail: 'down' });
     await refocus();
     await waitFor(() => expect(screen.getByText(/^读取动作编排失败/)).toBeTruthy());
@@ -390,7 +390,8 @@ describe('动作编排 › 动作开关', () => {
     const { router } = mountPage(CharacterPage, '/?still=1&pane=chain');
     setNavRouter(router);
     const inGraph = async () => {
-      await screen.findByRole('group', { name: '动作图' });
+      await screen.findByRole('radio', { name: '接线图' });
+      await toWiring();
       await toView('点击与进场');
       return within(await pick(node('挥手'))).findByRole('switch', { name: '挥手' });
     };
@@ -425,7 +426,8 @@ describe('动作编排 › 入口', () => {
   it('gives the shell the timeline stage cell as the one preview layer, and goes back to 动作库 on Esc', async () => {
     const { router } = mountPage(CharacterPage, '/?still=1&pane=chain');
     setNavRouter(router);
-    await screen.findByRole('group', { name: '动作图' });
+    await screen.findByRole('radio', { name: '接线图' });
+    await toWiring();
     const layers = document.querySelectorAll('[data-preview-layer]');
     expect(layers).toHaveLength(1);
     expect(layers[0]!.closest('[data-timeline]')).not.toBeNull();

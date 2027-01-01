@@ -23,6 +23,8 @@ const HEART = 'heart_a';
 const STAND_UP = 'stand_up_a';
 const SPIN = 'spin_gen_a';
 
+const NOTES: Record<string, string> = { [THINK]: '侧过头，手托下巴想一会儿。', [WAVE]: '右手抬到肩侧，小幅挥动。', [PAT]: '闭眼低头，让你摸。' };
+
 export const MOTION_GRAPH = {
   schema: 'endfield-motion-graph/v1',
   character: 'si',
@@ -46,16 +48,17 @@ export const MOTION_GRAPH = {
     { name: HEART, group: 'seat', title: HEART, fixed: false, length_s: 3.2, loop: false, origin: 'imported', stance: STAND },
     { name: STAND_UP, group: 'seat', title: STAND_UP, fixed: false, length_s: 1.1, loop: false, origin: 'game', stance: { start: 'sit', end: 'stand' } },
     { name: SPIN, group: 'idle', title: SPIN, fixed: false, length_s: 2.6, loop: false, origin: 'generated', stance: STAND },
-  ],
+  ].map((c) => ({ note: NOTES[c.name] ?? '', tags: c.name === THINK ? ['托腮'] : [], prop: c.name === PONDER, ...c })),
   pools: [
-    { kind: 'event', key: 'session.thinking', group: 'session.thinking', posture: 'stand', refusals: 'stand', clips: [{ clip: THINK, weight: 1 }, { clip: PONDER, weight: 2 }] },
-    { kind: 'event', key: 'click.head', group: 'click', posture: 'stand', refusals: 'stand', clips: [{ clip: PAT, weight: 1 }] },
-    { kind: 'event', key: 'click.cheek', group: 'click', posture: 'stand', refusals: 'stand', clips: [] },
-    { kind: 'tier', key: 'idle.t1', group: 'idle', posture: 'stand', refusals: 'stand', clips: [{ clip: FIDGET, weight: 1 }] },
-    { kind: 'activity', key: 'think', group: 'session.thinking', posture: 'stand', clips: [{ clip: PONDER, weight: 1 }] },
-    { kind: 'activity', key: 'seat', group: 'seat', posture: 'stand', clips: [{ clip: SIT_DOWN, weight: 1 }] },
-    { kind: 'speech', key: 'talk.happy', group: 'speech', posture: 'stand', clips: [{ clip: WAVE, weight: 1 }] },
-    { kind: 'speech', key: 'talk.explain', group: 'speech', posture: 'stand', clips: [{ clip: PAT, weight: 1 }] },
+    { kind: 'event', key: 'session.thinking', group: 'session.thinking', scene: 'work', posture: 'stand', refusals: 'stand', clips: [{ clip: THINK, weight: 1 }, { clip: PONDER, weight: 2 }] },
+    { kind: 'event', key: 'click.head', group: 'click', scene: 'you', posture: 'stand', refusals: 'stand', clips: [{ clip: PAT, weight: 1 }] },
+    { kind: 'event', key: 'click.cheek', group: 'click', scene: 'you', posture: 'stand', refusals: 'stand', clips: [] },
+    { kind: 'tier', key: 'idle.t1', group: 'idle', scene: 'idle', posture: 'stand', refusals: 'stand', clips: [{ clip: FIDGET, weight: 1 }] },
+    { kind: 'activity', key: 'think', group: 'session.thinking', scene: 'work', posture: 'stand', clips: [{ clip: PONDER, weight: 1 }] },
+    { kind: 'activity', key: 'seat', group: 'seat', scene: null, posture: 'stand', clips: [{ clip: SIT_DOWN, weight: 1 }] },
+    { kind: 'intent', key: 'intent.greet', group: 'speech', scene: 'talk', posture: 'stand', refusals: 'stand', clips: [{ clip: WAVE, weight: 1 }] },
+    { kind: 'speech', key: 'talk.happy', group: 'speech', scene: 'talk', posture: 'stand', refusals: 'stand', clips: [{ clip: WAVE, weight: 1 }] },
+    { kind: 'speech', key: 'talk.explain', group: 'speech', scene: 'talk', posture: 'stand', refusals: 'stand', clips: [{ clip: PAT, weight: 1 }] },
   ],
   refusals: { stand: { [SIT_DOWN]: 'no_return' } } as Record<string, Record<string, string>>,
   bases: [
@@ -105,6 +108,13 @@ export const MOTION_GRAPH = {
   },
   counts: { clips: 16, edges: 19, chains: 7 },
 };
+
+/** What an import of a generated motion leaves in the graph: a clip that starts its own chain. */
+export function addGenerated(clip: string, title: string) {
+  MOTION_GRAPH.clips.push({ name: clip, group: 'unwired', title, fixed: false, length_s: 3, loop: false, origin: 'generated', stance: STAND, note: '', tags: [], prop: false });
+  Object.assign(MOTION_GRAPH.chains, { [clip]: [{ clip, length_s: 3, loop: false }] });
+  MOTION_GRAPH.edges.push(edge(IDLE, clip, 'start', 4), edge(clip, IDLE, 'end', 6));
+}
 
 export const routes: MockRoute[] = [
   {

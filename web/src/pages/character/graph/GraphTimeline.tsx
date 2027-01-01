@@ -4,16 +4,15 @@ import { getBridge } from '../../../bridge';
 import type { Toast } from '../../../shell/feedback';
 import { useWidth } from '../../../charts/useWidth';
 import { useLivePreview } from '../../../features/character/usePreview';
-import { Btn, Icon, IconBtn } from '../../../ui';
-import { LoadBar } from '../../../ui/game';
+import { Icon, IconBtn } from '../../../ui';
+import { chainBlocks, segBlock, sequenceOf } from './chainBlocks';
 import { baseLabel, type GraphIndex } from './chainPath';
-import { BLEND_MAX } from './chainEdit';
-import { clipTitle, DEFAULT_CROSSFADE_S, type GraphSeg, type MotionGraph } from './graph';
+import { clipTitle, type MotionGraph } from './graph';
 import { cm, endName } from './GraphNodes';
-import { chainJoints } from './joints';
-import type { GraphNode } from './layout';
+import type { GraphRef } from './layout';
+import { StageCell } from './StageCell';
 import { failed } from '../operatorScene';
-import { secText, segTime } from './timing';
+import { secText } from './timing';
 import styles from './MotionGraph.module.css';
 
 interface GraphTimelineProps {
@@ -22,28 +21,12 @@ interface GraphTimelineProps {
   ix: GraphIndex;
   /** Clip → the user's blend into it in seconds, which wins over the pack's. */
   blends: Record<string, number>;
-  nodes: GraphNode[];
   chain: string | null;
-  picked: string | null;
+  picked: GraphRef | null;
   nameOf: (clip: string) => string;
   /** Why she cannot be shown here now; null when she can. */
   blocked: string | null;
   toast: Toast;
-}
-
-/** One stretch of the 片段 lane, in seconds from the start. */
-interface Block {
-  id: string;
-  at: number;
-  time: number;
-  /** null for the stance she waits in before and after the chain. */
-  seg: GraphSeg | null;
-  role: string | null;
-  blend: number;
-  gap: number | null;
-  /** The pack gives no length: drawn a second wide and labelled unknown. */
-  unknown: boolean;
-  clip: string;
 }
 
 /** Least px between two labels of the ruler. */
@@ -55,8 +38,8 @@ const LANE_BESIDE = 110;
 const at = (t: number, span: number): CSSProperties => ({ '--f': t / span }) as CSSProperties;
 const wide = (t: number, span: number): CSSProperties => ({ '--w': t / span }) as CSSProperties;
 
-export function GraphTimeline({ character, g, ix, blends, nodes, chain, picked, nameOf, blocked, toast }: GraphTimelineProps) {
-  const { t } = useTranslation(['motions', 'character']);
+export function GraphTimeline({ character, g, ix, blends, chain, picked, nameOf, blocked, toast }: GraphTimelineProps) {
+  const { t } = useTranslation('motions');
   const [box, width] = useWidth();
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
   // A new request shows her idle again: the shell has no pause for a sequence, so this is what stops one.
@@ -86,52 +69,18 @@ export function GraphTimeline({ character, g, ix, blends, nodes, chain, picked, 
   // What the lanes draw: worked out again only when the chain changes, not on each frame of the playhead.
   const lanes = useMemo(() => {
     if (chain == null) return null;
-    const segs = nodes.flatMap((n) => (n.ref.kind === 'seg' && n.ref.chain === chain ? [{ id: n.id, ref: n.ref }] : []));
-    if (segs.length === 0) return null;
-    const js = chainJoints(g, ix, chain).junctions;
-    const entry = js.find((j) => j.where === 'entry');
-    const exit = js.find((j) => j.where === 'exit');
-    const inner = js.filter((j) => j.where === 'inner');
-    const back = nodes.find((n) => n.ref.kind === 'back' && n.ref.chain === chain)?.ref;
-    const rest = back?.kind === 'back' ? back.back : null;
-    const blendOf = (b?: number | null) => b ?? g.crossfade_s ?? DEFAULT_CROSSFADE_S;
-    const blocks: Block[] = [];
-    let clock = 0;
-    if (entry) {
-      // The stage plays the stance she enters from once, whole, before the chain.
-      const lead = ix.clips.get(entry.from)?.length_s ?? blendOf(entry.blend);
-      blocks.push({ id: 'in', at: 0, time: lead, seg: null, role: null, blend: 0, gap: null, unknown: false, clip: entry.from });
-      clock = lead;
-    }
-    segs.forEach((n, i) => {
-      const j = i === 0 ? entry : inner[i - 1];
-      const unknown = n.ref.seg.length_s == null && !(n.ref.seg.loop && n.ref.seg.hold_range_s);
-      const time = unknown ? 1 : segTime(n.ref.seg);
-      const pack = i === 0 ? j?.blend : (n.ref.seg.blend_in_s ?? j?.blend);
-      blocks.push({ id: n.id, at: clock, time, seg: n.ref.seg, role: n.ref.role, blend: blendOf(blends[n.ref.seg.clip] ?? pack), gap: j?.gap ?? null, unknown, clip: n.ref.seg.clip });
-      clock += time;
-    });
-    if (rest?.via) {
-      const length = ix.clips.get(rest.via)?.length_s;
-      blocks.push({ id: 'via', at: clock, time: length ?? 1, seg: null, role: null, blend: blendOf(exit?.blend), gap: exit?.gap ?? null, unknown: length == null, clip: rest.via });
-      clock += length ?? 1;
-    }
-    if (rest) {
-      const into = rest.via ? ix.edges.get(`${rest.via}>${rest.base.clip}`) : null;
-      const blend = blendOf(rest.via ? into?.blend_s : exit?.blend);
-      blocks.push({ id: 'out', at: clock, time: blend, seg: null, role: null, blend, gap: (rest.via ? into?.gap : exit?.gap) ?? null, unknown: false, clip: rest.base.clip });
-      clock += blend;
-    }
-    const totalText = blocks.some((b) => b.unknown) ? t('graph.unknownTime') : secText(clock);
+    const { blocks, total, entry, back } = chainBlocks(g, ix, chain, blends);
+    const segs = blocks.filter((b) => b.seg).length;
+    const totalText = blocks.some((b) => b.unknown) ? t('graph.unknownTime') : secText(total);
     const joints = blocks.slice(1).filter((b) => b.gap != null);
-    const span = Math.max(1, Math.ceil(clock));
+    const span = Math.max(1, Math.ceil(total));
     const ticks = Array.from({ length: span * 2 + 1 }, (_, i) => i / 2);
     const from = entry ? endName(entry.from, { ix, nameOf }) : null;
-    const path = [...(from ? [from] : []), nameOf(chain), ...(rest ? [baseLabel(rest.base)] : [])];
-    const note = t('graph.tl.note', { from: from ?? '', name: nameOf(chain), segs: segs.length <= 9 ? t(`graph.tl.count.${segs.length}` as 'graph.tl.count.1') : String(segs.length), back: rest ? baseLabel(rest.base) : '' });
-    const sequence = { clips: blocks.map((b) => b.clip), blend_s: blocks.slice(1).map((b) => Math.min(BLEND_MAX, b.blend)) };
-    return { blocks, total: clock, totalText, joints, span, ticks, path, note, sequence, plan: JSON.stringify([sequence, clock]) };
-  }, [g, ix, chain, blends, nodes, t, nameOf]);
+    const path = [...(from ? [from] : []), nameOf(chain), ...(back ? [baseLabel(back.base)] : [])];
+    const note = t('graph.tl.note', { from: from ?? '', name: nameOf(chain), segs: segs <= 9 ? t(`graph.tl.count.${segs}` as 'graph.tl.count.1') : String(segs), back: back ? baseLabel(back.base) : '' });
+    const sequence = sequenceOf(blocks);
+    return { blocks, total, totalText, joints, span, ticks, path, note, sequence, plan: JSON.stringify([sequence, total]) };
+  }, [g, ix, chain, blends, t, nameOf]);
   // A new chain, or an edit of this one, ends the run: the playhead and the stage play the path as it was.
   const plan = lanes?.plan;
   useEffect(() => {
@@ -140,28 +89,10 @@ export function GraphTimeline({ character, g, ix, blends, nodes, chain, picked, 
     last.current = 0;
     head.current?.style.setProperty('--f', '0');
   }, [chain, plan]);
-  const picked0 = nodes.find((n) => n.id === picked)?.ref;
-  const tag = picked0?.kind === 'seg' && picked0.chain === chain ? t('graph.tl.stageTag', { name: clipTitle(ix, picked0.seg.clip), role: picked0.role }) : chain ? nameOf(chain) : null;
-  const preview = (
-    // The shell draws the preview into this cell, not into the page's layer under the editor (usePreview.ts).
-    <div ref={setStage} className={styles.pv} data-preview-stage="" data-preview-layer="">
-      <span className={styles.pvLabel}>{t('graph.tl.stage')}</span>
-      {tag && <span className={styles.pvTag}>{tag}</span>}
-      {live.progress != null && (
-        <span className={styles.pvLoad}>
-          <LoadBar fraction={live.progress} />
-        </span>
-      )}
-      {live.phase === 'failed' && (
-        <p className={styles.pvNote} role="status">
-          {live.message}
-          <Btn size="xs" icon="refresh" onClick={live.retry}>
-            {t('character:stage.retryPreview')}
-          </Btn>
-        </p>
-      )}
-    </div>
-  );
+  const on = picked?.kind === 'seg' && picked.chain === chain ? picked : null;
+  const onBlock = on && segBlock(on.index);
+  const tag = on ? t('graph.tl.stageTag', { name: clipTitle(ix, on.seg.clip), role: on.role }) : chain && nameOf(chain);
+  const preview = <StageCell cell={setStage} live={live} label={t('graph.tl.stage')} tag={tag} />;
   if (lanes == null) {
     return (
       <section className={styles.tl} aria-label={t('graph.timeline')} data-timeline="">
@@ -264,7 +195,7 @@ export function GraphTimeline({ character, g, ix, blends, nodes, chain, picked, 
             const what = b.seg && (loopSeg ? t('graph.tl.hold', { role: b.role ?? '', time: secText(b.time) }) : b.role);
             const when = b.seg && (loopSeg ? t('graph.tl.holdMid', { range: `${b.seg.hold_range_s![0]}–${b.seg.hold_range_s![1]}` }) : b.unknown ? t('graph.unknownTime') : secText(b.time));
             return (
-              <div key={b.id} className={styles.blk} data-base={!b.seg || undefined} data-loop={loopSeg || undefined} data-on={b.id === picked || undefined} style={{ ...at(b.at, span), ...wide(b.time, span) }} title={b.seg ? `${what}\n${when}` : undefined}>
+              <div key={b.id} className={styles.blk} data-base={!b.seg || undefined} data-loop={loopSeg || undefined} data-on={b.id === onBlock || undefined} style={{ ...at(b.at, span), ...wide(b.time, span) }} title={b.seg ? `${what}\n${when}` : undefined}>
                 {b.seg && (
                   <>
                     {what}

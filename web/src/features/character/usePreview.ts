@@ -45,6 +45,8 @@ interface LivePreviewWant {
   request?: number | undefined;
   loop?: boolean | undefined;
   stage?: boolean | undefined;
+  /** Another one each time the page moves the stage element elsewhere. */
+  place?: number | undefined;
   blocked: boolean;
 }
 
@@ -203,7 +205,7 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
     };
   }, [stage]);
 
-  useEffect(() => schedule.current(), [want.blocked, want.character, want.action, loop, want.stage, want.appearance, want.request]);
+  useEffect(() => schedule.current(), [want.blocked, want.character, want.action, loop, want.stage, want.appearance, want.request, want.place]);
   // A show agentd was away for is asked again once it is back.
   useEffect(() => {
     if (linked && status.phase === 'failed' && status.failure.code === 'offline') retry.current();

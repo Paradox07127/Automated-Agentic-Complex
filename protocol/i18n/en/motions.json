@@ -66,9 +66,7 @@
     "noCandidates": "No chain starts with the same posture are available",
     "add": "Add a Same-Posture Chain Start",
     "locked": {
-      "activity": "Activity motion pools are run by the behavior system and can’t be changed here",
-      "intent": "Chat intent motion pools can’t be changed here",
-      "speech": "Chat gesture motion pools can’t be changed here"
+      "activity": "This follows what the Operator is doing and can only be viewed"
     },
     "kind": {
       "intent": "Chat intent",
@@ -143,6 +141,10 @@
         "greet": "Greets you",
         "hover": "Pointer hovers over Operator"
       }
+    },
+    "intent": {
+      "greet": "Saying hello",
+      "acknowledge": "Nodding along"
     }
   },
   "path": {
@@ -321,7 +323,6 @@
       "noViaHard": "None (hard cut)"
     },
     "tierName": "Idle tier {{n}}",
-    "tierWhen": "Idle {{when}}",
     "restAs": {
       "stand": "Standing idle",
       "sit": "Seated idle",
@@ -409,6 +410,134 @@
       "noRepeat": "No repeat",
       "last_one": "Last {{count}}",
       "last_other": "Last {{count}}"
+    },
+    "tier": {
+      "1": "Standing · just idle",
+      "2": "Standing · idle a while",
+      "3": "Standing · idle for long"
+    },
+    "tierOf": {
+      "sit": "Sitting",
+      "floor": "Sitting on the floor",
+      "lie": "Lying down",
+      "boss": "Floating"
     }
+  },
+  "scene": {
+    "view": "View",
+    "scenes": "Occasions",
+    "wiring": "Wiring",
+    "search": "Search occasions or motions",
+    "noMatch": "No occasion matches",
+    "group": {
+      "you": "With you",
+      "talk": "Speaking",
+      "work": "While you work",
+      "idle": "Free time"
+    },
+    "count_other": "{{count}} motions",
+    "changed": "Changed",
+    "off": "Off, never played",
+    "turnOn": "Turn On",
+    "none": "No motion for this occasion yet",
+    "put": "Add a Motion",
+    "make": "Generate One",
+    "try": "Try “{{name}}”",
+    "more": "More for “{{name}}”",
+    "swap": "Replace",
+    "takeOut": "Take Out",
+    "takeOutWhat": "Only for this occasion",
+    "turnOff": "Turn Off",
+    "turnOffWhat": "For every occasion",
+    "wire": "Show Wiring",
+    "whole": "Play from the Stance",
+    "alsoIn": "Also in",
+    "nowhere": "No other occasion",
+    "putInto": "Add to “{{name}}”",
+    "swapOut": "Replace “{{name}}”",
+    "putIn": "Add",
+    "swapIn": "Use This",
+    "closePick": "Close",
+    "searchMotion": "Search names, notes, tags",
+    "kindLabel": "Filter motions",
+    "kind": {
+      "all": "All",
+      "game": "Built in",
+      "imported": "Imported",
+      "generated": "Generated",
+      "prop": "With props",
+      "seated": "Seated"
+    },
+    "nothingFits": "No matching motion fits here",
+    "where": "Which occasion is “{{name}}” for?",
+    "has": "Already there",
+    "unread": "This motion isn’t loaded yet; try again shortly",
+    "line": "{{when}}: one of these is played.",
+    "when": {
+      "character": {
+        "debut": "When you first meet",
+        "enter": "When the Operator appears on the desktop"
+      },
+      "click": {
+        "cheek": "When you click a cheek",
+        "chest": "When you click the chest",
+        "face": "When you click the face",
+        "hand": "When you click a hand",
+        "head": "When you click the top of the head",
+        "repeat": "When you click again and again",
+        "single": "When you click once",
+        "waist": "When you click the waist"
+      },
+      "drag": {
+        "land": "When you put the Operator down",
+        "lift": "When you pick the Operator up"
+      },
+      "look": {
+        "left": "When a panel opens on the Operator’s left",
+        "right": "When a panel opens on the Operator’s right"
+      },
+      "pat": {
+        "head": "When you pat the head"
+      },
+      "pinch": {
+        "annoyed": "When you keep pinching the cheek",
+        "cheek": "When you pinch the cheek"
+      },
+      "present": {
+        "snap": "When the Operator shows you something"
+      },
+      "rest": {
+        "sleep": "When the Operator falls asleep"
+      },
+      "session": {
+        "approval": "When a task waits for your approval",
+        "background": "While a task runs in the background",
+        "done": "When a task is done",
+        "error": "When a task fails",
+        "input": "When a task waits for your reply",
+        "stale": "When a task has been quiet for long",
+        "subagent": "When a task is handed to a helper",
+        "thinking": "While a task is being thought through",
+        "tool": "While a task is being carried out"
+      },
+      "user": {
+        "greet": "When you come back after a while",
+        "hover": "When the pointer rests on the Operator"
+      },
+      "mood": {
+        "low": "When idle and feeling low",
+        "lively": "When idle and in high spirits"
+      },
+      "intent": {
+        "greet": "When the Operator says hello",
+        "acknowledge": "When the Operator agrees with you"
+      },
+      "talk": "When the Operator speaks and feels “{{feeling}}”",
+      "plain": "When the Operator speaks as usual",
+      "think": "When the Operator thinks aloud",
+      "idle": "When idle for {{range}}"
+    },
+    "count_one": "{{count}} motion",
+    "wholeElse": "Play from the Pose"
   }
 }

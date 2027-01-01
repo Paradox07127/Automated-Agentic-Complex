@@ -69,6 +69,10 @@
   flex: 1;
 }
 
+.slot:empty {
+  display: none;
+}
+
 .chk {
   position: relative;
   display: inline-flex;
@@ -586,7 +590,7 @@
 .oftenMarks {
   display: flex;
   justify-content: space-between;
-  width: 150px;
+  width: var(--track-w);
   color: color-mix(in srgb, var(--ink) 50%, transparent);
   font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.4 var(--ef-font-sans);
 }
