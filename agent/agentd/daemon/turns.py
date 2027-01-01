@@ -53,13 +53,17 @@ class TurnsMixin:
             return 409, {"error": "plugin_off", "plugin": "personal_agent"}
         chat, pilot = None, self.pilot_for(said)
         if command is None and pilot is not None:
-            if said.look or said.scope_id or said.quote or said.read_url or said.plugin or said.resume_run_id \
+            if said.answering not in (None, "", pilot.name):
+                return 409, {"error": "cancelled"}
+            if said.answering == "" or said.look or said.scope_id or said.quote or said.read_url or said.plugin or said.resume_run_id \
                     or said.look_window and said.source != "voice":
                 return 409, {"error": "piloted"}
             said = replace(said, look_window=None)
         elif command is None and self.pilot is None and self.history is not None and (topic := self._active_conversation()) is not None \
                 and self.history.conversations.pilot_of(topic):
             return 409, {"error": "pilot_away"}
+        elif command is None and said.answering:
+            return 409, {"error": "cancelled"}
         elif command is None:
             if self.mouth is None:
                 if said.emote and not self.no_character:

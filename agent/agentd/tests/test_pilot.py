@@ -446,6 +446,18 @@ class PilotTest(PilotCase):
                 self.assertEqual(self.server.say(Message("看看", **said)), (409, {"error": "piloted"}))
         self.assertEqual([name for name, _ in program.told if name == "user.message"], [])
 
+    def test_a_line_goes_only_to_the_one_the_user_saw_answering(self):
+        program = self.driving()
+        self.assertEqual(self.server.say(Message("记住 工资条", answering="")), (409, {"error": "piloted"}))
+        self.assertEqual(self.server.say(Message("你好", answering="another-bot")), (409, {"error": "cancelled"}))
+        self.assertEqual([name for name, _ in program.told if name == "user.message"], [])
+        self.assertEqual(self.server.say(Message("你好", answering="my-bot"))[0], 202)
+        self.server.cancel_turn("stop")
+        self.topics.update(self.home, {"expected_version": self.topics.get(self.home)["revision"]}, activate=True)
+        self.assertEqual(self.server.say(Message("你好", answering="my-bot")), (409, {"error": "cancelled"}))
+        self.assertEqual(self.server.say(Message("你好", answering=""))[0], 202)
+        support.until(self, lambda: not self.server._live_lines)
+
     def test_a_touch_moves_her_and_only_tells_it(self):
         self.driving()
         self.assertEqual(self.server.tap(self.server.character), (200, {"kind": None}))

@@ -1,7 +1,7 @@
 import { act as flush, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { DesktopCommand, SayResult } from '../../src/bridge/protocol';
+import type { DesktopCommand, SayRequest, SayResult } from '../../src/bridge/protocol';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { dropSayOf } from '../../src/surfaces/desktop/bubble/drop';
 import type { DesktopPresence } from '../../src/surfaces/desktop/tags/presence';
@@ -62,7 +62,7 @@ describe('what 快速输入 opened with', () => {
     expect(dialog.querySelector('[data-attachment-text]')?.textContent).toBe(SELECTION.text);
     expect(say).not.toHaveBeenCalled();
     await press(action);
-    expect(say).toHaveBeenCalledExactlyOnceWith({ ...sent, surface: 'quick_input' });
+    expect(say).toHaveBeenCalledExactlyOnceWith({ answering: '', ...sent, surface: 'quick_input' });
   });
 
   it('提醒 sends once a time is picked', async () => {
@@ -70,7 +70,7 @@ describe('what 快速输入 opened with', () => {
     await press('提醒');
     expect(say).not.toHaveBeenCalled();
     await press('1 小时');
-    expect(say).toHaveBeenCalledExactlyOnceWith({ text: `提醒我1小时后 ${SELECTION.text}`, surface: 'quick_input' });
+    expect(say).toHaveBeenCalledExactlyOnceWith({ answering: '', text: `提醒我1小时后 ${SELECTION.text}`, surface: 'quick_input' });
   });
 
   it('an action on its way takes no second press, and one that failed keeps the selection', async () => {
@@ -94,7 +94,7 @@ describe('what 快速输入 opened with', () => {
       const { say, press, line } = await openInput(attached);
       if (!kept) await press(drop);
       await line('这是什么');
-      expect(say).toHaveBeenCalledExactlyOnceWith({ text: '这是什么', attachWindow: false, surface: 'quick_input', ...(kept && sent) });
+      expect(say).toHaveBeenCalledExactlyOnceWith({ answering: '', text: '这是什么', attachWindow: false, surface: 'quick_input', ...(kept && sent) });
       cleanup();
     }
   });
@@ -103,7 +103,7 @@ describe('what 快速输入 opened with', () => {
     const { say, send, line } = await openInput(WINDOW);
     await send({ kind: 'close' }, { kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
     await line('你好');
-    expect(say).toHaveBeenCalledExactlyOnceWith({ text: '你好', attachWindow: false, surface: 'quick_input' });
+    expect(say).toHaveBeenCalledExactlyOnceWith({ answering: '', text: '你好', attachWindow: false, surface: 'quick_input' });
   });
 
   it('a refused read shows its message and no attachment', async () => {
@@ -115,6 +115,9 @@ describe('what 快速输入 opened with', () => {
 
 describe('while a program answers in her place', () => {
   const REFUSED = /^发送失败：现在由外部程序回答/;
+  const PILOTED: SayResult = { ok: false, reason: 'rejected', status: 409, code: 'piloted' };
+  /** Who each line sent was written for. */
+  const meant = (say: { mock: { calls: [SayRequest][] } }) => say.mock.calls.map(([r]) => r.answering);
 
   it('the box names who gets the words', async () => {
     const { dialog, drives } = await openInput({ kind: 'close' }, 'AstrBot');
@@ -124,34 +127,49 @@ describe('while a program answers in her place', () => {
     expect(within(dialog).queryByText(/AstrBot/)).toBeNull();
   });
 
-  it('a selection is not sent as the words of 记住 or 提醒', async () => {
+  it('the words of 记住 and 提醒, which hold the selection, are for her alone', async () => {
     const { say, dialog, press } = await openInput(SELECTION, 'AstrBot');
+    say.mockResolvedValue(PILOTED);
     await press('记住');
     within(dialog).getByText(REFUSED);
     await press('提醒');
     await press('1 小时');
     within(dialog).getByText(REFUSED);
-    expect(say).not.toHaveBeenCalled();
+    expect(meant(say)).toEqual(['', '']);
   });
 
-  it('neither are a drop\'s text and file paths', async () => {
+  it('so are a drop\'s text and file paths', async () => {
     const { say, dialog, line } = await openInput({ kind: 'scope', scopeId: null, files: 0, items: [{ kind: 'text', text: '工资条' }] } as never, 'AstrBot');
+    say.mockResolvedValue(PILOTED);
     await line('看看');
     within(dialog).getByText(REFUSED);
-    expect(say).not.toHaveBeenCalled();
+    expect(meant(say)).toEqual(['']);
     expect((within(dialog).getByRole('textbox') as HTMLTextAreaElement).value).toBe('看看');
+  });
+
+  it.each([['with its attachment', false], ['after its attachment is gone', true]])('a line that failed for want of her model is still for her when sent again (%s)', async (_, dropped) => {
+    const { bridge, say, dialog, press, line, drives } = await openInput(SELECTION, null);
+    vi.spyOn(bridge.agentd, 'request').mockResolvedValue({ status: 200, body: { routes: { chat: { ready: false, error: 'no_key' } } } } as never);
+    say.mockResolvedValue({ ok: false, reason: 'kernel', code: 'no_llm' });
+    await line('工资多少');
+    if (dropped) await press('不附带此段文字');
+    await drives('AstrBot');
+    say.mockResolvedValue(PILOTED);
+    await press('重试发送');
+    within(dialog).getByText(REFUSED);
+    expect(meant(say)).toEqual(['', '']);
   });
 
   it('a program that drives her and answers in another topic stops nothing', async () => {
     const { say, dialog, press } = await openInput(SELECTION, 'AstrBot', null);
     expect(within(dialog).queryByText(/AstrBot/)).toBeNull();
     await press('记住');
-    expect(say).toHaveBeenCalledExactlyOnceWith({ text: `记住 ${SELECTION.text}`, surface: 'quick_input' });
+    expect(say).toHaveBeenCalledExactlyOnceWith({ answering: '', text: `记住 ${SELECTION.text}`, surface: 'quick_input' });
   });
 
   it('typed words still go', async () => {
     const { say, line } = await openInput({ kind: 'close' }, 'AstrBot');
     await line('你好');
-    expect(say).toHaveBeenCalledExactlyOnceWith({ text: '你好', attachWindow: false, surface: 'quick_input' });
+    expect(say).toHaveBeenCalledExactlyOnceWith({ answering: 'AstrBot', text: '你好', attachWindow: false, surface: 'quick_input' });
   });
 });

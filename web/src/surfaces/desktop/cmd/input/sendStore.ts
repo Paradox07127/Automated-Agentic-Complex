@@ -6,11 +6,13 @@ import type { SayFailure } from './QuickInputBox';
 export interface Failure {
   res: SayFailure;
   request: SayRequest | null;
+  /** Whom the line was written for (`SayRequest.answering`), which it keeps without its request. */
+  answering: string | undefined;
   /** The request was not the draft, which stays in the box. */
   apart: boolean;
 }
 
-interface Sending extends Pick<Failure, 'request' | 'apart'> {
+interface Sending extends Omit<Failure, 'res'> {
   draft: string;
 }
 
@@ -37,12 +39,13 @@ export const forgetRequest = () => {
 /** Sends the draft by `go`, or with `apart` a line of its own beside it. A line that failed after its panel closed comes
  *  back with its reason unless something newer is typed. Resolves, for one that went out in this round, with agentd's answer and whether its panel is still open. */
 export async function send(go: () => Promise<SayResult>, request: SayRequest | null = null, apart = false): Promise<(Extract<SayResult, { ok: true }> & { open: boolean }) | null> {
-  const mine: Sending = { draft: getState().draft, request, apart }, began = round;
+  const answering = request?.answering;
+  const mine: Sending = { draft: getState().draft, request, answering, apart }, began = round;
   setState({ sending: mine, failure: null });
   const res = await go();
   const open = getState().sending === mine;
-  if (open) setState(res.ok ? { sending: null, draft: apart ? mine.draft : '' } : { sending: null, failure: { res, request: mine.request, apart } });
-  else if (!res.ok && apart && !getState().sending && !getState().failure) setState({ failure: { res, request: null, apart } });
-  else if (!res.ok && !apart && getState().draft === '') setState({ draft: mine.draft, failure: { res, request: null, apart } });
+  if (open) setState(res.ok ? { sending: null, draft: apart ? mine.draft : '' } : { sending: null, failure: { res, request: mine.request, answering, apart } });
+  else if (!res.ok && apart && !getState().sending && !getState().failure) setState({ failure: { res, request: null, answering, apart } });
+  else if (!res.ok && !apart && getState().draft === '') setState({ draft: mine.draft, failure: { res, request: null, answering, apart } });
   return res.ok && began === round ? { ...res, open } : null;
 }

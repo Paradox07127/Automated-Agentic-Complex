@@ -472,7 +472,7 @@ describe('快速输入 under the bubble', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('已保留输入内容');
     expect(box.value).toBe('你好');
     await flush(async () => fireEvent.click(screen.getByRole('button', { name: /重试发送/ })));
-    expect(say.mock.calls).toEqual([1, 2].map(() => [{ text: '你好', attachWindow: false, surface: 'quick_input' }]));
+    expect(say.mock.calls).toEqual([1, 2].map(() => [{ answering: '', text: '你好', attachWindow: false, surface: 'quick_input' }]));
   });
 
   it('sends 8000 characters; one more stays in the box, with why', async () => {

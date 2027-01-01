@@ -1981,7 +1981,12 @@ REQUEST_SCHEMAS = {'agent-artifact-revert-request.json': {'type': 'object',
                                                                 'required': ['window_id'],
                                                                 'additionalProperties': False}]},
                                      'read_url': {'type': ['string', 'null']},
-                                     'scope_id': {'type': ['string', 'null']}},
+                                     'scope_id': {'type': ['string', 'null']},
+                                     'answering': {'type': 'string',
+                                                   'description': 'Who the user saw answering when he wrote '
+                                                                  "this: the program's name, or empty for "
+                                                                  'her. Another one does not get it: 409. '
+                                                                  'Left out, it goes to who answers now.'}},
                       'required': ['text']},
  'session-start-request.json': {'type': 'object',
                                 'properties': {'target': {'enum': ['claude', 'codex']},

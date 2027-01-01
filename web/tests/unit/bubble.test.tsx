@@ -541,18 +541,24 @@ describe('what the user writes', () => {
     expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
   });
 
-  it('is not sent again once someone else answers: a program got it or would get it', async () => {
+  it.each(['after she failed', 'while the line was on its way'])('is not sent again once someone else answers: a program got it or would get it (%s)', async (when) => {
     const h = mount();
     await h.push.presence({ pilot: 'AstrBot', answering: null } as never);
-    vi.spyOn(h.bridge.desktop, 'say').mockResolvedValue({ ok: true, line: 'u1' });
+    let take = (_: SayResult) => {};
+    vi.spyOn(h.bridge.desktop, 'say').mockImplementation(() => new Promise((done) => (take = done)));
     await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
     await send('帮我保密');
+    // AstrBot drives her already: what changes is that the user opens its topic.
+    const turn = () => h.push.presence({ pilot: 'AstrBot', answering: 'AstrBot' } as never);
+    if (when !== 'after she failed') await turn();
+    await act(async () => take({ ok: true, line: 'u1' }));
     await h.push.accepted('u1');
     await h.push.line('u1', '', { final: true, error: 'timeout' });
-    within(win()!).getByRole('button', { name: '重试' });
-    await act(async () => void (await new Promise((done) => setTimeout(done, 2))));
-    // AstrBot drives her already: what changes is that the user opens its topic.
-    await h.push.presence({ pilot: 'AstrBot', answering: 'AstrBot' } as never);
+    expect(win()!.querySelector('[data-phase="error"]')).not.toBeNull();
+    if (when === 'after she failed') {
+      within(win()!).getByRole('button', { name: '重试' });
+      await turn();
+    }
     expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
   });
 

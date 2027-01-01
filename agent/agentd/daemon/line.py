@@ -70,6 +70,7 @@ class Message:
     read_url: str | None = None  # the page whose site this turn's web_fetch reads without asking
     plugin: str | None = None
     question: str | None = None  # the id of her question that text answers, which the caller claimed
+    answering: str | None = None  # the program the user saw answering when he wrote it; "": she herself; None: not stated
     emote: dict | None = None  # the emote the user sent, whose meaning text is: its id, the sounds and the intent and emotion she answers it with
 
 

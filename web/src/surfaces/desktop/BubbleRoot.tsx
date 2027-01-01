@@ -148,7 +148,7 @@ export function BubbleRoot() {
   const anchor = useAnchor(placeOf);
   const state = useDesktopState((s) => s && {
     tts: s.tts, playback: s.playback, showBubble: s.showBubble, bubbleOpacity: s.bubbleOpacity, character: s.character, plugins: s.plugins,
-    pips: { voice: s.pips.voice }, away: s.away, performing: s.performing, blur: s.blur,
+    pips: { voice: s.pips.voice }, away: s.away, hidden: s.hidden, performing: s.performing, blur: s.blur,
   });
   // The glass is opaque under these.
   const opaque = useMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more)');
@@ -298,17 +298,14 @@ export function BubbleRoot() {
   };
   // Failed lines whose 重试 is going or went: each is sent again once, and once more only if that did not go out.
   const [retried, setRetried] = useState<ReadonlySet<string>>(() => new Set());
-  // Who answers her user now, and since when: a line written for another is not sent to this one.
-  const pilot = usePresence()?.answering ?? null;
-  const [answers, setAnswers] = useState({ pilot, since: 0 });
-  if (answers.pilot !== pilot) setAnswers({ pilot, since: Date.now() });
+  const answering = usePresence()?.answering ?? '';
   /** 重试 on her failed answer to a 快速输入 line still in the talk, where it can help: the same request again. */
   const retryOf = (b: Bar) => {
     const rows = talk.rows();
     const failedAt = rows.find((r) => r.kind === 'her' && r.bar.id === b.id)?.at ?? Infinity;
-    const request = rows.flatMap((r) => (r.kind === 'you' && r.at >= answers.since && r.sent?.line === b.id ? [r.sent.request] : []))[0];
+    const request = rows.flatMap((r) => (r.kind === 'you' && r.sent?.line === b.id ? [r.sent.request] : []))[0];
     // Another window may be in front by now, so a line that took the one in front is not sent again.
-    if (!failedThere(b) || !canRetry(b.error, failedAt, mendedAt) || !request || request.attachWindow || retried.has(b.id)) return undefined;
+    if (!failedThere(b) || !canRetry(b.error, failedAt, mendedAt) || !request || request.answering !== answering || request.attachWindow || retried.has(b.id)) return undefined;
     return () => {
       const since = Date.now();
       setRetried((s) => new Set([...s, b.id]));

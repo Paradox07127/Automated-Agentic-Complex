@@ -164,7 +164,7 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
     setMissing(null);
   }, [mic.state]);
 
-  useEffect(() => forgetRequest, [attachment, attach, look, pilot]);
+  useEffect(() => forgetRequest, [attachment, attach, look]);
 
   const leave = useRef((_from: 'outside' | 'hotkey') => {});
   leave.current = (from) => {
@@ -190,12 +190,10 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
   };
   /** `apart`: a line of its own, which leaves what is in the box. */
   const say = (sent: SayRequest, apart = false) => {
-    const r = { ...sent, surface, ...(replyTo && { reply_to: replyTo }) };
-    // A selection's action and a drop carry what was selected or dropped in `text`, which agentd cannot tell from typed words.
-    const go = async (): Promise<SayResult> => pilot !== null && (apart || attachment?.kind === 'scope')
-      ? { ok: false, reason: 'rejected', status: 409, code: 'piloted' }
-      : bridge.desktop.say(r).catch((e: unknown) => ({ ok: false, reason: 'rejected', detail: reasonText(e) }));
-    void deliver(r.text, go, r, apart);
+    // A selection's action and a drop carry what was selected or dropped in `text`, which is for her alone.
+    const answering = apart || attachment?.kind === 'scope' ? '' : sent.answering ?? pilot ?? '';
+    const r = { ...sent, answering, surface, ...(replyTo && { reply_to: replyTo }) };
+    void deliver(r.text, () => bridge.desktop.say(r).catch((e: unknown) => ({ ok: false, reason: 'rejected', detail: reasonText(e) })), r, apart);
   };
 
   /** A picked 「/」 action: POST /plugins/<id>/actions/<action> with what it reads, or what it lacks under the box. */
@@ -276,7 +274,7 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
     onClose();
   };
   // The window in front when 附上当前窗口 goes out is the one read, and a program may be gone once agentd is back: such a line waits for ⏎.
-  const waiting = pilot === null && error?.reason === 'agentd' && failure?.request && !failure.request.attachWindow ? failure.request : null;
+  const waiting = error?.reason === 'agentd' && failure?.request && !failure.request.answering && !failure.request.attachWindow ? failure.request : null;
   const linked = useAgentdConnection() === 'connected';
   const wasLinked = useRef(linked);
   useEffect(() => {
@@ -343,7 +341,7 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
           if (failure?.request) say(failure.request, failure.apart);
           // What it was about is gone, and the draft is not it.
           else if (failure?.apart) useSend.setState({ failure: null });
-          else if (said) say(dropSay({ text: said, attachWindow: attachOn }, attachment));
+          else if (said) say(dropSay({ text: said, attachWindow: attachOn, ...(failure?.answering !== undefined && { answering: failure.answering }) }, attachment));
         });
       }}
       onOpenChat={() => {
