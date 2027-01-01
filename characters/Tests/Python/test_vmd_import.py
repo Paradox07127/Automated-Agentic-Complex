@@ -381,7 +381,7 @@ class VmdImportTests(unittest.TestCase):
         face=dict(controls=[dict(name=c,bones=b) for c,b in (('mouth_pout_a_ctrl',[dict(position=dict(x=0.))]),('mouth_tsundere_a_ctrl',[dict(position=dict(x=.1))]))],lipsync_groups=[dict(label='normal',vowels={})],
                   poses=[dict(name='data_facialmorph_emotion_tsunderea',weights=[dict(control='mouth_tsundere_a_ctrl',weight=1)])])
         self.assertEqual(morph.resolve(face,dict(default='normal'),None,None,{'むっ':'mouth_pout'}),{'むっ':[('mouth_tsundere_a_ctrl',1)]})
-        face['controls'][0]['blend_shapes']=[dict(name='pout',max_weight=1)]
+        face['controls'][0].update(bones=[],blend_shapes=[dict(name='pout',max_weight=1)])
         self.assertEqual(morph.resolve(face,dict(default='normal'),None,None,{'むっ':'mouth_pout'}),{'むっ':[('mouth_pout_a_ctrl',1)]})
     def vrma(self,name,expressions,takes=1):
         """takes times 31 frames of a humanoid turning its spine; each expression rises from 0 to 1."""

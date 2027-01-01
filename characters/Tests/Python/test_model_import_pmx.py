@@ -158,7 +158,7 @@ class PmxImport(unittest.TestCase):
         for b in (one, two):np.testing.assert_allclose(b['p'], fit.bind[b['node']][:3, 3]/.08, atol=1e-5); np.testing.assert_allclose(doc['nodes'][b['node']]['p'], b['p'], atol=1e-5)
         self.assertEqual((joint['a'], joint['b'], joint['turnLow'], joint['turnHigh'], joint['moveLow'], joint['turnSpring']), (0, 1, [-.25]*3, [.25]*3, [0]*3, [40]*3))
         self.assertEqual(doc['appends'], [dict(node=fit.own[bone[name]], source=two['node'], above=one['node'], share=.5, turns=turns, moves=not turns) for name, turns in (('飾り', True), ('滑り', False))]); self.assertNotIn('copies', doc)
-        self.assertEqual((work.files[cloth.FILE]['teams'], work.files[cloth.FILE]['boneTurns']), ([], [])); self.assertEqual([r['file'] for r in work.pack['interaction']['data']], [rigid.FILE, cloth.FILE])
+        self.assertEqual([work.files[cloth.FILE][k] for k in ('teams', 'boneTurns', 'ribbonDrivers', 'attachmentRebinds')], [[]]*4); self.assertEqual([r['file'] for r in work.pack['interaction']['data']], [rigid.FILE, cloth.FILE])
         still = Figure(); still.body('頭', 0); self.assertIsNone(self.read(still).rigid)
         # Nor does a body that hangs on no bone move her, while one whose numbers are broken leaves the others to.
         still.bodies.append((-1, *still.bodies[0][1:7], 1)); self.assertIsNone(self.read(still).rigid)
