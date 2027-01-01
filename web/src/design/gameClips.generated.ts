@@ -22,7 +22,7 @@ export interface GameClip {
   tracks: readonly GameTrack[];
 }
 
-export type GameClipId = "watchIn" | "watchOut" | "watchLoop" | "keyboardBtnHover" | "quickmenuIn" | "missionIn" | "missionOut" | "missionCellIn" | "missionTrackLoop" | "missionInfoIn" | "snsBasicIn" | "snsFriendIn" | "snsFriendOut" | "snsCellIn" | "snsCellSelectIn" | "snsDialogChange" | "snsSideIn" | "snsEmptyIn" | "snsVoiceLoop" | "prtsCardHover" | "wikiGroupIn" | "wikiCellIn" | "wikiItemIn" | "settingIn" | "settingOut" | "settingChange" | "toggleToLeft" | "toggleToRight" | "charInfoIn" | "charInfoOut" | "charBasicIn" | "charBasicSwitch" | "charListIn" | "charMenuSelectIn" | "charMenuSelectOut" | "charRightIn" | "charRightOut" | "charListNewIn" | "charRowIn" | "guideMediaIn" | "guideMediaOut" | "popupIn" | "popupOut" | "toastIn" | "toastOut" | "tabSelectIn" | "tabSelectOut" | "mailIn" | "mailOut" | "mailContentIn" | "mailCellIn";
+export type GameClipId = "watchIn" | "watchOut" | "watchLoop" | "keyboardBtnHover" | "quickmenuIn" | "missionIn" | "missionOut" | "missionCellIn" | "missionTrackLoop" | "missionInfoIn" | "snsBasicIn" | "snsFriendIn" | "snsFriendOut" | "snsCellIn" | "snsCellSelectIn" | "snsDialogChange" | "snsSideIn" | "commOut" | "commWordsOut" | "snsEmptyIn" | "snsVoiceLoop" | "prtsCardHover" | "wikiGroupIn" | "wikiCellIn" | "wikiItemIn" | "settingIn" | "settingOut" | "settingChange" | "toggleToLeft" | "toggleToRight" | "charInfoIn" | "charInfoOut" | "charBasicIn" | "charBasicSwitch" | "charListIn" | "charMenuSelectIn" | "charMenuSelectOut" | "charRightIn" | "charRightOut" | "charListNewIn" | "charRowIn" | "guideMediaIn" | "guideMediaOut" | "popupIn" | "popupOut" | "toastIn" | "toastOut" | "tabSelectIn" | "tabSelectOut" | "mailIn" | "mailOut" | "mailContentIn" | "mailCellIn";
 
 export const gameClips: Record<GameClipId, GameClip> = {
   watchIn: {
@@ -1282,6 +1282,49 @@ export const gameClips: Record<GameClipId, GameClip> = {
         { offset: 0.11429, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
         { offset: 0.17144, value: 1, easing: "linear" },
         { offset: 1, value: 1, easing: "linear" },
+      ] },
+    ],
+  },
+  commOut: {
+    duration: 250, loop: false,
+    tracks: [
+      { key: "comm", property: "opacity", keyframes: [
+        { offset: 0, value: 1, easing: "linear" },
+        { offset: 0.66667, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 1, value: 0, easing: "linear" },
+      ] },
+      { key: "comm", property: "rotate", keyframes: [
+        { offset: 0, value: "x 0deg", easing: "cubic-bezier(0.385, 0.001, 0.726, 0.289)" },
+        { offset: 0.46667, value: "x 4.968deg", easing: "cubic-bezier(0.391, 0.186, 0.752, 0.485)" },
+        { offset: 0.73333, value: "x 20.393deg", easing: "cubic-bezier(0.496, 0.757, 0.41, 0.974)" },
+        { offset: 1, value: "x 45deg", easing: "linear" },
+      ] },
+      { key: "comm", property: "scale", keyframes: [
+        { offset: 0, value: "1", easing: "cubic-bezier(1, 0, 0.667, 1)" },
+        { offset: 1, value: "0.5", easing: "linear" },
+      ] },
+    ],
+  },
+  commWordsOut: {
+    duration: 416.7, loop: false,
+    tracks: [
+      { key: "commKeys", property: "opacity", keyframes: [
+        { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.07999, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.15999, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.23998, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.31997, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.39997, value: 0, easing: "linear" },
+        { offset: 1, value: 0, easing: "linear" },
+      ] },
+      { key: "commWords", property: "opacity", keyframes: [
+        { offset: 0, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.07999, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.15999, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.23998, value: 0, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.31997, value: 1, easing: "cubic-bezier(0.333, 0, 0.667, 1)" },
+        { offset: 0.39997, value: 0, easing: "linear" },
+        { offset: 1, value: 0, easing: "linear" },
       ] },
     ],
   },

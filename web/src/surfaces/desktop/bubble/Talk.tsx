@@ -123,8 +123,8 @@ function Line({ row, size, first, live, name, head, children }: { row: TalkRow; 
 
 /**
  * What she says beside her head, in one element for its whole life. A short line is the game's headlabel bubble: one path
- * draws the rounded card and its tail toward her head, with the actions on hover under it and a 2 px time line along the
- * bottom edge; the whole card drags the panel. A passage, a second line or 回复 grows it into the game's side dialogue
+ * draws the rounded card and its tail toward her head, with the actions on hover under it and its time as a
+ * lap of colour round that path; the whole card drags the panel. A passage, a second line or 回复 grows it into the game's side dialogue
  * window: the talk's rows, and 回复 or the input under them.
  */
 export function Talk(p: TalkProps) {
@@ -225,6 +225,7 @@ export function Talk(p: TalkProps) {
       role={input ? 'dialog' : undefined}
       aria-label={input || win ? name : undefined}
       data-talk={size}
+      data-g={win ? 'comm' : undefined}
       data-wide={(win && wide) || undefined}
       data-theme={win ? 'dark' : undefined}
       data-region=""
@@ -256,7 +257,7 @@ export function Talk(p: TalkProps) {
       )}
       <div className={styles.body}>
         {win && <CommPlate blur={p.blur} />}
-        <div ref={log.ref} className={styles.log} role="log" data-fade={(win && log.faded) || undefined} onScroll={log.onScroll}>
+        <div ref={log.ref} className={styles.log} data-g={win ? 'commWords' : undefined} role="log" data-fade={(win && log.faded) || undefined} onScroll={log.onScroll}>
           {shown.map((row, i) => {
             const id = rowId(row);
             const hint = win && row.kind === 'her' && row.bar.plugin ? actionHint(plugins, row.bar.plugin) : null;
@@ -276,7 +277,7 @@ export function Talk(p: TalkProps) {
         <div className={styles.notes}>{p.notes}</div>
         {win && <CommRule />}
         {size !== 'bubble' && (
-          <div key={input ? 'input' : 'keys'} className={styles.foot}>
+          <div key={input ? 'input' : 'keys'} className={styles.foot} data-g={win ? 'commKeys' : undefined}>
             {input || (
               <>
                 {wide && now?.of === 'line' && (
@@ -290,7 +291,7 @@ export function Talk(p: TalkProps) {
           </div>
         )}
       </div>
-      {size === 'bubble' && !p.speaking && p.timer && <TimerLine timer={p.timer} className={styles.timer} />}
+      {d && !p.speaking && p.timer && <TimerLine timer={p.timer} d={d} />}
       {/* Shown, the row with its gap to the card is one region, so the pointer crosses into it without leaving the panel. */}
       {size === 'bubble' && (onReply || onStop) && (
         <div className={styles.acts} data-region={open ? '' : undefined}>

@@ -1,23 +1,41 @@
-/* What the bubble, the notice strip, the subtitle and the grant card share: the time line and
-   the parts that show on hover. Each composes them and sets only its own place and colour: load order is not fixed. */
-.timer {
+/* What the bubble, the notice strip and the subtitle share: the lap of their time round the edge, in `--lap`, and the parts that
+   show on hover, which they compose and place. */
+.ring {
   position: absolute;
-  height: 2px;
-  transform-origin: left;
-  animation: run-out var(--timer-ms) linear forwards;
+  z-index: 3;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
 }
 
-@keyframes run-out {
+.lap {
+  fill: none;
+  stroke: var(--lap);
+  stroke-width: 2px;
+  stroke-dasharray: 1;
+  animation: lap var(--timer-ms) linear forwards;
+}
+
+rect.lap {
+  x: 1px;
+  y: 1px;
+  width: calc(100% - 2px);
+  height: calc(100% - 2px);
+}
+
+@keyframes lap {
   from {
-    transform: scaleX(var(--timer-from, 1));
+    stroke-dashoffset: var(--timer-from);
   }
   to {
-    transform: scaleX(0);
+    stroke-dashoffset: 0;
   }
 }
 
-.timer[data-paused],
-[data-region]:hover .timer {
+.lap[data-paused],
+[data-region]:hover .lap {
   animation-play-state: paused;
 }
 

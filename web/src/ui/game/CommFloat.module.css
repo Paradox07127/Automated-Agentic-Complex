@@ -5,6 +5,7 @@
   z-index: 1;
   display: flex;
   flex: none;
+  gap: var(--ef-sp-8);
   align-items: center;
   height: 42px;
   padding: 0 calc(178px + var(--ef-sp-8)) 0 var(--ef-sp-16);
@@ -88,25 +89,11 @@
 .figures {
   top: 0;
   left: 78px;
-  /* Over the masked parts beside them: a mask above a blinking part is drawn off screen again at each blink. */
-  z-index: 1;
   width: 58px;
   height: 42px;
-}
-
-.figures::before,
-.figures::after {
-  content: '';
-  position: absolute;
-  inset: 0;
   background: #3a3a3a;
   mask: url('/game-ui/kit/icon_sns_chat_06.png') center / 100% 100% no-repeat;
   clip-path: inset(0 0 4.5px);
-}
-
-.figures::after {
-  background: #1f1f1f;
-  opacity: 0;
 }
 
 /* The grey tab behind its upright lines, the bar code over it; the two crosses mark its corners. */
@@ -140,35 +127,6 @@
   position: absolute;
   top: 9.5px;
   right: 1.5px;
-}
-
-/* While she speaks the two figures blink: the light pair and the dark pair take turns. */
-.block[data-speaking] > .figures::before {
-  animation: cf-hide 900ms steps(1) infinite;
-}
-
-.block[data-speaking] > .figures::after {
-  animation: cf-show 900ms steps(1) infinite;
-}
-
-@keyframes cf-hide {
-  25% {
-    opacity: 0;
-  }
-
-  75% {
-    opacity: 1;
-  }
-}
-
-@keyframes cf-show {
-  25% {
-    opacity: 1;
-  }
-
-  75% {
-    opacity: 0;
-  }
 }
 
 :global(html:not([data-kit])) :is(.block, .lines, .marks),

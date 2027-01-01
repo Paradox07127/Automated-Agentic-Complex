@@ -4,7 +4,7 @@ import { useGameClip } from '../fx/useGameClip';
 import { Icon } from '../Icon';
 import styles from './CommFloat.module.css';
 
-/** 场景通讯浮窗的标题板：名字在左，右端是青块、人形图和灰签，签上是 `close`，没有时是条码；拖它移动整个窗 */
+/** 场景通讯浮窗的标题板：名字在左，她出声时后面跟着波形，右端是青块、人形图和灰签，签上是 `close`，没有时是条码；拖它移动整个窗 */
 export function CommTitle({ name, speaking, close }: { name: string; speaking: boolean; close?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useGameClip(gameClips.snsSideIn, ref, { autoplay: true });
@@ -13,7 +13,8 @@ export function CommTitle({ name, speaking, close }: { name: string; speaking: b
       <span className={styles.name} data-g="sideName" title={name}>
         {name}
       </span>
-      <span className={styles.block} data-speaking={speaking || undefined} data-close={close ? '' : undefined} aria-hidden="true">
+      {speaking && <CommWave playing />}
+      <span className={styles.block} data-close={close ? '' : undefined} aria-hidden="true">
         <i className={styles.check} data-g="sideCheck1" />
         <i className={styles.check} data-g="sideCheck2" />
         <i className={styles.check} data-g="sideCheck3" />

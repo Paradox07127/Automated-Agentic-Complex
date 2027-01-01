@@ -2,6 +2,7 @@
 .strip {
   composes: frame from '../DeskPanel.module.css';
   --c: var(--ef-text-2);
+  --lap: var(--c);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -87,7 +88,7 @@
   gap: var(--ef-sp-8) var(--ef-sp-12);
   align-items: center;
   min-height: 0;
-  padding: 10px 16px 12px;
+  padding: 10px 16px;
   overflow-y: auto;
   scrollbar-width: thin;
 }
@@ -122,14 +123,4 @@
   display: flex;
   flex: none;
   margin-left: auto;
-}
-
-/* On the bottom edge between the corners' arcs. */
-.timer {
-  composes: timer from './TimerLine.module.css';
-  right: 10px;
-  bottom: 0;
-  left: 10px;
-  background: var(--c);
-  opacity: 0.7;
 }

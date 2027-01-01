@@ -27,7 +27,7 @@ interface NoticeStripProps {
   one: ReactNode;
   /** ✕, at the head's right end. */
   close: ReactNode;
-  /** The time line along the bottom. */
+  /** Its time, a lap round the edge. */
   timer: CollapseTimer | null;
   /** What goes under the words: a download's progress and keys, and the bubble's notes. */
   children: ReactNode;
@@ -67,18 +67,21 @@ export function NoticeStrip({ tone, icon: sprite, word, time, title, sub, tag, o
         </div>
         {one && <span className={styles.one}>{one}</span>}
       </div>
-      {timer && <TimerLine timer={timer} className={styles.timer} />}
+      {timer && <TimerLine timer={timer} radius={9} />}
     </div>
   );
 }
 
-/** While the last strip under root is kept for `leaveMs` with nothing more to say: toastOut shuts it toward the left over
- *  the end of that time. */
-export function StripOut({ root, leaveMs }: { root: RefObject<Element | null>; leaveMs: number }) {
-  const out = useGameClip(gameClips.toastOut, root);
+/** While the last card under root is kept for `leaveMs` with nothing more to say, its way out over the end of that time: a strip
+ *  shuts toward the left (toastOut), the talk window folds back, its words and keys flickering out (commOut). */
+export function CardOut({ root, leaveMs }: { root: RefObject<Element | null>; leaveMs: number }) {
+  const strip = useGameClip(gameClips.toastOut, root);
+  const fold = useGameClip(gameClips.commOut, root);
+  const words = useGameClip(gameClips.commWordsOut, root);
   useEffect(() => {
-    const t = setTimeout(() => void out.play(), Math.max(0, leaveMs - gameClips.toastOut.duration));
-    return () => clearTimeout(t);
-  }, [out, leaveMs]);
+    const after = (ms: number, ...clips: { play(): Promise<void> }[]) => setTimeout(() => clips.forEach((c) => void c.play()), leaveMs - ms);
+    const timers = [after(gameClips.toastOut.duration, strip), after(gameClips.commOut.duration, fold, words)];
+    return () => timers.forEach(clearTimeout);
+  }, [strip, fold, words, leaveMs]);
   return null;
 }

@@ -1,0 +1,6 @@
+/* Over the card that bursts; BubblePop places it. */
+.drops {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+}

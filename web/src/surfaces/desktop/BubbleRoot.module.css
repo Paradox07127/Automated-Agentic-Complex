@@ -75,8 +75,10 @@
   animation: leave 200ms ease-in 300ms both;
 }
 
-/* A notice strip plays toastOut itself (StripOut). */
-.leaving:has([data-strip]) {
+/* A notice strip, the talk window and a bubble that bursts have their own way out (CardOut, BubblePop). */
+.leaving:is(:has([data-strip], [data-talk='window']), [data-pops]) {
+  position: relative;
+  perspective: 900px;
   animation: none;
 }
 

@@ -11,7 +11,7 @@ What the Operator says, reminders and things waiting for your approval all appea
 
 ## Bubbles
 
-A bubble shows one thing at a time; the rest wait in line. A short one stays 4 seconds, a long one at most 15 seconds, then it closes by itself. It does not close while the mouse is over it. While she is speaking, it also waits until she finishes.
+A bubble shows one thing at a time; the rest wait in line. A short one stays 4 seconds, a long one at most 15 seconds, then it closes by itself: a line of colour runs round its edge, and its time is up when the lap is complete. It does not close while the mouse is over it. While she is speaking, it also waits until she finishes.
 
 A line she says aloud has a row of bars under its words. While the bars move, she is speaking; while they are still, her voice has not started yet or has ended.
 

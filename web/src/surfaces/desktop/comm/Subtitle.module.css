@@ -1,5 +1,6 @@
 /* The game's dialogue subtitle, with no card; the root sets data-theme="dark". */
 .sub {
+  --lap: var(--ef-accent);
   --sub-shade: color-mix(in srgb, var(--ef-hud-band) 85%, transparent);
   --sub-in: 30px;
   --sub-feather: var(--ef-sp-32);
@@ -62,7 +63,7 @@
 .band {
   position: relative;
   isolation: isolate;
-  padding: var(--ef-sp-8) var(--ef-sp-32) var(--ef-sp-12) var(--sub-in);
+  padding: var(--ef-sp-8) var(--ef-sp-32) var(--ef-sp-8) var(--sub-in);
 }
 
 .band::before,
@@ -109,14 +110,4 @@
   left: var(--sub-in);
   padding-top: var(--ef-sp-8);
   white-space: nowrap;
-}
-
-/* Along the words' foot, under them. */
-.timer {
-  composes: timer from '../bubble/TimerLine.module.css';
-  right: var(--ef-sp-32);
-  bottom: var(--ef-sp-4);
-  left: var(--sub-in);
-  background: currentcolor;
-  opacity: 0.3;
 }

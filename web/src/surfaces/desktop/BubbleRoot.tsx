@@ -25,9 +25,11 @@ import { BubbleInput } from './bubble/BubbleInput';
 import { ConfirmCard } from './bubble/ConfirmCard';
 import { DropCard } from './bubble/DropCard';
 import { QuestionCard } from './bubble/QuestionCard';
-import { NoticeStrip, StripOut, type NoticeTone } from './bubble/NoticeStrip';
+import { NoticeStrip, CardOut, type NoticeTone } from './bubble/NoticeStrip';
 import { pickShown, type Shown } from './bubble/rank';
+import { BubblePop, POP_MS } from './bubble/BubblePop';
 import { isLong, Talk } from './bubble/Talk';
+import { fxCalm } from '../../ui/fx/motion';
 import { sayOrWhy } from './bubble/why';
 import { opens, useBubbleCards } from './bubble/useBubbleCards';
 import { CARD_W, useCardWidth } from './bubble/useCardWidth';
@@ -59,8 +61,10 @@ import styles from './BubbleRoot.module.css';
 const SUBTITLE: DockReason[] = ['hidden', 'fullscreen', 'offscreen', 'stale'];
 /** How long a result's strip stays. */
 const DONE_MS = 4000;
-/** How long the last card stays, then fades (`.leaving`), once there is nothing left to say. */
+/** How long the last card stays, its way out at the end (`.leaving`), once there is nothing left to say. */
 const LEAVE_MS = 500;
+/** Before a bubble whose time ran out bursts, as long as one that fades holds. */
+const POP_WAIT_MS = 300;
 
 /** `.root`'s padding: room for the tail and the keys' shadows. */
 const PAD_X = 16;
@@ -736,23 +740,29 @@ export function BubbleRoot() {
   }
 
   // A gap between two things to say (a line closed, the next not yet in) keeps the last card instead of unmounting it.
-  const last = useRef<{ card: ReactElement | null; asked: ReactElement | null; mode: Mode | null; askH: number } | null>(null);
+  const last = useRef<{ card: ReactElement | null; asked: ReactElement | null; mode: Mode | null; askH: number; bubble: boolean; pops?: boolean; over?: boolean } | null>(null);
   const [, setLeft] = useState(0);
   const subtitled = docked && bar && !thinks && !typing && !quiet;
   // The subtitle says her line too, so the bubble does not stay beside it to fade.
   if ((removals.length || subtitled) && last.current?.card?.key === 'talk') last.current = null;
   const leaving = !card && !asked && last.current != null;
-  if (card || asked) last.current = { card, asked, mode: card && mode, askH: asked ? askH : 0 };
-  leavingTalk.current = leaving && last.current?.card?.key === 'talk';
+  if (card || asked) last.current = { card, asked, mode: card && mode, askH: asked ? askH : 0, bubble: card?.key === 'talk' && mode === 'text' && !asked };
+  // Only time runs out with a burst; what the user closes just fades. `collapsed` is true at the first render of the way out alone.
+  else if (last.current) last.current.pops ??= collapsed && last.current.bubble && !fxCalm();
+  const pops = leaving && last.current?.pops === true;
+  leavingTalk.current = leaving && !last.current?.over && last.current?.card?.key === 'talk';
   useEffect(() => {
     if (!leaving) return;
-    const t = setTimeout(() => {
-      last.current = null;
+    const step = (gone: boolean) => () => {
+      if (gone) last.current = null;
+      else if (last.current) last.current.over = true;
       leavingTalk.current = false;
       setLeft((n) => n + 1);
-    }, LEAVE_MS);
-    return () => clearTimeout(t);
-  }, [leaving]);
+    };
+    // A burst card is gone by LEAVE_MS, and the talk with it: only its drops fly on.
+    const timers = [setTimeout(step(!pops), LEAVE_MS), ...(pops ? [setTimeout(step(true), POP_WAIT_MS + POP_MS)] : [])];
+    return () => timers.forEach(clearTimeout);
+  }, [leaving, pops]);
   const shown = last.current;
   // A fixed size per mode, the card at its top (at its bottom above her): native resizes the panel only when the mode changes.
   // Only her line alone runs free in the subtitle; a card under it keeps its size.
@@ -782,8 +792,8 @@ export function BubbleRoot() {
         </div>
       )}
       {shown && (
-        <div ref={attach} {...handlers} className={leaving ? styles.leaving : shown.card && shown.asked ? styles.both : undefined} inert={leaving} aria-hidden={leaving || undefined}>
-          {leaving && <StripOut root={hoverRef} leaveMs={LEAVE_MS} />}
+        <div ref={attach} {...handlers} className={leaving ? styles.leaving : shown.card && shown.asked ? styles.both : undefined} data-pops={pops ? '' : undefined} inert={leaving} aria-hidden={leaving || undefined}>
+          {leaving && (pops ? <BubblePop root={hoverRef} waitMs={POP_WAIT_MS} /> : <CardOut root={hoverRef} leaveMs={LEAVE_MS} />)}
           {shown.card}
           {/* Beside the input a press on an approval or a drop's card leaves the keyboard there. */}
           {shown.asked && (

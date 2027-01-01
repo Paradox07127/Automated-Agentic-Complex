@@ -13,10 +13,11 @@
   /* The fill's alpha is 气泡透明度 (BubbleRoot's --bubble-a). */
   --hb-fill: rgb(from var(--ef-hud-bubble) r g b / var(--bubble-a, 0.9));
   --hb-rim: var(--ef-hud-rim);
+  --lap: var(--ef-accent);
   width: 320px;
   min-width: 120px;
   min-height: 52px;
-  padding: 13px 16px 15px;
+  padding: 13px 16px;
   color: var(--ef-hud-bubble-text);
   font: var(--ef-fw-regular) 15px / 24px var(--ef-font-sans);
   transition: width 160ms var(--ef-ease-g-fade);
@@ -44,6 +45,16 @@
     opacity: 0;
     transform: scale(0.96);
   }
+}
+
+/* Bursting: BubblePop cuts the hole with a `clip-path`. */
+.talk[data-torn] {
+  transform: scale(var(--swell));
+  animation: none;
+}
+
+.talk[data-torn='gone'] {
+  visibility: hidden;
 }
 
 /* A soft light along the top, gone by 40 % of the height; the tail has none. */
@@ -149,18 +160,6 @@
   top: auto;
   bottom: 100%;
   padding: 0 0 8px;
-}
-
-/* Inside the bottom edge, in the padding under the text. */
-.timer {
-  composes: timer from './TimerLine.module.css';
-  z-index: 3;
-  right: 16px;
-  bottom: 5px;
-  left: 16px;
-  border-radius: 1px;
-  background: currentcolor;
-  opacity: 0.22;
 }
 
 /* The input alone, before anything is said. */

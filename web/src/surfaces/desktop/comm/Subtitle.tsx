@@ -30,7 +30,7 @@ interface SubtitleProps {
  * 字幕: while she is hidden or full screen covers her, the game's dialogue subtitle (dialogsubtitlepanel) under the menu
  * bar, with no card: white words over a feathered dark shade that fades out on every side, a thin rule with a dot at each
  * end down their left, her name small and yellow over her line, and her line before it in grey above. Dark in both themes,
- * so it reads on a light or a dark desktop. The hover row and the time line under the words are the bubble's. It stays
+ * so it reads on a light or a dark desktop. The hover row and the lap of its time round the edge are the bubble's. It stays
  * where native puts it.
  */
 export function Subtitle({ bar, side, prev, name, onOpen, go, retryOf, acts, timer, speaking, hovered }: SubtitleProps) {
@@ -62,7 +62,7 @@ export function Subtitle({ bar, side, prev, name, onOpen, go, retryOf, acts, tim
               </div>
             ),
         )}
-        {!speaking && timer && <TimerLine timer={timer} className={styles.timer} />}
+        {!speaking && timer && <TimerLine timer={timer} radius={10} />}
       </div>
       {acts && <div className={styles.acts} data-region={open ? '' : undefined}>{acts}</div>}
     </div>
