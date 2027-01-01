@@ -158,6 +158,10 @@ const OUTSIDE = new Set<unknown>(faults.outside_exits);
 /** Whether a process that ended so was ended by the system or the user, as when the session ends. */
 export const endedOutside = (exit: unknown): boolean => OUTSIDE.has(typeof exit === 'number' && exit < -0xffff ? exit >>> 0 : exit);
 
+/** Whether a process that ended so crashed, by the exception it ended with. */
+export const endedByCrash = (exit: unknown): boolean =>
+  CRASHES.has(typeof exit === 'number' ? `0x${(exit >>> 0).toString(16).toUpperCase().padStart(8, '0')}` : String(exit));
+
 const exitOf = (exit: unknown): number | string | undefined =>
   typeof exit === 'number' && Number.isInteger(exit) && Math.abs(exit) <= 0xffffffff ? exit
     : typeof exit === 'string' && CRASHES.has(exit) ? exit : undefined;

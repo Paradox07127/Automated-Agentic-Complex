@@ -88,7 +88,7 @@ test('the crash that ended the main process is recorded at the next start, once,
     { pid: 7, link: { type: '0xC0000005', at: ['preview.node+0x10'] } });
 });
 
-test('what the system or the user ended is no error: by how it ended, or any end once Windows asked to end the session', async (t) => {
+test('what the system or the user ended is no error: by how it ended, or one without an error of its own once Windows asked to end the session', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'crash-')), app = Object.assign(new EventEmitter(), { setPath() {} });
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   recordCrashes(dir, app as unknown as App, { start() {} }, '1', new EventEmitter() as unknown as NodeJS.Process);
@@ -99,11 +99,14 @@ test('what the system or the user ended is no error: by how it ended, or any end
   const win = new EventEmitter();
   app.emit('browser-window-created', {}, win);
   win.emit('query-session-end');
-  for (const exit of [0xc0000005, 0xc0000142]) ended(exit);
+  for (const exit of [0xc0000005, 0xc0000142, 1]) ended(exit);
+  const agentd = { component: 'agentd', code: 'agentd_exit', pid: 7, exit: 1 } as const, errors = [{ type: 'KeyError', at: ['daemon/main.py:9:0'] }];
+  recordError(dir, { ...agentd, message: 'with a traceback', fault: { cause: 'crashed', errors } });
+  recordError(dir, { ...agentd, message: 'held up', exit: undefined, fault: { cause: 'timed_out', errors } });
   recordError(dir, { component: 'bridge', code: 'op_failed', message: 'still told', fault: {} });
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 130_000 });
-  ended(0xc0000005);
+  ended(2);
   await flushLogs();
   assert.deepEqual(readFileSync(join(dir, 'logs', 'error.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line).message),
-    ['SIGKILL', 'SIGSEGV', `${0xc0000142}`, 'still told', `${0xc0000005}`]);
+    ['SIGKILL', 'SIGSEGV', `${0xc0000142}`, `${0xc0000005}`, 'with a traceback', 'still told', '2']);
 });

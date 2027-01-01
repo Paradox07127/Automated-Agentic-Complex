@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { localIso } from '../../../../protocol/ui-bridge/time.mts';
 import type { Link } from '../../../../protocol/errors/fault.ts';
 import { ERROR_LOG, type ErrorInput, ErrorLog } from '../common/error-record.ts';
-import { endedOutside } from '../common/report.ts';
+import { endedByCrash, endedOutside } from '../common/report.ts';
 import { ERROR_FILES, LOG_SOURCES } from '../common/log-line.ts';
 import { DEFAULT_SUPPORT_DIR, DEFAULT_WEB_LOGS_DIR } from './config.ts';
 import type { LogSourceId } from '../../../../protocol/ui-bridge/shell.mts';
@@ -156,10 +156,12 @@ export function sessionEnding(): void {
 }
 
 /** Adds a record to `<supportDir>/logs/error.jsonl` (common/error-record.ts ErrorLog); its held counts go out within a minute.
- *  The end of a process that the system or the user ended is no error. */
+ *  The end of a process that the system or the user ended is no error; while the session ends, that is each without an error
+ *  of its own: a traceback, an `error:` line or a crash. */
 export function recordError(supportDir: string, input: ErrorInput): void {
-  const ofProcess = input.exit !== undefined || input.pid !== undefined;
-  if (endedOutside(input.exit) || ofProcess && Date.now() - sessionEnds < SESSION_END_MS) return;
+  const ofProcess = input.exit !== undefined || input.pid !== undefined, { cause, errors = [] } = input.fault ?? {};
+  const told = cause !== 'timed_out' && errors.length > 0 || endedByCrash(input.exit);
+  if (endedOutside(input.exit) || ofProcess && !told && Date.now() - sessionEnds < SESSION_END_MS) return;
   let log = errorLogs.get(supportDir);
   if (!log) {
     prepareLogs(supportDir);
