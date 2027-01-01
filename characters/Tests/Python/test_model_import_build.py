@@ -1,4 +1,5 @@
 """Where the package of a model is written."""
+import dataclasses
 import json
 from pathlib import Path
 import tempfile
@@ -10,7 +11,7 @@ import numpy as np
 import test_model_import as box
 from agentic_complex_build import keys_v2
 from agentic_complex_build.model_import import build, kit, skeleton, switches
-from agentic_complex_build.model_import.model import Switch
+from agentic_complex_build.model_import.model import Bone, Switch
 from character_library import PackagePath
 
 
@@ -81,6 +82,32 @@ class ModelImportBuild(unittest.TestCase):
         for m in model.meshes:m.joints = np.vectorize(lambda b: shin.get(b, b))(m.joints)
         nodes, slots = rig(); fit = skeleton.Fit(nodes, slots, model); out = build.soles(fit, fit.carriers()); self.assertEqual([n for n, _ in out], [slots[s] for s in ('leftFoot', 'leftToes', 'rightFoot', 'rightToes')])
         for node, p in out:self.assertAlmostEqual((fit.bind[node]@np.append(p, 1))[1], 0)
+
+    def shod(self, lower, carrier='Foot'):
+        """The box figure with shoes that only a switch shows, whose soles lie `lower` metres under hers and hang on the bone `carrier` of each foot."""
+        model = box.ModelImport().model(); own = {}
+        for side in skeleton.SIDES:
+            foot = model.humanoid[side+'Foot']; own[foot] = foot
+            if carrier == 'Toes':own[foot] = model.humanoid[side+'Toes'] = len(model.bones); model.bones.append(Bone(side+'Toes', foot, model.bones[foot].head+(0, 0, .05)))
+        for mesh in model.meshes[:]:
+            feet = np.isin(mesh.joints, [*own]) & (mesh.weights > .5); mine = feet.any(1)[mesh.triangles].all(1)
+            if mine.any():model.meshes.append(dataclasses.replace(mesh, material=len(model.materials), triangles=mesh.triangles[mine], positions=mesh.positions-(0, lower, 0), joints=np.vectorize(lambda b: own.get(b, b))(mesh.joints), morphs={}))
+        model.materials.append(dataclasses.replace(model.materials[-1], name='shoe')); model.switches = [Switch('shoes', [len(model.materials)-1], [], .1)]; return model
+
+    def test_shoes_that_only_a_switch_shows_do_not_lift_her_from_the_ground(self):
+        nodes, slots = rig(); bare, shod = (skeleton.Fit(nodes, slots, m) for m in (box.ModelImport().model(), self.shod(.08)))
+        self.assertEqual((shod.origin[1], shod.scale), (bare.origin[1], bare.scale)); self.assertEqual(build.soles(shod, shod.carriers()), build.soles(bare, bare.carriers()))
+
+    def test_a_shoe_that_hangs_on_the_toes_raises_her_as_far_as_its_sole_is_low(self):
+        for carrier in ('Foot', 'Toes'):
+            with self.subTest(carrier):
+                model = self.shod(.05, carrier); chosen = [SimpleNamespace(material=m.material, pieces=[(i, np.ones(len(m.triangles), bool), None)]) for i, m in enumerate(model.meshes)]
+                _, conditions, raises = switches.read(model); (_, up), = switches.grounded(model, SimpleNamespace(placed=lambda m: m.positions), chosen, conditions, raises); self.assertAlmostEqual(up, .05)
+
+    def test_two_joints_at_one_place_shade_no_ground_between_them(self):
+        nodes, slots = rig()
+        for side in skeleton.SIDES:nodes[slots[side+'Toes']]['position'] = [0., 0, 0]
+        whole, short = (build.capsules(skeleton.Fit(n, slots, box.ModelImport().model())) for n in (rig()[0], nodes)); json.dumps(short, allow_nan=False); self.assertEqual(len(whole)-len(short), 2)
 
     def test_a_part_outlined_twice_is_switched_once(self):
         """The player refuses all switches of a look when two runs of one index file overlap."""

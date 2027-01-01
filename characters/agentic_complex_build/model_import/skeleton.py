@@ -111,8 +111,8 @@ class Fit:
 
     @functools.cached_property
     def drawn(self):
-        """The model's meshes that are ever seen."""
-        return [self.model.meshes[d.mesh] for d in parts.decide(self.model)]
+        """The meshes she stands in: without what only a switch of the file shows, which is off at first."""
+        off = {m for s in self.model.switches for m in s.shows}; return [m for d in parts.decide(self.model) if (m := self.model.meshes[d.mesh]).material not in off]
 
     def floor(self):
         """The height the model stands at: its feet's lowest point that is seen, for a train or a tail may hang lower."""

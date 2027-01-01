@@ -296,6 +296,14 @@ class PmxImport(unittest.TestCase):
         # Each on its own and both at once, as the file adds them up.
         self.assertEqual(places, {(0, 0): [.5, .5], (1, 0): [1., .5], (0, 1): [.5, 0.], (1, 1): [1., 0.]}); self.assertNotIn(0, conditions)
 
+    def test_a_picture_that_moves_by_whole_ones_is_stretched_where_a_corner_stays(self):
+        """It repeats, so only a triangle that moves by them as a whole looks as before."""
+        corner = lambda *ways: lambda figure, first: ('歪', 3, [figure.vertex(first+k)+struct.pack('<4f', way, 0, 0, 0) for k, way in enumerate(ways)])
+        for ways in ((1,), (1, .5)):
+            model, conditions, made = self.looks(corner(*ways)); self.assertEqual(model.left_out, []); changed = next(p for m, p in made.items() if 1 in next(iter(conditions.get(m, {}).values()), ()))
+            self.assertEqual(model.meshes[changed.pieces[0][0]].uvs[:, 0].tolist(), [.5+w for w in (*ways, *[0]*(8-len(ways)))])
+        model, conditions, _ = self.looks(corner(*[1]*8)); self.assertEqual((model.left_out, conditions), (['uv_morph:歪'], {}))
+
     def test_the_copies_of_a_part_do_not_thicken_what_cloth_lies_on(self):
         def held(model):bones = range(len(model.bones)); return [len(cloth.body(model, SimpleNamespace(carriers=lambda _: np.array(bones), follows={}, copies={}, own={}, placed=lambda m: m.positions), {})[0])]+[
             cloth.hems(model, SimpleNamespace(own={b: b for b in bones}, placed=lambda m: m.positions, heads=[b.head for b in model.bones]))]
@@ -311,11 +319,65 @@ class PmxImport(unittest.TestCase):
         self.assertEqual({k: v[0][3] for k, v in seen.items()}, {(0, 0): 1, (1, 0): 1, (0, 1): .5, (1, 1): .5}); self.assertEqual([seen[k][0][:3] for k in ((1, 0), (1, 1))], [[1, 0, 0]]*2)
         self.assertEqual({k: v[1] == 'glass' for k, v in seen.items()}, {(0, 0): False, (1, 0): False, (0, 1): True, (1, 1): True})
 
+    def test_a_part_made_see_through_is_drawn_once_however_many_kinds_it_was_split_in(self):
+        """The player refuses the switches of a look in which two pieces have one name."""
+        figure = Figure(); figure.box('頭'); figure.more = [('上着', 12, 1)]; figure.morphs = [self.painted('薄く', 0, diffuse=(1, 1, 1, .5))(figure, 0)]; model = self.read(figure); half = np.arange(12) < 6
+        made = kit.varied(model, model.materials, [kit.Part('skin1', 'skin', 1, [(1, half, None)]), kit.Part('cloth1', 'cloth', 1, [(1, ~half, None)])])
+        self.assertEqual([(p.name, sum(m.sum() for _, m, _ in p.pieces)) for p in made], [('skin1', 6), ('glass2', 12), ('cloth1', 6)])
+
+    def test_hair_and_eyes_made_see_through_are_drawn_so(self):
+        for name, kind in (('髪', 'glass'), ('瞳', 'overlay')):
+            with self.subTest(name):
+                figure = Figure(); figure.box('頭'); figure.more = [(name, 12, 1)]; figure.morphs = [self.painted('赤', 0, diffuse=(1, 0, 0, 1))(figure, 0), self.painted('薄く', 0, diffuse=(1, 1, 1, .75))(figure, 0)]
+                model = self.read(figure); chains.grow(model); made, told = kit.parts(model, parts.decide(model)); kit.paint(model, told); plain, *looks = [p for p in made if model.materials[p.material].name == name]
+                self.assertEqual({round(float(model.materials[p.material].factor[3]), 2): p.kind for p in looks}, {1: plain.kind, .75: kind})
+                [self.assertNotEqual(p.textures['_BaseMap'].data, plain.textures['_BaseMap'].data) for p in looks]
+
+    def test_a_lens_without_a_picture_is_painted(self):
+        figure = Figure(); figure.box('頭'); figure.more = [('glass', 12, .5)]; figure.textures = ['gone.png']; model = self.read(figure); made, told = kit.parts(model, parts.decide(model)); kit.paint(model, told)
+        self.assertEqual([p.kind for p in made if p.material == 1], ['glass']); self.assertTrue(all(p.textures for p in made))
+
     def test_a_morph_that_changes_a_picture_or_a_line_is_a_switch(self):
         model, conditions, made = self.looks(self.painted('無地', 0, picture=(1, 1, 1, 0)), self.painted('線無し', 1, line=(0, 0, 0, -1)))
         on = {tuple(v[0] for v in conditions[m].values()): model.materials[m] for m in made if m in conditions}; self.assertEqual(len(on), 4)
         # A picture whose share is 0 leaves the plain colour.
         self.assertTrue((on[1, 0].color[..., :3] == 255).all()); self.assertFalse((on[0, 0].color[..., :3] == 255).all()); self.assertEqual({k: m.outlined for k, m in on.items()}, {(0, 0): True, (1, 0): True, (0, 1): False, (1, 1): False})
+
+    def worn(self, *morphs, more):
+        """(the model of a figure with the materials `more`, of a box at her head each, {its name: (its first vertex's x on the picture, its green, rounded)} of each that
+        shows while the switches named are on)."""
+        figure = Figure(); first = [figure.box('頭') for _ in more]; figure.more = [(name, 12, alpha) for name, alpha in more]; figure.morphs = [m(figure, first) for m in morphs]; model = self.read(figure)
+        made, _ = kit.parts(model, parts.decide(model)); settings, conditions, _ = switches.read(model); ids = {s['name']: s['id'] for s in settings}
+        def drawn(*on):
+            on = {ids[n] for n in on}; chosen = [p for p in made if (c := conditions.get(p.material, {})) is not False and all((k in on) in v for k, v in c.items())]; looks = {p.material for p in chosen}; self.assertEqual(len({model.materials[m].name for m in looks}), len(looks))
+            return {model.materials[p.material].name: (round(float(model.meshes[p.pieces[0][0]].uvs[0, 0]), 2), round(float(model.materials[p.material].factor[1]), 2)) for p in chosen if p.material}
+        return model, drawn
+
+    SHOW = dict(diffuse=(0, 0, 0, 1)); RED = dict(diffuse=(1, 0, 0, 1), ambient=(1, 0, 0))
+
+    @staticmethod
+    def group(name, *rows):return lambda figure, first: (name, 0, [figure.index(i, 4)+struct.pack('<f', share) for i, share in rows])
+
+    def test_a_group_shows_a_part_the_way_it_changes_it_besides(self):
+        """The hat has a switch of its own; the group shows it too, red and with its picture moved."""
+        hat = [self.painted('帽', 1, **self.SHOW), self.painted('赤', 0, **self.RED), self.moved_of(0, '柄', .25)]; up = lambda figure, first: ('上移', 2, [figure.index(0, 3)+struct.pack('<7f', 0, .1, 0, 0, 0, 0, 1)])
+        for name, more in (('平', ()), ('高', ((3, 1),))):
+            with self.subTest(name):
+                model, drawn = self.worn(*hat, up, self.group('一式', (0, 1), (1, 1), (2, 1), *more), more=[('帽子', 0)]); self.assertEqual(model.left_out, []); self.assertEqual([s.name for s in model.switches], ['帽', '赤', '柄', '一式'])
+                white = drawn('帽')['帽子'][1]; self.assertEqual(drawn(), {}); self.assertEqual((drawn('帽'), drawn('帽', '柄')), ({'帽子': (.5, white)}, {'帽子': (.75, white)})); red = drawn('帽', '赤', '柄')['帽子']; self.assertEqual(red, (.75, 0))
+                for on in (['一式'], ['一式', '帽']):self.assertEqual(drawn(*on), {'帽子': red})
+
+    @staticmethod
+    def moved_of(n, name, x):return lambda figure, first: (name, 3, [figure.vertex(first[n]+k)+struct.pack('<4f', x, 0, 0, 0) for k in range(8)])
+
+    def test_a_set_of_changes_leaves_the_mixes_of_its_parts_as_they_are(self):
+        """A material that more than three switches change shows one of them at a time; a set of them counts as none of the three."""
+        model, drawn = self.worn(*(self.moved_of(0, f'柄{k}', .1*k) for k in (1, 2, 3)), self.group('一式', (0, 1), (1, 1)), self.group('他', (1, 1), (2, 1)), more=[('帽子', 1)])
+        self.assertEqual([drawn(*on)['帽子'][0] for on in ((), ('柄1', '柄2', '柄3'), ('一式',), ('他',), ('一式', '他', '柄3'))], [.5, 1.1, .8, 1., .8])
+
+    def test_a_group_that_shapes_her_too_shows_none_of_another_switch_s(self):
+        """An expression with a blush."""
+        model, _ = self.worn(self.painted('照れ', 1, **self.SHOW), lambda figure, first: ('笑', 1, [figure.vertex(0)+struct.pack('<3f', 0, .1, 0)]), self.group('笑顔', (0, 1), (1, 1)), more=[('頬', 0)]); self.assertEqual([s.name for s in model.switches], ['照れ'])
 
     def test_many_changes_of_one_part_all_stay(self):
         model, conditions, made = self.looks(*(self.moved(f'柄{k}', .1*k, 0) for k in range(1, 7))); ids = [s['id'] for s in switches.read(model)[0]]
@@ -328,6 +390,14 @@ class PmxImport(unittest.TestCase):
             with self.subTest(most=most), mock.patch.object(pmx, 'MAX_COPIES', most):
                 model, conditions, made = self.looks(*(self.moved(f'柄{k}', .1*k, 0) for k in range(1, 4))); self.assertEqual((len(model.variants), model.left_out), (mixes, told))
                 self.assertEqual(len(switches.read(model)[0]), 3-len(told))
+
+    def test_more_pieces_than_the_player_takes_cost_the_last_switch_its_copies(self):
+        figure = Figure(); first = figure.box('頭'); figure.more = [('上着', 12, 1)]; figure.morphs = [self.moved(f'柄{k}', .1*k, 0)(figure, first) for k in range(1, 4)]; half = np.arange(12) < 6
+        # Skin and cloth in one material; the cloth's back sides are a piece of their own in the outlines where the base's cloth shows one side.
+        for most, lent, copies, told in ((16, None, 7, False), (15, None, 3, True), (24, dict(cloth=('', False)), 7, False), (23, dict(cloth=('', False)), 3, True)):
+            with self.subTest(most), mock.patch.object(kit, 'MAX_SEGMENTS', most):
+                model = self.read(figure); made = [kit.Part(f'{kind}1', kind, 1, [(1, mask, ~half)]) for kind, mask in (('skin', half), ('cloth', ~half))]; model.variants = kit.roomy(model, made, lent)
+                self.assertEqual((len(model.variants), model.left_out), (copies, ['material_morph:柄3'] if told else [])); kit.varied(model, model.materials, made); self.assertEqual(len(switches.read(model)[0]), 2 if told else 3)
 
     def shod(self, *more):
         """(the model of a figure in flat shoes, whose heels need the foot their group gives her, what draws each look)."""
@@ -354,6 +424,15 @@ class PmxImport(unittest.TestCase):
         row = lambda i, w: struct.pack('<bf', i, w)
         model, drawn, raises = self.shod(('[FlatFoot]', 0, [row(2, -1), row(3, -4)])); flat = drawn()['服']
         self.assertEqual([drawn(*on)['服'] for on in (['[FlatFoot]'], ['[HighHeels]', '[FlatFoot]'])], [flat+.5, flat-.5]); self.assertEqual([k for k, _ in raises], ['highheels', 'flatfoot'])
+
+    def test_of_two_shoes_that_raise_her_she_wears_those_of_the_first_that_is_on(self):
+        """The second pair goes with the other height; what it hides of her stays hidden only while it counts."""
+        row = lambda i, w: struct.pack('<bf', i, w); show = lambda m, alpha: lambda figure, first: (str(m), 8, [figure.index(m, 2)+struct.pack('<B28f', 1, *[0]*3, alpha, *[0]*24)])
+        up = lambda figure, first: ('上移', 2, [figure.index(0, 3)+struct.pack('<7f', 0, .1, 0, 0, 0, 0, 1)]); hide = lambda m: show(m, -1)
+        # The materials by number: 1 heels, 2 boots, 3 socks.
+        model, drawn = self.worn(show(1, 1), show(2, 1), hide(3), up, self.group('[Heels]', (0, 1), (3, 4)), self.group('[Boots]', (1, 1), (2, 1), (3, 8)), more=[('ヒール', 0), ('ブーツ', 0), ('靴下', 1)])
+        self.assertEqual([s.name for s in model.switches if s.raises], ['[Heels]', '[Boots]'])
+        self.assertEqual([sorted(drawn(*on)) for on in ((), ('[Heels]',), ('[Boots]',), ('[Heels]', '[Boots]'), ('[Heels]', '[Boots]', '3'))], [['靴下'], ['ヒール', '靴下'], ['ブーツ'], ['ヒール', '靴下'], ['ヒール']])
 
     def test_a_group_that_only_poses_her_is_no_switch(self):
         # The last lowers her too, to sit: her motions pose her, so its pose may not stay in her shape.
@@ -474,6 +553,13 @@ class PmxImport(unittest.TestCase):
                 data = packed([(b'a.gltf', ('{"images": [{"uri": "%s"}]}' % picture).encode()), (picture.encode(encoding), png(CLOTH))])
                 self.assertTrue(self.opened(encoding+'.zip', data).holds(picture))
 
+    def test_a_zip_marked_as_utf_8_throughout_keeps_the_names_that_are(self):
+        figure = Figure(); figure.textures = ['服.png']; data = bytearray(packed([('頭髪.pmx'.encode(), figure.bytes()), ('服.png'.encode('cp932'), png(CLOTH))]))
+        for magic, flags in ((b'PK\3\4', 7), (b'PK\1\2', 9)):
+            at = -1
+            while (at := data.find(magic, at+1)) >= 0:data[at+flags] |= 8
+        found = self.opened('x.zip', bytes(data)); self.assertEqual(found.models, ['頭髪.pmx']); self.assertIsNotNone(pmx.read(found, '頭髪.pmx').materials[0].color)
+
     def test_a_zip_whose_files_do_not_tell_its_encoding_is_read_in_the_one_its_names_fit(self):
         for encoding, folders in (('gbk', ('佩丽卡', '管理员', '骏卫', '女仆装', '嘅佩丽卡')), ('cp932', ('夏服', '水着', '制服', 'メイド服', 'モデル', '夏服ソ'))):
             for folder in folders:
@@ -568,7 +654,7 @@ class PmxImport(unittest.TestCase):
         """The group comes first in the file, shows the hidden hat and hides the clothes."""
         figure = Figure(); figure.more = [('帽子', 12, 0)]; row = lambda m, adds, alpha: figure.index(m, 2)+struct.pack('<B28f', adds, *[0]*3, alpha, *[0]*24)
         figure.morphs = [('套', 0, [figure.index(k, 4)+struct.pack('<f', 1) for k in (1, 2)]), ('帽', 8, [row(1, 1, 1)]), ('服', 8, [row(0, 0, 0)])]
-        self.assertEqual([(s.name, s.shows, s.hides) for s in self.read(figure).switches], [('帽', [1], []), ('服', [], [0])])
+        self.assertEqual([(s.name, s.shows, s.hides) for s in self.read(figure).switches], [('帽', [1], []), ('服', [], [0]), ('套', [], [0])])
 
     def test_numbers_that_are_none_on_a_vertex_do_not_spoil_the_model(self):
         for field, value in ((3, float('nan')), (6, float('inf'))):

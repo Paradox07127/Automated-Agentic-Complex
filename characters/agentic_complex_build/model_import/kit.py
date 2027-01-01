@@ -49,6 +49,8 @@ NEUTRAL = {'face': {'_SDFLightmap': ((128, 128, 128, 128), False), '_SDFMask': (
 PAINTED = {**{name: ((255, 255, 255, 255), False) for name in ('_OutlineMask', '_HairBrowMask', '_ClearCoatMask')}, '_EmissionMap': ((0, 0, 0, 255), True)}
 # How far a hair's texture coordinates may stray from its strands before the strand lines would run across them.
 ALONG_STRANDS = .8
+# The most bones of a draw, and the most pieces that the player draws only under a condition.
+BONES, MAX_SEGMENTS = 256, 1024
 LINEAR = LIGHT.astype(np.float32)
 BINS = np.rint(255*srgb(np.arange(4097)/4096)).astype(np.uint8)
 THRESHOLDS = linear((np.arange(256)+.5)/255)
@@ -177,7 +179,7 @@ def texture(pixels, color, holes=None):
 
 def light_taken(material):
     """(height, width, 1): how much of the light each texel of a see-through piece takes, by its picture: a lens is as clear all over."""
-    return np.ones((4, 4, 1), np.float32) if material.color is None else (material.color[..., 3:].astype(np.float32)/CLEAR).clip(0, 1)
+    return np.ones((1, 1, 1), np.float32) if material.color is None else (material.color[..., 3:].astype(np.float32)/CLEAR).clip(0, 1)
 
 
 @functools.cache
@@ -335,6 +337,32 @@ def painted_hair():
     return {'_LineMap': solid((36, 36, 36, 255)), '_MetallicGlossMap': solid((0, 53, 248, SECOND_HIGHLIGHT))}
 
 
+def drawn_as(model, variant, kind):
+    """The kind that a piece of `kind` is drawn as in a Variant."""
+    # Hair and eyes are cut out by a soft picture's alpha; only a switch that makes them thinner has them drawn see-through.
+    made = variant.made; thinner = made.factor[3] < model.materials[variant.material].factor[3]
+    if made.alpha == 'blend' and kind in ('face', 'brow') or thinner and kind == 'eyes':return 'overlay'
+    if made.alpha == 'blend' and kind in ('skin', *CLOTHS) or thinner and kind == 'hair':return 'glass'
+    return ('cloth' if cutout.alpha(made) is None else 'cut') if kind in ('cloth', 'cut') else kind
+
+
+def roomy(model, made, lent):
+    """The model's Variants without those of the last switches where the player would have to draw more than MAX_SEGMENTS pieces under a condition. lent: borrowed()
+    of the base, None for the plain look, which draws a part as one piece."""
+    @functools.cache
+    def held(k):return len(np.unique(np.concatenate([model.meshes[i].joints[np.unique(model.meshes[i].triangles[mask])].ravel() for i, mask, _ in made[k].pieces]))), any(sheet[mask].any() for _, mask, sheet in made[k].pieces)
+    def pieces(k, kind):
+        if lent is None:return 1
+        # The back sides of its sheets are left out of its outline, which is a piece more then.
+        bones, sheets = held(k); return -(-bones//BONES)*(1+(sheets and not lent.get(kind, (None, True))[1]))
+    out = model.variants; switched = {i for s in model.switches for i in (*s.shows, *s.hides)}.union(v.material for v in out)
+    count = sum(pieces(k, p.kind) for k, p in enumerate(made) if p.material in switched) if out else 0; sizes = [(v, sum(pieces(k, drawn_as(model, v, p.kind)) for k, p in enumerate(made) if p.material == v.material)) for v in out]
+    while sizes and count+sum(n for _, n in sizes) > MAX_SEGMENTS:
+        last = max(k for v, _ in sizes for k in v.on); model.left_out.append('material_morph:'+model.switches[last].name)
+        sizes = [(replace(v, off=[k for k in v.off if k != last]), n) for v, n in sizes if last not in v.on]
+    return [v for v, _ in sizes]
+
+
 def varied(model, materials, made):
     """The Parts `made`, each before those of its material's Variants. The model takes their materials, meshes and switches in here, after it is measured,
     for a look that is off must not change the others."""
@@ -342,7 +370,9 @@ def varied(model, materials, made):
     for v in model.variants:
         at = len(model.materials); copies.append((v, at)); repainted.setdefault(v.material, set()).update(v.on); model.materials.append(v.made)
         if materials is not model.materials:materials.append(v.made)
-        for s in switches:
+        for n, s in enumerate(switches):
+            # Of two that raise her the later does nothing beside the earlier.
+            if s.raises and any(k < n and switches[k].raises for k in v.on):continue
             for held in (s.hides, *(() if v.alone else (s.shows,))):held += [at]*(v.material in held)
         for k in v.on:switches[k].shows.append(at)
         for k in v.off:switches[k].hides.append(at)
@@ -354,21 +384,19 @@ def varied(model, materials, made):
         v, at = copies[n]; mesh = model.meshes[i]; moves, normals = v.shapes.get(i, (0, mesh.normals)); model.meshes.append(replace(mesh, material=at, uvs=v.uvs.get(i, mesh.uvs), positions=mesh.positions+moves, normals=normals, like=i))
         for e in model.expressions.values():e.binds += [(len(model.meshes)-1, key, weight) for j, key, weight in e.binds if j == i]
         return len(model.meshes)-1
-    out = []
+    out, copied = [], {}
     for p in made:
         out.append(p)
         for n, (v, at) in enumerate(copies):
             if v.material != p.material:continue
-            kind = p.kind
-            if v.made.alpha == 'blend' and kind in ('face', 'brow'):kind = 'overlay'
-            elif v.made.alpha == 'blend' and kind in ('skin', *CLOTHS):kind = 'glass'
-            elif kind in ('cloth', 'cut'):kind = 'cloth' if cutout.alpha(v.made) is None else 'cut'
-            out.append(Part(f'{kind}{at}', kind, at, [(copy(i, n), mask, sheet) for i, mask, sheet in p.pieces]))
+            kind = drawn_as(model, v, p.kind)
+            if (kind, at) not in copied:copied[kind, at] = Part(f'{kind}{at}', kind, at); out.append(copied[kind, at])
+            copied[kind, at].pieces += [(copy(i, n), mask, sheet) for i, mask, sheet in p.pieces]
     return out
 
 
-def parts(model, decisions):
-    """(the model's Parts in the order they are drawn, what paint() gives them their textures by); lifts the see-through layers off the face."""
+def parts(model, decisions, lent=None):
+    """(the model's Parts in the order they are drawn, what paint() gives them their textures by); lifts the see-through layers off the face. lent: roomy()'s."""
     materials = settled(model); measured = levels(model, materials, decisions); out = {}
     model.decisions = model.settled = None
     for d in decisions:
@@ -377,7 +405,7 @@ def parts(model, decisions):
             kind = 'cut' if KINDS[k] == 'cloth' and cutout.alpha(materials[material]) is not None else KINDS[k]
             part = out.setdefault((kind, material), Part(f'{kind}{material}', kind, material)); part.pieces.append((d.mesh, d.kinds == k, d.sheet))
     layers = sorted((p for p in out.values() if p.kind == 'overlay'), key=lambda p: materials[p.material].order); cutout.lift(model, layers)
-    made = varied(model, materials, layers+[p for p in out.values() if p.kind != 'overlay']); return made, (materials, measured, made)
+    made = layers+[p for p in out.values() if p.kind != 'overlay']; model.variants = roomy(model, made, lent); made = varied(model, materials, made); return made, (materials, measured, made)
 
 
 def paint(model, told, shade=lambda part: None, source=None, read=None):

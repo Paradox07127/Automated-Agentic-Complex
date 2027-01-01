@@ -23,7 +23,6 @@ MESH = np.array([[1., 0, 0], [0, 0, -1], [0, 1, 0]])
 DROPPED = ('actor-cloth.json', 'animated-shader-properties.json', 'efmi-lod1-bones.json', 'weapon-presentations.json', 'weapon-visibility-events.json',
            'touch-reactions.json', 'mod-settings.json', 'hit-capsules.json', 'composites.json', 'stage.json', 'source-animator-parameters.json',
            'cloth-layers.json', 'effects.json', 'material-effects.json', 'face-shapes.json')
-BONES = 256
 # The most spheres that stand for the model's own hair, cloth and props in its shadows; a game character has about 30 in all.
 SPHERES = 24
 # What darkens the floor under her: (from this bone, to that, metres of radius, share of the light it takes), of a game character's size.
@@ -144,12 +143,12 @@ def split(chosen, model, bound):
     out = []
     for part in chosen:
         groups = [(np.sort(bound[i][0][model.meshes[i].triangles[mask]].reshape(-1, 12), 1), i, np.flatnonzero(mask), sheet) for i, mask, sheet in part.pieces]
-        if len(np.unique(np.concatenate([g[0].ravel() for g in groups]))) <= BONES:out.append(part); continue
+        if len(np.unique(np.concatenate([g[0].ravel() for g in groups]))) <= kit.BONES:out.append(part); continue
         bins, pieces = [set()], [{}]
         for nodes, i, at, sheet in groups:
             sets, which, count = np.unique(nodes, axis=0, return_inverse=True, return_counts=True); order = at[np.argsort(which.reshape(-1), kind='stable')]; end = 0
             for row, n in zip(sets.tolist(), count.tolist()):
-                if len(bins[-1].union(row)) > BONES:bins.append(set()); pieces.append({})
+                if len(bins[-1].union(row)) > kit.BONES:bins.append(set()); pieces.append({})
                 bins[-1].update(row); pieces[-1].setdefault(i, (sheet, []))[1].append(order[end:end+n]); end += n
         for k, p in enumerate(pieces):
             masks = [(i, np.zeros(len(model.meshes[i].triangles), bool), sheet) for i, (sheet, _) in p.items()]
@@ -262,6 +261,8 @@ def capsules(fit):
     for start, end, radius, intensity in SHADING:
         if start not in fit.slots or end not in fit.slots:continue
         i = fit.slots[start]; a, b = fit.bind[i][:3, 3], fit.bind[fit.slots[end]][:3, 3]; local = np.linalg.inv(fit.bind[i])
+        # Two joints at one place have no way between them.
+        if np.linalg.norm(b-a) < 1e-6:continue
         middle, axis = local[:3, :3]@((a+b)/2)+local[:3, 3], local[:3, :3]@(b-a); axis = axis/np.linalg.norm(axis)
         out.append(dict(source_transform_id=fit.rest[i]['source_id'], source_transform_path=fit.rest[i]['path'].split('/', 1)[1], radius=radius*factor, height=float(np.linalg.norm(b-a)),
                         intensity=intensity, local_offset=dict(zip('xyz', middle.tolist())), local_axis=dict(zip('xyz', axis.tolist()))))
@@ -345,7 +346,7 @@ def write(base, model, character, name, card, out, version='1.0.0', lore=None, v
         index = {n['path']: n['index'] for n in work.rig['nodes']}
         need(not any('/model_' in p for p in index), 'unsupported_base:imported')
         ids = {n['source_id']: n['index'] for n in work.rig['nodes'] if n.get('source_id')}; face_nodes = [ids[b['source_transform_id']] for b in work.palette['face_base']]
-        fit = skeleton.Fit(work.rig['nodes'], {s: index[p] for s, p in slots.items()}, model, face_nodes); shades = shade.Shade(model, fit, decisions); chosen, told = kit.parts(model, decisions)
+        fit = skeleton.Fit(work.rig['nodes'], {s: index[p] for s, p in slots.items()}, model, face_nodes); shades = shade.Shade(model, fit, decisions); chosen, told = kit.parts(model, decisions, kit.borrowed(work.source))
         own = fit.rest[len(fit.nodes):]; work.rig = dict(work.rig, nodes=fit.nodes+own); work.rig_ids.update(n['source_id'] for n in own)
         # The face pose the player starts every frame from; face.fit has the last word on it.
         by_id = {n['source_id']: n['index'] for n in fit.nodes if n.get('source_id')}

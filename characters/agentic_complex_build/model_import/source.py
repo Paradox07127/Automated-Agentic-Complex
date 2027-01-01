@@ -1,4 +1,5 @@
 """What the user gave to import, one file, a folder or a ZIP: the one way its bytes reach a reader."""
+import contextlib
 import errno
 import functools
 import lzma
@@ -155,14 +156,18 @@ def archive(path, wanted=MODELS):
             if item.flag_bits & 0x2041:raise bad_model('encrypted', item.filename)
             if stat.S_ISLNK(item.external_attr >> 16):raise bad_model('link', item.filename)
     except BaseException:z.close(); raise
+    # zipfile reads a name without the UTF-8 flag as cp437. orig_filename: on Windows it turns the second byte of some cp932 letters into a separator.
+    sure = {i: i.filename for i in items if i.flag_bits & 0x800}; raw = {i: i.orig_filename.split('\0')[0].encode('cp437') for i in items if i not in sure}
+    # open_zip took the flag off every name, also off those that are UTF-8, where it had to read the ZIP from memory.
+    for item, name in raw.items() if z.filename is None else ():
+        with contextlib.suppress(UnicodeError):sure[item] = name.decode()
     def named(encoding):
-        """The Source with the names that lack the UTF-8 flag read in `encoding`: zipfile reads them as cp437."""
-        # orig_filename: on Windows zipfile turns the second byte of some cp932 letters into a separator.
-        names = [(i.filename if i.flag_bits & 0x800 else i.orig_filename.split('\0')[0].encode('cp437').decode(encoding), i) for i in items]
+        """The Source with the names that are not sure read in `encoding`."""
+        names = [(sure[i] if i in sure else raw[i].decode(encoding), i) for i in items]
         # One ZipFile for every read: each opening reads the whole directory again.
         return Source([(name, functools.partial(z.open, item)) for name, item in names if not name.endswith(('/', '\\')) and not hidden(name)], wanted=wanted)
     found, read, refused = [], [], None
-    for encoding in ENCODINGS if any(not i.flag_bits & 0x800 and not i.orig_filename.isascii() for i in items) else ENCODINGS[:1]:
+    for encoding in ENCODINGS if any(i not in sure and not name.isascii() for i, name in raw.items()) else ENCODINGS[:1]:
         try:found.append(named(encoding)); read.append(encoding)
         except UnicodeError:continue
         except ValueError as e:refused = refused or e
@@ -179,7 +184,7 @@ def archive(path, wanted=MODELS):
         for k, s in enumerate(found):counts[k] += owns[k] is not None and matched(s, owns[k], data)
         del data
     best = [(encoding, s) for encoding, s, n in zip(read, found, counts) if n == max(counts)]
-    return next((s for encoding, s in best if likely(encoding, ''.join(own for own, _ in s.files.values()))), best[0][1])
+    return next((s for encoding, s in best if likely(encoding, ''.join(own for own, opened in s.files.values() if opened.args[0] not in sure))), best[0][1])
 
 
 def unpack(path, root):

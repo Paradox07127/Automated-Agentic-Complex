@@ -38,7 +38,7 @@ def read(model):
 
 def grounded(model, fit, chosen, conditions, raises):
     """read()'s raises, each as far as puts what she then has on her feet on the ground she stands on at first. chosen: kit.parts()'s Parts."""
-    feet = np.any([turned(model, side+'Foot') for side in SIDES], 0)
+    feet = np.any([turned(model, side+part) for side in SIDES for part in ('Foot', 'Toes') if side+part in model.humanoid], 0)
     def lowest(on):
         out = []
         for p in chosen:
