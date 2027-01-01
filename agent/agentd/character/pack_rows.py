@@ -1,5 +1,7 @@
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
+EMOTION = '_emotion_'  # the infix of an emotion pose's name (data_facialmorph_emotion_happym)
+
 
 def names(pack, section):
     rows = pack.get(section, {}).get('data', [])
@@ -34,6 +36,11 @@ def resolve(root, name):
 def find(root, pack, section, name):
     """resolve(root, <section>/name) when the pack lists it, else None."""
     return resolve(root, '%s/%s' % (section, name)) if listed(pack, section, name) else None
+
+
+def emotions(poses):
+    """{pose name: emotion} of the rows of expression-availability.json that are emotions her face can show; the others are gaze and mouth shapes."""
+    return {pose["name"]: pose["name"].partition(EMOTION)[2] for pose in poses if pose.get("adaptable") and EMOTION in pose["name"]}
 
 
 def need(root, pack, section, name):

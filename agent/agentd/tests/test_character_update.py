@@ -110,6 +110,22 @@ class CharacterUpdateTests(unittest.TestCase):
                 if left: self.assertEqual(self.run_tool("import", "--appearance", "mod_a", "--source", self.mod("a"))["appearance"], dict(id="mod_a", name="雨衣"))
                 self.assertEqual((self.library.install(update, replace=True)[1], self.worn()), ([], ["mod_a"]))
 
+    def test_an_outfit_that_waits_outlives_a_package_that_comes_with_one_of_its_id(self):
+        other = Library(self.root / "other"); other.install(self.package("1.0.2"))
+        with other.staging() as stages, outfit_tool.publishing(other, other.package("fixture"), stages) as (staged, _): wear(staged, texture=b"theirs")
+        shared = self.root / "shared.acchar"; export_package(other.package("fixture"), shared, {})
+        self.dress(); self.assertEqual(self.update("1.0.1", bones=3), ["雨衣"])
+        kept = outfit_tool.made_dir(self.library, "fixture", "mod_a"); before = tree(kept); self.assertIn("entry.json", before)
+        self.library.install(shared, replace=True)
+        self.assertEqual((self.worn(), tree(kept)), (["mod_a"], before))
+        # The packages after it take the user's, or leave it waiting.
+        refused = self.package("1.0.3", bones=3)
+        self.assertEqual([row["name"] for row in self.library.check(refused)["outfits_left"]], ["雨衣"])
+        self.assertEqual((self.library.install(refused, replace=True)[1], self.worn(), tree(kept)), (["雨衣"], [], before))
+        self.library.install(shared, replace=True)
+        self.assertEqual((self.update("1.0.4"), self.worn(), kept.exists()), ([], ["mod_a"], False))
+        self.assertEqual((self.library.package("fixture").root / "outfits/mod_a/cloth.tex").read_bytes(), b"cloth")
+
     def test_an_outfit_s_swinging_bones_go_and_come_with_it(self):
         def boned(version, bones=2):
             root = self.package(version, bones=bones).with_suffix("")

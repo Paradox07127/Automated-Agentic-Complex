@@ -40,7 +40,7 @@ def contents(package, scratch):
                 if package.game_ref is not None else [],
                 appearances=[dict(id=a["id"], name=a.get("name")) for a in pack.get("appearances", [])],
                 motions=sum(len(rows(section, "actions.json", "actions")) for section in ("animation", "interaction")),
-                expressions=sum(pose.get("adaptable") is True for pose in rows("animation", "expression-availability.json", "poses")),
+                expressions=len(pack_rows.emotions(rows("animation", "expression-availability.json", "poses"))),
                 voice_languages=sorted(voice["model"]["languages"]) if "model" in voice else [voice["language"]] if voice else [],
                 persona=package.card()["identity"], bytes=package.path.stat().st_size, origin=package.document.get("origin"))
 
@@ -54,15 +54,14 @@ def package_files(path):
 def compose(sources, default, output):
     output = Path(output)
     need(not output.is_symlink(), "output_already_exists")
-    if output.exists():
-        need(output.is_dir() and not any(output.iterdir()), "output_already_exists")
-        output.rmdir()
+    need(not output.exists() or output.is_dir() and not any(output.iterdir()), "output_already_exists")
     output.parent.mkdir(parents=True, exist_ok=True)
     stage = Path(tempfile.mkdtemp(prefix=".compose-", dir=output.parent))
     try:
         library = Library(stage)
         for source in sources: library.install(source)
         snapshot = library.publish(library.snapshot()["characters"], default=default)
+        if output.exists(): output.rmdir()
         stage.rename(output)
         return snapshot
     finally:

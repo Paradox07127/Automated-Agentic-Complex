@@ -6,7 +6,7 @@ import os
 import c1
 from character.binding import given_names
 from character.looks import package_appearances
-from character.pack_rows import listed
+from character.pack_rows import emotions, listed
 from character_library import DAMAGE, PackageError, package_failure, read_json
 from infra.platform import plain_path
 from motion.edits import NotStored, changed_links
@@ -17,8 +17,6 @@ def _segments_ok(scene):
     return all(a <= b for w in scene["windows"] + scene["pointed"] for e in w["edges"] for a, b in e["segments"])
 
 
-# The infix of an emotion pose's name (data_facialmorph_emotion_happym); the other poses are mouth shapes and gaze.
-EMOTION = "_emotion_"
 DANCED = {"started": "running", "interrupted": "cancelled"}  # the phases programs hear, as those of a behavior
 UNREAD = (*DAMAGE, OSError)
 LOG = logging.getLogger(__name__)
@@ -64,7 +62,7 @@ def _expressions(package):
     """The emotion poses her face can show."""
     if not listed(_presentation(package), "animation", "expression-availability.json"): return []
     poses = read_json(package.root / "animation/expression-availability.json").get("poses") or []
-    return [dict(id=p["name"], name=p["name"].partition(EMOTION)[2]) for p in poses if p.get("adaptable") and EMOTION in p["name"]]
+    return [dict(id=pose, name=emotion) for pose, emotion in emotions(poses).items()]
 
 
 def _listed(library, row, package, refusal):

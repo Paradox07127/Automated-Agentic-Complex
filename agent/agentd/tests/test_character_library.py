@@ -184,6 +184,9 @@ class CharacterLibraryTests(unittest.TestCase):
         else:
             file.chmod(0)
             self.assertEqual(refusal(file.read_bytes), "file_access_denied")
+        denied = mock.Mock(spec=Path, read_bytes=mock.Mock(side_effect=PermissionError(13, "denied", str(file))))
+        with self.assertRaises(PackageError) as raised: read_json(denied)
+        self.assertEqual(package_failure(raised.exception)[0], "file_access_denied")
 
     def test_an_overlay_that_cannot_be_renamed_into_place_leaves_the_one_before(self):
         library = Library(self.root / "character-libraries" / "main")
@@ -314,6 +317,15 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual((exported.version, exported.voice_references), ("1.0.1", Package(voiced).voice_references))
         self.assertIn("mod_a", [a["id"] for a in read_json(exported.root / "presentation.json")["appearances"]])
         self.assertEqual([exported.root.joinpath(r["file"]).read_bytes() for r in exported.voice_references["zh"]], [b"ref"])
+
+    def test_an_overlay_takes_in_no_file_from_behind_a_linked_directory(self):
+        library = Library(self.root / "library"); library.install(published(self.root / "base"))
+        (self.root / "elsewhere").mkdir(); (self.root / "elsewhere/letter.txt").write_bytes(b"letter")
+        stage = imported_overlay(library.package("fixture"), self.root / "stage", "mod_a")
+        try: (stage / "linked").symlink_to(self.root / "elsewhere", target_is_directory=True)
+        except OSError as error: self.skipTest(str(error))  # Windows lets only some accounts make links
+        with self.assertRaisesRegex(PackageError, "invalid_overlay_entry: linked"): library.publish_overlay("fixture", stage)
+        self.assertFalse(library.package("fixture").has_overlay())
 
     def test_an_outfit_built_before_another_publish_is_refused_and_the_other_overlay_stays(self):
         import outfit_tool

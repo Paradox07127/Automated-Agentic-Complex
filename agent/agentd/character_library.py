@@ -89,6 +89,7 @@ def need(value, reason):
 
 def package_failure(error):
     """(errors.json code, one-line detail or None) of a failed package check; invalid_package where it has no code."""
+    if isinstance(error.__cause__, PermissionError): error = error.__cause__
     if isinstance(error, OSError) and error.errno == errno.ENOSPC: return "disk_full", None
     message = " ".join(plain_text(str(error)).split())
     if isinstance(error, PermissionError):
@@ -212,9 +213,12 @@ def extract_zip(source: Path, stage: Path, *, decode_cp932: bool = False, skip=N
     with (open_zip if decode_cp932 else zipfile.ZipFile)(source) as archive:
         for item in archive.infolist():
             # zipfile reads a name without the UTF-8 flag as cp437; macOS writes UTF-8, Japanese archivers cp932, Chinese ones GBK.
-            if decode_cp932 and not item.flag_bits & 0x800:
+            # On Windows filename has a slash for each backslash, which is also the second byte of some of their letters. It is
+            # another name than the stored one when the ZIP also carries the name in Unicode.
+            stored = item.orig_filename.split("\0")[0]
+            if decode_cp932 and not item.flag_bits & 0x800 and item.filename.replace("\\", "/") == stored.replace("\\", "/"):
                 for encoding in ("utf-8", "cp932", "gbk"):
-                    try: item.filename = item.filename.encode("cp437").decode(encoding); break
+                    try: item.filename = stored.encode("cp437").decode(encoding).replace("\\", "/"); break
                     except UnicodeError: pass
             if skip is not None and skip(item.filename): continue
             need(not item.flag_bits & 1, "encrypted_archive_member: " + item.filename)
@@ -989,7 +993,7 @@ class Library:
                 for entry in wanted:
                     if entry["appearance"] in outfit_tool.imported(base): continue
                     try:
-                        with outfit_tool.undone(built): outfit_tool.graft(base, installed, entry["appearance"])
+                        with outfit_tool.undone(built): outfit_tool.graft(base, outfit_tool.donor(self, installed.id, entry["appearance"], installed), entry["appearance"])
                     except outfit_tool.IMPORT_ERRORS: left.append(dict(id=entry["appearance"], name=names.get(entry["appearance"], entry["name"])))
                 return left
             finally: shutil.rmtree(built, ignore_errors=True)
@@ -1164,7 +1168,7 @@ class Library:
         held = role / "imports" / "model"; asides = [*role.glob(".import-*.tmp/model")]; owners = {}
         for path in (held, *asides):
             if not path.exists(): continue
-            try: owners[path] = read_json(path / "imports.json").get("package")
+            try: owners[path] = read_json(path / "imports.json").get("package") or None
             except (PackageError, AttributeError): owners[path] = None
         kept = next((path for path, owner in owners.items() if owner == package), None)
         if kept == held: return ()
@@ -1264,7 +1268,7 @@ class Library:
             if built_from is not None: need(built_from == current.stamp, "upgrade_base_changed")
             for path in stage.rglob("*"):
                 name = path.relative_to(stage).as_posix()
-                need(path.is_dir() or path.is_file() and not path.is_symlink() and container.name_ok(name), "invalid_overlay_entry: " + name)
+                need(not path.is_symlink() and (path.is_dir() or path.is_file() and container.name_ok(name)), "invalid_overlay_entry: " + name)
             overlay = current.overlay
             overlay.parent.mkdir(parents=True, exist_ok=True)
             work = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=overlay.parent))
@@ -1378,7 +1382,7 @@ def carry(library, base, previous, progress, unread=False):
             leave(entry["title"], "motion " + entry["title"], error, entry["action"] is not None)
             entry.update(action=None, clip=None, was=was)
         else: entry["action"], entry["clip"] = action["id"], action["clip"]
-    made_again = outfit_tool.imported(base)
+    made_again = set(outfit_tool.imported(base)) - held  # not one base came with: the user's of that id still waits
 
     def settle():
         for kind, doc in records.items():

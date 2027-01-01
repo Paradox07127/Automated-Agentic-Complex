@@ -2,11 +2,13 @@
 import ntpath
 import os
 from pathlib import Path
+import struct
 import sys
 import tempfile
 import unittest
 from unittest import mock
 import zipfile
+import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from motion import zip_import
@@ -40,6 +42,25 @@ class ZipImportTests(unittest.TestCase):
         path = zip_said_utf8(self.root / "motion.zip", {"踊り/モーション.vmd": b"a", "readme.txt": b"b"})
         found = zip_import.extract(path, self.dest)
         self.assertEqual({file.relative_to(self.dest).as_posix(): file.read_bytes() for file in found}, {"踊り/モーション.vmd": b"a", "readme.txt": b"b"})
+
+    def test_a_backslash_byte_within_a_japanese_letter_is_no_folder(self):
+        names = ["ソロ/表情.vmd", "予定.vmd"]
+        # As cp437 reads the cp932 bytes, which zipfile writes back without the UTF-8 flag.
+        class Cp932(zipfile.ZipInfo):
+            def _encodeFilenameFlags(self): return self.filename.encode("cp932"), self.flag_bits
+        infos = [Cp932("x") for _ in names]
+        for info, name in zip(infos, names): info.filename = name
+        path = self.archive([(info, b"data") for info in infos])
+        with mock.patch.object(zipfile.os, "sep", "\\"):  # Windows: ZipInfo turns it into a slash
+            found = zip_import.extract(path, self.dest)
+        self.assertEqual(sorted(file.relative_to(self.dest).as_posix() for file in found), sorted(names))
+
+    def test_a_name_the_zip_also_carries_in_unicode_is_that_one(self):
+        name = "镜头.vmd"; stored = name.encode("gbk"); told = struct.pack("<BL", 1, zlib.crc32(stored)) + name.encode()
+        class Gbk(zipfile.ZipInfo):
+            def _encodeFilenameFlags(self): return stored, self.flag_bits
+        info = Gbk("x"); info.extra = struct.pack("<HH", 0x7075, len(told)) + told
+        self.assertEqual([file.name for file in zip_import.extract(self.archive([(info, b"data")]), self.dest)], [name])
 
     def test_such_names_in_a_damaged_directory_are_a_damaged_zip(self):
         path = zip_said_utf8(self.root / "motion.zip", {"踊り.vmd": b"a", "b.vmd": b"b"}); data = bytearray(path.read_bytes())

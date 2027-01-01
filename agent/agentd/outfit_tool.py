@@ -167,6 +167,13 @@ def made_dir(library, character, appearance):
     return library.imports_dir(character) / "outfit" / (appearance.removeprefix("mod_") + ".made")
 
 
+def donor(library, character, appearance, previous):
+    """What character's outfit is grafted from: its finished files where they are kept, else previous, the package that has it. A
+    package with an outfit of that id beside them came with its own, and the user's waits."""
+    kept = made_dir(library, character, appearance)
+    return SimpleNamespace(root=kept, native_entry=read_json(kept / "entry.json")) if (kept / "entry.json").is_file() else previous
+
+
 def unkept(library, character):
     """The names of the user's outfits character's package lacks and nothing is kept to make again from."""
     present = imported(library.package(character))
@@ -223,20 +230,20 @@ def make(package, source, record, progress=None):
 
 
 def carry(library, package, previous, record):
-    """Write the outfit of record into package's overlay: from previous, the package that has it, or its finished files, else from
-    its mod folder. One of IMPORT_ERRORS says why package cannot take it: its overlay is as before, and what the outfit is made of
+    """Write the outfit of record into package's overlay: from its finished files or previous, the package that has it (donor), else
+    from its mod folder. One of IMPORT_ERRORS says why package cannot take it: its overlay is as before, and what the outfit is made of
     is kept."""
     appearance = record["appearance"]
     entry, source = made_dir(library, package.id, appearance) / "entry.json", source_dir(library, package.id, appearance)
     try:
         if not package.render_enabled: fail("unsupported_character", "text-only")
         if previous is None and not entry.is_file(): fail("not_imported", "no file of it is kept")
-        with undone(package.overlay): graft(package, previous or SimpleNamespace(root=entry.parent, native_entry=read_json(entry)), appearance)
+        with undone(package.overlay): graft(package, donor(library, package.id, appearance, previous), appearance)
     except IMPORT_ERRORS:
         if source.is_dir() and package.render_enabled:
             with undone(package.overlay): make(package, source, record)
             return
-        if previous is not None: keep_made(library, previous, appearance)
+        if previous is not None and not entry.is_file(): keep_made(library, previous, appearance)
         raise
 
 
