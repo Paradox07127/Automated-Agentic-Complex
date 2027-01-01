@@ -16,15 +16,13 @@ export interface OpenInput {
 export interface SentLine {
   line: string;
   conversation?: string | undefined;
-  /** /feed id of the acceptance, which can reach the bubble after the send returns. */
-  cursor?: string | undefined;
   /** Its answer shows in the chat page alone. */
   quiet?: boolean | undefined;
   request?: SayRequest | undefined;
 }
 
-export function sentLine({ line, conversation, cursor, quiet }: Extract<SayResult, { ok: true }>, request?: SayRequest): SentLine | undefined {
-  return line ? { line, conversation, cursor, quiet, request } : undefined;
+export function sentLine({ line, conversation, quiet }: Extract<SayResult, { ok: true }>, request?: SayRequest): SentLine | undefined {
+  return line ? { line, conversation, quiet, request } : undefined;
 }
 
 /** 快速输入, a capsule alone or the talk window's foot; its attachment stays until ✕ or a sent line. */

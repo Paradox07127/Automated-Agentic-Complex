@@ -66,8 +66,7 @@ export interface Bar {
   reply?: string | null | undefined;
 }
 
-/** Only an explicit history clear reaches across conversations. Its cursor is the id on /feed. */
-export type Deletion = { conversation: string } | { conversation: null; cursor: string | null };
+export type Deletion = { conversation: string };
 
 interface CommState {
   bars: Bar[];
@@ -143,10 +142,18 @@ function settle(bar: Bar, e: LineEvent): Bar | null {
 
 const order = (bars: Bar[]) => [...bars.filter((b) => b.kind === 'main'), ...bars.filter((b) => b.kind === 'side')];
 
-function add(s: CommState, old: Bar[], fresh: Bar): Pick<CommState, 'bars' | 'before'> {
+function add(s: CommState, fresh: Bar): Pick<CommState, 'bars' | 'before' | 'closed'> {
   // A new main line replaces the main bar; a side session supersedes the one before it.
-  const gone = fresh.kind === 'main' ? old.filter((b) => b.kind === 'main' && b.text.trim()) : [];
-  return { bars: order([...old.filter((b) => b.kind !== fresh.kind), fresh]), before: gone.length ? [...s.before, ...gone].slice(-BEFORE_KEEP) : s.before };
+  const gone = s.bars.filter((b) => b.kind === fresh.kind);
+  const before = fresh.kind === 'main' ? gone.filter((b) => b.text.trim()) : [];
+  // Words still on their way for a replaced line must not take the bar back. One without a word yet may still answer, unless the
+  // user's new main turn replaced it, which ends it in agentd.
+  const over = gone.filter((b) => isLive(b) && (b.text.trim() || (fresh.phase === 'thinking' && fresh.kind === 'main')));
+  return {
+    bars: order([...s.bars.filter((b) => b.kind !== fresh.kind), fresh]),
+    before: before.length ? [...s.before, ...before].slice(-BEFORE_KEEP) : s.before,
+    closed: over.length ? [...s.closed, ...over.map((b) => b.id)] : s.closed,
+  };
 }
 
 function onLine(s: CommState, e: LineEvent): CommState {
@@ -159,9 +166,11 @@ function onLine(s: CommState, e: LineEvent): CommState {
   if (old) {
     const waiting = old.phase === 'thinking';
     if (waiting ? !e.text_delta && !e.final : old.phase !== 'streaming') return { ...s, run };
+    const text = old.text + e.text_delta;
+    const blank = waiting && !text.trim();
     // An accepted turn that ends without a word or an error: the model sent nothing, and the bar must not just vanish.
-    const empty = waiting && e.final && !e.error && !e.cancelled && !e.text_delta.trim();
-    const next = settle({ ...old, ...said, text: old.text + e.text_delta }, empty ? { ...e, error: EMPTY } : e);
+    const empty = blank && e.final && !e.error && !e.cancelled;
+    const next = settle({ ...old, ...said, text, ...(blank && { phase: 'thinking' as const }) }, empty ? { ...e, error: EMPTY } : e);
     return { ...s, run, bars: s.bars.flatMap((b) => (b !== old ? [b] : next ? [next] : [])) };
   }
   if (!e.text_delta && !(e.final && e.error)) return { ...s, run };
@@ -169,14 +178,14 @@ function onLine(s: CommState, e: LineEvent): CommState {
   const kind = !thought && (e.lane === 'side' || (e.lane === 'character' && s.run !== null)) ? 'side' : 'main';
   const fresh = settle({ ...said, id, kind, text: e.text_delta, reason: e.reason ?? null, held: false, conversation: e.conversation_id, offer: e.offer, reply: e.reply }, e);
   if (thought && s.bars[0] && !isThought(s.bars[0])) return { ...s, run, waiting: fresh };
-  return fresh ? { ...s, ...add(s, s.bars, fresh), run } : { ...s, run };
+  return fresh ? { ...s, ...add(s, fresh), run } : { ...s, run };
 }
 
 function onAccepted(s: CommState, { id, side, plugin, conversation }: Extract<CommAction, { type: 'accepted' }>): CommState {
   if (s.bars.some((b) => b.id === id)) return s;
   const kind = side ? 'side' : 'main';
   const fresh: Bar = { id, kind, text: '', phase: 'thinking', reason: null, error: null, held: false, left: Infinity, plugin, conversation };
-  return { ...s, ...add(s, s.bars.filter((b) => b.phase !== 'thinking' || b.kind !== kind), fresh) };
+  return { ...s, ...add(s, fresh) };
 }
 
 /** She is still thinking or saying it. */
@@ -189,11 +198,11 @@ function onLost(s: CommState): CommState {
 }
 
 function onDeleted(s: CommState, deletion: Deletion): CommState {
-  const keep = (b: Bar) => deletion.conversation !== null && b.conversation !== deletion.conversation;
+  const keep = (b: Bar) => b.conversation !== deletion.conversation;
   const gone = s.bars.filter((b) => !keep(b));
   return {
     bars: s.bars.filter(keep), waiting: s.waiting && keep(s.waiting) ? s.waiting : null, before: s.before.filter(keep),
-    run: deletion.conversation === null || gone.some((b) => b.id === s.run) ? null : s.run,
+    run: gone.some((b) => b.id === s.run) ? null : s.run,
     closed: [...s.closed, ...gone.filter(isLive).map((b) => b.id)], deleted: [...s.deleted, deletion],
   };
 }

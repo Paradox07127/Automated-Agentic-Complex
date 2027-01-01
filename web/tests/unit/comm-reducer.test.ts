@@ -25,6 +25,31 @@ it('a reply that stays quiet for ten minutes still comes, and says while the net
   expect(bar()).toMatchObject({ phase: 'streaming', text: '先说', offline: false });
 });
 
+it('a late word of an answer the next one took the place of does not take the bar back', async () => {
+  const h = desktopHarness('');
+  const { result } = renderHook(() => useComm(false));
+  const shown = () => result.current[0].bars.map((b) => [b.id, b.text]);
+  await h.push.accepted('a');
+  await h.push.line('a', '先说的');
+  await h.push.accepted('b');
+  await h.push.line('a', '半句', { final: true, cancelled: true });
+  expect(shown()).toEqual([['b', '']]);
+  await h.push.accepted('c');
+  await h.push.line('b', '迟到', { final: true, cancelled: true });
+  expect(shown()).toEqual([['c', '']]);
+  expect(result.current[0].before.map((b) => b.text)).toEqual(['先说的']);
+});
+
+it('an answer that is only blank says that it came empty', async () => {
+  const h = desktopHarness('');
+  const { result } = renderHook(() => useComm(false));
+  await h.push.accepted('a');
+  await h.push.line('a', ' \n');
+  expect(result.current[0].bars[0]?.phase).toBe('thinking');
+  await h.push.line('a', '', { final: true });
+  expect(result.current[0].bars[0]).toMatchObject({ phase: 'error', error: 'empty_reply' });
+});
+
 it('the bar follows the voice that says the rest after the first was cut', async () => {
   const h = desktopHarness('');
   const { result } = renderHook(() => useComm(false));

@@ -8,13 +8,16 @@ import styles from './GiftPicker.module.css';
 
 const FILE = `/game-ui/${GIFTS_FILE}`;
 
-/** The gifts the app has pictures of; null until they are read and in an app without the game's art. */
-export function useGifts(): Gift[] | null {
-  const [gifts, setGifts] = useState<Gift[] | null>(null);
+/** The gifts the app has pictures of; undefined until they are read, null in an app without the game's art. */
+export function useGifts(): Gift[] | null | undefined {
+  const [gifts, setGifts] = useState<Gift[] | null | undefined>(() => (document.documentElement.dataset.kit === undefined ? null : undefined));
   useEffect(() => {
     if (document.documentElement.dataset.kit === undefined) return;
     let live = true;
-    void fetch(FILE).then((r) => r.json()).then((file: { gifts: Gift[] }) => live && setGifts(file.gifts));
+    void fetch(FILE).then((r) => r.json()).then((file: { gifts: Gift[] }) => live && setGifts(file.gifts)).catch((e: unknown) => {
+      console.error('reading the gifts failed', e);
+      if (live) setGifts(null);
+    });
     return () => { live = false; };
   }, []);
   return gifts;

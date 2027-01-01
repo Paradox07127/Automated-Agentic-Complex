@@ -9,6 +9,7 @@ import { actionItems, currentFraming, danceItems, framingItems, giftOff, liveLab
 import { GiftPicker, useGifts } from './GiftPicker';
 import { QuietCustom } from './QuietCustom';
 import { runCmdAction, type RunItem } from './run';
+import type { DancesState } from '../../../../../../protocol/ui-bridge/dances.mts';
 import { WHEEL_BOX } from '../../../../../../protocol/ui-bridge/desktop.mts';
 import { useFigures } from '../../../../features/character/figures';
 import { MotionFigure } from '../../../../features/character/MotionFigure';
@@ -93,11 +94,12 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
 
   const dance = state?.plugins.includes('dance') === true;
   const [songs, setSongs] = useState<MmdEntry[] | 'unread'>([]);
-  const [queue, setQueue] = useState<string[] | 'unread'>([]);
+  /** Null: not read yet. */
+  const [queue, setQueue] = useState<string[] | 'unread' | null>(null);
   const [resume, setResume] = useState<string | null>(null);
   useEffect(() => {
     setSongs([]);
-    setQueue([]);
+    setQueue(null);
     setResume(null);
     if (!dance) {
       setLevel((l) => l === 'dances' ? 'actions' : l);
@@ -114,12 +116,17 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
       if (!r.ok) throw r;
       if (live) setSongs(who === null ? r.entries : r.entries.filter((e) => e.failed[who] === undefined));
     }).catch(unread(setSongs));
-    void bridge.dances.get().then((s) => {
+    const saved = (s: DancesState) => {
       if (!live) return;
       setQueue(s.queue);
       setResume(s.resume);
-    }, unread(setQueue));
-    return () => { live = false; };
+    };
+    const quit = bridge.dances.onChange(saved);
+    void bridge.dances.get().then(saved, unread(setQueue));
+    return () => {
+      live = false;
+      quit();
+    };
   }, [bridge, who, dance]);
 
   // 结束协作 does not wait on the pick out: the shell stops a share while its start still awaits consent. A switch takes seconds,
@@ -144,7 +151,7 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
   const run = (item: CmdItem) => {
     if (out && item.id !== 'stopShare') return;
     if (item.deeper) setLevel(item.id as CmdLevel);
-    else if (item.id === 'quietCustom' || (item.id === 'gift' && gifts)) setCard(item.id);
+    else if (item.id === 'quietCustom' || (item.id === 'gift' && gifts !== null)) setCard(item.id);
     else go(item as RunItem);
   };
   // The wheel the card replaced took the forwarded press; the wheel mounted again in its place must not take its release once more.
@@ -173,12 +180,15 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
     const levels = {
       play: playItems, quiet: quietItems, view: viewItems, poses: poseItems, framing: framingItems,
       switch: () => switchItems(state, people),
-      dances: () => danceItems(state, queue === 'unread' ? [] : queue, dances),
-      actions: () => actionItems(state, queue, resume, songs, away || actions === 'unread' ? t('ring.actionsUnread') : actions && giftOff(actions), gifts !== null),
+      // Whether a dance starts the queue or plays alone is known only with the queue.
+      dances: () => danceItems(state, queue === 'unread' || queue === null ? [] : queue, queue === null ? [] : dances),
+      actions: () => actionItems(state, queue ?? [], resume, songs, away || actions === 'unread' ? t('ring.actionsUnread') : actions && giftOff(actions), gifts !== null),
     };
     const [en, name] = OPENED_BY[level];
     return { items: levels[level](state), center: { en: en ?? `0${actionItems(state, [], null, [], null, false).findIndex((i) => i.id === 'poses') + 1}`, name: t(name), desc: '' } };
   }, [level, state, queue, resume, songs, actions, away, sharing, people, gifts, t]);
+  /** Still read, the list comes as soon as it is there; the wheel stays until then. */
+  const picking = card === 'gift' && gifts;
   const figures = useFigures(rendered ?? '');
   const held = state?.poses?.current;
   const shown = useMemo(() => items.map((item) => {
@@ -186,11 +196,11 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
     return item && figure ? { ...item, picture: <MotionFigure figure={figure} size={FIGURE} /> } : item;
   }), [items, figures, held]);
   return (
-    <div data-theme="dark" data-keys={keys || undefined} data-region={card ? undefined : ''} className={styles.box} style={{ width: WHEEL_BOX, height: WHEEL_BOX }}>
+    <div data-theme="dark" data-keys={keys || undefined} data-region={card === 'quietCustom' || picking ? undefined : ''} className={styles.box} style={{ width: WHEEL_BOX, height: WHEEL_BOX }}>
       {card === 'quietCustom' ? (
         <QuietCustom busy={busy} onStart={(minutes) => go({ id: 'quietFor', label: t('ring.custom'), minutes })} onBack={toWheel} />
-      ) : card === 'gift' ? (
-        <GiftPicker gifts={gifts!} busy={busy} onGive={(gift, name) => go({ id: 'gift', label: name, gift: gift.id })} onBack={toWheel} />
+      ) : picking ? (
+        <GiftPicker gifts={picking} busy={busy} onGive={(gift, name) => go({ id: 'gift', label: name, gift: gift.id })} onBack={toWheel} />
       ) : (
         <GameWheel
           items={shown}

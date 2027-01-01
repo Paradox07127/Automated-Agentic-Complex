@@ -288,7 +288,7 @@ export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number
     !collaboration && looks && bodyOf('observe'),
     focus !== null && { key: 'focus' as const, label: focus, shape: 'timer' as const, work: false },
     ...feature(UPKEEP),
-  ].filter((d) => d !== false && d.shape !== null) as Doing[];
+  ].filter((d) => d !== false);
   const isEye = (d: Doing) => d.shape === 'watching';
   const rest = all ? going.filter((d) => !isEye(d)) : [];
   const signs = ([

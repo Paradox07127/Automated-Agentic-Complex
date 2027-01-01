@@ -218,7 +218,7 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
         ...(a.inputs.includes('typed') && { typed: words }),
         ...(a.inputs.includes('selection') && quote && { quote }),
         ...(target && { look_window: target.window }),
-      }).then((r) => ({ ok: true, line: r.line_id, conversation: r.conversation_id ?? undefined, cursor: r.accepted_cursor, quiet: r.quiet }), (e: unknown) => ({ ok: false, reason: 'rejected', detail: reasonOrOff(e) }));
+      }).then((r) => ({ ok: true, line: r.line_id, conversation: r.conversation_id ?? undefined, quiet: r.quiet }), (e: unknown) => ({ ok: false, reason: 'rejected', detail: reasonOrOff(e) }));
     });
   };
 

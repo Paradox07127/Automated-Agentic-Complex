@@ -8,7 +8,7 @@ import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { createQueryClient } from '../../src/data/queryClient';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { CmdRoot } from '../../src/surfaces/desktop/CmdRoot';
-import { EMPTY_DANCES } from '../../../protocol/ui-bridge/dances.mts';
+import { EMPTY_DANCES, type DancesState } from '../../../protocol/ui-bridge/dances.mts';
 import { GIFT_IDS, type Gift, WHEEL_BOX } from '../../../protocol/ui-bridge/desktop.mts';
 import { isDisabled } from './dom';
 import { stubMatchMedia } from './mediaStub';
@@ -40,7 +40,7 @@ function mount(page: 'cmd' | 'bubble', state = STATE) {
   vi.spyOn(bridge.desktop, 'onCommand').mockImplementation((cb) => (listeners.add(cb), () => listeners.delete(cb)));
   window.location.hash = `#/${page}?still=1`;
   render(<QueryClientProvider client={createQueryClient()}>{page === 'cmd' ? <CmdRoot /> : <BubbleRoot />}</QueryClientProvider>);
-  const command = (c: DesktopCommand) => flush(async () => listeners.forEach((cb) => cb(c)));
+  const command = (...cs: DesktopCommand[]) => flush(async () => cs.forEach((c) => listeners.forEach((cb) => cb(c))));
   return { bridge, command, push: (s: DesktopState) => flush(async () => push(s)) };
 }
 
@@ -182,6 +182,27 @@ describe('her wheel', () => {
     await waitFor(() => expect(close).toHaveBeenCalledTimes(3));
   });
 
+  it('送礼物 picked before the gifts are read waits for their list and gives nothing by itself', async () => {
+    const { bridge, action, open, press } = await wheelOn({ plugins: ['light_ai'] });
+    vi.spyOn(bridge.avatar, 'actions').mockResolvedValue([{ id: GIFT_IDS[0]!, missing: false } as AvatarAction]);
+    let read!: (r: Response) => void;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise((r) => { read = r; }));
+    document.documentElement.dataset.kit = '';
+    await press('Escape');
+    await open();
+    await press('1', '2');
+    await flush(async () => read(Response.json({ gifts: [{ id: 'g0', name: { 'zh-Hans': '茶盒' }, icon: 'icons/g0.png' }] })));
+    await waitFor(() => screen.getByRole('button', { name: '茶盒' }));
+    expect(action).not.toHaveBeenCalled();
+  });
+
+  it('opens with a move of the held button that comes right after the command', async () => {
+    const { command, wheel } = await wheelOn();
+    await command({ kind: 'close' });
+    await command({ kind: 'open', mode: 'ring', id: 9, at: { x: 200, y: 200 } }, { kind: 'ringPointer', phase: 'move', x: 0, y: -100 });
+    wheel();
+  });
+
   it('asks for her motions only while her renderer runs, and again when it is back', async () => {
     const { bridge, open, press, wheel } = await wheelOn({ plugins: ['light_ai'] });
     const running = await bridge.app.runtime();
@@ -292,6 +313,24 @@ describe('her wheel', () => {
     if (resume) expect(wheel().textContent).toContain('从第 2 支继续');
     await press('2');
     expect(play.mock.calls).toEqual([asks ? [asks] : []]);
+  });
+
+  it('lists the dances only once the queue is read, and follows a change of the queue while it is open', async () => {
+    const { bridge, open, press } = await wheelOn();
+    vi.spyOn(bridge.mmd, 'list').mockResolvedValue({ ok: true, entries: [dance('mmd_jile'), dance('mmd_love')] });
+    let read!: () => void;
+    vi.spyOn(bridge.dances, 'get').mockImplementation(() => new Promise((r) => { read = () => r(shelf(['mmd_jile'])); }));
+    let change!: (s: DancesState) => void;
+    vi.spyOn(bridge.dances, 'onChange').mockImplementation((cb) => ((change = cb), () => {}));
+    const play = vi.spyOn(bridge.dances, 'play').mockResolvedValue({ ok: true });
+    await open();
+    await press('1', '1', '1');
+    expect(play).not.toHaveBeenCalled();
+    await flush(async () => read());
+    expect(labels().slice(0, 2)).toEqual(['1 mmd_jile', '2 mmd_love']);
+    await flush(async () => change(shelf(['mmd_love'])));
+    await press('1');
+    expect(play.mock.calls).toEqual([[{ start: 'mmd_love' }]]);
   });
 
   it('greys what it could not read of the dances and says so, not that the queue is empty', async () => {

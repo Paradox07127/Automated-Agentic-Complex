@@ -27,7 +27,7 @@ export async function say(line: Record<string, unknown>, request: AgentdApi['tex
   if (status === 0) return { ok: false, reason: 'agentd' };
   if (status === 202 && typeof body?.line_id === 'string')
     return { ok: true, line: body.line_id, ...(typeof body.conversation_id === 'string' && { conversation: body.conversation_id }),
-      ...(typeof body.accepted_cursor === 'string' && { cursor: body.accepted_cursor }), ...(body.quiet === true && { quiet: true }) };
+      ...(body.quiet === true && { quiet: true }) };
   if ((status === 200 || status === 202) && typeof body?.command === 'string') return { ok: true };
   // agentd names the chat kernel (`runtime`) only when that kernel is not ready.
   const reason = typeof body?.runtime === 'string' ? 'kernel' : 'rejected';

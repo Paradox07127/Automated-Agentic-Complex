@@ -171,7 +171,7 @@ export interface SayReplyTo {
 
 /** `line`: the id of her answer; a command has none. A refusal carries agentd's status and error code; `detail` is a sentence the page already has (a bridge refusal).
  *  `quiet`: she danced or followed a video as agentd took the line, so its answer shows in the chat page alone. */
-export type SayResult = { ok: true; line?: string; conversation?: string; cursor?: string; quiet?: boolean } | { ok: false; reason: 'agentd' | 'kernel' | 'rejected'; status?: number; code?: string; detail?: string };
+export type SayResult = { ok: true; line?: string; conversation?: string; quiet?: boolean } | { ok: false; reason: 'agentd' | 'kernel' | 'rejected'; status?: number; code?: string; detail?: string };
 
 /** The desktop panels' `window` ops besides the stack's; they reject `unavailable` where the shell has no desktop host. */
 export interface DesktopWindowOps {

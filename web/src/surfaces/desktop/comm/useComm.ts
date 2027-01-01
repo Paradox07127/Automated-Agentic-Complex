@@ -42,7 +42,6 @@ export function useComm(still: boolean) {
         case 'conversation': {
           const d = data();
           if (d.action === 'deleted' && typeof d.conversation_id === 'string') dispatch({ type: 'deleted', conversation: d.conversation_id });
-          if (d.action === 'cleared') dispatch({ type: 'deleted', conversation: null, cursor: e.id });
         }
       }
     };

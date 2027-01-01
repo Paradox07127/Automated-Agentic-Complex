@@ -10,9 +10,9 @@ test('a send carries one Idempotency-Key; a dropped connection is sent once more
     keys.push(headers['Idempotency-Key']!);
     tries += 1;
     if (tries === 1) throw new Error('socket hang up');
-    return { status: 202, body: JSON.stringify({ line_id: 'l1', conversation_id: 'first', accepted_cursor: 'abc-2', quiet: true }) };
+    return { status: 202, body: JSON.stringify({ line_id: 'l1', conversation_id: 'first', quiet: true }) };
   };
-  assert.deepEqual(await say(r, flaky, () => {}), { ok: true, line: 'l1', conversation: 'first', cursor: 'abc-2', quiet: true });
+  assert.deepEqual(await say(r, flaky, () => {}), { ok: true, line: 'l1', conversation: 'first', quiet: true });
   assert.equal(keys.length, 2);
   assert.match(keys[0]!, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
   assert.equal(keys[1], keys[0]);

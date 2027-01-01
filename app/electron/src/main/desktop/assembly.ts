@@ -659,7 +659,6 @@ export class DesktopAssembly {
   /** Kept for a loading page to replay; a deleted conversation's lines go. */
   private keepForOpening(event: StreamEvent): void {
     const data = event.event === 'conversation' ? asObject(parseJson(event.data)) : null;
-    if (data?.action === 'cleared') this.forgetOpening();
     const deleted = data?.action === 'deleted' && typeof data.conversation_id === 'string' ? data.conversation_id : null;
     if (deleted !== null) this.forgetOpening(deleted);
     for (const kind of FED) {

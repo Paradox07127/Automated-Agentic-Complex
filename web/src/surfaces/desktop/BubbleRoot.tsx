@@ -37,7 +37,7 @@ import { useQuickInput, type SentLine } from './bubble/useQuickInput';
 import { useSelected } from './bubble/useSelected';
 import { useHold, useSpeech } from './bubble/useSpeech';
 import { useStackActions } from './bubble/useStackActions';
-import { deletedSend, rowId, saidBar, useTalkLog, type Heard, type HerRow } from './bubble/useTalkLog';
+import { rowId, saidBar, useTalkLog, type Heard, type HerRow } from './bubble/useTalkLog';
 import { VoiceHint } from './bubble/VoiceHint';
 import { asksFeedback, ERROR_MS, failedThere, isLive, isThought, lingerMs, type Bar } from './comm/commReducer';
 import { Subtitle } from './comm/Subtitle';
@@ -288,7 +288,7 @@ export function BubbleRoot() {
   openId.current = input.open?.id;
   const sent = (text: string, since: number, line?: SentLine) => {
     // The POST can finish after its topic was deleted while the panel was open.
-    if (forgotten.current.slice(deleted.length).some((d) => deletedSend(line, d))) return;
+    if (forgotten.current.slice(deleted.length).some((d) => line?.conversation === d.conversation)) return;
     // Her answer shows in the chat page alone.
     if (performing || line?.quiet) {
       // The talk is that of the input open now, which may be a later one.
