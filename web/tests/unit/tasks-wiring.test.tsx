@@ -147,6 +147,8 @@ describe('a word to a task', () => {
     const { writes } = installBridge();
     mountTasksPage(`&sel=${T3}`);
     await screen.findByRole('heading', { name: '汇总 10 月开销表' });
+    fireEvent.keyDown(document, { key: 'F', shiftKey: true });
+    expect(screen.queryByLabelText(/^补充要求/)).toBeNull();
     fireEvent.keyDown(document, { key: 'f' });
     await write('金额保留两位小数');
     await waitFor(() => expect(writes()).toEqual([{ method: 'POST', path: `/work/${T3}/send`, body: { text: '金额保留两位小数' } }]));

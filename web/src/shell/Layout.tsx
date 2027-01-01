@@ -162,7 +162,7 @@ export function Layout() {
   useEffect(() => {
     if (guide) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.isComposing) return;
+      if (e.isComposing || e.defaultPrevented) return;
       // An open dialog or sheet keeps ⌘K: the palette would open under it and take its keys.
       if (presses(e, names.hk_cmdk)) {
         e.preventDefault();
@@ -170,7 +170,7 @@ export function Layout() {
         return;
       }
       // The palette handles ⌘N first, and an open dialog or sheet keeps it. The shell's menu has the pages' keys.
-      if (presses(e, names.hk_new) && !e.defaultPrevented) {
+      if (presses(e, names.hk_new)) {
         e.preventDefault();
         if (overlayOpen()) return;
         setPalette(false);

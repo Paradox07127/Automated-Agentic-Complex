@@ -149,3 +149,13 @@ it('the command palette lies in the modal layer, so what moves on the page below
   const palette = await screen.findByRole('dialog');
   expect(document.getElementById(MODAL_ROOT_ID)!.contains(palette)).toBe(true);
 });
+
+it('a part of the page that takes the command palette’s key keeps it', async () => {
+  window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+  mount({ '/tasks': () => <input aria-label="field" onKeyDown={(e) => e.preventDefault()} /> }, '/tasks');
+  const field = await screen.findByRole('textbox', { name: 'field' });
+  fireEvent.keyDown(field, { key: 'k', code: 'KeyK', metaKey: true });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', metaKey: true });
+  expect(await screen.findByRole('dialog')).toBeTruthy();
+});

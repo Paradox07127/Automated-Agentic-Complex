@@ -13,7 +13,7 @@ type Localized = string | Readonly<Record<string, string>>;
 export function localized(value: Localized | null | undefined): string {
   if (value == null) return '';
   if (typeof value === 'string') return value;
-  return value[i18next.language] ??value['zh-Hans'] ?? value.en ?? value.ja ?? Object.values(value)[0] ?? '';
+  return value[i18next.language] ?? value['zh-Hans'] ?? value.en ?? value.ja ?? Object.values(value)[0] ?? '';
 }
 
 export type PluginTable = PluginsTableResponse;
@@ -62,7 +62,7 @@ export function pluginActions(table: PluginTable | undefined): PluginAction[] {
     return p.actions.map((a) => {
       const reads = a.inputs.map((i) => i18next.t(`userPlugins:input.${i}`)).join(i18next.t('userPlugins:listSep'));
       return {
-        key: `plugin-${p.id}-${a.id}`, plugin: p.id, action: a.id, label: localized(a.title), pluginName, icon: p.icon, inputs: a.inputs,
+        key: `plugin-${p.id}/${a.id}`, plugin: p.id, action: a.id, label: localized(a.title), pluginName, icon: p.icon, inputs: a.inputs,
         hint: p.prompt != null ? reads : reads ? i18next.t('userPlugins:hint', { name: pluginName, reads }) : pluginName, on: p.on, off,
       };
     });

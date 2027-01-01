@@ -159,6 +159,8 @@ export function CmdPalette({ routes, onClose, onFlip }: { routes: PageRoute[]; o
   );
   // By key: rows the index read adds later do not move the selection off the row picked.
   const sel = Math.max(0, hits.findIndex((h) => h.key === selKey));
+  // Rows added above it push the picked one out of view.
+  useEffect(() => void document.getElementById(optionId(sel))?.scrollIntoView({ block: 'nearest' }), [hits]);
   const missing = [...(tasks.isError ? [t('common:nav.tasks')] : []), ...(memory.isError ? [t('common:nav.memory')] : []), ...(topics.isError ? [t('common:nav.chat')] : [])];
   const counted = new Set<string>([t('palette.groups.pages'), t('palette.groups.actions')]);
 

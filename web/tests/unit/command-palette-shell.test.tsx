@@ -537,3 +537,24 @@ it('打牌 opens the table while the game is on; its switch comes first only whe
   await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
   await waitFor(() => expect(posts(spy, '/play/table')).toHaveLength(1));
 });
+
+it('keeps the row that is picked in view when rows that load later push it down', async () => {
+  let answer!: () => void;
+  const real = getBridge().agentd.request.bind(getBridge().agentd);
+  const loaded = new Promise<void>((resolve) => (answer = resolve));
+  vi.spyOn(getBridge().agentd, 'request').mockImplementation(async (method, path, body, headers) => {
+    if (path.startsWith('/work?')) {
+      await loaded;
+      return { status: 200, body: { work: [pick(WIRE_WORK, T3)], next_cursor: null } } as never;
+    }
+    return real(method, path, body, headers);
+  });
+  const { input } = mount(pick(WIRE_WORK, T3).title.slice(0, 2));
+  await screen.findAllByRole('option');
+  for (let i = 0; i < 30; i++) fireEvent.keyDown(input, { key: 'ArrowDown' });
+  const picked = screen.getByRole('option', { selected: true });
+  const into = vi.spyOn(Element.prototype, 'scrollIntoView');
+  await act(async () => answer());
+  await screen.findAllByRole('option', { name: new RegExp(pick(WIRE_WORK, T3).title) });
+  expect(into.mock.contexts.map((el) => (el as Element).textContent)).toContain(picked.textContent);
+});

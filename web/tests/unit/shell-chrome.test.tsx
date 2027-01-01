@@ -93,6 +93,8 @@ describe('CommandBar', () => {
     const tabs = ['动作库', '开关', '表情'].map((label, i) => ({ id: String(i + 1), label, icon: 'check' as const }));
     await mountCommandBar('character', () => (
       <>
+        {/* So does the panel of a page that leaves, until its clip ends. */}
+        <div data-page-exit="character"><Panel tabs={tabs} value="1" onTab={() => onTab('leaving')}>{null}</Panel></div>
         {/* The list of 舞蹈 stays, hidden, while another panel is open. */}
         <div hidden><Panel tabs={tabs} value="1" onTab={() => onTab('hidden')}>{null}</Panel></div>
         <Panel tabs={tabs} value="2" onTab={onTab}><input aria-label="搜索" /></Panel>
