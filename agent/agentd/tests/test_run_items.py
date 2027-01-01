@@ -1,5 +1,6 @@
 """Private normalized run items across both kernels and their data lifecycle."""
 from pathlib import Path
+import sqlite3
 import sys
 import tempfile
 import time
@@ -69,6 +70,45 @@ class RunItemTests(unittest.TestCase):
                 write()
                 forget()
                 self.assertEqual([path.name for path in self.root.glob('runs.sqlite*') if said.encode() in path.read_bytes()], [])
+
+    def test_a_write_that_fails_half_way_leaves_nothing_for_the_next_write_to_keep(self):
+        store, data = self.store, {'goal': 'work', 'dependencies': []}
+        store.item(item(text='kept'))
+        store.checkpoint('run', 'task', data)
+        store.finish('run', 'completed', task_id='task')
+        store.begin('other', 'conversation', 'character', 1)
+
+        def locked(*_, **__):
+            raise OSError('a file of the run is in use')
+
+        def expire():
+            with patch.object(store, 'retention', lambda: 0), patch.object(store, 'forget_files', locked), \
+                    patch.object(store, '_scopes_of_no_other', lambda _: ['scope']), \
+                    patch('character_agent.services.store.time.time', return_value=time.time() + 60):
+                store.expire()
+        kept = lambda: [[tuple(row) for row in store.db.execute(f'SELECT * FROM {table} ORDER BY 1')]
+                        for table in ('character_run_items', 'character_checkpoints', 'character_runs')]
+        before = kept()
+        for event in ('DELETE', 'INSERT'):
+            store.db.execute(f"CREATE TEMP TRIGGER no_{event} BEFORE {event} ON character_checkpoints BEGIN SELECT RAISE(ABORT,'disk'); END")
+        for case, write, error in (('expired', expire, OSError),
+                                   ('taken back', lambda: store.redact_items(['run']), sqlite3.Error),
+                                   ('checkpoint', lambda: store.checkpoint('other', 'task', data), sqlite3.Error)):
+            with self.subTest(case):
+                with self.assertRaises(error):
+                    write()
+                store.keep_guide_actions('nothing', [])  # an unrelated write, which commits
+                self.assertEqual(kept(), before)
+
+    def test_what_a_run_read_goes_after_48_hours_while_the_rest_of_the_cleanup_fails(self):
+        self.store.finish('run', 'completed')
+        self.store.keep_detail('run', {'prompt': 'what she read', 'sources': []}, lambda: True)
+        with patch.object(self.store, 'retention', lambda: 0), patch.object(self.store, '_scopes_of_no_other', lambda _: ['scope']), \
+                patch.object(self.store, 'forget_files', side_effect=OSError), \
+                patch('character_agent.services.store.time.time', return_value=time.time() + 49 * 3600), self.assertRaises(OSError):
+            self.store.expire()
+        self.store.keep_guide_actions('nothing', [])  # an unrelated write, which commits
+        self.assertEqual(tuple(self.store.db.execute('SELECT detail,redacted_reason FROM character_runs').fetchone()), (None, 'expired'))
 
     def test_items_follow_history_retention_keep_by_default_or_7d(self):
         with patch('character_agent.services.store.time.time', return_value=time.time() - 400 * 86400):

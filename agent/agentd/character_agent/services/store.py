@@ -90,26 +90,28 @@ class RunStore:
         with self.lock:
             if self._closed:
                 return
-            self.db.execute("UPDATE character_runs SET detail=NULL,redacted_reason='expired' WHERE detail IS NOT NULL"
-                            " AND started_at<?", (time.time() - DETAIL_KEEP,))
-            self.db.execute("DELETE FROM character_interactions WHERE created_at<? AND state NOT IN ('pending','answered','resuming')",
-                            (time.time() - 48 * 3600,))
-            keep = self.retention()
-            if keep is not None:
-                cutoff = time.time() - keep
-                self.db.execute("DELETE FROM character_run_items WHERE updated_at<?", (cutoff,))
-                ended = (f"SELECT run_id FROM character_runs WHERE state IN ({','.join('?' * len(TERMINAL))}) "
-                         "AND ended_at<?")
-                expired = [row[0] for row in self.db.execute(ended, (*TERMINAL, cutoff))]
-                # A job outlives its runs, and shows and goes on with what it was given.
-                chats = [row[0] for row in self.db.execute(ended + " AND purpose<>'background_job'", (*TERMINAL, cutoff))]
-                if scopes := self._scopes_of_no_other(chats):
-                    self.forget_files((), scope_ids=scopes)
-                for table in RUN_TABLES[1:]:
-                    self.db.execute(f"DELETE FROM {table} WHERE run_id IN ({ended})", (*TERMINAL, cutoff))
-                self._redacted_runs.difference_update(expired)
-                self._drop_web_addresses(expired)
-            self.db.commit()
+            expired = []
+            with self.db:
+                self.db.execute("UPDATE character_runs SET detail=NULL,redacted_reason='expired' WHERE detail IS NOT NULL"
+                                " AND started_at<?", (time.time() - DETAIL_KEEP,))
+                self.db.execute("DELETE FROM character_interactions WHERE created_at<? AND state NOT IN ('pending','answered','resuming')",
+                                (time.time() - 48 * 3600,))
+            with self.db:  # on its own: what fails here must not bring back what is older than 48 hours
+                keep = self.retention()
+                if keep is not None:
+                    cutoff = time.time() - keep
+                    self.db.execute("DELETE FROM character_run_items WHERE updated_at<?", (cutoff,))
+                    ended = (f"SELECT run_id FROM character_runs WHERE state IN ({','.join('?' * len(TERMINAL))}) "
+                             "AND ended_at<?")
+                    expired = [row[0] for row in self.db.execute(ended, (*TERMINAL, cutoff))]
+                    # A job outlives its runs, and shows and goes on with what it was given.
+                    chats = [row[0] for row in self.db.execute(ended + " AND purpose<>'background_job'", (*TERMINAL, cutoff))]
+                    if scopes := self._scopes_of_no_other(chats):
+                        self.forget_files((), scope_ids=scopes)
+                    for table in RUN_TABLES[1:]:
+                        self.db.execute(f"DELETE FROM {table} WHERE run_id IN ({ended})", (*TERMINAL, cutoff))
+            self._redacted_runs.difference_update(expired)
+            self._drop_web_addresses(expired)
             self.db.truncate_wal()
 
     def item(self, value):
@@ -154,28 +156,28 @@ class RunStore:
         with self.lock:
             if run_ids: self.forget_files(run_ids, own=False)
             self._drop_web_addresses(run_ids)
-            for run_id in run_ids:
-                self._redacted_runs.add(run_id)
-                self.db.execute("UPDATE character_runs SET delivery_eligible=0,delivery_revoked=1,"
-                                "result=json_remove(result,'$.missing','$.own_turns') WHERE run_id=?", (run_id,))
-                self.db.execute("UPDATE character_run_items SET text='',summary=NULL,steps=NULL WHERE run_id=?", (run_id,))
-                if checkpoints: self.db.execute('DELETE FROM character_checkpoints WHERE run_id=?', (run_id,))
-            # Of an act the user had to allow only what it did stays: what is like it still waits for their word.
-            self.db.execute("UPDATE character_effects SET receipt=json_object('way','','effect',json_extract(receipt,'$.effect')) WHERE tool=? AND "
-                            "(? OR run_id IN (SELECT run_id FROM character_runs WHERE delivery_revoked=1))", (ACT, screen))
-            self.db.commit()
+            with self.db:
+                for run_id in run_ids:
+                    self._redacted_runs.add(run_id)
+                    self.db.execute("UPDATE character_runs SET delivery_eligible=0,delivery_revoked=1,"
+                                    "result=json_remove(result,'$.missing','$.own_turns') WHERE run_id=?", (run_id,))
+                    self.db.execute("UPDATE character_run_items SET text='',summary=NULL,steps=NULL WHERE run_id=?", (run_id,))
+                    if checkpoints: self.db.execute('DELETE FROM character_checkpoints WHERE run_id=?', (run_id,))
+                # Of an act the user had to allow only what it did stays: what is like it still waits for their word.
+                self.db.execute("UPDATE character_effects SET receipt=json_object('way','','effect',json_extract(receipt,'$.effect')) WHERE tool=? AND "
+                                "(? OR run_id IN (SELECT run_id FROM character_runs WHERE delivery_revoked=1))", (ACT, screen))
             self.db.truncate_wal()
 
     def unsay(self, run_ids, *, goal=False):
         """Take the words added to a job, with goal also what it was to do, out of what a later run goes on from. The tasks of the runs."""
         with self.lock:
             tasks = {self.get(run_id)['task_id'] for run_id in run_ids if self.get(run_id)} - {None}
-            for run_id in run_ids:
-                for raw, in self.db.execute('SELECT data FROM character_checkpoints WHERE run_id=?', (run_id,)).fetchall():
-                    data = json.loads(raw)
-                    data['goal'] = '' if goal else data['goal'].split(WORD)[0]
-                    self.db.execute('UPDATE character_checkpoints SET data=? WHERE run_id=?', (json.dumps(data, ensure_ascii=False), run_id))
-            self.db.commit()
+            with self.db:
+                for run_id in run_ids:
+                    for raw, in self.db.execute('SELECT data FROM character_checkpoints WHERE run_id=?', (run_id,)).fetchall():
+                        data = json.loads(raw)
+                        data['goal'] = '' if goal else data['goal'].split(WORD)[0]
+                        self.db.execute('UPDATE character_checkpoints SET data=? WHERE run_id=?', (json.dumps(data, ensure_ascii=False), run_id))
         return tasks
 
     def readers(self, sources, ids=None, since=0, told=True):
@@ -191,12 +193,12 @@ class RunStore:
     def drop_facts(self, run_ids, fact_ids):
         """What goes on from these runs no longer needs these memories."""
         with self.lock:
-            for run_id in run_ids:
-                for raw, in self.db.execute('SELECT data FROM character_checkpoints WHERE run_id=?', (run_id,)).fetchall():
-                    data = json.loads(raw)
-                    data['dependencies'] = [d for d in data['dependencies'] if d['source'] != 'memory' or d['id'] not in fact_ids]
-                    self.db.execute('UPDATE character_checkpoints SET data=? WHERE run_id=?', (json.dumps(data, ensure_ascii=False), run_id))
-            self.db.commit()
+            with self.db:
+                for run_id in run_ids:
+                    for raw, in self.db.execute('SELECT data FROM character_checkpoints WHERE run_id=?', (run_id,)).fetchall():
+                        data = json.loads(raw)
+                        data['dependencies'] = [d for d in data['dependencies'] if d['source'] != 'memory' or d['id'] not in fact_ids]
+                        self.db.execute('UPDATE character_checkpoints SET data=? WHERE run_id=?', (json.dumps(data, ensure_ascii=False), run_id))
 
     def items(self, run_id):
         with self.lock:
@@ -244,10 +246,10 @@ class RunStore:
             if run[0] not in (None, task_id) or old and old[0] not in (None, task_id):
                 raise ValueError("checkpoint_task_conflict")
             encoded = json.dumps(data, ensure_ascii=False)
-            self.db.execute("UPDATE character_runs SET task_id=? WHERE run_id=?", (task_id, run_id))
-            self.db.execute("INSERT OR REPLACE INTO character_checkpoints VALUES(?,?,?,?)",
-                            (run_id, task_id, encoded, time.time()))
-            self.db.commit()
+            with self.db:
+                self.db.execute("UPDATE character_runs SET task_id=? WHERE run_id=?", (task_id, run_id))
+                self.db.execute("INSERT OR REPLACE INTO character_checkpoints VALUES(?,?,?,?)",
+                                (run_id, task_id, encoded, time.time()))
             return True
 
     def load_checkpoint(self, run_id=None, task_id=None):
@@ -484,8 +486,8 @@ class RunStore:
 
     def forget(self):
         with self.lock:
-            for table in RUN_TABLES: self.db.execute(f"DELETE FROM {table}")
-            self.db.commit()
+            with self.db:
+                for table in RUN_TABLES: self.db.execute(f"DELETE FROM {table}")
             self._redacted_runs.clear()
             self._extracting.clear()
             self._web_addresses.clear()
