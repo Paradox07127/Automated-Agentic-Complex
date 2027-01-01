@@ -12,7 +12,7 @@ import type { Given } from './media-page-driver.ts';
 
 const ROOT = resolve(import.meta.dirname, '..'), PATH_FILE = join(ROOT, 'node_modules/electron/path.txt');
 
-test('a tick, a full stop, a pale row, a lone l that comes or goes and a moved text caret each give a new picture, a still screen and a blink of the caret do not, only a menu counts as large, and a busy page is no slower', {
+test('a tick, a full stop, a pale row, a lone l that comes or goes, at once when it has stood for a while, and a moved text caret each give a new picture, a still screen and a blink of the caret do not, only a menu counts as large, and a busy page is no slower', {
   skip: existsSync(PATH_FILE) ? false : 'no Electron runtime; run node node_modules/electron/install.js' }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'mpp-'));
   try {
@@ -23,7 +23,7 @@ test('a tick, a full stop, a pale row, a lone l that comes or goes and a moved t
     await promisify(execFile)(binary, [join(dir, 'main.mjs'), join(dir, 'preload.cjs'), join(dir, 'data'), out], { timeout: 60_000 });
     const { squares, told, busy } = JSON.parse(readFileSync(out, 'utf8')) as Given;
     const given = Object.keys(squares).filter(step => squares[step as keyof typeof squares] !== null);
-    assert.deepEqual(given, ['tick', 'stop', 'row', 'letter', 'gone', 'caret', 'down', 'bar', 'ring', 'menu']);
+    assert.deepEqual(given, ['tick', 'stop', 'row', 'letter', 'gone', 'caret', 'down', 'stays', 'erased', 'bar', 'ring', 'menu']);
     assert.deepEqual(told, given.slice(0, -3), 'the page tells of each once, by itself');
     // MOVING in agent/agentd/live/turn.py.
     assert.deepEqual(given.slice(-3).filter(step => squares[step as keyof typeof squares]! >= 18), ['menu'], JSON.stringify(squares));

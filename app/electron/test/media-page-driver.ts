@@ -5,7 +5,7 @@ import { app, protocol, type BrowserWindow } from 'electron';
 import { SCHEME } from '../src/common/ui.ts';
 import { ScreenReader } from '../src/main/stream/media.ts';
 
-const STEPS = ['tick', 'stop', 'row', 'still', 'letter', 'gone', 'caret', 'blink', 'down', 'bar', 'ring', 'menu'] as const;
+const STEPS = ['tick', 'stop', 'row', 'still', 'letter', 'gone', 'caret', 'blink', 'down', 'stays', 'erased', 'bar', 'ring', 'menu'] as const;
 /** The steps whose size is asked for: the page does not watch for them. */
 const SIZED: readonly string[] = ['bar', 'ring', 'menu'];
 /** The squares that each step changed (`changed` in capture.ts), null without a new picture; the steps the page told of by itself; and
@@ -36,6 +36,8 @@ const DESKTOP = `{
     caret() { c.fillStyle = '#000'; c.fillRect(480, 409, 2, 16); },
     blink() { c.fillStyle = '#fff'; c.fillRect(480, 409, 2, 16); },
     down() { c.fillStyle = '#000'; c.fillRect(480, 429, 2, 16); },
+    stays() { c.fillStyle = '#000'; c.font = '20px sans-serif'; c.fillText('l', 900, 360); },
+    erased() { c.fillStyle = '#fff'; c.fillRect(890, 340, 20, 30); },
     // Across the whole page, as a browser shows that one loads.
     bar() { c.fillStyle = '#0a84ff'; c.fillRect(0, 40, 1280, 3); },
     ring() { c.strokeStyle = '#0a84ff'; c.lineWidth = 6; c.beginPath(); c.arc(1000, 600, 21, 0, 5); c.stroke(); },
@@ -71,6 +73,8 @@ void app.whenReady().then(async () => {
   let before = (await read(true))!.data;
   for (const step of STEPS) {
     if (SIZED.includes(step)) await read(true, false);
+    // The letter has stood still for longer than a caret does.
+    if (step === 'erased') await new Promise(resolve => setTimeout(resolve, 2000));
     reader.changed = () => told.push(step);
     await run(`change('${step}')`);
     // Longer than a frame takes to be sent and to show on the page's <video>; the letter stays away longer than a caret does.

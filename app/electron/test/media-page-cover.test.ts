@@ -12,7 +12,7 @@ class FakeTrack {
 }
 /** How the next `getUserMedia` of a source answers; each track it gave, by source; the size of the next pushed picture; whether pictures
  *  differ, how often the page told of a change, and who waits for the next frame of a track. */
-const media = { open: async (_id: string) => {}, tracks: [] as [string, FakeTrack][], pushed: { width: 100, height: 100 }, differs: false, told: 0, surfaces: 0, waiting: [] as (() => void)[] };
+const media = { open: async (_id: string) => {}, tracks: [] as [string, FakeTrack][], pushed: { width: 100, height: 100 }, differs: false as boolean | ((x: number, y: number, width: number) => boolean), told: 0, surfaces: 0, waiting: [] as (() => void)[] };
 
 // Electron's Chromium has it; Node 24, which runs the tests on Windows, has not.
 Uint8Array.fromBase64 ??= text => Uint8Array.from(Buffer.from(text, 'base64'));
@@ -44,7 +44,10 @@ const mediaPage = (() => {
       constructor(width: number, height: number) { this.width = width; this.height = height; }
       getContext() {
         return { fillRect: (...r: number[]) => this.fills.push(r), beginPath() {}, rect() {}, clip() {}, save() {}, restore() {},
-          getImageData: (_x: number, _y: number, width: number, height: number) => ({ width, height, data: new Uint8Array(width * height * 4).fill(media.differs ? 255 : 0) }),
+          getImageData: (_x: number, _y: number, width: number, height: number) => {
+            const { differs } = media, at = typeof differs === 'function' ? differs : () => differs;
+            return { width, height, data: new Uint8Array(width * height * 4).map((_, i) => at(i / 4 % width | 0, i / 4 / width | 0, width) ? 255 : 0) };
+          },
           drawImage: (source: unknown) => { if (source instanceof Canvas) this.fills.push(...source.fills.splice(0)); } };
       }
       toDataURL(type: string) { return `data:${type};base64,${btoa(JSON.stringify(this.fills.splice(0)))}`; }
@@ -150,6 +153,50 @@ test('a pushed picture with a change is told once until the desktop is read agai
   await desktop(false);
   assert.equal(await push(), 2);
   media.differs = false;
+  await ask({ ids: [], fps: 1, sharing: null, motion: null });
+});
+
+test('a change that is gone again gives no picture, and one on another display does not make a thin one large', async () => {
+  const ask = await mediaPage();
+  const tiles = [{ id: 'display:5', bounds: { x: 0, y: 0, width: 800, height: 400 }, points: 800 }, { id: 'display:6', bounds: { x: 800, y: 0, width: 400, height: 400 }, points: 400 }];
+  const push = async () => { for (const { id, bounds } of tiles) { media.pushed = bounds; await ask({ push: id, frame: { avc: '', ...bounds, at: Date.now(), excluded: [] } }); } };
+  const desktop = async (force = false) => (await ask({ tiles, crop: null, masks: [], shown: [], side: 2000, purpose: 'desktop', generation: 5, force, watch: true }))[0] as Picture | null;
+  await ask({ ids: tiles.map(t => t.id), fps: 1, sharing: 5, motion: null });
+  await push();
+  const large = (await desktop(true))!.views![0].width / 4;
+  media.told = 0;
+  media.differs = true;
+  await push();
+  assert.equal(media.told, 1);
+  media.differs = false;
+  await push();
+  assert.equal(await desktop(), null, 'a menu that opened and closed');
+  // The pixels of a lone bar are read apart, 4 wide.
+  const caret = (x: number, y: number, width: number) => width === 4 ? x < 2 : x === 50 && y >= 50 && y < 56;
+  media.told = 0;
+  media.differs = caret;
+  await push();
+  media.differs = false;
+  await push();
+  assert.equal(await desktop(), null);
+  media.differs = caret;
+  await push();
+  assert.equal(media.told, 2, 'a caret that blinked off before the look is told of again: no picture shows it there yet');
+  assert.equal((await desktop())!.changed, 0);
+  media.differs = true;
+  await push();
+  media.differs = caret;
+  await push();
+  assert.equal(await desktop(), null, 'a menu that opened and closed while the caret is off');
+  const bar = (_x: number, y: number) => y === 10;
+  media.differs = (x, y) => x < large && bar(x, y);
+  await push();
+  assert.equal((await desktop())!.changed, 0);
+  media.differs = (x, y) => x < large ? bar(x, y) : y > 40 && y < 60;
+  await push();
+  assert.equal((await desktop())!.changed, 0);
+  media.differs = false;
+  media.pushed = { width: 100, height: 100 };
   await ask({ ids: [], fps: 1, sharing: null, motion: null });
 });
 

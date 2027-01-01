@@ -190,35 +190,36 @@ function canvas(key: string, w: number, h: number) {
 }
 
 /** Where the red, green and blue of a pixel together are over `level`: its left, top, width and height, and the squares of 8 by 8
- *  pixels left of `until` that have such a pixel; null: nowhere. */
+ *  pixels that have such a pixel, all left of `until`; null: nowhere. */
 function marked({ data, width }: ImageData, level: number, until = width) {
   let left = width, right = -1, top = -1, bottom = -1;
   const squares = new Set<number>();
   for (let i = 0; i < data.length; i += 4) {
     if (data[i] + data[i + 1] + data[i + 2] <= level) continue;
     const x = i / 4 % width;
+    if (x >= until) continue;
     bottom = Math.floor(i / 4 / width);
     if (top < 0) top = bottom;
     left = Math.min(left, x);
     right = Math.max(right, x);
-    if (x < until) squares.add((bottom >> 3) * width + (x >> 3));
+    squares.add((bottom >> 3) * width + (x >> 3));
   }
   return top < 0 ? null : { left, top, width: right - left + 1, height: bottom - top + 1, squares: squares.size };
 }
 
 /** Left, top and height of the last lone thin bar that gave a new picture: a text caret may blink there. */
 let caret: number[] = [];
-/** When the model's picture was last sent or found to be still the screen. */
-let matched = 0;
+/** When that bar was last seen to come or go, and whether it now differs from the picture sent. */
+let turned = 0, away = false;
 /** Longer than half a blink of a text caret and the wait between two looks (`IDLE_MS` in frames.ts) together. */
 const BLINK_MS = 1500;
 /** The last desktop request, when it asked to watch the screen; the size of the change the shell was told of since, null: none; and whether
  *  a frame has come after that change. */
 let watched: RenderRequest | null = null, told: number | null = null, newer = false;
-/** `changed` of a picture (see Picture) for the one on `newest` after `sent`, both as large as the model gets them; null: nothing changed,
- *  and a text caret that goes on blinking at its place is nothing. Leaves their difference on `newest`. The graphics card compares:
+/** `changed` of a picture (see Picture) for the one on `newest` after `sent`, both as large as the model gets them; null: nothing changed;
+ *  'blink': only a text caret that goes on blinking at its place. Leaves their difference on `newest`. The graphics card compares:
  *  only a sixteenth of the pixels is read back. */
-function difference(newest: OffscreenCanvasRenderingContext2D, sent: OffscreenCanvas, large: Rect): number | null {
+function difference(newest: OffscreenCanvasRenderingContext2D, sent: OffscreenCanvas, large: Rect): number | 'blink' | null {
   const { width, height } = sent, half = canvas('difference', Math.ceil(width / 2), Math.ceil(height / 2));
   newest.globalCompositeOperation = 'difference';
   newest.drawImage(sent, 0, 0);
@@ -228,18 +229,22 @@ function difference(newest: OffscreenCanvasRenderingContext2D, sent: OffscreenCa
   means.globalCompositeOperation = 'copy';
   means.drawImage(newest.canvas, 0, 0, width / 2, height / 2);
   means.drawImage(half, 0, 0, width / 2, height / 2, 0, 0, width / 4, height / 4);
-  const change = marked(means.getImageData(0, 0, Math.ceil(width / 4), Math.ceil(height / 4)), 18, large.width / 4);
+  const pixels = means.getImageData(0, 0, Math.ceil(width / 4), Math.ceil(height / 4)), change = marked(pixels, 18);
   if (!change) {
-    matched = performance.now();
+    if (away) turned = performance.now();
+    away = false;
     return null;
   }
-  const squares = Math.min(change.width, change.height) < 8 ? 0 : change.squares;
+  const main = marked(pixels, 18, large.width / 4), squares = main && Math.min(main.width, main.height) >= 8 ? main.squares : 0;
   if (change.width > 2) return squares;
   const bar = marked(newest.getImageData(change.left * 4, change.top * 4, change.width * 4, change.height * 4), 60);
   if (!bar || bar.width > 3 || bar.height < 12) return squares;
   // An l or a caret on another line looks the same: only a bar at the last one's place that goes away again in time is a blink.
   const place = [change.left * 4 + bar.left, change.top * 4 + bar.top, bar.height];
-  if (performance.now() - matched < BLINK_MS && place.every((v, i) => Math.abs(v - caret[i]) < 2)) return null;
+  const now = performance.now(), blinks = now - turned < BLINK_MS && place.every((v, i) => Math.abs(v - caret[i]) < 2);
+  if (!blinks || !away) turned = now;
+  away = blinks;
+  if (blinks) return 'blink';
   caret = place;
   return squares;
 }
@@ -249,7 +254,8 @@ function notice() {
   newer = true;
   if (!watched || told !== null || !watched.tiles.every(t => feeds.get(t.id)?.picture())) return;
   const { width, height, views, paint } = compose(watched);
-  told = difference(paint(canvas('newest', width, height)), canvas('desktop', width, height), views![0]);
+  const squares = difference(paint(canvas('newest', width, height)), canvas('desktop', width, height), views![0]);
+  told = squares === 'blink' ? null : squares;
   newer = false;
   if (told !== null) ipcRenderer.send(MEDIA_CHANGED);
 }
@@ -324,16 +330,19 @@ function draw(request: RenderRequest): Picture | null {
   const surface = canvas(purpose, width, height);
   let changed: number | undefined;
   if (purpose === 'desktop') {
-    // What the shell was told of counts even when a second look finds nothing, as with a caret at a new place, which it takes for a blink.
-    const [large] = views!, squares = generation !== request.generation || request.force ? Math.ceil(large.width * large.height / 1024)
-      : told !== null && !newer ? told : difference(paint(canvas('newest', width, height)), surface, large) ?? told;
+    const [large] = views!, found = generation !== request.generation || request.force ? Math.ceil(large.width * large.height / 1024)
+      : told !== null && !newer ? told : difference(paint(canvas('newest', width, height)), surface, large);
+    // A caret at a new place, which the shell was told of with 0, is a blink to a second look. Any other change told of is gone by then.
+    const squares = found !== 'blink' ? found : told === 0 ? 0 : null;
     watched = request.watch ? request : null;
     if (watched) for (const { id } of request.tiles) feeds.get(id)!.watch?.();
+    // The bar it was told of was never sent: seen there again, it is no blink.
+    if (found === null && told !== null) caret = [];
     told = null;
     if (squares === null) return null;
     changed = squares;
     generation = request.generation;
-    matched = performance.now();
+    away = false;
   }
   paint(surface);
   return { width, height, at, data: encode(surface, purpose === 'control' ? 'image/png' : 'image/jpeg', .84), views, changed };
