@@ -325,7 +325,8 @@ class ContextMixin:
     def _screen_context(self, note, front, turn, judged):
         """front: the front window, whose title and text the caller adds, or None."""
         scene = self._activity(turn, front, judged)
-        current = scene["now"] if scene["now"] is not None and scene["now"]["basis"] else None
+        now = scene["now"]
+        current = now if now is not None and (now["window_src"] or now["actions"]) else None
         text = f"Scene: {scene['activity']}"
         text += f", working on: {scene['thread']}" if scene["thread"] else ""
         if self.screen_text_allowed():  # facts carry window titles

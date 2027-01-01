@@ -56,6 +56,11 @@ class NowTest(unittest.TestCase):
         self.timeline.ingest([{**focus, "ts": T0 + 1, "doc": None}])
         self.assertEqual(derive(self.timeline.inputs(T0), [], focus, "orchard", T0 + 1)["thread"], "orchard")
 
+    def test_the_same_field_of_two_windows_of_one_app_keeps_both_texts(self):
+        self.timeline.ingest([rec(T0 + i, "text_input", window_id=window, target=field(value), text=value)
+                              for i, (window, value) in enumerate(((3, "hel"), (3, "hello"), (4, "bye")))])
+        self.assertEqual([a["text"] for a in self.timeline.now()["actions"]], ["hello", "bye"])
+
     def test_on_mind_keeps_the_request_after_long_background(self):
         prompt = {"at": T0, "text": "Background. " * 100 + "Please summarize the changes."}
         self.assertEqual(derive([], [prompt], None, None, T0)["on_mind"]["text"], "Please summarize the changes")

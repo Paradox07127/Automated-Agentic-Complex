@@ -5,8 +5,8 @@ TEXT = 200  # characters of a typed value or a selection an action shows
 ACTIONS = ("click", "context_menu", "shortcut", "submit", "text_input", "selection")
 CLICKS = ("click", "context_menu")
 WINDOW = ("app", "bundle_id", "window", "window_id", "url_host", "artifact", "since")
-# start_id, window_src: the records that began the current window and last set it; actions: [{id, ts, kind, app, keys,
-# field}], oldest first, field being a text input's target label, None for the other kinds
+# start_id, window_src: the records that began the current window and last set it; actions: [{id, ts, kind, app,
+# window_id, keys, field}], oldest first, field being a text input's target label, None for the other kinds
 EMPTY = {**dict.fromkeys(WINDOW), "start_id": None, "window_src": None, "actions": [], "updated_at": None}
 
 
@@ -25,7 +25,7 @@ def target_label(t, kind):
 
 
 def _field(a):
-    return a["app"], a["kind"], a["field"]
+    return a["app"], a["window_id"], a["kind"], a["field"]
 
 
 def advance(state, records, at, latest):
@@ -41,7 +41,8 @@ def advance(state, records, at, latest):
                          window_src=r["id"])
         if r["kind"] not in ACTIONS:
             continue
-        action = {"id": r["id"], "ts": r["ts"], "kind": r["kind"], "app": r["app"], "keys": r["keys"],
+        action = {"id": r["id"], "ts": r["ts"], "kind": r["kind"], "app": r["app"],
+                  "window_id": r["window_id"], "keys": r["keys"],
                   "field": target_label(r["target"], r["kind"]) if r["kind"] == "text_input" else None}
         state["actions"].append(action)
     actions = []
@@ -62,7 +63,6 @@ def shown(state, live):
     out = {**state, "actions": actions}
     if state["window_src"] not in live:
         out.update(dict.fromkeys(WINDOW), start_id=None, window_src=None)
-    out["basis"] = [i for i in (out["window_src"], *(a["id"] for a in actions)) if i is not None]
     return out
 
 

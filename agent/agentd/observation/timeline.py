@@ -6,7 +6,7 @@ from infra.store import open_derived
 from observation import now as now_rules
 from observation.blacklist import HIDDEN, judges
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 SEGMENT_S = 600
 KEEP_S = 24 * 3600
 READ = "screen_text"  # the kind whose tree is a window's text as lines
