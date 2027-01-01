@@ -56,12 +56,18 @@ def _line(line, last_seq):
 
 class _Prepared:
     """A clause already synthesized: its request and chunks, and the engine's voicing(request) from before synthesis.
-    made: for a line spoken whole, how many clauses from this one on the request holds; else 0."""
+    made: for a line spoken whole, how many clauses from this one on the request holds; else 0. failure: why there is no
+    audio, when the engine is not to be asked again."""
 
-    def __init__(self, request, chunks, voicing, made=0):
-        self.request, self.voicing, self.made = request, voicing, made
-        self.chunks = iter(chunks)
-        self.stopped = False
+    def __init__(self, request, chunks, voicing, made=0, failure=None):
+        self.request, self.chunks, self.voicing, self.made, self.failure = request, chunks, voicing, made, failure
+
+
+class _Replay:
+    """The ClauseStream of a _Prepared's chunks."""
+
+    def __init__(self, chunks):
+        self.chunks, self.stopped = chunks, False
 
     def __iter__(self):
         for chunk in self.chunks:
@@ -108,8 +114,8 @@ class _Speech:
         self.played_samples = 0  # on the C2 clock
         self.began = False  # the renderer reported it playing or past its first sample; a later receipt never clears it
         self.receipt_at = None
-        self.stream = None  # its engine's ClauseStream once requested
-        self.prepared = None
+        self.stream = None  # its engine's ClauseStream from its request to its end
+        self.prepared = None  # the _Prepared it is played from, until its end
         self.done = threading.Event()
         self.after = None  # the clause before it, which the renderer plays first
         self.state = None  # ready | failed | cancelled once over; cancelled also when a clause_end cut drops it
@@ -212,7 +218,16 @@ class _Out:
         for speech_id in skipped:
             relay.on_event("speech.failed", speech_id, {"reason": failure})
         speech.state = "ready" if speech.total_samples is not None else "cancelled" if speech.reason else "failed"
-        speech.done.set()
+        with relay._lock:  # _stop takes a speech without a stream that is not done for one still connecting
+            speech.done.set()
+            speech.stream = speech.prepared = None
+
+
+def _why(error):
+    """The speech.failed reason of what a Breeze request raised."""
+    if isinstance(error, EngineError):
+        return error.code
+    return UNSUPPORTED_NO_REFERENCE if isinstance(error, OSError) else BAD_STREAM
 
 
 def redact_speech(lines, turn_ids):
@@ -398,12 +413,11 @@ class SpeechRelay:
                 return []
             utterance.revision, utterance.base = utterance.revision + 1, first
             queue.clear()
-            if utterance.making is not None:
-                utterance.making.close()
             for n, old in enumerate(clauses[first:], first):
                 new = _Speech(old.turn_id, old.generation, old.text, self.clock(),
                               {**old.v2, "clause_index": n - first, "spoken_text_revision": utterance.revision})
-                new.text_language, new.emotion, new.prepared = old.text_language, old.emotion, old.prepared
+                new.text_language, new.emotion = old.text_language, old.emotion
+                new.prepared, old.prepared = old.prepared, None
                 new.after = clauses[n - 1] if n else None
                 new.replaces, old.replaced_by = old, new
                 old.interrupted = True
@@ -411,6 +425,8 @@ class SpeechRelay:
                 clauses[n] = new
                 queue.append(new)
                 self._speeches[new.speech_id] = new
+            if utterance.making is not None:  # after its clause has its reason: what came until now is not the whole take
+                utterance.making.close()
             if utterance.finished.is_set():
                 utterance.finished = threading.Event()
                 threading.Thread(target=self._work, args=(utterance, None), daemon=True).start()
@@ -858,9 +874,10 @@ class SpeechRelay:
     def _stream(self, speech, request, voicing=None):
         """The prepared audio when it still fits, else the engine's stream of request."""
         prepared = speech.prepared
-        stream = prepared if prepared is not None and self._matches(prepared, request, voicing) \
+        if prepared is not None and prepared.failure:
+            raise EngineError(prepared.failure)
+        stream = _Replay(prepared.chunks) if prepared is not None and self._matches(prepared, request, voicing) \
             else self.engine.synthesize_clause(request)
-        speech.prepared = None
         with self._lock:
             speech.stream = stream
             if speech.reason:
@@ -891,12 +908,12 @@ class SpeechRelay:
     def _group(self, utterance):
         """Holding the lock, for a Breeze voice: the clauses from the head of the queue to request together, [] once the
         utterance was stopped or hold() keeps them back. The first goes alone; later ones wait while more than PACE_S of
-        audio is still to play."""
+        audio is still to play, also those made ahead: sent at once, a long reply would overrun the lines feed."""
         queue = utterance.queue
         if queue[0] is utterance.clauses[0]:
             return self._run_of(queue) if utterance.whole else [queue[0]]
-        while utterance.stopped is None and not utterance.closed and queue and not self._held() \
-                and len(self._run_of(queue)) == len(queue):
+        while utterance.stopped is None and queue and not self._held() \
+                and (queue[0].prepared is not None or not utterance.closed and len(self._run_of(queue)) == len(queue)):
             ahead = max((c.playback_end for c in utterance.clauses if c.playback_end is not None),
                         default=0) - self.clock()
             if ahead <= pacing.PACE_S:
@@ -940,58 +957,74 @@ class SpeechRelay:
         return group, requests, request, voicing, pace_key, pace
 
     def _make(self, utterance):
-        """For a line spoken whole: once no more clauses come, has the audio of all that are queued made ahead. What the
-        engine fails at twice is left to _run_group, which asks once more and tells the failure."""
-        tried = set()
+        """For a line spoken whole, unless the clause at its head is at hand already: once no more clauses come, has the
+        audio of all that are queued made ahead."""
+        queue = utterance.queue
+        with self._wake:
+            while utterance.stopped is None and not utterance.closed and not (queue and queue[0].prepared):
+                self._wake.wait()
+            if queue and queue[0].prepared:
+                return
         while True:
             with self._wake:
-                while utterance.stopped is None and (not utterance.closed or utterance.queue and self._held()):
-                    self._wake.wait(self._held() or None)
-                clauses, group = list(utterance.queue), None
+                while queue and self._held():
+                    self._wake.wait(self._held())
+                clauses, group = list(queue), None
                 while clauses and group is None:
-                    run = self._run_of(clauses)
-                    if clauses[0].prepared is None and clauses[0] not in tried:
+                    head, run = clauses[0], self._run_of(clauses)
+                    if head.prepared is None and not head.reason:
                         group = run
+                    elif head.prepared is not None and head.prepared.failure in TTS_GONE:
+                        return  # its turn ends the line
                     clauses = clauses[len(run):]
             if group is None:
                 return
-            tried.add(group[0])
-            try:
-                self._make_group(utterance, group)
-            except (EngineError, OSError, ValueError, KeyError):
-                return
+            self._make_group(utterance, group)
 
     def _make_group(self, utterance, group):
         """Has a group's request made, a second time when the first failed or likely lost words or ran on: the take
-        nearer her usual pace becomes the prepared audio of the group's first clause."""
-        first = group[0]
-        group, requests, request, voicing, pace_key, pace = self._requests(group)
-        sizes, best, failed = [pacing.sounding(r.text) for r in requests], None, None
-        for _ in range(2):
+        nearer her usual pace becomes the prepared audio of the group's first clause. None is asked for a third time."""
+        first, best, failure = group[0], None, None
+        try:
+            group, requests, request, voicing, pace_key, pace = self._requests(group)
+        except (OSError, ValueError, KeyError) as e:
+            group, failure = [first], _why(e)
+        for _ in range(0 if failure else 2):
             try:
                 chunks = self._take(utterance, first, request)
-            except (EngineError, ValueError) as e:
-                failed = e
+            except (EngineError, OSError, ValueError, KeyError) as e:
+                failure = _why(e)
                 continue
             if chunks is None:
                 return
-            cuts = pacing.Cuts([sum(sizes)], [0], chunks[0].sample_rate, pace)
+            cuts = pacing.Cuts([sum(pacing.sounding(r.text) for r in requests)], [0], chunks[0].sample_rate, pace)
             cuts.feed(b"".join(chunk.pcm for chunk in chunks))
-            off = abs(math.log(max(0.01, cuts.heard_pace()) / pace)) if pace_key in self._paces else 0.0
+            heard = cuts.heard_pace()
+            off = abs(math.log(max(0.01, heard) / pace)) if pace_key in self._paces else 0.0
             if best is None or off < best[0]:
-                best = off, chunks
+                best = off, chunks, heard
             if off < math.log(pacing.OFF_PACE):
                 break
-        if best is None:
-            raise failed
         with self._lock:
-            if not first.reason:
-                first.prepared = _Prepared(request, best[1], voicing, len(group))
+            if any(clause not in utterance.queue for clause in group):
+                return  # cut, held or heard after all meanwhile
+            if best is None:
+                for clause in group:
+                    clause.prepared = _Prepared(None, (), None, 1, failure)
+                return
+            first.prepared = _Prepared(request, best[1], voicing, len(group))
+        self._learn_pace(group, pace_key, pace, best[2])
+
+    def _learn_pace(self, group, pace_key, pace, heard):
+        """Takes the pace a request was heard at into her usual one, and tells when it was far off that."""
+        if pace_key in self._paces and not 1 / pacing.OFF_PACE < heard / pace < pacing.OFF_PACE:
+            self.on_event("speech.off_pace", group[-1].speech_id, {"ratio": round(heard / pace, 2), "clauses": len(group)})
+        _remember(self._paces, pace_key, min(2.0, max(0.5, 0.7 * pace + 0.3 * heard)))
 
     def _take(self, utterance, first, request):
         """All the engine's chunks for request, None once the clause first was cut."""
         # A request after the first is made while PACE_S of audio plays; the first may wait for the model to load.
-        late = _Lateness(None if first is utterance.clauses[0] else self.clock() + pacing.PACE_S)
+        late = _Lateness(None if first.after is None else self.clock() + pacing.PACE_S)
         stream = self.engine.synthesize_clause(request)
         with self._lock:
             utterance.making = stream
@@ -1022,16 +1055,6 @@ class SpeechRelay:
         dispatched = self.clock()
         stream = None
 
-        def take(index):
-            """The group's clause index as it becomes current, None when it was cut first."""
-            clause = group[index]
-            with self._lock:
-                if clause.reason:
-                    return None
-                utterance.queue.popleft()  # clause heads it: a cut empties the queue and gives each clause its reason
-                self._current, clause.stream = clause, stream
-                return clause
-
         speech, index, out = first, 0, _Out(self, first, dispatched)
         cuts, rate, failure = None, None, EMPTY_STREAM
 
@@ -1048,14 +1071,21 @@ class SpeechRelay:
             nonlocal speech, index, out, write
             for at, pcm in pieces:
                 while at > index:
-                    if not put(write.finish()):
-                        return False
-                    out.finish(EMPTY_STREAM)
-                    speech = take(index + 1)
-                    if speech is None:
-                        return False
-                    index, out = index + 1, _Out(self, speech, self.clock())
-                    write = C2Writer(requests[index], self.engine)
+                    if not speech.done.is_set():
+                        if not put(write.finish()):
+                            return False
+                        out.finish(EMPTY_STREAM)
+                    index, speech = index + 1, group[index + 1]
+                    with self._lock:
+                        if speech.reason:
+                            return False
+                        if speech.done.is_set():
+                            continue
+                        utterance.queue.popleft()  # it heads the queue: those before it were taken or dropped
+                        self._current, speech.stream = speech, stream
+                    out, write = _Out(self, speech, self.clock()), C2Writer(requests[index], self.engine)
+                if speech.done.is_set():  # _drop_repeat: heard after all, so its share of the audio is passed over
+                    continue
                 if self._superseded(speech) or not put(write.feed(AudioChunk(pcm, rate))):
                     return False
             return True
@@ -1064,7 +1094,7 @@ class SpeechRelay:
             group, requests, request, voicing, pace_key, pace = self._requests(group)
             stream = self._stream(first, request, voicing)
             write = C2Writer(requests[0], self.engine)
-            made = isinstance(stream, _Prepared) and stream.made
+            made = isinstance(stream, _Replay)
             before = first.after.playback_end if first.after is not None else None
             going, late = True, _Lateness(before if before is not None and dispatched < before else None)
             for item in stream:
@@ -1092,18 +1122,10 @@ class SpeechRelay:
                     over = utterance.closed and not utterance.queue
                 pause = write.silence(round(pacing.pause_s(speech.text) * rate)) \
                     if not over and index == len(group) - 1 and write.rate is not None else []
-                if put(pause) and put(write.finish()):
-                    heard = cuts.heard_pace()
-                    if pace_key in self._paces and not 1 / pacing.OFF_PACE < heard / pace < pacing.OFF_PACE:
-                        self.on_event("speech.off_pace", speech.speech_id,
-                                      {"ratio": round(heard / pace, 2), "clauses": len(group)})
-                    _remember(self._paces, pace_key, min(2.0, max(0.5, 0.7 * pace + 0.3 * heard)))
-        except EngineError as e:
-            failure = e.code
-        except OSError:
-            failure = UNSUPPORTED_NO_REFERENCE
-        except (ValueError, KeyError):
-            failure = BAD_STREAM
+                if (speech.done.is_set() or put(pause) and put(write.finish())) and not made:
+                    self._learn_pace(group, pace_key, pace, cuts.heard_pace())
+        except (EngineError, OSError, ValueError, KeyError) as e:
+            failure = _why(e)
         finally:
             if stream is not None:
                 stream.close()

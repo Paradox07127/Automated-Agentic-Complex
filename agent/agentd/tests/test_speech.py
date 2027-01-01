@@ -1,5 +1,6 @@
 from array import array
 import base64
+import gc
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import importlib.util
 import json
@@ -11,6 +12,7 @@ import time
 from types import SimpleNamespace
 import unittest
 from unittest import mock
+import weakref
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -741,11 +743,23 @@ class BreezePacingTest(unittest.TestCase):
         for provider in ("breeze_cpp", "breeze_api"):
             with self.subTest(provider=provider):
                 relay, engine, now, given = self.slow_relay(texts, "whole", lambda: 1.4, provider)
+                wait, asked = relay._wake.wait, []
+                relay.on_event = lambda *_: asked.append(len(engine.texts))
+
+                def waits(seconds=None):  # the wait for audio to run short passes on the fake clock
+                    now[0] += seconds or 0
+                    return wait(0.001 if seconds else None)
+                relay._wake.wait = waits
                 ids = self.say(relay, texts, {"真是的！": "worried"})
                 self.assertGreater(len(engine.texts), 3)
                 self.assertEqual("".join(engine.texts), "".join(texts), "each clause is synthesized once")
                 pieces = [piece for sid in ids for piece in given[sid]]
-                self.assertEqual({at for at, _ in pieces}, {now[0]})
+                self.assertEqual(asked[0], len(engine.texts), "all of it is made before she begins")
+                self.assertEqual(self.ran_dry(pieces), 0)
+                sent = 0
+                for at, seconds in pieces:  # the feed of /speech keeps 512 lines, about 50 s of audio, for a renderer that stalls
+                    sent += seconds
+                    self.assertLess(sent - (at - pieces[0][0]), 30)
 
     def test_what_fails_while_a_whole_reply_is_made_is_made_again_before_she_begins(self):
         texts = ["第一句话在这里。", "第二句话在这里。"]
@@ -853,6 +867,138 @@ class BreezePacingTest(unittest.TestCase):
         relay.release()
         self.assertEqual(self.settled(relay, utterance), ["ready"] * 2)
         self.assertEqual(engine.texts, [texts[0], texts[1], texts[1]], "what was made before the hold is kept")
+
+    def whole(self, engine, texts, emotions=None):
+        relay = support.speech_relay(None, 1, engine=lambda _: engine)
+        relay.phrasing = lambda: "whole"
+        utterance = relay.begin_utterance("line")
+        return relay, utterance, lambda: [relay.add_clause(utterance, text, emotion=(emotions or {}).get(text)) for text in texts]
+
+    def test_a_request_of_a_whole_reply_that_keeps_failing_is_made_twice_and_the_rest_is_ready_when_she_begins(self):
+        texts = ["第一句。", "第二句。", "第三句。", "第四句。"]
+        engine, asked, events = FakeBreeze(texts), [], []
+        synthesize = engine.synthesize_clause
+
+        def third_fails(request):
+            asked.append(request.text)
+            if request.text == texts[2]:
+                raise EngineError("http_503")
+            return synthesize(request)
+        engine.synthesize_clause = third_fails
+        relay, utterance, add = self.whole(engine, texts, {texts[1]: "worried", texts[3]: "worried"})
+        relay.on_event = lambda kind, speech_id, attrs: events.append((kind, speech_id, attrs.get("reason"), len(asked)))
+        ids = add()
+        relay.end_utterance(utterance)
+        self.assertEqual(self.settled(relay, utterance), ["ready", "ready", "failed", "ready"])
+        self.assertEqual(asked, [texts[0], texts[1], texts[2], texts[2], texts[3]])
+        self.assertEqual({count for *_, count in events}, {5}, "nothing is asked for once she speaks")
+        self.assertEqual([event[:3] for event in events if event[0] == "speech.failed"], [("speech.failed", ids[2], "http_503")])
+
+    def test_an_acknowledgement_at_hand_is_heard_at_once_and_the_answer_after_it_is_made_whole(self):
+        texts = ["嗯，我在。", "第一句。", "第二句。"]
+        engine = FakeBreeze(texts)
+        relay = support.speech_relay(None, 1, engine=lambda _: engine)
+        relay.phrasing = lambda: "whole"
+        ready = relay.prepare_local(texts[0], lambda: True)
+        utterance = relay.begin_utterance("line")
+        first = relay.add_clause(utterance, texts[0], prepared=ready)
+        self.assertTrue(wait_for(lambda: relay.utterance(utterance)[0]["state"] == "ready"))
+        self.assertEqual(list(self.streams(relay)), [first])
+        rest = [relay.add_clause(utterance, text) for text in texts[1:]]
+        self.assertFalse(wait_for(lambda: len(engine.texts) > 1, 0.1))
+        relay.end_utterance(utterance)
+        self.assertEqual(self.settled(relay, utterance), ["ready"] * 3)
+        self.assertEqual(engine.texts, [texts[0], texts[1] + texts[2]])
+        self.assertEqual(list(self.streams(relay)), [first, *rest])
+
+    def test_a_turn_deleted_while_its_whole_reply_s_voice_is_looked_up_ends_its_worker(self):
+        engine, looked, found = FakeBreeze(["第一句。"]), threading.Event(), threading.Event()
+        engine.voicing = lambda request: looked.set() or found.wait(5)
+        with mock.patch("threading.excepthook") as crashed:
+            relay, utterance, add = self.whole(engine, ["第一句。"])
+            add()
+            relay.end_utterance(utterance)
+            self.assertTrue(looked.wait(5))
+            finished = relay._utterance.finished
+            relay.forget({"line"})
+            found.set()
+            self.assertTrue(finished.wait(5))
+            self.assertFalse(wait_for(lambda: crashed.called, 0.1))
+
+    def test_a_hold_as_the_audio_made_ahead_begins_keeps_that_audio_for_the_repeat(self):
+        texts = ["第一句。", "第二句。"]
+        engine = FakeBreeze(texts)
+        relay, utterance, add = self.whole(engine, texts)
+        matches = relay._matches
+
+        def held(*args):
+            relay._matches = matches
+            relay.hold(60)
+            relay.release()
+            return matches(*args)
+        relay._matches = held
+        add()
+        relay.end_utterance(utterance)
+        self.assertEqual(self.settled(relay, utterance), ["ready"] * 2)
+        self.assertEqual(engine.texts, ["".join(texts)])
+
+    def test_a_clause_told_heard_while_its_repeat_is_under_way_is_passed_over_and_the_next_keeps_its_own_words(self):
+        texts = ["第一句话在这里。", "第二句话要长一些，它在这里。", "第三句。"]
+        with mock.patch("threading.excepthook") as crashed:
+            relay, utterance, add = self.whole(FakeBreeze(texts), texts)
+            ids = add()
+            relay.end_utterance(utterance)
+            self.assertEqual(self.settled(relay, utterance), ["ready"] * 3)
+            relay.receipt(ids[0], "started", 0, 48000)
+            relay.hold(60)
+            heard = []
+
+            def told(kind, speech_id, attrs):
+                if kind == "speech.first_audio" and not heard:
+                    heard.append(relay.receipt(ids[1], "ended", 48000, 48000))
+            relay.on_event = told
+            relay.release()
+            self.assertEqual(self.settled(relay, utterance), ["ready"] * 3)
+            self.assertTrue(relay._utterances[utterance].finished.wait(5))
+            self.assertFalse(crashed.called)
+            self.assertEqual(heard, [(True, None)])
+            again, streams = [c["speech_id"] for c in relay.utterance(utterance)], self.streams(relay)
+            self.assertNotIn(again[1], streams)
+            self.assertEqual([streams[again[n]][0]["clause_index"] for n in (0, 2)], [0, 1])
+            self.assertAlmostEqual(len(self.audio(streams[again[2]])), SpeechRelay._estimated_samples(texts[2]), delta=0.3 * 48000)
+
+    def test_the_audio_of_a_whole_reply_cut_as_it_begins_is_let_go(self):
+        text = "文件我已经整理好了，等你有空再看。"
+        engine, chunks = FakeBreeze([text]), []
+        synthesize = engine.synthesize_clause
+
+        def watched(request):
+            for chunk in synthesize(request):
+                chunks.append(weakref.ref(chunk))
+                yield chunk
+        engine.synthesize_clause = watched
+        relay, utterance, add = self.whole(engine, [text])
+        relay.on_event = lambda kind, *rest: kind == "speech.first_audio" and threading.Thread(target=relay.cancel_utterance, args=(utterance,)).start()
+        add()
+        relay.end_utterance(utterance)
+        self.settled(relay, utterance)
+        self.assertGreater(len(chunks), 10)
+        self.assertTrue(wait_for(lambda: gc.collect() is not None and not any(ref() for ref in chunks)))
+
+    def test_the_first_request_of_a_new_voice_s_whole_reply_tells_when_a_later_one_lost_words(self):
+        texts = ["文件我已经整理好了，等你有空再看。", "真是的，又忘了把它关上！", "我现在就去把它关好。"]
+        takes, asked = iter([1.0, 0.3, 1.0, 0.3, 1.0]), []
+        engine = FakeBreeze(texts)
+
+        def take(request):
+            asked.append(request.text)
+            return _BreezeStream(tone(next(takes) * pacing.PACE * pacing.sounding(request.text)), None)
+        engine.synthesize_clause = take
+        relay, utterance, add = self.whole(engine, texts, {texts[1]: "worried"})
+        add()
+        relay.end_utterance(utterance)
+        self.assertEqual(self.settled(relay, utterance), ["ready"] * 3)
+        self.assertEqual(asked, [texts[0], texts[1], texts[1], texts[2], texts[2]])
 
     def test_a_whole_reply_is_requested_only_once_it_is_all_written(self):
         texts = ["第一句。", "第二句。", "第三句。"]
