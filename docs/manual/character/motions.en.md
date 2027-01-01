@@ -70,7 +70,7 @@ Imported motions play only when you click them; she won't do them on her own. To
 | Length of one motion | At most 6 minutes |
 | File size | BVH 64 MB; glTF, GLB, VRMA 256 MB |
 | Total motions of one Operator | 192, built-in ones included |
-| Background music | 256 MB per file, at most 128 per Operator |
+| Background music | 256 MB per file |
 
 Motions need a standard humanoid skeleton. The body follows the motion; expressions in the file move her face where it has a match, and the rest are left out, and fingers that don't match stay still.
 

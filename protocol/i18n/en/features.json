@@ -179,7 +179,6 @@
     },
     "motionImport": {
       "too_many_actions": "The motion library is full (192); delete motions you don’t use, then import again",
-      "too_many_media": "Motion media is full (128); delete motions you don’t use, then import again",
       "bad_vmd": "This is not a VMD motion file, or it is damaged. Choose another file",
       "too_long": "Motion is longer than the 360-second limit; use a shorter motion",
       "missing_bones": "The current Operator’s bones don’t fit this MMD motion; try a motion that suits this Operator",

@@ -49,7 +49,7 @@ export interface ImportedMotion {
 }
 
 /** A motion's import: on success the avatar loads again with the action.
- * `reason`: `cancelled`, or motion_tool's code (`too_many_actions`, `too_many_media`, `bad_vmd`, `too_long`, `missing_bones`, `busy`, `validate_failed`, `internal`, `unsupported_format`, `bad_source`, `no_animation`, `unmapped_skeleton`, `already_imported`); `detail` says what went wrong. */
+ * `reason`: `cancelled`, or motion_tool's code (`too_many_actions`, `bad_vmd`, `too_long`, `missing_bones`, `busy`, `validate_failed`, `internal`, `unsupported_format`, `bad_source`, `no_animation`, `unmapped_skeleton`, `already_imported`); `detail` says what went wrong. */
 export type MotionImportResult = { ok: true; action: ImportedMotion } | { ok: false; reason: string; detail?: string };
 
 /** A motion file's import: an action for each of its motions; `failed` names those that did not come while others did. */

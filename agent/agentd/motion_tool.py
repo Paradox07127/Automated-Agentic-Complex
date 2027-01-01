@@ -27,9 +27,8 @@ from infra.platform import plain_path
 from motion.zip_import import AUDIO, Failure, fail
 from resource_store import clone_or_copy
 
-# The host refuses a character with more action rows, or more motion media tracks, than these.
+# The host refuses a character with more action rows.
 HOST_ROWS = 192
-HOST_TRACKS = 128
 SOURCE_REASONS = ("unsupported_format", "bad_source", "bad_vmd", "vmd_incomplete", "vmd_old", "no_animation", "unmapped_skeleton", "too_long",
                   "music_unreadable", "music_format", "music_too_large", "music_decoder")
 TAKE_STAGES = (("read", .05), ("retarget", .45), ("write", .3), ("publish", .2))
@@ -98,8 +97,9 @@ def same_motion(package, action, other, others):
         clips = {row["name"]: row["file"] for row in read_json(package.resolve(package.native_entry["actor_archive"]))["clips"]}
         clip = read_json(package.root / clips[report["action"]["clip"]])
         keys, face, audio = read(clip["keys"]["file"]), report["tracks"]["face"], report["tracks"]["audio"]
-        # A package file has its keys packed, an overlay plain.
+        # A package file has its keys packed, an overlay plain; EFKEY001 leaves which bones they turn to the clip.
         if keys.startswith(b"EFKEY002"): header, *curves = content_module("keys_v2").parts(keys); keys = header[2:], curves
+        else: keys = keys, clip["curves"], clip["frame_rate"]
         # The face names the motion's title, which the user may change.
         return keys, face and dict(read_json(package.root / face["file"]), name=None), audio and read(audio["file"])
     return (mine := played(package, action)) is not None and mine == played(other, others)
@@ -116,9 +116,6 @@ def room(package):
     _, pack = pack_folder(package)
     rows = sum(len(read_json(pack / section / "actions.json")["actions"]) for section in ("animation", "interaction"))
     if rows >= HOST_ROWS: fail("too_many_actions", "%s already has %d action rows; the host loads at most %d" % (package.id, rows, HOST_ROWS))
-    media = pack / "animation/motion-media.json"
-    tracks = len(read_json(media)["tracks"]) if media.exists() else 0
-    if tracks >= HOST_TRACKS: fail("too_many_media", "%s already has %d motion media tracks; the host loads at most %d" % (package.id, tracks, HOST_TRACKS))
 
 
 def precheck(package, source, take=0):
@@ -202,7 +199,6 @@ def run(args):
     library = Library(args.library)
     package = find(library, args.character)
     title, body, bgm = args.title or args.source.stem, args.source, music(args.bgm)
-    room(package)
     fmt = precheck(package, body, args.take)
     if bgm:
         try: content_module("import_vmd").check_music(bgm)
@@ -218,6 +214,7 @@ def add_take(args, library, package, bar, fmt, body, bgm, bgm_start, title):
     take = motion_import(".take")
     with library.staging() as stages, library.remembered(package) as undo:
         built_from = package.stamp
+        room(package)
         stage = stages / "overlay"
         progress = bar.span(TAKE_STAGES)
         progress("read", 1)
@@ -286,7 +283,7 @@ def rename(args):
     package = find(library, args.character)
     title = args.title.strip()
     if not 1 <= len(title) <= MAX_TITLE: fail("bad_title", "bad_title")
-    with library.staging():
+    with library.staging(), library._locked():
         kept = library.undo_dir / str(library.snapshot()["revision"])  # a new name is no change: undo leaves it
         if not any(row["id"] == args.action for row in animation_rows(package)): fail("unknown_action", args.action)
         if motion_import(".edit").imported_report(package, args.action)[0] is None: fail("not_imported", args.action)
@@ -310,8 +307,9 @@ def remove(args):
             except PackageError as error:
                 if str(error) in ("unknown_action", "not_imported", "outside_package"): fail(str(error), error)
                 raise
-        # Only now: a publication that failed needs the files again.
-        if imports is not None: reclaim(index.parent, imports)
+        # Only now: a publication that failed needs the files again, and so does an undo made since.
+        if imports is not None:
+            with library._locked(): reclaim(index.parent, library.read_imports(package.id, "motion"))
     return result
 
 

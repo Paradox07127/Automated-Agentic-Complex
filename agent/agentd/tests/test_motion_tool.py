@@ -5,6 +5,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import struct
 import sys
 import tempfile
 import unittest
@@ -360,6 +361,38 @@ class MotionToolTests(unittest.TestCase):
         for source, rows in (("oh", ["oh"]), ("happy", ["happy", "oh"])):
             self.assertEqual(library.install(files[source], replace=True)[1], [])
             self.assertEqual(sorted(row["name"] for row in motion_tool.animation_rows(library.package("fixture")) if row["id"] != "fixture_0"), rows)
+
+    @needs_numpy
+    def test_a_package_with_a_motion_of_the_same_id_and_keys_for_other_bones_keeps_both(self):
+        from character_library import Library, export_package
+        import motion_tool
+        from test_vmd_import import authored_rig
+        pack, nodes = motion_tool.motion_import(".generated").pack, {node["path"]: i for i, node in enumerate(authored_rig()["nodes"])}
+        keys = b"EFKEY001" + b"".join(struct.pack("<6fI", at, value, 0, 0, 1 / 3, 1 / 3, 0) for value in (0.0, 0.0, .5, .75 ** .5) for at in (0.0, 1 / 30))
+        names, files = [name for name in nodes if "Hand" in name or "Head" in name][:2], {}
+        self.assertEqual(len(names), 2, list(nodes))
+        library, _ = self.installed()
+        for name in names:
+            curves = [dict(node=nodes[name], attribute="rotation", component=c, offset=8 + 56 * c, count=2, stride=28, pre_wrap=1, post_wrap=1) for c in range(4)]
+            meta = dict(schema="metal-actor-clip-v1", name="nod", length=1 / 30, frame_rate=30, loop=False, curves=curves, curve_provenance=dict(kind="x"))
+            source = self.root / "nod.efgen"; source.write_bytes(pack(json.dumps(meta).encode(), keys))
+            other = Library(self.root / name); other.install(self.root / "fixture.acchar")
+            self.assertEqual(self.main(other, "import", "--source", source, "--title", name)[0], 0)
+            files[name] = self.root / (name + ".acchar"); export_package(other.package("fixture"), files[name], other.motion_titles("fixture"))
+            library = other
+        self.assertEqual(library.install(files[names[0]], replace=True)[1], [])
+        self.assertEqual(sorted(row["name"] for row in motion_tool.animation_rows(library.package("fixture")) if row["id"] != "fixture_0"), sorted(names))
+
+    @needs_numpy
+    def test_an_undo_right_after_a_motion_is_removed_keeps_its_file(self):
+        import motion_tool
+        library, motion = self.installed(); motion("import", "--source", self.bvh("walk"), "--title", "walk")
+        [row] = library.read_imports("fixture", "motion")["imports"]
+        published = motion_tool.Library.publish_overlay
+        def undone(self, *args, **kwargs): published(self, *args, **kwargs); library.undo()
+        with mock.patch.object(motion_tool.Library, "publish_overlay", undone): self.assertEqual(self.main(library, "remove", "--action", row["action"])[0], 0)
+        self.assertEqual(library.read_imports("fixture", "motion")["imports"], [row])
+        self.assertTrue((library.import_index("fixture", "motion").parent / row["source"]["file"]).is_file())
 
     @needs_numpy
     def test_a_motion_stopped_around_its_publish_has_a_record_as_long_as_her_package_has_it(self):
