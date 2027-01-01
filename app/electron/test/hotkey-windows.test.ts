@@ -12,7 +12,7 @@ test('a hot key with the Win key is refused on Windows and still taken with ⌘ 
 });
 
 test('a key without a modifier, or a right key alone outside push-to-talk, is no hot key', () => {
-  for (const name of ['k', 'shift+k', 'right_option']) assert.deepEqual(validateHotkey('hk_quick', name, () => ({}), null, 'mac'), { error: 'invalid_hotkey' }, name);
+  for (const name of ['k', 'shift+k', 'right_option', 'constructor+f1']) assert.deepEqual(validateHotkey('hk_quick', name, () => ({}), null, 'mac'), { error: 'invalid_hotkey' }, name);
   for (const [id, name] of [['hk_quick', 'f8'], ['hk_ptt', 'right_option']] as const) assert.deepEqual(validateHotkey(id, name, () => ({}), null, 'mac'), { ok: true }, name);
 });
 

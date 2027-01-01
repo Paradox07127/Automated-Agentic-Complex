@@ -1,10 +1,10 @@
 // The computer control host as index.ts starts it: its ports over the helper, config.json and the blacklist file.
 import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
-import { setTimeout as delay } from 'node:timers/promises';
 import { controlEndpoint } from '../../common/agentd.ts';
 import type { ControlEnabled } from '../../common/computer-control.ts';
 import type { Config } from '../../common/config.ts';
+import { sleep } from '../../common/sleep.ts';
 import type { BlacklistFile } from '../attention/blacklist.ts';
 import { shellPlatform } from '../platform/index.ts';
 import { ControlHost, type ControlPorts } from './host.ts';
@@ -55,6 +55,6 @@ export function shellControl(o: ShellControlOptions): ControlHost {
     helper: o.helper, sharedCrop: o.sharedCrop, aside: o.aside, input: o.input,
     endpoint: controlEndpoint(o.supportDir, shellPlatform(), process.getuid?.() ?? 0), enabled: savedPlugins(o.configPath, o.saved),
     blacklist: () => o.blacklist.rules(), ownPids: o.ownPids, panelFocused: o.panelFocused, now: Date.now,
-    sleep: (ms, signal) => delay(ms, undefined, { signal }).catch(() => {}), newId: randomUUID, log: o.log, onState: o.onState,
+    sleep, newId: randomUUID, log: o.log, onState: o.onState,
   });
 }

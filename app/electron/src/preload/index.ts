@@ -13,7 +13,8 @@ import {
   APPEARANCE_CHANNEL, BRIDGE_BOOT, LANGUAGE_CHANNEL, BRIDGE_INVOKE, BRIDGE_PUSH, FILES_ADOPT, FILES_PASTE, FILES_RELEASE, PREVIEW_CLEAR, PREVIEW_HIDE,
   PREVIEW_PLACE,
 } from '../common/channels.ts';
-import { installBridge, type Push } from '../common/shim.ts';
+import type { PushTarget } from '../common/page.ts';
+import { installBridge } from '../common/shim.ts';
 
 /** Frames from the main process, fitted inside the page's `[data-preview-layer]`; clicks pass through to the page.
  *  Its pixels are the frame's and CSS fits them: setting a canvas's size clears it, so a resize that set it would blank her until
@@ -80,7 +81,7 @@ if (boot) {
     args: [
       boot,
       (op: string, args: unknown[]) => ipcRenderer.invoke(BRIDGE_INVOKE, { op, args: sentArgs(op, args) }) as Promise<Reply>,
-      (push: Push) => { ipcRenderer.on(BRIDGE_PUSH, (_e, id, stream, kind, payload) => push(id, stream, kind, payload)); },
+      (push: PushTarget) => { ipcRenderer.on(BRIDGE_PUSH, (_e, id, stream, kind, payload) => push(id, stream, kind, payload)); },
       (cb: (language: UiLanguage) => void) => {
         cb(language);
         ipcRenderer.on(LANGUAGE_CHANNEL, (_e, next: UiLanguage) => cb(next));

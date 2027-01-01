@@ -6,10 +6,9 @@ import { itemKey, optionKey } from '../../../../protocol/i18n/settings-keys.mts'
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { QUALITY_KEYS, QUALITY_TIERS, type QualityTier, tierOf, withQuality } from '../../../../protocol/settings/quality.mts';
 import { type Setting, type SettingOption, SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
-import { UNSURE } from './push-to-talk.ts';
 import { i18n, tKey } from './i18n.ts';
 import type { OpAnswer } from './op-types.ts';
-import { hotkeyLabel, PAGE_KEYS, windowsKeys } from '../../../../protocol/ui-bridge/hotkey.mts';
+import { hotkeyLabel, PAGE_KEYS } from '../../../../protocol/ui-bridge/hotkey.mts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 /** A config.json value a setting stores. */
@@ -92,6 +91,10 @@ export const ruleOf = (row: Setting): HotkeyRule => row.scope ?? (row.id === 'hk
 
 // MARK: hot keys
 
+/** The helper connection's own failures: they do not say which key the helper holds. */
+export const UNSURE = ['helper_timeout', 'protocol_error', 'helper_exited'] as const;
+
+const MODIFIERS: ReadonlyMap<string, string> = new Map(Object.entries({ control: 'control', ctrl: 'control', option: 'option', alt: 'option', shift: 'shift', command: 'command', cmd: 'command' }));
 const HOTKEY_KEYS: ReadonlySet<string> = new Set(['space', ...'abcdefghijklmnopqrstuvwxyz', ...'0123456789', ...Array.from({ length: 12 }, (_, i) => `f${i + 1}`)]);
 
 /** The one check of a hot key's name. Lower case, full modifier names in a fixed order, each once; null for a name it refuses:
@@ -105,7 +108,7 @@ export function canonicalHotkey(hotkey: string, platform: ShellPlatform, rule: H
   if (!HOTKEY_KEYS.has(key) && !((rule === 'window' || rule === 'page') && Object.hasOwn(PAGE_KEYS, key))) return null;
   const held = new Set<string>();
   for (const part of parts.slice(0, -1)) {
-    const name = ({ control: 'control', ctrl: 'control', option: 'option', alt: 'option', shift: 'shift', command: 'command', cmd: 'command' } as Record<string, string>)[part];
+    const name = MODIFIERS.get(part);
     if (!name) return null;
     held.add(name);
   }
@@ -154,10 +157,14 @@ export const danceCacheBytes = (saved: Record<string, unknown>): number =>
 
 // MARK: rows
 
-function accepts(row: Setting, value: SettingValue): boolean {
+/** A choice's values on this system. */
+const optionsOf = (row: Extract<Setting, { kind: 'choice' | 'dropdown' }>, platform: ShellPlatform) =>
+  row.options.filter((value) => value !== (platform === 'windows' ? row.macOption : row.windowsOption));
+
+function accepts(row: Setting, value: SettingValue, platform: ShellPlatform): boolean {
   switch (row.kind) {
     case 'toggle': return typeof value === 'boolean';
-    case 'choice': case 'dropdown': return typeof value === 'string' && row.options.includes(value);
+    case 'choice': case 'dropdown': return typeof value === 'string' && optionsOf(row, platform).includes(value);
     case 'slider': return typeof value === 'number' && value >= row.min && value <= row.max;
     case 'number': return value === '' || typeof value === 'number' && Number.isFinite(value);
     default: return typeof value === 'string';
@@ -170,8 +177,7 @@ export function schema(platform: ShellPlatform, glass = true): OpAnswer<'setting
     const def = !glass && row.id === 'winBg' ? 'opaque' : defaultOf(row, platform);
     const entry = { id: row.id, label: itemLabel(row.key), default: def, restart: row.restart, ...(row.revoke && { destructive: true }) };
     if (row.kind === 'choice' || row.kind === 'dropdown') {
-      return { ...entry, kind: 'select', options: row.options.filter((value) => value !== (platform === 'windows' ? row.macOption : row.windowsOption))
-        .map((value) => ({ value, label: optionLabel(row.key, value) })) };
+      return { ...entry, kind: 'select', options: optionsOf(row, platform).map((value) => ({ value, label: optionLabel(row.key, value) })) };
     }
     return row.kind === 'slider' ? { ...entry, kind: row.kind, min: row.min, max: row.max, step: row.step, format: row.format } : { ...entry, kind: row.kind };
   });
@@ -201,18 +207,19 @@ export function current(saved: Record<string, SettingValue>, login: boolean | nu
     const stored: SettingValue | undefined = saved[key];
     if (isHotkey(row)) {
       const name = typeof stored === 'string' ? (stored === '' ? '' : canonicalHotkey(stored, platform, ruleOf(row))) : null;
+      const asked = canonicalHotkey(refused[key] ?? '', platform, ruleOf(row));
       values[key] = name ?? fallback;
       if (name === null && stored !== undefined) {
         broken[row.id] = String(stored);
-      } else if (values[key] !== '' && refused[key] === values[key]) {
+      } else if (values[key] !== '' && asked === values[key]) {
         // Saving the same name again then counts as a change, which registers it again.
-        unregistered[row.id] = refused[key];
+        unregistered[row.id] = asked;
         values[key] = '';
-      } else if (values[key] !== '' && refused[key] !== undefined) {
-        kept[row.id] = refused[key];
+      } else if (values[key] !== '' && asked !== null) {
+        kept[row.id] = asked;
       }
     } else {
-      values[key] = stored !== undefined && accepts(row, stored) ? stored : fallback;
+      values[key] = stored !== undefined && accepts(row, stored, platform) ? stored : fallback;
     }
   }
   values.hide_on_screen_capture = captureMode(saved, platform);
@@ -302,17 +309,15 @@ function parseValue(raw: unknown, row: Setting, platform: ShellPlatform): Settin
         const name = value === '' ? '' : canonicalHotkey(value, platform, ruleOf(row));
         if (name !== null) return name;
       }
-    } else if (accepts(row, value)) {
+    } else if (accepts(row, value, platform)) {
       return value;
     }
   }
   let allowed: string;
   if (row.kind === 'choice' || row.kind === 'dropdown') {
-    allowed = i18n.t('settingsItems:messages.choices', { list: row.options.map((value) => i18n.t('settingsItems:messages.choice', { value, label: optionLabel(row.key, value) })).join(' / ') });
+    allowed = i18n.t('settingsItems:messages.choices', { list: optionsOf(row, platform).map((value) => i18n.t('settingsItems:messages.choice', { value, label: optionLabel(row.key, value) })).join(' / ') });
   } else if (row.kind === 'hotkey') {
-    allowed = row.scope === 'page' ? i18n.t('settingsItems:messages.hotkeyRulePage') : ruleOf(row) === 'hold' ? (platform === 'windows' ? i18n.t('settingsItems:messages.hotkeyRuleRightBoth')
-      : i18n.t('settingsItems:messages.hotkeyRuleRightOption')) : i18n.t('settingsItems:messages.hotkeyRule');
-    if (platform === 'windows') allowed = windowsKeys(allowed, 'Win');
+    allowed = i18n.t(`settingsItems:messages.${row.scope === 'page' ? 'hotkeyRulePage' : ruleOf(row) === 'hold' ? 'hotkeyRuleRightOption' : 'hotkeyRule'}`);
   }
   else if (row.kind === 'slider') allowed = i18n.t('settingsItems:messages.range', { min: row.min.toFixed(1), max: row.max.toFixed(1) });
   else if (row.kind === 'number') allowed = i18n.t('settingsItems:messages.numberRule');
@@ -344,9 +349,9 @@ export function validateHotkey(id: string, combo: unknown, load: () => Record<st
   if (name === null) return { error: 'invalid_hotkey' };
   const fixed = fixedUse(name, row, platform);
   if (fixed !== undefined) return { ok: false, conflictWith: fixed };
-  const values = current(load(), login, platform, refused).values;
+  const { values, unregistered } = current(load(), login, platform, refused);
   if (values[row.key] !== name) {
-    const other = ROWS.find((r) => isHotkey(r) && r.key !== row.key && values[r.key] === name);
+    const other = ROWS.find((r) => isHotkey(r) && r.key !== row.key && (values[r.key] === name || unregistered[r.id] === name));
     if (other) return { ok: false, conflictWith: itemLabel(other.key) };
   }
   return { ok: true };
@@ -402,9 +407,9 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
   for (const row of ROWS) if (saved[row.key] === ASK) old[row.key] = ASK;
   for (const row of ROWS) if (state.unregistered[row.id] !== undefined && changes[row.key] === '') old[row.key] = state.unregistered[row.id]!;
   const next = withQuality(old, changes);
-  // One key cannot both turn her and raise her: the row left alone takes the other's old key.
+  // One key cannot both turn her and raise her: the row not changed takes the other's old key.
   if (next.figure_key === next.figure_rise_key) {
-    if (changes.figure_key !== undefined) next.figure_rise_key = old.figure_key!;
+    if (next.figure_key !== old.figure_key) next.figure_rise_key = old.figure_key!;
     else next.figure_key = old.figure_rise_key!;
   }
   const hotkeys = ROWS.filter(isHotkey);
@@ -412,7 +417,7 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
     if (changes[row.key] === undefined) continue;
     const name = next[row.key];
     if (typeof name !== 'string' || name === '') continue;
-    const taken = hotkeys.find((r) => r.key !== row.key && next[r.key] === name);
+    const taken = hotkeys.find((r) => r.key !== row.key && (next[r.key] === name || (changes[r.key] === undefined && state.unregistered[r.id] === name)));
     const other = fixedUse(name, row, platform) ?? (taken && itemLabel(taken.key));
     if (other !== undefined) {
       return { write: {}, values: {}, effects: [], restart: 'none', error: i18n.t('settingsItems:messages.hotkeyTaken', { keys: hotkeyCaps(name, platform), other }) };

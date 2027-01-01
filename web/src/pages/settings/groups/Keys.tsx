@@ -129,8 +129,9 @@ export function HotkeyRow({ id, rec }: { id: string; rec: HotkeyRecorder }) {
               {t('keys.reset')}
             </Btn>
           )}
-          {!unset && (
-            <Btn size={key} {...held} onClick={() => model.set(id, '')}>
+          {/* A refused key reads as none and is still in config.json; `set` sends no value the row already has. */}
+          {(!unset || status) && (
+            <Btn size={key} {...held} onClick={() => void (unset ? model.save({ [id]: '' }, label) : model.set(id, ''))}>
               {t('common:actions.clear')}
             </Btn>
           )}

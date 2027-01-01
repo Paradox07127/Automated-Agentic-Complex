@@ -313,6 +313,15 @@ describe('hot keys', () => {
       expect([isDisabled(key), whyOff(key)]).toEqual([true, '正在录制快捷键']);
   });
 
+  it('clears for good a key the system refused', async () => {
+    const save = vi.spyOn(window.agenticComplex!.settings, 'save');
+    d.native.saved.hk_hide = '';
+    d.native.statuses.hk_hide = '⌃⌥H 已被占用';
+    render(<Harness d={d}><KeysGroup /></Harness>);
+    await click(within(document.querySelector<HTMLElement>('[data-row="hk_hide"]')!).getByRole('button', { name: '清除' }));
+    expect(save).toHaveBeenCalledWith({ hk_hide: '' });
+  });
+
   const record = async (combo: string) => {
     const { settings } = window.agenticComplex!;
     vi.spyOn(settings, 'recordHotkey').mockResolvedValue(combo);

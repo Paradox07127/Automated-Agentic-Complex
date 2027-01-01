@@ -14,7 +14,7 @@ export interface EventSource {
 }
 
 /** Sends one push to the page's shim (`installBridge`'s `listen`). */
-type PushTarget = (id: number, stream: string, kind: 'event' | 'reload', payload: StreamEvent | null) => void;
+export type PushTarget = (id: number, stream: string, kind: 'event' | 'reload', payload: StreamEvent | null) => void;
 
 export class PageSession {
   /** Bumped when the document ends; pushes and replies made for an older one are dropped. */

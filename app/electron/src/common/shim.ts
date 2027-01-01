@@ -1,10 +1,8 @@
 // The page-world half of `window.agenticComplex`.
 import type { Boot, Reply } from './bridge.ts';
+import type { PushTarget, StreamEvent } from './page.ts';
 
-/** Delivers a stream event or reload to the subscription `id` the shim gave it. */
-export type Push = (id: number, stream: string, kind: 'event' | 'reload', payload: { event: string; id: string | null; data: string }) => void;
-
-interface Subscription { stream: string; onEvent: (e: { event: string; id: string | null; data: string }) => void; onReload: () => void }
+interface Subscription { stream: string; onEvent: (e: StreamEvent) => void; onReload: () => void }
 
 /** The preload's channels for dropped and pasted files (src/main/ops/adopt.ts). */
 interface FileChannels { adopt(files: File[]): Promise<unknown>; paste(items: unknown[]): Promise<unknown>; release(handle: string): Promise<void> }
@@ -16,7 +14,7 @@ interface FileChannels { adopt(files: File[]): Promise<unknown>; paste(items: un
  * the void `window.*` calls send without waiting. `listen` receives the function that delivers pushes; `onLanguage` calls
  * back at once with the display language, then on every change.
  */
-export function installBridge(boot: Boot, invoke: (op: string, args: unknown[]) => Promise<Reply>, listen: (push: Push) => void,
+export function installBridge(boot: Boot, invoke: (op: string, args: unknown[]) => Promise<Reply>, listen: (push: PushTarget) => void,
   onLanguage: (cb: (language: Boot['language']) => void) => void, files?: FileChannels): void {
   const watch = new Set(boot.kinds.watch), sync = new Set(boot.kinds.sync), streamOps = new Set(boot.kinds.stream);
   function failure(code: string, detail?: string): Error {
@@ -58,10 +56,10 @@ export function installBridge(boot: Boot, invoke: (op: string, args: unknown[]) 
     });
   }
   const routes = (onRoute: (route: string) => void) => open('window.onRoute', 'events.unsubscribe', 'route', (e) => onRoute(e.data));
-  listen((id, name, kind, payload) => {
+  listen((id, name, _kind, payload) => {
     const s = streams.get(id);
     if (!s || s.stream !== name) return;
-    if (kind === 'event') s.onEvent(payload);
+    if (payload) s.onEvent(payload);
     else s.onReload();
   });
   function method(op: string): unknown {
@@ -80,7 +78,7 @@ export function installBridge(boot: Boot, invoke: (op: string, args: unknown[]) 
     for (let i = 0; i < parts.length - 1; i++) node = (node[parts[i]] as Node | undefined) ?? (node[parts[i]] = {}) as Node;
     node[parts[parts.length - 1]] = method(op);
   }
-  if (boot.surface === 'main' && files && bridge.files) {
+  if (files && bridge.files) {
     const node = bridge.files as Node;
     node.release = (handle: string) => files.release(handle);
     node.adoptDropped = (list: File[]) => files.adopt(list);

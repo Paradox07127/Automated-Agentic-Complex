@@ -232,7 +232,7 @@ test('each saved switch reaches the running agentd and renderer, or the save say
   for (const [platform, row] of [...ROWS.map((r) => ['mac', r] as const), ['windows', ROWS.find((r) => r.id === 'capHide')!] as const]) {
     const now = current({}, null, platform).values[row.key];
     const value = row.kind === 'toggle' ? !now : row.kind === 'slider' ? (now === row.min ? row.max : row.min)
-      : row.kind === 'choice' || row.kind === 'dropdown' ? row.options.find((o) => o !== now) : undefined;
+      : row.kind === 'choice' || row.kind === 'dropdown' ? row.options.find((o) => o !== now && o !== (platform === 'mac' ? row.windowsOption : row.macOption)) : undefined;
     if (value === undefined || row.id === 'login') continue;
     const dir = scratch(t), heard: string[] = [];
     let status = 200;

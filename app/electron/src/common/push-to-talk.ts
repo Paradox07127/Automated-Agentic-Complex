@@ -8,7 +8,7 @@ import { postSay } from './desktop-say.ts';
 import { i18n } from './i18n.ts';
 import { oneOf, parseJson } from './json.ts';
 import { Recorder, type SpeechModel, type StartFailure, type TakeSink } from './recorder.ts';
-import { canonicalHotkey, hotkeyCaps } from './settings.ts';
+import { canonicalHotkey, hotkeyCaps, UNSURE } from './settings.ts';
 import type { UiLanguage } from '../../../../protocol/i18n/language.mts';
 import { asObject, errorText } from '../../../../protocol/ui-bridge/values.mts';
 import type { PressPhase } from '../../../../protocol/ui-bridge/desktop.mts';
@@ -79,9 +79,6 @@ const MODEL_POLL_MS = 500;
 
 /** The ops push-to-talk calls on the hot key, the model and the microphone. */
 const NEEDED_OPS = ['ptt.register', 'ptt.unregister', 'speech.model', 'mic.start', 'mic.pause', 'mic.stop'];
-
-/** The helper connection's own failures: they do not say which key the helper holds. */
-export const UNSURE = ['helper_timeout', 'protocol_error', 'helper_exited'] as const;
 
 export type SharedVoicePress = (action: 'start' | 'stop' | 'discard', cancelled?: () => void) => void;
 interface PushToTalkPorts {
