@@ -106,6 +106,7 @@ import { markSeen, seenIn } from './ops/guide.ts';
 import { type OpsContext, registry, unloadedRegistry } from './ops/index.ts';
 import { ObservationControl } from './ops/observation.ts';
 import { helperStatus, openSettings } from './ops/permissions.ts';
+import { finishSaves } from './ops/services.ts';
 import { avatarDir, saveSettings, tellAgentd } from './ops/settings.ts';
 import { coalescedRestart, cutOff, ProcessHistory } from './ops/supervisor.ts';
 import { runAgentdTool, stopTools as stopRunningTools } from './ops/tools.ts';
@@ -354,6 +355,13 @@ if (configError === null && config.characterCatalog) {
     finishUndo({ path: configPath, supportDir }, config.characterCatalog);
   } catch (e) {
     companionLog(`ERROR undo not finished, tried again before the next library change: ${errorText(e)}`);
+  }
+}
+if (configError === null) {
+  try {
+    finishSaves({ path: configPath, supportDir });
+  } catch (e) {
+    companionLog(`ERROR voice token set aside by an unfinished save, tried again at the next start: ${errorText(e)}`);
   }
 }
 /** The packages that did not load in this run. */

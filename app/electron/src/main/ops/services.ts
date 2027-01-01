@@ -1,8 +1,9 @@
 // `services.*`: config.json's `services` records, and starting and stopping the processes the shell runs for them. A save
 // writes the record whole and restarts the service; agentd takes a voice's at once and restarts for another.
-import { existsSync, renameSync } from 'node:fs';
+import { existsSync, readdirSync, renameSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
-import { serviceTokenFile } from '../../common/agentd.ts';
+import { fnv1a64, serviceTokenFile } from '../../common/agentd.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { isServiceId, isVoice, SERVICE_DEFAULTS, serviceRecord, ServiceRecordError, storedServiceRecord }
   from '../../common/config.ts';
@@ -15,15 +16,32 @@ import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mt
 import { joinCommand } from '../../../../../protocol/ui-bridge/services.mts';
 import { SERVICE_IDS, type ServiceId, type ServiceRecord } from '../../../../../protocol/ui-bridge/shell.mts';
 
-const origin = (url: string) => URL.parse(url)?.origin ?? url;
+/** What the token of voice service `r` may be sent to. */
+const place = (r: ServiceRecord) => r.mode === 'off' ? 'off' : `${r.mode === 'local' ? 'local' : 'url'} ${URL.parse(r.url)?.origin ?? r.url}`;
+/** Where the token of the service at `of` waits while config.json is changed to name another one. */
+const setAsideFile = (token: string, of: string) => `${token}.for-${fnv1a64(of)}`;
+
+/** config.json's `services` record of `id`; one over public http is kept for the user to change. */
+function stored(raw: Record<string, unknown>, id: ServiceId): ServiceRecord {
+  const all = asObject(raw.services) ?? {};
+  return Object.hasOwn(all, id) ? storedServiceRecord(id, all[id]) : SERVICE_DEFAULTS[id];
+}
+
+/** Ends a save that the last run did not: a token set aside goes back when config.json still names its service, else it is
+ *  revoked. Before agentd starts. */
+export function finishSaves(config: { path: string; supportDir: string }): void {
+  const raw = configStore.readStrict(config.path), files = readdirSync(config.supportDir);
+  for (const id of SERVICE_IDS.filter(isVoice)) {
+    const token = serviceTokenFile(config.supportDir, id), own = setAsideFile(token, place(stored(raw, id)));
+    for (const name of files.filter((f) => f.startsWith(`${basename(token)}.for-`))) {
+      const back = name === basename(own) && !existsSync(token + '.ref');
+      renameSync(join(config.supportDir, name), token + (back ? '.ref' : '.revoked'));
+    }
+  }
+}
 
 export function servicesOps(ctx: OpsContext): PageOps {
   const path = ctx.config.path, guide = ctx.surface === 'onboarding';
-  /** config.json's `services` record of `id`; one over public http is kept for the user to change. */
-  const stored = (raw: Record<string, unknown>, id: ServiceId): ServiceRecord => {
-    const all = asObject(raw.services) ?? {};
-    return Object.hasOwn(all, id) ? storedServiceRecord(id, all[id]) : SERVICE_DEFAULTS[id];
-  };
   /** The field by which `r` runs something here, which the guide does not save. */
   const guideRuns = (r: ServiceRecord) => !GUIDE_SERVICE_MODES.has(r.mode) ? 'mode' : r.command.length > 0 ? 'command' : r.cwd !== '' ? 'cwd' : undefined;
   const run = (act: 'start' | 'stop' | 'restart'): NonNullable<PageOps['services.start']> => ([id]) => {
@@ -52,16 +70,16 @@ export function servicesOps(ctx: OpsContext): PageOps {
       if (!read()) return { ok: false, error: 'config_unreadable' };
     }
     // The token installed for the old voice service is not sent to another one: it is set aside before config.json names the
-    // new one, and put back when the write fails.
-    const ttsTokenCleared = isVoice(id) && old.mode !== 'off'
-      && (record.mode === 'off' || origin(old.url) !== origin(record.url) || (old.mode === 'local') !== (record.mode === 'local'));
-    let setAside: string | null = null;
+    // new one, then revoked, or put back when the write fails.
+    const ttsTokenCleared = isVoice(id) && old.mode !== 'off' && place(old) !== place(record);
+    let token = '', setAside: string | null = null;
     if (ttsTokenCleared) {
       try {
-        const token = serviceTokenFile(ctx.config.supportDir, id);
+        token = serviceTokenFile(ctx.config.supportDir, id);
         if (existsSync(token + '.ref')) {
-          renameSync(token + '.ref', token + '.revoked');
-          setAside = token;
+          const aside = setAsideFile(token, place(old));
+          renameSync(token + '.ref', aside);
+          setAside = aside;
         }
       } catch (e) {
         return { ok: false, error: 'token_not_cleared', message: errorText(e) };
@@ -72,7 +90,7 @@ export function servicesOps(ctx: OpsContext): PageOps {
     } catch (e) {
       if (setAside !== null) {
         try {
-          renameSync(setAside + '.revoked', setAside + '.ref');
+          renameSync(setAside, token + '.ref');
         } catch (failure) {
           ctx.log(`services save ${id}: the old service starts without its token: ${errorText(failure)}`);
         }
@@ -82,6 +100,13 @@ export function servicesOps(ctx: OpsContext): PageOps {
         return { ok: false, error: 'disk_full', message: errorText(e) };
       }
       return { ok: false, error: 'write_failed', message: errorText(e) };
+    }
+    if (setAside !== null) {
+      try {
+        renameSync(setAside, token + '.revoked');
+      } catch (e) {
+        ctx.log(`services save ${id}: the old token is revoked at the next start: ${errorText(e)}`);
+      }
     }
     ctx.log(`services save ${id} mode=${record.mode}`);
     await ctx.services.saved(id);

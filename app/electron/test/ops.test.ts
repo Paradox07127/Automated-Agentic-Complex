@@ -2,13 +2,14 @@
 // a wipe or a failed request leaves behind.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir, userInfo } from 'node:os';
 import { basename, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
+import { fnv1a64 } from '../src/common/agentd.ts';
 import { handle } from '../src/common/bridge.ts';
 import { liveRenderPayload } from '../src/common/camera-model.ts';
 import { PageSession } from '../src/common/page.ts';
@@ -17,8 +18,10 @@ import { current, ROWS, settingValues } from '../src/common/settings.ts';
 import type { Installs } from '../src/common/start-installs.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
+import { configStore } from '../src/main/config-store.ts';
 import { appendLog, flushErrors, flushLogs, recordError } from '../src/main/log.ts';
 import { type OpsContext, registry, unloadedRegistry } from '../src/main/ops/index.ts';
+import { finishSaves } from '../src/main/ops/services.ts';
 import { localPath } from '../src/main/platform/index.ts';
 import { takesLook } from './look-shape.ts';
 import { opsContext, saved, supervisor } from './ops-context.ts';
@@ -324,9 +327,34 @@ test('a voice service at another address loses the token installed for the old o
     mkdirSync(`${path}.tmp`);
     assert.equal(errorOf(await call('services.save', id, { mode: 'url', url: other })), 'write_failed');
     rmSync(`${path}.tmp`, { recursive: true });
-    mkdirSync(join(dir, `${id}-token.revoked`, 'x'), { recursive: true });
+    mkdirSync(join(dir, `${id}-token.for-${fnv1a64(`url ${url}`)}`, 'x'), { recursive: true });
     assert.equal(errorOf(await call('services.save', id, { mode: 'url', url: other })), 'token_not_cleared');
     assert.deepEqual([configOf(dir), statSync(path).ino, readFileSync(token(id), 'utf8')], [before, written, id]);
+  }
+});
+
+test('a save that the app did not live to end leaves the token with the service it was installed for, and never with the new one', async (t) => {
+  const at = (mode: string, port: number) => ({ mode, url: `http://127.0.0.1:${port}`, ...(mode === 'local' && { command: ['serve'] }) });
+  const old = at('url', 19888), id = 'tts_api', has = (dir: string) => readdirSync(dir).filter((f) => f.includes('-token')).map((f) => [f, readFileSync(join(dir, f), 'utf8')]);
+  for (const record of [at('url', 19889), at('local', 19888), at('off', 19888)]) {
+    const dir = scratch(t, { services: { [id]: old } }), before = scratch(t), after = scratch(t);
+    writeFileSync(join(dir, `${id}-token.ref`), 'old');
+    // What is on the disk just before and just after config.json changes.
+    const write = t.mock.method(configStore, 'update', (...args: Parameters<typeof configStore.update>) => {
+      cpSync(dir, before, { recursive: true });
+      write.mock.restore();
+      const changed = configStore.update(...args);
+      cpSync(dir, after, { recursive: true });
+      return changed;
+    });
+    assert.equal(errorOf(await caller(opsContext(dir))('services.save', id, record)), undefined);
+    assert.deepEqual([configOf(before), configOf(after)], [{ services: { [id]: old } }, configOf(dir)]);
+    const again = scratch(t);
+    cpSync(before, again, { recursive: true });
+    writeFileSync(join(again, `${id}-token.ref`), 'newer');
+    for (const d of [dir, before, after, again]) finishSaves({ path: join(d, 'config.json'), supportDir: d });
+    assert.deepEqual([dir, before, after, again].map(has), [[[`${id}-token.revoked`, 'old']], [[`${id}-token.ref`, 'old']], [[`${id}-token.revoked`, 'old']],
+      [[`${id}-token.ref`, 'newer'], [`${id}-token.revoked`, 'old']]], JSON.stringify(record));
   }
 });
 
