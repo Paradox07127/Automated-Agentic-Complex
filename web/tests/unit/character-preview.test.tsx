@@ -11,7 +11,7 @@ import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { createQueryClient } from '../../src/data/queryClient';
 import { ModSettings } from '../../src/pages/character/ModSettings';
 import type { ModSettingRow } from '../../src/pages/character/modSettingsTable';
-import { Stage } from '../../src/pages/character/Stage';
+import { Stage, type StageProps } from '../../src/pages/character/Stage';
 import { useLivePreview } from '../../src/features/character/usePreview';
 import type { OperatorProps } from '../../src/pages/character/Operator';
 import { MOTIONS } from '../../src/mock/character';
@@ -335,5 +335,23 @@ describe('the stage', () => {
     expect(line.closest('[role="status"]')).not.toBeNull();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '重试预览' })));
     await waitFor(() => expect(show).toHaveBeenCalledTimes(2));
+  });
+
+  const STAGE: StageProps = { mode: 'overview', name: '示例乙', activity: null, offline: false, backoff: null, onRestart: noop, sw: { phase: 'idle' }, currentName: '示例乙', onRetry: noop, onDismiss: noop, characterId: 'si' };
+  it('leaves her camera alone while she cannot be drawn', () => {
+    const { container, rerender } = render(<Stage {...STAGE} />, { wrapper: WithQuery });
+    const grip = container.querySelector('[data-inspect]')!;
+    fireEvent.wheel(grip, { deltaY: -100, clientX: 340, clientY: 300 });
+    expect(grip.hasAttribute('inert')).toBe(false);
+    expect(screen.getByRole('button', { name: '镜头回正' })).toBeTruthy();
+    rerender(<Stage {...STAGE} offline />);
+    expect(grip.hasAttribute('inert')).toBe(true);
+    expect(screen.queryByRole('button', { name: '镜头回正' })).toBeNull();
+  });
+
+  it('offers the retry of a failed preview over a warning about the desktop', async () => {
+    show.mockRejectedValue({ code: 'preview_first_frame_timeout', detail: 'no frame in 8000 ms' });
+    render(<><div data-preview-layer="" /><Stage {...STAGE} mode="detail" status={{ text: '没有选中动作', tone: 'warn' }} /></>, { wrapper: WithQuery });
+    await waitFor(() => expect(screen.getByRole('button', { name: '重试预览' })).toBeTruthy());
   });
 });

@@ -28,17 +28,22 @@ export interface Camera {
 }
 
 const home = (): Camera => ({ turn: 0, tilt: 0, zoom: 1, pan: [0, 0] });
+/** All of its shot: a picture that is the same at any aspect. */
+const whole = (c: Camera) => c.zoom === 1 && c.pan[0] === 0 && c.pan[1] === 0;
 /** The same picture, from as many turns about her as may be. */
 const same = (a: Camera, b: Camera) => Math.abs(Math.sin(((a.turn - b.turn) * Math.PI) / 360)) < 1e-6 && a.tilt === b.tilt && a.zoom === b.zoom && a.pan[0] === b.pan[0] && a.pan[1] === b.pan[1]
-  && !a.free === !b.free && a.shot === b.shot && a.fov === b.fov;
-const send = (v: PreviewView) => void getBridge().avatar.preview.view(v).catch((e: unknown) => console.error('preview view failed', e));
+  && !a.free === !b.free && a.shot === b.shot && a.fov === b.fov && (a.aspect === b.aspect || whole(a));
+const send = (v: PreviewView, refused?: () => void) => void getBridge().avatar.preview.view(v).catch((e: unknown) => {
+  console.error('preview view failed', e);
+  refused?.();
+});
 /** A drag of (dx, dy) CSS px on her: dragging down raises the camera. */
 const spun = (c: Camera, dx: number, dy: number) => {
   c.turn += TURN_PER_PX * dx * devicePixelRatio;
   c.tilt = clamp(c.tilt + TURN_PER_PX * dy * devicePixelRatio, -TILT_MAX, TILT_MAX);
 };
 
-/** Where `stage` sits in the page's preview layer, as x, y, w, h shares of it inside 0–1; the whole rect without a layer. */
+/** Where `stage` sits in the page's preview layer, as x, y, w, h shares of it, the part outside cut off; the whole rect without a layer. */
 function stageFrame(stage: Element): [number, number, number, number] {
   const layer = document.querySelector(PREVIEW_LAYER);
   const l = layer?.getBoundingClientRect();
@@ -46,7 +51,7 @@ function stageFrame(stage: Element): [number, number, number, number] {
   const s = stage.getBoundingClientRect();
   const x = clamp((s.left - l.left) / l.width, 0, 1);
   const y = clamp((s.top - l.top) / l.height, 0, 1);
-  return [x, y, clamp(s.width / l.width, 0, 1 - x), clamp(s.height / l.height, 0, 1 - y)];
+  return [x, y, clamp((s.right - l.left) / l.width, 0, 1) - x, clamp((s.bottom - l.top) / l.height, 0, 1) - y];
 }
 
 /** Sends `camera`, the stage's place in the preview layer and, with a `room`, the share of her side view its camera shows to the
@@ -61,11 +66,15 @@ function followStage(stage: HTMLElement, camera: () => Camera = home, room: Elem
     cancelAnimationFrame(frame);
     frame = 0;
     if (moving.size > 0) schedule();
-    const v: PreviewView = { ...camera(), frame: stageFrame(stage), ...(room && { silhouette: 1 - Number(getComputedStyle(room).getPropertyValue('--room-close-now')) }) };
+    const at = stageFrame(stage);
+    if (at[2] <= 0 || at[3] <= 0) return;
+    const v: PreviewView = { ...camera(), frame: at, ...(room && { silhouette: 1 - Number(getComputedStyle(room).getPropertyValue('--room-close-now')) }) };
     const key = JSON.stringify(v);
     if (key === sent) return;
     sent = key;
-    send(v);
+    send(v, () => {
+      if (sent === key) sent = '';
+    });
   };
   const schedule = () => {
     if (!frame) frame = requestAnimationFrame(flush);
@@ -133,7 +142,7 @@ export function useInspect(grip: HTMLElement | null, stage: HTMLElement | null, 
     sending.current = follow;
     /** A picture that shows all of its shot until now is this stage's from here on. */
     const frames = (c: Camera) => {
-      if (c.zoom !== 1 || c.pan[0] !== 0 || c.pan[1] !== 0) return;
+      if (!whole(c)) return;
       const s = stage.getBoundingClientRect();
       c.aspect = s.width / s.height;
     };
@@ -172,10 +181,10 @@ export function useInspect(grip: HTMLElement | null, stage: HTMLElement | null, 
     // Zoom at the pointer: with q its offset from the stage's centre in stage sizes, the fit point under it stays.
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
-      const dy = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? e.deltaY * LINE_PX : e.deltaY;
+      const s = stage.getBoundingClientRect();
+      const dy = e.deltaY * (e.deltaMode === WheelEvent.DOM_DELTA_LINE ? LINE_PX : e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? s.height : 1);
       const c = camera.current;
       const zoom = clampZoom(c.zoom * Math.exp(dy * (e.ctrlKey ? PINCH_PER_PX : ZOOM_PER_PX)));
-      const s = stage.getBoundingClientRect();
       if (s.width > 0 && s.height > 0) {
         frames(c);
         const q = [(e.clientX - s.left) / s.width - 0.5, (e.clientY - s.top) / s.height - 0.5] as const;

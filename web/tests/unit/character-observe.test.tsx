@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, PreviewView } from '../../src/bridge/protocol';
-import { useInspect } from '../../src/pages/character/useInspect';
+import { useInspect, type Camera } from '../../src/pages/character/useInspect';
 
 type Box = { left: number; top: number; width: number; height: number };
 const rect = ({ left, top, width, height }: Box) =>
@@ -14,10 +14,10 @@ let stageBox: Box;
 const LAYER: Box = { left: 0, top: 0, width: 1000, height: 800 };
 const DEFAULT = { turn: 0, tilt: 0, zoom: 1, pan: [0, 0] };
 
-function Probe({ character = 'si' }: { character?: string }) {
+function Probe({ character = 'si', rest }: { character?: string; rest?: Camera }) {
   const [grip, setGrip] = useState<HTMLDivElement | null>(null);
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
-  const v = useInspect(grip, stage, character);
+  const v = useInspect(grip, stage, character, rest);
   return (
     <>
       <div data-preview-layer="" data-testid="layer" />
@@ -122,5 +122,50 @@ describe('useInspect', () => {
     view.mockClear();
     unmount();
     expect(sent().map(camera)).toEqual([DEFAULT]);
+  });
+
+  it('sends the part of the stage inside the layer, and nothing while it is all outside', () => {
+    stageBox = { left: -100, top: 600, width: 600, height: 400 };
+    render(<Probe />);
+    expect(last().frame).toEqual([0, 0.75, 0.5, 0.25]);
+    view.mockClear();
+    stageBox = { left: 1200, top: 0, width: 600, height: 400 };
+    fireEvent(window, new Event('resize'));
+    flush();
+    expect(sent()).toEqual([]);
+  });
+
+  it('a saved view that differs only in its aspect replaces the one before', () => {
+    const rest: Camera = { turn: 0, tilt: 0, zoom: 0.5, pan: [0, 0], aspect: 1 };
+    const { rerender } = render(<Probe rest={rest} />);
+    rerender(<Probe character="voice_a" rest={{ ...rest, aspect: 2 }} />);
+    flush();
+    expect(last().aspect).toBe(2);
+  });
+
+  it('a wheel out and back is no move: what is left is the picture it started from', () => {
+    render(<Probe />);
+    const wheel = (deltaY: number) => fireEvent.wheel(grip(), { deltaY, clientX: 400, clientY: 200 });
+    wheel(100);
+    expect(screen.getByTestId('stage').dataset.moved).toBe('true');
+    wheel(-100);
+    expect(screen.getByTestId('stage').dataset.moved).toBeUndefined();
+  });
+
+  it('sends a view that was refused again with the next update', async () => {
+    view.mockRejectedValueOnce(new Error('refused'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(<Probe />);
+    await act(async () => {});
+    fireEvent(window, new Event('resize'));
+    flush();
+    expect(sent()).toHaveLength(2);
+  });
+
+  it('a wheel that scrolls by pages zooms by a stage height', () => {
+    render(<Probe />);
+    fireEvent.wheel(grip(), { deltaY: 1, deltaMode: 2, clientX: 400, clientY: 200 });
+    flush();
+    expect(last().zoom).toBeCloseTo(Math.exp(400 * 0.0015));
   });
 });

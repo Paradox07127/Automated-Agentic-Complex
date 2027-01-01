@@ -88,26 +88,11 @@ export function Stage(p: StageProps) {
   }, [p.bare]);
   const load = useHeldLoad(preview.progress, preview.phase === 'failed');
   const overview = p.mode === 'overview';
-  const warn = p.status?.tone === 'warn' ? p.status : null;
-  const line: StageStatus | null =
-    warn ??
-    (preview.phase === 'failed'
-      ? {
-          text: (
-            <>
-              {preview.message}
-              <Btn size="xs" icon="refresh" onClick={preview.retry}>
-                {t('stage.retryPreview')}
-              </Btn>
-            </>
-          ),
-          tone: 'warn',
-        }
-      : (p.status ?? null));
+  const line: StageStatus | null = preview.phase === 'failed' ? { text: preview.message, tone: 'warn' } : (p.status ?? null);
   return (
     <div className={styles.frame} data-stage="" data-mode={p.mode} data-deck={(!overview && p.deck) || undefined}>
       {/* Under every part of the scene: the drag, wheel and pinch on her go to the inspection camera. */}
-      {p.characterId && <div ref={setGrip} className={styles.grip} data-inspect="" />}
+      {p.characterId && <div ref={setGrip} className={styles.grip} data-inspect="" inert={blocked} />}
       <div ref={setEl} className={styles.stage} data-off={p.offline || undefined} data-preview-stage="" data-live={preview.phase === 'live' || undefined}>
         {p.characterId === null && p.sw.phase === 'idle' && <PageEmpty mark={<Icon name="user" />} title={t('name.noModel')} desc={t('name.noModelHint')} />}
         {load && (
@@ -129,7 +114,7 @@ export function Stage(p: StageProps) {
           </div>
         )}
         {!overview && p.sw.phase !== 'idle' && <SwitchStatus onStage sw={p.sw} currentName={p.currentName} onRetry={p.onRetry} onDismiss={p.onDismiss} />}
-        {p.characterId && inspect.moved && !p.bare && (
+        {p.characterId && !blocked && inspect.moved && !p.bare && (
           <span className={styles.reset}>
             <IconBtn icon="look" label={t('stage.resetView')} onClick={inspect.reset} />
           </span>
@@ -142,6 +127,11 @@ export function Stage(p: StageProps) {
             <span className={styles.tag} role="status" data-tone={line.tone}>
               <Diamond tone={line.tone === 'warn' ? 'orange' : 'yellow'} size={6} />
               <span className={styles.tagT}>{line.text}</span>
+              {preview.phase === 'failed' && (
+                <Btn size="xs" icon="refresh" onClick={preview.retry}>
+                  {t('stage.retryPreview')}
+                </Btn>
+              )}
             </span>
           )}
         </div>

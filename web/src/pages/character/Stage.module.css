@@ -114,10 +114,8 @@
 }
 
 .tagT {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   min-width: 0;
+  line-height: 1.4;
   overflow: hidden;
   text-overflow: ellipsis;
 }
