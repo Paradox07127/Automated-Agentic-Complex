@@ -143,6 +143,8 @@ test('a connection whose first messages the host does not take ends with one dis
   assert.deepEqual([addon.send('{"op":"resume"}'), full.exit], [false, null]);
   addon.stop();
   full.child.kill('SIGKILL');
+  // Until it is gone the next test's start finds its full queue.
+  await until(3, () => full.exit !== null);
 });
 
 test('a message of more than 8192 bytes is refused, also when a character lies across that byte', { skip: !mac && 'the macOS preview addon runs on macOS only' }, async () => {
