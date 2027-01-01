@@ -1,6 +1,7 @@
-import { Fragment, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { useAway } from '../popup';
+import { useAway, usePopupLayer } from '../popup';
 import type { CanvasLegendItem } from './Canvas';
 import { CanvasMark } from './CanvasMark';
 import { CanvasPipes } from './CanvasWires';
@@ -19,20 +20,30 @@ export function CanvasLegendSample({ mark }: { mark: CanvasLegendItem['mark'] })
   );
 }
 
-/** A legend as a round key that opens it over the canvas; `mark` draws an entry's sample. */
+/** From the open legend to its key and to the window's edge. */
+const GAP = 10, EDGE = 8;
+
+/** A legend as a round key that opens it over the page, where the canvas's box does not cut it; `mark` draws an entry's sample. */
 export function CanvasLegendKey({ items, mark }: { items: CanvasLegendItem[]; mark: (it: CanvasLegendItem) => ReactNode }) {
   const { t } = useTranslation('ui');
   const [open, setOpen] = useState(false);
-  const box = useRef<HTMLSpanElement>(null);
   const key = useRef<HTMLButtonElement>(null);
-  useAway(open, () => setOpen(false), [box], key);
+  const list = useRef<HTMLSpanElement>(null);
+  const place = useCallback(() => {
+    const r = key.current!.getBoundingClientRect(), { offsetWidth: w, offsetHeight: h } = list.current!, top = r.top - GAP - h;
+    // Above the key; beside it where a low window has no room for the whole of it there.
+    return top >= EDGE ? { left: r.right - w, top } : { left: Math.max(EDGE, r.left - GAP - w), top: Math.max(EDGE, r.bottom - h) };
+  }, []);
+  const layer = usePopupLayer(open, key, place);
+  useAway(open, () => setOpen(false), [key, list], key);
   return (
-    <span ref={box} className={styles.box}>
+    <>
       <button ref={key} type="button" className={styles.key} aria-label={t('canvas.legend')} aria-expanded={open} onClick={() => setOpen(!open)}>
         <span>i</span>
       </button>
-      {open && (
-        <span className={styles.list} role="group" aria-label={t('canvas.legend')}>
+      {open && createPortal(
+        // `data-dock`: a press on it is none on the canvas.
+        <span ref={list} className={styles.list} role="group" aria-label={t('canvas.legend')} data-dock="" data-theme={layer?.theme} style={layer?.place}>
           {items.map((it) => (
             <Fragment key={it.mark}>
               {it.sep && <hr />}
@@ -42,8 +53,9 @@ export function CanvasLegendKey({ items, mark }: { items: CanvasLegendItem[]; ma
               </span>
             </Fragment>
           ))}
-        </span>
+        </span>,
+        document.body,
       )}
-    </span>
+    </>
   );
 }

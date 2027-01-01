@@ -29,6 +29,8 @@ test('at the smallest window no two seconds of the ruler touch and the legend le
   const boxes = await marks.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => [r.left, r.right] as const));
   for (const [i, [left]] of boxes.slice(1).entries()) expect(left).toBeGreaterThan(boxes[i]![1]);
   await expect(graph.locator('[data-legend]')).toBeHidden();
+  await page.setViewportSize({ width: 884, height: 561 });
   await graph.getByRole('button', { name: '图例' }).click();
-  await expect(graph.getByRole('group', { name: '图例' }).getByText('缺过渡')).toBeInViewport({ ratio: 1 });
+  const legend = page.getByRole('group', { name: '图例' });
+  for (const entry of await legend.locator('> span').all()) await expect(entry).toBeInViewport({ ratio: 1 });
 });
