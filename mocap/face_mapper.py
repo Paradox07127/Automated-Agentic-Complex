@@ -120,9 +120,6 @@ class HeadRoiFaceTracker:
 
     def __init__(self, model):
         self.model = model
-        self.reset()
-
-    def reset(self):
         self.last_box = None
         self.mapper = RealToAnimeFacialMapper()
 

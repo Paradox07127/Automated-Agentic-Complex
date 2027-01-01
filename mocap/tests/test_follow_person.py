@@ -14,6 +14,7 @@ if str(ROOT) not in sys.path:
 
 from mocap.backend_instant import WHOLE, Ground, InstantHmrBackend, LimbSmoother  # noqa: E402
 from mocap.fit import INNER, SIDES  # noqa: E402
+from mocap.ground import LEGS, STAND  # noqa: E402
 from mocap.tests.mock_service import _pose  # noqa: E402
 
 SIZE = 416
@@ -289,12 +290,16 @@ class FollowPersonTests(unittest.TestCase):
         self.step(np.zeros((SIZE, SIZE, 3), np.uint8), dt=1 / 30, region=(0.0, 0.0, 0.9, 0.9))
         self.assertEqual(self.be.looks, 3)
 
-    def clip(self, *scenes, joints=None):
-        """Analyses a clip whose frames show `scenes`; returns its npz."""
+    def clip(self, *scenes, joints=None, pictures=None):
+        """Analyses a clip whose frames show `scenes` and are `pictures`, else black; returns its npz."""
         def frames(path, max_seconds):
-            for scene in scenes:
-                self.be.scene = scene
-                yield np.zeros((SIZE, SIZE, 3), np.uint8)
+            yield from pictures or [np.zeros((SIZE, SIZE, 3), np.uint8) for _ in scenes]
+        find = self.be._find_person
+
+        def find_in_scene(bgr, st, t):
+            self.be.scene = scenes[round(t * 30)]
+            return find(bgr, st, t)
+        self.be._find_person = find_in_scene
         if joints is not None:
             self.be._hmr.body.run = lambda names, feeds, opts: [joints]
         with unittest.mock.patch('mocap.backend_instant._decode_video_frames', frames):
@@ -330,6 +335,93 @@ class FollowPersonTests(unittest.TestCase):
         self.clip(*[(((x, 100, 60, 140), 0.9),) for x in at])
         middles = [(box[0] + box[2]) / 2 for box in self.be.fitted]
         self.assertLess(np.abs(np.subtract(middles, at)).max(), 25)
+
+    @staticmethod
+    def flicker(count, x):
+        """`count` pictures in which only what is around `x` changes."""
+        pictures = [np.zeros((SIZE, SIZE, 3), np.uint8) for _ in range(count)]
+        for n, bgr in enumerate(pictures):
+            bgr[40 + 2 * (n % 10):160, x - 20:x + 20] = 200 * (n % 2)
+        return pictures
+
+    def test_a_clip_follows_the_one_who_moves_and_not_a_larger_onlooker(self):
+        pictures = self.flicker(40, DANCER[0])
+        pictures[20:20] = pictures[19:20] * 21  # held for longer than somebody may be missing
+        npz = self.clip(*[((DANCER, 0.9), ((300, 200, 100, 300), 0.9))] * 61, pictures=pictures)
+        self.assertEqual((len(npz['joints3d']), npz['cuts'].tolist()), (61, []))
+        for box in self.be.fitted:
+            self.assertLess(abs((box[0] + box[2]) / 2 - DANCER[0]), 20)
+
+    def test_what_moves_in_a_clip_before_anybody_is_in_it_says_nothing_of_who_dances(self):
+        for title in (20, 60):
+            self.be = _backend()
+            with self.subTest(title=title):
+                self.clip(*[()] * title, *[((DANCER, 0.9), ((300, 200, 100, 300), 0.9))] * 20,
+                          pictures=self.flicker(title, DANCER[0]) + self.flicker(20, 300))
+                for box in self.be.fitted:
+                    self.assertLess(abs((box[0] + box[2]) / 2 - 300), 20)
+
+    def test_a_clip_of_fewer_pictures_tells_which_foot_moves_as_well(self):
+        """The left foot is pulled over the floor at 0.8 m/s in front of a still background."""
+        self.be.scene = [(DANCER, 0.9)]
+        body = np.zeros((70, 3))
+        body[LEGS], body[[5, 6]], body[[41, 62]], body[69] = STAND, [[.18, .45, 0], [-.18, .45, 0]], [[-.3, 0, 0], [.3, 0, 0]], [0, .5, 0]
+
+        def at(t):
+            joints = body.copy()
+            joints[[13, 15, 16, 17], 0] += 0.8 * (t - 0.25)
+            return joints
+
+        def fit(bgr, box, camera, both):
+            self.be.fitted.append(box)
+            t, params = bgr[0, 0, 0] / 30, np.zeros((1, 204))
+            params[0, 1] = t
+            flat = SIZE * (0.5 + 0.3 * at(t)[:, :2] * [1, -1])
+            return [{'joints_2d': joints[None], 'mhr_params': params, 'shape_params': np.zeros((1, 4)),
+                     **{name: np.zeros((1, *shape)) for name, shape in zip(INNER, ((68,), (60, 68), (60,)))}} for joints in (flat, flat[SIDES])]
+        self.be._fit_views = fit
+        self.be._hmr.body.run = lambda names, feeds, opts: [at(feeds['mhr_params'][0, 1])[None] * [1, -1, -1]]
+        for repeats in (1, 3):
+            def frames(path, max_seconds):
+                for n in range(0, 15, repeats):
+                    yield from [np.full((SIZE, SIZE, 3), n, np.uint8)] * repeats
+            self.be.fitted.clear()
+            with unittest.mock.patch('mocap.backend_instant._decode_video_frames', frames), \
+                    unittest.mock.patch('mocap.backend_instant.Backdrop', return_value=lambda bgr, region, box: np.eye(2, 3)):
+                npz = np.load(io.BytesIO(self.be.analyze('clip.mp4', max_seconds=15.0)), allow_pickle=False)
+            left, right = npz['foot_contacts'][4:-2, 0], npz['foot_contacts'][4:-2, 2]
+            with self.subTest(repeats=repeats):
+                self.assertEqual((left.tolist(), right.tolist()), ([0] * 9, [1] * 9))
+                self.assertEqual(len(self.be.fitted), 15 // repeats)
+
+    def test_of_two_who_overlap_the_one_who_moves_more_takes_the_place_of_the_first_choice(self):
+        left, right = np.array([.2, .2, .5, .8]), np.array([.35, .2, .65, .8])
+        self.be.scene = [(tuple(np.r_[(box[:2] + box[2:]) / 2, box[2:] - box[:2]] * SIZE), 0.9) for box in (left, right)]
+        change = np.zeros((SIZE, SIZE), np.uint8)
+        change[100:300, 215:265] = 200
+        self.be._find_video = lambda moved: (np.array(WHOLE), True)
+        bgr = np.zeros((SIZE, SIZE, 3), np.uint8)
+        for first, stays in ((left, False), (right, True)):
+            stream = self.be.new_stream()
+            stream['person'].update(raw=first, seen=0.0)
+            self.be._take_change(stream, bgr, change, np.array(WHOLE))
+            self.assertEqual(bool(stream['person']), stays)
+
+    def test_a_quick_dancer_is_still_the_one_who_moves_when_that_is_known(self):
+        self.be.scene, stream = [(DANCER, 0.9)], self.be.new_stream()
+        box = np.array([85, 30, 145, 170]) / SIZE  # where they were a picture before
+        stream['person'].update(raw=box, seen=0.0)
+        self.be._find_video = lambda moved: (np.array(WHOLE), True)
+        self.be._take_change(stream, np.zeros((SIZE, SIZE, 3), np.uint8), np.full((SIZE, SIZE), 9, np.uint8), np.array(WHOLE))
+        self.assertTrue(stream['person'])
+
+    def test_the_face_starts_anew_when_faces_are_read_again(self):
+        self.be.scene, picture = [(DANCER, 0.9)], np.zeros((SIZE, SIZE, 3), np.uint8)
+        made = []
+        with unittest.mock.patch('mocap.backend_instant.HeadRoiFaceTracker', side_effect=lambda model: made.append(unittest.mock.Mock()) or made[-1]):
+            for face in (True, True, False, True):
+                self.be.fit(self.stream, self.be.find(self.stream, picture, dt=1 / 30), include_face=face)
+        self.assertEqual([tracker.step_bgr.call_count for tracker in made], [2, 1])
 
     def test_the_smoothing_and_the_answer_go_by_the_seconds_since_the_pose_before(self):
         picture, seconds = np.zeros((SIZE, SIZE, 3), np.uint8), []

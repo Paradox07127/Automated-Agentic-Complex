@@ -4,6 +4,7 @@ import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from itertools import chain, islice, pairwise
 from pathlib import Path
 
 import numpy as np
@@ -45,7 +46,8 @@ WHOLE = (0.0, 0.0, 1.0, 1.0)  # left, top, right and bottom, as fractions of the
 
 
 def _decode_video_frames(video_path, max_seconds):
-    """Yields the resized BGR frames one at a time, FPS a second; close it to release the capture early."""
+    """Yields the resized BGR frames one at a time, FPS a second, one that stays on screen as the same array again; close it to release
+    the capture early."""
     import cv2
 
     cap = cv2.VideoCapture(str(video_path))
@@ -55,31 +57,28 @@ def _decode_video_frames(video_path, max_seconds):
     if src_fps <= 1e-3 or not np.isfinite(src_fps):
         src_fps = float(FPS)
     max_frames = int(round(max_seconds * FPS))
-    count = 0
-    next_target_t = 0.0
-    frame_idx = 0
-    step_s = 1.0 / FPS
+    count, at, several = 0, 0.0, False
     try:
-        while count < max_frames:
-            ok, bgr = cap.read()
-            if not ok:
+        ok, bgr = cap.read()
+        while ok and count < max_frames:
+            ok, after = cap.read()
+            several = several or ok
+            if not several:
                 break
-            frame_idx += 1
-            shown_until = frame_idx / src_fps
-            if next_target_t + 1e-6 >= shown_until:
-                continue
-            h, w = bgr.shape[:2]
-            if max(h, w) > 960:
-                scale = 960.0 / max(h, w)
-                bgr = cv2.resize(bgr, (max(1, round(w * scale)), max(1, round(h * scale))))
-            # A source slower than the target repeats its frame for each target time it is on screen.
-            while count < max_frames and next_target_t + 1e-6 < shown_until:
+            told = cap.get(cv2.CAP_PROP_POS_MSEC) / 1000 if ok else 0.0
+            at = told if told > at else at + 1 / src_fps  # until when this frame shows; a file may not say
+            # A frame on screen for longer is repeated for each target time. Some files round their times to the millisecond.
+            while count < max_frames and count / FPS + 1e-3 < at:
+                h, w = bgr.shape[:2]
+                if max(h, w) > 960:
+                    scale = 960.0 / max(h, w)
+                    bgr = cv2.resize(bgr, (max(1, round(w * scale)), max(1, round(h * scale))))
                 count += 1
-                next_target_t = count * step_s
                 yield bgr
+            bgr = after
     finally:
         cap.release()
-    if count < 2 or frame_idx < 2:  # one source frame repeated is still a still picture
+    if count < 2:
         raise ValueError('video_too_short')
 
 
@@ -430,14 +429,28 @@ class InstantHmrBackend:
         fps, dt = FPS, 1.0 / FPS
 
         with closing(_decode_video_frames(video_path, max_seconds)) as frames:
-            for i, bgr in enumerate(frames):
-                found = self._find_person(bgr, st, i * dt)
+            first = list(islice(frames, FPS))
+            lumas = [self._shrink(bgr[..., 1]).astype(np.int16) for bgr in first]
+            shown = None
+            for i, bgr in enumerate(chain(first, frames)):
+                new, shown = bgr is not shown, bgr
+                if new:
+                    if not st['person'] and not parts:
+                        # What moved before anybody came, a title for one, tells nothing of them.
+                        st['change'] = sum(np.abs(b - a) for a, b in pairwise(lumas[i:])) if i + 1 < len(lumas) else None
+                    found = self._find_person(bgr, st, i * dt)
+                elif found:
+                    st['person']['seen'] = i * dt
                 person = st['person']
                 filled.append(bool(person))
                 if not person:
                     continue
+                if not new:
+                    parts[-1].append((*parts[-1][-1][:4], False))
+                    continue
                 if 'known' not in person:
                     person['known'] = True
+                    st['change'] = None
                     if parts:
                         cuts.append(i)
                     parts.append([])
@@ -445,7 +458,7 @@ class InstantHmrBackend:
                 if found:  # else the pose before stays
                     pose, flat, seen = self._frame_pose(bgr, person['bbox'], timed, i * dt)
                     flat = flat * [bgr.shape[1] / bgr.shape[0], 1]
-                parts[-1].append((pose, flat, seen, backdrop(bgr, WHOLE, person['bbox']) if found else None))
+                parts[-1].append((pose, flat, seen, backdrop(bgr, WHOLE, person['bbox']) if found else None, True))
         if not parts:
             raise ValueError('no_person')
 
@@ -453,13 +466,16 @@ class InstantHmrBackend:
         for part in parts:
             limbs = LimbSmoother()
             poses = steady_whole([(pose[0], self._joints(*pose)) for pose, *_ in part], dt)
-            steady = [(limbs(joints, seen, dt), seen) for joints, (_, _, seen, _) in zip(poses, part)]
+            steady = [(limbs(joints, seen, dt), seen) for joints, (_, _, seen, *_) in zip(poses, part)]
             first = Ground()
             for frame in steady:
                 first(*frame, dt)
-            ground, steps = Ground(first.up), Steps()
-            for (joints, seen), (_, flat, _, camera) in zip(steady, part):
-                joints, down = ground(joints, seen, dt, steps(flat, joints, camera, dt))
+            ground, steps, since = Ground(first.up), Steps(), 0.0
+            for (joints, seen), (_, flat, _, camera, new) in zip(steady, part):
+                since += dt
+                if new:  # a picture shown again tells no speed
+                    speed, since = steps(flat, joints, camera, since), 0.0
+                joints, down = ground(joints, seen, dt, speed)
                 joints3d.append(joints)
                 contacts.append([down[0], down[0], down[1], down[1]])
         # A frame without anybody repeats the pose before it, and those at the start the first one.
@@ -556,7 +572,8 @@ class InstantHmrBackend:
             # Taken before it was known who moves: kept only when they are the one who moves most.
             size, _ = self._scale(bgr, WHOLE)
             mover = self._detect_person(bgr, None, video * size, lambda box: self._movement(box / size, change))
-            if mover is None or self._bbox_iou(person['raw'], mover[None] / size)[0] < FOLLOWED_IOU:
+            taken = self._detect_person(bgr, person['raw'] * size, video * size, lambda box: 1.0)  # where they are by now
+            if mover is None or taken is None or self._bbox_iou(taken, mover[None])[0] < SAME_IOU:
                 person.clear()
         elif person and self._outdone(bgr, person, video, change):
             # Only after a while: a dancer may stand still for a moment, an onlooker taken by mistake stays still.
@@ -605,8 +622,8 @@ class InstantHmrBackend:
         face = None
         if frame['new']:
             st['timed'] = TimedFit()
-        if frame['new'] and st['face'] is not None:
-            self._face_pool.submit(st['face'].reset)  # after the face of the picture before
+        if frame['new'] or not include_face:
+            st['face'] = None  # what it remembers is of somebody else, or old
         if include_face:
             if st['face'] is None:
                 st['face'] = HeadRoiFaceTracker(self._face_model)

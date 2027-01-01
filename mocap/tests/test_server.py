@@ -463,21 +463,35 @@ class WorkerTests(unittest.TestCase):
 
 class DecodeVideoTests(unittest.TestCase):
     @staticmethod
-    def _decode(src_fps, count):
-        """The source frame index each decoded frame shows, for a clip of `count` frames at `src_fps`."""
+    def _decode(fps, times):
+        """The source frame index each decoded frame shows, for a clip that says it has `fps` and shows its frames at `times`."""
         from mocap import backend_instant
         cap = mock.Mock()
         cap.isOpened.return_value = True
-        cap.get.return_value = src_fps
-        cap.read.side_effect = [(True, np.full((4, 4, 3), i, np.uint8)) for i in range(count)] + [(False, None)]
-        cv2 = types.SimpleNamespace(VideoCapture=mock.Mock(return_value=cap), CAP_PROP_FPS=5)
+        cap.get.side_effect = lambda prop: fps if prop == 'fps' else 1000 * times[cap.read.call_count - 1]
+        cap.read.side_effect = [(True, np.full((4, 4, 3), i, np.uint8)) for i in range(len(times))] + [(False, None)]
+        cv2 = types.SimpleNamespace(VideoCapture=mock.Mock(return_value=cap), CAP_PROP_FPS='fps', CAP_PROP_POS_MSEC='msec')
         with mock.patch.dict(sys.modules, {'cv2': cv2}):
             return [int(bgr[0, 0, 0]) for bgr in backend_instant._decode_video_frames('clip.mp4', 15.0)]
 
     def test_a_slower_source_is_resampled_to_the_target_fps(self):
-        shown = self._decode(24.0, 48)
+        shown = self._decode(24.0, np.arange(48) / 24)
         self.assertEqual(len(shown) / 30, 2.0)
         self.assertEqual((shown[0], shown[-1]), (0, 47))
+
+    def test_each_frame_shows_for_as_long_as_the_file_says(self):
+        shown = self._decode(10.0, [0.0, 0.5, 0.6, 1.0])
+        self.assertEqual([shown.count(i) for i in range(4)], [15, 3, 12, 3])
+
+    def test_times_rounded_to_the_millisecond_neither_drop_nor_repeat_a_frame(self):
+        self.assertEqual(self._decode(30.0, [round(i / 30, 3) for i in range(30)]), list(range(30)))
+
+    def test_one_frame_that_shows_for_long_is_refused_before_anything_works_on_it(self):
+        with self.assertRaisesRegex(ValueError, 'video_too_short'):
+            self._decode(0.01, [0.0])
+
+    def test_frames_without_times_follow_one_another_at_the_rate_of_the_file(self):
+        self.assertEqual(self._decode(15.0, [0.0] * 4), [0, 0, 1, 1, 2, 2, 3, 3])
 
 
 class NoWeightsTests(unittest.TestCase):
