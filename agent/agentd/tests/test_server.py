@@ -1010,6 +1010,14 @@ class AttentionServerTest(FeedServerCase):
         for name in ("vault-ledger", "bank transfer", "payroll-sync", "payroll plan"):
             self.assertNotIn(name, context)
 
+    def test_a_hidden_app_is_not_counted_as_its_kind_in_a_focus_session(self):
+        now = self.server.clock()
+        self.server.attention.blacklist.add("bundle_ids", "com.tinyspeck.slackmacgap")
+        self.server.focus.start(25)
+        for seconds, bundle in enumerate(("com.microsoft.VSCode", "com.tinyspeck.slackmacgap", "com.tinyspeck.slackmacgap")):
+            self.beat(now + seconds, bundle, None, front={"app": bundle, "bundle_id": bundle, "pid": 1, "window_id": 3})
+        self.assertEqual(sorted(self.server.focus.stop()["categories"]), ["coding", "other"])
+
     def test_mouth_context_lists_no_coding_session_while_paused_or_with_unreadable_rules(self):
         unreadable = lambda: self.server.attention.blacklist.path.write_text("{", encoding="utf-8")  # noqa: E731
         for case, hide in (("paused", lambda: self.request("PUT", "/observation/quiet", {"on": True})),

@@ -142,7 +142,7 @@ class ContextInputMixin:
         if not stored:
             return
         self.server.user_now.look(beat["ts"], activity.front(store))
-        self.server.focus.beat(category(beat["front"]), beat["ts"], presence == "present")
+        self.server.focus.beat(category(store.blacklist.scrub(beat["front"])), beat["ts"], presence == "present")
         if self.server.thoughts is not None:
             self.server.nudge(beat)
             if self.server.character is not None:
