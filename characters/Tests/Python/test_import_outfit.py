@@ -810,6 +810,14 @@ class ModSettingsTests(unittest.TestCase):
         self.assertEqual([(cid, sid, [c.streams[0].file for c in found.values()]) for cid, (sid, found) in plan.moved.items()], [(0, 'shape', ['b.buf'])])
         self.assertEqual((plan.controlled, plan.warnings), ({(0, (0, 3)): {'shape': [0]}}, []))
 
+    def test_a_value_the_mod_does_not_name_has_no_name_and_the_one_that_hides_the_part_says_so(self):
+        switch = lambda key, n: SimpleNamespace(id=key, name=key, icon=None, picture=None, origin='key', states=[{key: v} for v in range(n)])
+        plan = SimpleNamespace(settings=[switch('bag', 2), switch('coat', 3)], labels={'coat': {1: 'Red'}})
+        segments = [dict(mesh='a', visible_when=dict(bag=[0])), dict(mesh='b', visible_when=dict(coat=[0, 1]))]
+        bag, coat = mod_settings.entry(plan, segments, [])['settings']
+        self.assertEqual(bag['values'], [dict(value=0), dict(value=1, hidden=True)])
+        self.assertEqual(coat['values'], [dict(value=0), dict(value=1, name='Red'), dict(value=2)])
+
     def test_a_switch_of_any_name_is_a_setting_with_all_its_values_and_the_mods_default(self):
         ini = ('[Constants]\nglobal persist $pants = 1\n\n[KeyPants]\nkey = p\ntype = cycle\n$pants = 0,1,2\n'+COMPONENT+
                '\n[CommandList_Draw0]\ndrawindexed = 3, 0, 0\nif $pants == 1\n    drawindexed = 3, 3, 0\nendif\nif $pants == 2\n    drawindexed = 3, 6, 0\nendif\n')
