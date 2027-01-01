@@ -218,8 +218,8 @@ def read_capabilities(server):
         })
     agent = getattr(server, "character_agent", None)
     config = {} if agent is None else agent.settings.snapshot()
-    model = items["generation"] if agent is None else agent.engine.capability()
-    ready = model["state"] == "configured" or agent is None and model["state"] == "ready"
+    model = items["generation"]
+    ready = model["state"] == "configured"
     voice = items["voice"]
     return {
         "plugins": plugin_rows,

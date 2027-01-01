@@ -7,7 +7,7 @@ from character_agent.services.focus_tool import FocusTurn
 from character_agent.services.timed_tool import TimedTurn
 from character_agent.services.work import WorkTurn
 from infra.canonical_json import dump
-from tool_gateway.registry import ToolSource, tool
+from tool_gateway.registry import ToolSource, tool, tool_error
 
 
 def _starts(name, args):
@@ -50,7 +50,11 @@ class OrchestrationTurn(ToolSource):
 
     def _dispatch(self, name, args):
         part = next((part for part in self.parts if name in [t['name'] for t in part.tool_definitions()]), None)
-        return part.call(name, args) if part else self.live_offer() if self.current() else {'error': {'code': 'run_cancelled'}}
+        if part:
+            return part.call(name, args)
+        if name != 'desktop_live':
+            return tool_error('plugin_off')
+        return self.live_offer() if self.current() else {'error': {'code': 'run_cancelled'}}
 
     def _start_once(self, name, args):
         key = (name, dump(args))

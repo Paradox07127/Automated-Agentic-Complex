@@ -9,14 +9,14 @@ import time
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from support import program, until
+from support import exists, program, until
 from character_agent.harness.stdio import RunnerFailure
 from character_agent.services.kernel_login import KernelLogin
 
 
 # One script plays both CLIs. `mode` beside it: ok or hang. "signed" in the profile directory is the login.
 FAKE_CLI = r'''
-import json, os, sys, time
+import json, os, subprocess, sys, time
 here = os.path.dirname(os.path.abspath(__file__))
 mode = open(os.path.join(here, "mode")).read().strip()
 args = sys.argv[1:]
@@ -35,6 +35,11 @@ if args in (["logout"], ["auth", "logout"]):
     sys.exit(0)
 if args == ["auth", "login", "--claudeai"]:
     print("If the browser didn't open, visit: https://claude.ai/oauth/authorize?x", flush=True)
+    if mode == "helper":
+        helper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        with open(os.path.join(here, "helper"), "w") as f:
+            f.write(str(helper.pid))
+        sys.exit(0)
     if mode == "hang":
         time.sleep(60)
     open(signed, "w").close()
@@ -175,6 +180,16 @@ class KernelLoginTest(unittest.TestCase):
         with patch("character_agent.services.kernel_login._probe", side_effect=subprocess.TimeoutExpired("cli", 8)):
             self.refresh("claude", self.cli)
         self.assertTrue(self.login.signed_in("claude", self.cli, True))
+
+    def test_a_sign_in_that_times_out_ends_the_helper_its_cli_left_behind(self):
+        self.mode("helper")
+        with patch("character_agent.services.kernel_login.TIMEOUT", 2):
+            self.login.start("claude", self.cli)
+            self.assertEqual(self.finished()["error"], "login_timeout")
+        helper = int((self.bin / "helper").read_text(encoding="utf-8"))
+        until(self, lambda: not exists(helper), 5, "the helper still runs")
+        self.mode("ok")
+        self.assertIsNone(self.login.logout("claude", self.cli)["error"])
 
     def test_cancel_ends_the_waiting_cli_without_an_error_and_a_second_start_waits_for_the_first(self):
         self.mode("hang")

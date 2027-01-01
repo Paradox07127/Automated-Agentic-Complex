@@ -15,7 +15,7 @@ from character_agent.harness.stdio import RpcError, RunnerFailure, on_loop, refu
 from character_agent.harness.transport import NATIVE_HOME_VAR, runner_environment
 from fsutil import atomic_write_json, read_json
 from infra.fault import slip
-from infra.platform import make_private_dir, new_group_options, release_group, signal_group, track_group
+from infra.platform import make_private_dir, release_group, run_tree, signal_group, start_group, track_group
 
 TIMEOUT = 300  # seconds a sign-in waits for the browser
 EXIT_WAIT = 5  # seconds a sign-in CLI has to exit by itself once its output ends
@@ -160,8 +160,8 @@ class KernelLogin:
         return self.public()
 
     def _spawn(self, argv, env):
-        proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                env=env, cwd=str(self.root / "run" / "workspace"), close_fds=True, **new_group_options())
+        proc = start_group(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           env=env, cwd=str(self.root / "run" / "workspace"), close_fds=True)
         track_group(proc)
         with self.lock:
             self.attempt["proc"] = proc
@@ -254,14 +254,15 @@ class KernelLogin:
         else:
             argv = [cli, "logout"] if backend == "codex" else [cli, "auth", "logout"]
             try:
-                result = subprocess.run(argv, env=self._env(backend), stdin=subprocess.DEVNULL, capture_output=True,
-                                        timeout=30, cwd=str(self.root / "run" / "workspace"))
+                result = run_tree(argv, 30, env=self._env(backend), stdin=subprocess.DEVNULL,
+                                  cwd=str(self.root / "run" / "workspace"))
             except subprocess.TimeoutExpired:
                 raise ValueError("logout_failed") from None
             if result.returncode != 0:
                 raise ValueError("logout_failed")
             (self.home(backend) / "account.json").unlink(missing_ok=True)
         with self.lock:
+            self.error = self.detail = None
             self.status.pop(backend, None)
             self.probing.pop(backend, None)
         return self.public()
@@ -281,10 +282,9 @@ def _stop(attempt):
         attempt["task"].cancel()
     if proc is None:
         return
-    if proc.poll() is None:
-        try:
-            signal_group(proc, force=True)
-        except (ProcessLookupError, PermissionError):  # Darwin's EPERM: only exiting members are left
-            pass
+    try:
+        signal_group(proc, force=True)  # also when the CLI itself has ended: its helpers can live on
+    except (ProcessLookupError, PermissionError):  # Darwin's EPERM: only exiting members are left
+        pass
     proc.wait()
     release_group(proc)

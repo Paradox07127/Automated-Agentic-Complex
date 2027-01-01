@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import control_panel
 from character_agent.harness import claude_runner
 from daemon.line import Message
+from infra import plugins
 from character_agent.services.memory_pipeline import MemoryPipeline
 from character_agent.services.orchestration import OrchestrationTurn
 from character_agent.services.work import SENT, UNPRESSED, WAITING
@@ -73,6 +74,16 @@ class WorkToolTests(unittest.TestCase):
         turn = OrchestrationTurn(self.controller, said, self.controller.settings.snapshot(), self.server.character, None, run)
         turn.open(lambda: True)
         return turn.call(name, args)
+
+    def test_a_tool_whose_feature_went_off_during_the_turn_offers_no_collaboration(self):
+        enable_plugins(self, 'card_game')
+        offered = []
+        turn = OrchestrationTurn(self.controller, '打牌', self.controller.settings.snapshot(), self.server.character, None, 'chat-run',
+                                 live_offer=lambda: offered.append(1) or {})
+        turn.open(lambda: True)
+        with patch.dict(plugins.resolved, {'card_game': False}):
+            self.assertEqual(turn.call('card_table', {'action': 'deal'})['error']['code'], 'plugin_off')
+        self.assertEqual(offered, [])
 
     def start(self, said='修一下这个项目的断线问题', **args):
         return self.tool('work_start', said, **{'title': '修断线', 'instruction': '修复断线，运行测试并汇报结果', **args})
