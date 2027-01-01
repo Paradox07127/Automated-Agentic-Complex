@@ -1,3 +1,4 @@
+import itertools
 import json
 from pathlib import Path
 import subprocess
@@ -23,13 +24,14 @@ class ClaudeStatusTest(unittest.TestCase):
         self.registry = Registry(clock=lambda: 10)
         self.poked = threading.Event()
         self.program = Mock(return_value="chosen-claude")
+        self.native_ids = Mock(return_value={"mine": None})
         self.run = self.enterContext(patch("infra.platform.run_tree"))
         self.enterContext(patch.object(SessionLogs, "poll_once"))
         self.kept = {}
         self.enterContext(patch("sessions.claude_status.coding_sessions", side_effect=lambda server: self.kept))
         server = SimpleNamespace(registry=self.registry, closing=False, sync_session_logs=lambda: None,
                                  character_agent=SimpleNamespace(engine=SimpleNamespace(program=self.program)),
-                                 sessions=SimpleNamespace(native_ids=lambda: {"mine": None}),
+                                 sessions=SimpleNamespace(native_ids=self.native_ids),
                                  presence_feed=SimpleNamespace(poke=self.poked.set))
         with patch("daemon.start_sessions.plugins.on", return_value=True):
             follow_clients(server)
@@ -161,12 +163,31 @@ class ClaudeStatusTest(unittest.TestCase):
         self.assertFalse(self.poked.is_set())
         self.assertEqual(self.registry.sessions["claude", "a"].effective_state, "thinking")
 
-    def test_a_failed_query_is_tried_again_only_after_restarting_the_logs(self):
+    def test_it_knows_what_is_open_only_once_it_asked_and_until_the_logs_stop(self):
         self.enterContext(patch("sessions.claude_status.POLL_S", 0.02))
+        self.run.return_value = subprocess.CompletedProcess([], 0, "[]")
+        self.logs.start(lambda key: None, lambda: None)
+        until(self, lambda: self.native_ids.call_count > 2, 1)
+        self.assertFalse(self.logs.knows_open)
+        self.prompt("a")
+        until(self, lambda: self.logs.knows_open, 1)
+        observe = self.registry.observe_claude
+
+        def stopped(asked, answers):  # the last round of the thread is before this
+            self.logs.knows_open = True
+            return observe(asked, answers)
+
+        with patch.object(self.registry, "observe_claude", stopped):
+            self.logs.stop()
+        self.assertFalse(self.logs.knows_open)
+
+    def test_a_failed_query_is_tried_again_later_and_told_once(self):
+        self.enterContext(patch("sessions.claude_status.POLL_S", 0.02))
+        self.enterContext(patch("sessions.claude_status.RETRY_S", 9))
         self.prompt("a")
         with self.assertLogs("sessions.claude_status", level="INFO") as logged:
             for n, (program, rc, text) in enumerate(((None, 0, "[]"), ("claude", 1, "[]"),
-                                                      ("claude", 0, "unknown option"), ("claude", 0, "{}")), 1):
+                                                      ("claude", 0, "unknown option"), ("claude", 0, "{}"), ("claude", 0, "[null]")), 1):
                 self.program.return_value = program
                 self.run.return_value = subprocess.CompletedProcess([], rc, text)
                 self.logs.start(lambda key: None, lambda: None)
@@ -174,13 +195,15 @@ class ClaudeStatusTest(unittest.TestCase):
                 self.assertFalse(self.logs.knows_open)
                 self.assertFalse(self.poked.wait(0.05))
                 self.logs.stop()
-        self.assertEqual(self.run.call_count, 3)
-        self.run.side_effect = [subprocess.CompletedProcess([], 0, '[{"sessionId":"a","status":"waiting"}]'),
-                                subprocess.TimeoutExpired("claude", 10)]
+                self.logs.join(2)
+        self.assertEqual(self.run.call_count, 4)
+        waits, slow = subprocess.CompletedProcess([], 0, '[{"sessionId":"a","status":"waiting"}]'), subprocess.TimeoutExpired("claude", 10)
+        self.run.side_effect = itertools.chain([waits, slow, slow, slow], itertools.repeat(waits))
         changes = []
         self.registry.on_session = lambda event: changes.append(event["state"])
-        with self.assertLogs("sessions.claude_status", level="INFO") as logged:
+        with patch("sessions.claude_status.RETRY_S", 0.02), self.assertLogs("sessions.claude_status", level="INFO") as logged:
             self.logs.start(lambda key: None, lambda: None)
-            until(self, lambda: len(changes) == 2, 1)
-        self.assertEqual(changes, ["awaiting_input", "thinking"])
+            until(self, lambda: len(changes) == 3, 1)
+        self.assertEqual(changes, ["awaiting_input", "thinking", "awaiting_input"])
+        self.assertTrue(self.logs.knows_open)
         self.assertEqual(len(logged.output), 1)

@@ -11,6 +11,7 @@ from sessions.logs import SessionLogs
 
 log = logging.getLogger(__name__)
 POLL_S = 5.0
+RETRY_S = 300.0  # after a failure; a Claude Code without `agents --json` fails each time
 
 
 def _statuses(program, asked):
@@ -20,8 +21,8 @@ def _statuses(program, asked):
                                stdin=subprocess.DEVNULL, env=without_own_env(), encoding="utf-8")
     result.check_returncode()
     rows = json.loads(result.stdout)
-    if not isinstance(rows, list):
-        raise ValueError("expected a JSON array")
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        raise ValueError("expected a JSON array of objects")
     answers = {}
     for row in rows:
         ident, status = row.get("sessionId"), row.get("status")  # no status: its process is gone
@@ -56,8 +57,9 @@ class ClientLogs(SessionLogs):
         try:
             super().stop()
         finally:
-            self.knows_open = False
-            if self.server.registry.observe_claude({}, {}):
+            changed = self.server.registry.observe_claude({}, {})
+            self.knows_open = False  # after the lock above: the last round may be setting it
+            if changed:
                 self.server.presence_feed.poke()
 
     def join(self, timeout):
@@ -71,9 +73,11 @@ class ClientLogs(SessionLogs):
         def active():
             return self._tailers is tailers and not server.closing
 
-        # Those she kept may be open since before agentd started, with nothing new in their logs.
-        kept = {row["session"]: row for row in coding_sessions(server).values() if row["agent"] == "claude" and row["live"] is None}
+        first, failed = True, False
         while active():
+            # Those she kept may be open since before agentd started, with nothing new in their logs.
+            kept = {row["session"]: row for row in coding_sessions(server).values()
+                    if row["agent"] == "claude" and row["live"] is None} if first else {}
             manager = server.sessions
             asked = server.registry.claude_sessions(manager.native_ids() if manager else {})
             answers = {}
@@ -83,21 +87,24 @@ class ClientLogs(SessionLogs):
                     if not active():
                         return
                     answers = _statuses(program, asked.keys() | kept.keys())
+                    failed = False
                 except (OSError, subprocess.SubprocessError, ValueError) as error:
                     if not active():
                         return
-                    log.info("stopped reading Claude Code status (%s)", error)
-                    answers = None
+                    if not failed:
+                        log.info("cannot read Claude Code status (%s)", error)
+                    answers, failed = None, True
             with server.registry.cv:
                 if not active():
                     return
-                self.knows_open = answers is not None
+                if asked or kept:
+                    self.knows_open = not failed
                 for ident in kept.keys() & (answers or {}).keys():
                     if session := server.registry.reopen(("claude", ident), kept[ident]["cwd"], kept[ident]["at"]):
                         asked[ident] = session, session.revision
                 changed = server.registry.observe_claude(asked, answers or {})
-                kept = {}
+                first = first and failed
             if changed:
                 server.presence_feed.poke()
-            if answers is None or self._stopped.wait(POLL_S):
+            if self._stopped.wait(RETRY_S if failed else POLL_S):
                 return
