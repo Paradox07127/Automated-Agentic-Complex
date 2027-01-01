@@ -19,8 +19,6 @@ class SinePositionalEmbedding:
     """AR/modules/embedding.py SinePositionalEmbedding (scale=False, alpha=True)."""
 
     def __init__(self, embedding_dim: int):
-        self.embedding_dim = embedding_dim
-        self.x_scale = 1.0
         self.alpha = mx.ones((1,))
         position = mx.arange(0, 4096, dtype=mx.float32)[:, None]
         div_term = mx.exp(mx.arange(0, embedding_dim, 2, dtype=mx.float32)
@@ -31,13 +29,12 @@ class SinePositionalEmbedding:
         self.pe = pe[None]
 
     def full(self, x: mx.array) -> mx.array:
-        return x * self.x_scale + self.alpha * self.pe[:, : x.shape[1]].astype(x.dtype)
+        return x + self.alpha * self.pe[:, : x.shape[1]].astype(x.dtype)
 
 
 class T2SBlock:
     def __init__(self, num_heads: int, hidden_dim: int):
         self.num_heads = num_heads
-        self.hidden_dim = hidden_dim
         self.head_dim = hidden_dim // num_heads
         self.norm_eps = 1e-5
 
@@ -92,14 +89,12 @@ class Text2SemanticDecoder:
         self.num_head = m["head"]
         self.num_layers = m["n_layer"]
         self.vocab_size = m["vocab_size"]
-        self.phoneme_vocab_size = m["phoneme_vocab_size"]
         self.EOS = m["EOS"]
         self.blocks = [T2SBlock(self.num_head, self.model_dim) for _ in range(self.num_layers)]
         self.ar_text_position = SinePositionalEmbedding(self.embedding_dim)
         self.ar_audio_position = SinePositionalEmbedding(self.embedding_dim)
 
     def load(self, params: dict):
-        self.params = params
         for i, block in enumerate(self.blocks):
             block.weights(params, i)
         self.ar_text_embedding = params["ar_text_embedding"]

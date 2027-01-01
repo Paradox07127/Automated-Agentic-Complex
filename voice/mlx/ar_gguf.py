@@ -32,8 +32,7 @@ def load_ar(path, dtype=mx.float16):
     d = int(meta["ar.hidden_dim"])
     config = {"model": {"hidden_dim": d, "embedding_dim": d, "head": int(meta["ar.head"]),
                         "n_layer": int(meta["ar.n_layer"]), "vocab_size": int(meta["ar.vocab_size"]),
-                        "phoneme_vocab_size": int(meta["ar.phoneme_vocab_size"]), "EOS": int(meta["ar.eos"])},
-              "data": {"max_sec": 54}}  # the s1 configs' max_sec; sets the default early stop (50 * max_sec)
+                        "EOS": int(meta["ar.eos"])}}
     gpt = Text2SemanticDecoder(config).load(params)
     mx.eval(params)
     return gpt

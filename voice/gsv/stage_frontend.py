@@ -45,8 +45,8 @@ def files_sha256(files):
 
 def fetch(url, dest, want):
     """dest's bytes, downloading url to it first unless it already has sha256 want."""
-    if dest.exists() and sha256(dest.read_bytes()) == want:
-        return dest.read_bytes()
+    if dest.exists() and sha256(data := dest.read_bytes()) == want:
+        return data
     dest.parent.mkdir(parents=True, exist_ok=True)
     with urllib.request.urlopen(url, timeout=120) as r:
         data = r.read()
