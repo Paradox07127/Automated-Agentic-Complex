@@ -37,7 +37,7 @@
       {"name": "Opera GX", "chromium": true, "macos": ["com.operasoftware.OperaGX"]},
       {"name": "Yandex Browser", "chromium": true, "macos": ["ru.yandex.desktop.yandex-browser"], "windows": ["browser.exe"]},
       {"name": "DuckDuckGo", "macos": ["com.duckduckgo.macos.browser"], "windows": ["duckduckgo.desktopbrowser"]},
-      {"name": "Firefox", "macos": ["org.mozilla.firefox", "org.mozilla.firefoxdeveloperedition", "org.mozilla.nightly"], "windows": ["firefox.exe", "mozilla.firefox", "mozilla.firefoxbeta", "mozilla.mozillafirefox"]},
+      {"name": "Firefox", "macos": ["org.mozilla.firefox", "org.mozilla.firefoxdeveloperedition", "org.mozilla.nightly"], "windows": ["firefox.exe", "mozilla.firefox", "mozilla.firefoxbeta", "mozilla.firefoxnightly", "mozilla.firefoxdevedition", "mozilla.mozillafirefox", "mozilla.mozillafirefoxbeta", "mozilla.mozillafirefoxnightly", "mozilla.mozillafirefoxdevedition"]},
       {"name": "Tor Browser", "macos": ["org.torproject.torbrowser"]},
       {"name": "Zen", "macos": ["app.zen-browser.zen"], "windows": ["zen.exe"]},
       {"name": "Waterfox", "macos": ["net.waterfox.waterfox"], "windows": ["waterfox.exe"]},

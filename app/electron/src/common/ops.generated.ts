@@ -239,7 +239,7 @@ export const BROWSERS: ReadonlySet<string> = new Set([
   'com.operasoftware.OperaGX',
   'ru.yandex.desktop.yandex-browser', 'browser.exe',
   'com.duckduckgo.macos.browser', 'duckduckgo.desktopbrowser',
-  'org.mozilla.firefox', 'org.mozilla.firefoxdeveloperedition', 'org.mozilla.nightly', 'firefox.exe', 'mozilla.firefox', 'mozilla.firefoxbeta', 'mozilla.mozillafirefox',
+  'org.mozilla.firefox', 'org.mozilla.firefoxdeveloperedition', 'org.mozilla.nightly', 'firefox.exe', 'mozilla.firefox', 'mozilla.firefoxbeta', 'mozilla.firefoxnightly', 'mozilla.firefoxdevedition', 'mozilla.mozillafirefox', 'mozilla.mozillafirefoxbeta', 'mozilla.mozillafirefoxnightly', 'mozilla.mozillafirefoxdevedition',
   'org.torproject.torbrowser',
   'app.zen-browser.zen', 'zen.exe',
   'net.waterfox.waterfox', 'waterfox.exe',

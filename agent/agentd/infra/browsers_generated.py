@@ -11,5 +11,7 @@ MACOS = ('com.apple.Safari', 'com.apple.SafariTechnologyPreview', 'com.kagi.kagi
  'net.librewolf.librewolf', 'io.gitlab.librewolf-community.librewolf')
 WINDOWS = ('chrome.exe', 'msedge.exe', 'brave.exe', 'arc.exe', 'thebrowsercompany.arc', 'thebrowsercompany.dia',
  'vivaldi.exe', 'opera.exe', 'browser.exe', 'duckduckgo.desktopbrowser', 'firefox.exe', 'mozilla.firefox',
- 'mozilla.firefoxbeta', 'mozilla.mozillafirefox', 'zen.exe', 'waterfox.exe', 'librewolf.exe', 'floorp.exe',
- '360se.exe', '360chrome.exe', 'qqbrowser.exe', 'sogouexplorer.exe')
+ 'mozilla.firefoxbeta', 'mozilla.firefoxnightly', 'mozilla.firefoxdevedition', 'mozilla.mozillafirefox',
+ 'mozilla.mozillafirefoxbeta', 'mozilla.mozillafirefoxnightly', 'mozilla.mozillafirefoxdevedition', 'zen.exe',
+ 'waterfox.exe', 'librewolf.exe', 'floorp.exe', '360se.exe', '360chrome.exe', 'qqbrowser.exe',
+ 'sogouexplorer.exe')

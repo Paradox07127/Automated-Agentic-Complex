@@ -129,6 +129,7 @@ class AttentionTest(unittest.TestCase):
         for bundle in ("com.google.Chrome", "com.apple.Safari", "com.apple.SafariTechnologyPreview", "com.kagi.kagimacOS",
                        "app.zen-browser.zen", "com.operasoftware.OperaGX", "org.mozilla.nightly", "net.librewolf.librewolf",
                        "firefox.exe", "zen.exe", "librewolf.exe", "Mozilla.Firefox_n80bbvh6b1yt2!App",
+                       "Mozilla.FirefoxNightly_n80bbvh6b1yt2!App", "Mozilla.MozillaFirefoxBeta_n80bbvh6b1yt2!App",
                        "TheBrowserCompany.Dia_ttt1ap7aakyb4!Dia"):
             with self.subTest(bundle):
                 self.assertEqual(category({"bundle_id": bundle}), "browsing")

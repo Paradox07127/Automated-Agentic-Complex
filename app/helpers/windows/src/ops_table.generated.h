@@ -131,7 +131,7 @@ inline const std::vector<const wchar_t*>& incognito_words() {
 
 // ops.json "browsers" of Windows: executable names and package names, lower case.
 inline const std::vector<const wchar_t*>& browsers() {
-    static const std::vector<const wchar_t*> table = {L"chrome.exe", L"msedge.exe", L"brave.exe", L"arc.exe", L"thebrowsercompany.arc", L"thebrowsercompany.dia", L"vivaldi.exe", L"opera.exe", L"browser.exe", L"duckduckgo.desktopbrowser", L"firefox.exe", L"mozilla.firefox", L"mozilla.firefoxbeta", L"mozilla.mozillafirefox", L"zen.exe", L"waterfox.exe", L"librewolf.exe", L"floorp.exe", L"360se.exe", L"360chrome.exe", L"qqbrowser.exe", L"sogouexplorer.exe"};
+    static const std::vector<const wchar_t*> table = {L"chrome.exe", L"msedge.exe", L"brave.exe", L"arc.exe", L"thebrowsercompany.arc", L"thebrowsercompany.dia", L"vivaldi.exe", L"opera.exe", L"browser.exe", L"duckduckgo.desktopbrowser", L"firefox.exe", L"mozilla.firefox", L"mozilla.firefoxbeta", L"mozilla.firefoxnightly", L"mozilla.firefoxdevedition", L"mozilla.mozillafirefox", L"mozilla.mozillafirefoxbeta", L"mozilla.mozillafirefoxnightly", L"mozilla.mozillafirefoxdevedition", L"zen.exe", L"waterfox.exe", L"librewolf.exe", L"floorp.exe", L"360se.exe", L"360chrome.exe", L"qqbrowser.exe", L"sogouexplorer.exe"};
     return table;
 }
 
