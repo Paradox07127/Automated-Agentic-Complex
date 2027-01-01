@@ -100,7 +100,7 @@ def read_version(path):
     v.GetFileVersionInfoW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p]
     v.VerQueryValueW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(wintypes.UINT)]
     size = v.GetFileVersionInfoSizeW(str(path), None)
-    if not size: return {}
+    if not size: raise OSError(ctypes.get_last_error(), 'GetFileVersionInfoSizeW')
     data = ctypes.create_string_buffer(size)
     if not v.GetFileVersionInfoW(str(path), 0, size, data): raise OSError(ctypes.get_last_error(), 'GetFileVersionInfoW')
     out = {}
