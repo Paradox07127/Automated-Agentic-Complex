@@ -176,7 +176,7 @@ py -3.12 motion\setup_windows.py D:\motion-service
 
 应用启动它后，等它打开端口，最多 90 秒，超过就写「启动失败」。
 
-**自己启动它**：在终端里运行同一条命令，连接方式选「地址」，填 `http://127.0.0.1:48830`。检查它开着没有：
+**自己启动它**：在终端里运行同一条命令（Windows 的 PowerShell 里，前面要加上 `& `），连接方式选「地址」，填 `http://127.0.0.1:48830`。检查它开着没有：
 
 ```bash
 curl -H "Authorization: Bearer <令牌>" http://127.0.0.1:48830/v1/health

@@ -176,7 +176,7 @@ When it's done, the last line prints a start command. Note it down, and replace 
 
 After the app starts it, it waits up to 90 seconds for the port to open; after that it says "Failed to Start".
 
-**Start it yourself**: run the same command in a terminal, choose "Address" as the connection mode, and fill in `http://127.0.0.1:48830`. To check that it's running:
+**Start it yourself**: run the same command in a terminal (in PowerShell on Windows, put `& ` in front of it), choose "Address" as the connection mode, and fill in `http://127.0.0.1:48830`. To check that it's running:
 
 ```bash
 curl -H "Authorization: Bearer <token>" http://127.0.0.1:48830/v1/health

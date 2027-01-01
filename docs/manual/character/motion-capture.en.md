@@ -155,7 +155,7 @@ Among the downloaded models, the pose model may only be used for non-commercial 
 
 **Let the app start it**: choose "Address" as the connection mode and enter `http://127.0.0.1:48840`; open "Advanced", turn on "Local Command", and put the line the setup script printed in "Command". Don't move the repository or the deploy folder afterwards; if you do, run the setup script again and use the newly printed command.
 
-**Start it yourself**: run the same command in a terminal, and choose "Address" as the connection mode. To check it:
+**Start it yourself**: run the same command in a terminal (in PowerShell on Windows, put `& ` in front of it), and choose "Address" as the connection mode. To check it:
 
 ```bash
 curl http://127.0.0.1:48840/v1/health
