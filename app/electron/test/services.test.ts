@@ -169,6 +169,16 @@ for (const [id, on] of [['motion', (c: Config, yes: boolean) => { c.plugins = { 
   });
 }
 
+test('a service that runs again after a failure no longer shows that failure', async (t) => {
+  const s = await service(t, {}, { mode: 'missing', timeScale: 0.01 });
+  s.run.start();
+  assert.ok(await until(10, () => s.run.state.kind === 'failed'));
+  process.env.SERVICE_MODE = 'up';
+  await s.run.begin();
+  await s.reaches('running');
+  assert.equal(s.run.view.detail, null);
+});
+
 test('of two saves made while the service still stops, the last one runs', async (t) => {
   const s = await service(t, {});
   s.run.start();

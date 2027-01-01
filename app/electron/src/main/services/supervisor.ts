@@ -158,6 +158,7 @@ export class ServiceSupervisor extends ChildSupervisor<ServiceOptions> {
 
   protected override setState(state: ChildState): void {
     if (state.kind === 'failed') this.lastFailure = state.reason;
+    if (state.kind === 'running') this.lastFailure = null;
     super.setState(state);
   }
 
@@ -239,7 +240,8 @@ export class ServiceSupervisor extends ChildSupervisor<ServiceOptions> {
           if (head.length >= CANNOT_RUN.length) settle(head.startsWith(CANNOT_RUN));
         }
         const lines = (rest + chunk).split(/\r?\n/);
-        rest = lines.pop()!;
+        // A progress bar may never end its line.
+        rest = lines.pop()!.slice(-65_536);
         if (lines.length > 0) appendLog(this.config.supportDir, this.id, lines.join('\n'), 'services');
       });
       stream.on('end', () => {
