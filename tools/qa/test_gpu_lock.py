@@ -8,11 +8,15 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 PLATFORM = Path(__file__).resolve().parents[2] / 'tools/platform'
 FIFO = PLATFORM / 'fifo_lock.py'
 sys.path.insert(0, str(PLATFORM))
 import fifo_lock
+
+# land.py sets it for the suites it runs: every ticket of these tests would be a first one.
+os.environ.pop(fifo_lock.FIRST_ENV, None)
 
 
 def until(condition, seconds=30):
@@ -44,15 +48,20 @@ def leaves_no_process(test, path):
         test.fail(f'left running: {left}')
 
 
+def limited(names):
+    """The code of a fifo_lock.py with these limits at 1 s."""
+    return f'import sys; sys.path.insert(0, {str(PLATFORM)!r}); import fifo_lock; fifo_lock.{names} = 1; ' \
+           'sys.exit(fifo_lock.main(sys.argv[1:]))'
+
+
 class FifoLock(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.addCleanup(leaves_no_process, self, self.tmp.name)
         self.dir = Path(self.tmp.name)
-        # A command fifo_lock.py run starts (a gpu block's suites) has LOCK_HELD_<name>; these runs must queue. Under the
-        # gate runner they inherit its AAC_LOCK_FIRST.
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith('LOCK_HELD_') and k != fifo_lock.FIRST_ENV}
+        # A command fifo_lock.py run starts (a gpu block's suites) has LOCK_HELD_<name>; these runs must queue.
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith('LOCK_HELD_')}
         self.env.update(AAC_LOCK_DIR=self.tmp.name, AAC_LOCK='gpu')
 
     def start(self, *argv):
@@ -135,20 +144,43 @@ class FifoLock(unittest.TestCase):
         self.assertEqual(self.labels('gate'), [])
         self.assertFalse(ticket.exists())
 
-    def test_a_stopped_yielding_run_kills_a_command_that_ignores_sigterm_and_then_leaves(self):
+    def test_a_stopped_run_kills_a_command_that_ignores_sigterm_and_then_leaves(self):
         command = ['bash', '-c', 'trap "" TERM; echo $$ > "$0/child"; while :; do sleep 0.05; done', self.tmp.name]
-        quick = f'import sys; sys.path.insert(0, {str(PLATFORM)!r}); import fifo_lock; fifo_lock.STOP_S = 1; ' \
-                'sys.exit(fifo_lock.main(sys.argv[1:]))'
-        wrapper = subprocess.Popen([sys.executable, '-I', '-c', quick, 'run', '--yield', 'gpu', 'devconsole:x', *command],
-                                   env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        self.addCleanup(lambda: (wrapper.kill(), wrapper.wait()))
-        until(lambda: (self.dir / 'child').is_file() and (self.dir / 'child').read_text(encoding='utf-8').strip())
-        child = int((self.dir / 'child').read_text(encoding='utf-8'))
-        self.addCleanup(lambda: subprocess.run(['kill', '-KILL', f'-{child}'], stderr=subprocess.DEVNULL))
+        for option in (['--yield'], []):
+            with self.subTest(option=option):
+                (self.dir / 'child').unlink(missing_ok=True)
+                wrapper = subprocess.Popen([sys.executable, '-I', '-c', limited('STOP_S = fifo_lock.CLEANUP_S'), 'run',
+                                            *option, 'gpu', 'devconsole:x', *command],
+                                           env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                self.addCleanup(lambda wrapper=wrapper: (wrapper.kill(), wrapper.wait()))
+                until(lambda: (self.dir / 'child').is_file() and (self.dir / 'child').read_text(encoding='utf-8').strip())
+                child = (self.dir / 'child').read_text(encoding='utf-8').strip()
+                self.addCleanup(lambda child=child: subprocess.run(['kill', '-KILL', child], stderr=subprocess.DEVNULL))
+                wrapper.send_signal(signal.SIGTERM)
+                self.assertEqual(wrapper.wait(20), 128 + signal.SIGTERM)
+                self.assertRaises(ProcessLookupError, os.kill, int(child), 0)
+                self.assertEqual(self.labels(), [])
+
+    def test_a_stopped_run_lets_a_command_without_yield_finish_its_cleanup(self):
+        command = ['bash', '-c', 'trap "sleep 3; touch \\"$0/restored\\"; exit" TERM; touch "$0/up"; '
+                                 'while :; do sleep 0.05; done', self.tmp.name]
+        wrapper = subprocess.Popen([sys.executable, '-I', '-c', limited('STOP_S'), 'run', 'gpu', 'e2e', *command],
+                                   env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        self.addCleanup(self.end, wrapper)
+        until(lambda: (self.dir / 'up').is_file())
         wrapper.send_signal(signal.SIGTERM)
         self.assertEqual(wrapper.wait(20), 128 + signal.SIGTERM)
-        self.assertRaises(ProcessLookupError, os.kill, child, 0)
-        self.assertEqual(self.labels(), [])
+        self.assertTrue((self.dir / 'restored').is_file())
+
+    def test_a_first_ticket_goes_ahead_of_all_who_wait_for_a_lock_nobody_holds(self):
+        # Every run waits while the load is high.
+        folder = self.dir / 'gate.queue'
+        for label in ('a', 'b'):
+            self.addCleanup(fifo_lock.leave, fifo_lock.enter(folder, label, False))
+        with mock.patch.dict(os.environ, {fifo_lock.FIRST_ENV: 'gate'}):
+            for label in ('first', 'second'):
+                self.addCleanup(fifo_lock.leave, fifo_lock.enter(folder, label, False))
+        self.assertEqual([label for label, _ in self.labels('gate')], ['first', 'second', 'a', 'b'])
 
 
 class CheckoutLock(unittest.TestCase):
@@ -169,7 +201,7 @@ with gate.checkout_lock(repo, profile):
         self.addCleanup(self.tmp.cleanup)
         self.repo = Path(self.tmp.name).resolve()
         self.locks = self.repo / '.local/cache'
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith('LOCK_HELD_') and k != fifo_lock.FIRST_ENV}
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith('LOCK_HELD_')}
 
     def start(self, profile, name):
         proc = subprocess.Popen([sys.executable, '-I', '-c', self.RUN, str(self.repo), profile, name], env=self.env,

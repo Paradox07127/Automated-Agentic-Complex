@@ -29,7 +29,10 @@ SHARED = {'runner-win': 3}
 LOAD_MAX = os.cpu_count()
 ADMIT_S = 30
 POLL_S = 1
+# Seconds a stopped command has before it is killed. Without --yield it may have programs of its own to end and settings
+# to restore, which a kill would leave: tools/dev/live_e2e needs up to 2 minutes when the app hangs.
 STOP_S = 30
+CLEANUP_S = 300
 TICKET = re.compile(r'\d{20}-\d+')
 FIRST_ENV = 'AAC_LOCK_FIRST'
 # {ticket path: the open file that holds its flock} of this process's tickets.
@@ -213,7 +216,8 @@ def enter(folder, label, yields, shared=False):
             behind = next((n for n, t in enumerate(tickets)
                            if n > wall and not t['holding'] and not t.get('first')), None)
             if behind is not None:
-                ahead, after = (int(tickets[n]['ticket'].split('-')[0]) for n in (behind - 1, behind))
+                # Nobody may hold a lock the load keeps back: then it goes ahead of the whole queue.
+                ahead, after = (int(t['ticket'].split('-')[0]) for t in ([{'ticket': '0'}] + tickets)[behind:behind + 2])
                 stamp = ahead + 1 if after - ahead > 1 else stamp
         path = folder / f'{stamp:020d}-{os.getpid()}'
         partial = folder / f'.{path.name}'
@@ -327,9 +331,9 @@ def run(name, label, argv, yields, shared=False):
         else:
             child.send_signal(signum)
         try:
-            child.wait(STOP_S)
+            child.wait(STOP_S if yields else CLEANUP_S)
         except subprocess.TimeoutExpired:
-            pass
+            child.kill()
         reap(child)
         child.wait()
         state['child'] = None
