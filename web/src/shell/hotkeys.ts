@@ -1,16 +1,16 @@
 // The hot keys outside the settings page: each one's config.json name and its text, by row id.
 import { useMemo } from 'react';
 import { SETTINGS } from '../../../protocol/settings/settings.generated.mts';
-import { hotkeyText, shellPlatform } from '../bridge/platformText';
+import { defaultHotkey, hotkeyText } from '../bridge/platformText';
 import { useQuery } from '@tanstack/react-query';
 import { SAVED_QUERY } from '../data/settings';
 
 const ROWS = SETTINGS.filter((s) => s.kind === 'hotkey' || s.id === 'hk_figure');
-export type HotkeyNames = Readonly<Record<string, string>>;
+type HotkeyNames = Readonly<Record<string, string>>;
 
 /** Each row's default on this system. */
 const defaultHotkeys = (): HotkeyNames =>
-  Object.fromEntries(ROWS.map((s) => [s.id, (shellPlatform() === 'windows' ? s.windowsDefault : undefined) ?? String(s.default)]));
+  Object.fromEntries(ROWS.map((s) => [s.id, defaultHotkey(s)]));
 
 /** '' for a key the user cleared; the defaults until the settings are read. */
 export function useHotkeyNames(): HotkeyNames {

@@ -95,7 +95,6 @@
     "inputLabel": "命令",
     "loading": "正在加载",
     "loadingIndex": "正在加载任务、记忆与交付记录…",
-    "empty": "未找到匹配结果",
     "missing": "部分数据源暂未加载（{{sources}}），相应分类未纳入搜索",
     "found_other": "找到 {{count}} 项",
     "hit": {

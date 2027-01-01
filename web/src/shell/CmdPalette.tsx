@@ -234,7 +234,7 @@ export function CmdPalette({ routes, onClose, onFlip }: { routes: PageRoute[]; o
           role="combobox"
           aria-expanded="true"
           aria-controls="ef-cmd-list"
-          aria-activedescendant={hits.length ? optionId(sel) : undefined}
+          aria-activedescendant={optionId(sel)}
           onChange={(e) => {
             setQuery(e.target.value);
             setSelKey(null);
@@ -245,7 +245,6 @@ export function CmdPalette({ routes, onClose, onFlip }: { routes: PageRoute[]; o
       </label>
       <div ref={list} className={styles.list} role="listbox" id="ef-cmd-list">
         {searching && (tasks.isLoading || memory.isLoading || topics.isLoading) && <p className={styles.empty}><Spinner label={t('palette.loading')} /> {t('palette.loadingIndex')}</p>}
-        {hits.length === 0 && <Empty inline title={t('palette.empty')} />}
         {hits.map((h, i) => (
           <Fragment key={h.key}>
             {h.group !== hits[i - 1]?.group && (

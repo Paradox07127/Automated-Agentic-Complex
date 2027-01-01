@@ -346,7 +346,6 @@
 
 /* A path bar without tabs: the empty centre column takes neither room nor a second gap, so the path ends 12 px before the tools. */
 .top[data-look='path']:has(.plate:empty) {
-  grid-template-columns: minmax(0, 1fr) 0 auto;
   column-gap: 0;
 }
 

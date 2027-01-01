@@ -8,7 +8,7 @@ import { findRoute } from './registry';
 /** Pages without a clip, or whose clip finds none of its nodes, fade with missionOut's timing. */
 const FADE = gameClips.missionOut;
 
-export interface PageExitProps {
+interface PageExitProps {
   /** Route id of the location; a change of search params alone keeps it. */
   id: string;
   /** The page's own ground starts at the window's top edge, under the top. */

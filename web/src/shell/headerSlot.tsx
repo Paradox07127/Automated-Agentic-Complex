@@ -27,7 +27,7 @@ interface UpLevel {
 }
 
 /** What the open page put on the top; the last one registered counts. */
-export interface PageTop {
+interface PageTop {
   /** `'none'`: the page has no level above it and 主页 is not one either: no back key, and Esc stays. */
   up: UpLevel | 'none' | null;
   title: readonly string[] | null;
@@ -50,7 +50,7 @@ function enter<T>(list: T[], item: T) {
   };
 }
 
-export interface PageHeaderSlotProps {
+interface PageHeaderSlotProps {
   /** Page tabs right after the title. */
   tabs?: ReactNode;
   /** Status readouts at the header's right end. */
@@ -86,11 +86,8 @@ export function PageHeaderSlot({ tabs, right, action, up, title, themed }: PageH
     if (!inShell || (upLabel == null && !none)) return;
     return enter(ups, upLabel == null ? 'none' : { label: upLabel, go: () => go.current?.() });
   }, [inShell, upLabel, none]);
-  const titleKey = title ? JSON.stringify(title) : null;
-  useLayoutEffect(() => {
-    if (!inShell || titleKey == null) return;
-    return enter(titles, JSON.parse(titleKey) as string[]);
-  }, [inShell, titleKey]);
+  // A page passes a new list on each render: only other words enter it again.
+  useLayoutEffect(() => (inShell && title ? enter(titles, title) : undefined), [inShell, title && JSON.stringify(title)]);
   useLayoutEffect(() => (inShell && themed ? enter(themeds, true) : undefined), [inShell, themed]);
   return (
     <>

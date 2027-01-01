@@ -33,8 +33,8 @@ export type PaletteRun =
   /** Opens the card table. */
   | { kind: 'play' }
   | { kind: 'desktop'; op: 'look' | 'quickInput' | 'stopSpeech' }
-  /** Its plug-in is off: shown disabled with the reason, sends nothing. */
-  | { kind: 'off'; reason: string }
+  /** Cannot be used: shown disabled, its hint says why. */
+  | { kind: 'off' }
   | { kind: 'quiet' }
   | { kind: 'quietEnd' }
   | { kind: 'recheck' }
@@ -48,7 +48,7 @@ export type PaletteRun =
   /** Opens the embedded Endfield Codex & System Notice modal, optionally jumping to a specific tab/entry/guide. */
   | { kind: 'codex'; detail?: CodexOpenDetail }
   /** A user plug-in's action, the query's words after its name as its typed line. */
-  | { kind: 'pluginAction'; plugin: string; action: string; name: string; inputs: readonly ActionInput[]; text: string };
+  | { kind: 'pluginAction'; plugin: string; action: string; inputs: readonly ActionInput[]; text: string };
 
 export interface PaletteItem {
   key: string;
@@ -75,7 +75,7 @@ export const ONBOARDING_ROW: NavTarget = { page: 'settings', group: 'about', ite
 const desktop = (op: Extract<PaletteRun, { kind: 'desktop' }>['op'], hint: string) => ({ hint, run: { kind: 'desktop' as const, op } });
 
 /** An action that cannot be used: listed, disabled with its reason. */
-const closed = (reason: string) => ({ hint: reason, run: { kind: 'off' as const, reason } });
+const closed = (reason: string) => ({ hint: reason, run: { kind: 'off' as const } });
 
 /** `ok` unless `b` keeps it from use, else closed with its reason. */
 const blocked = <T,>(b: Blocked | undefined, ok: () => T) => (b ? closed(b.reason) : ok());
@@ -206,7 +206,7 @@ export function paletteItems(
           ? closed(t('userPlugins:quick.needSelection'))
           : a.inputs.includes('typed') && !typed
             ? closed(t('userPlugins:quick.needTyped', { name: a.label }))
-            : { hint: a.hint, run: { kind: 'pluginAction' as const, plugin: a.plugin, action: a.action, name: a.label, inputs: a.inputs, text: typed } }),
+            : { hint: a.hint, run: { kind: 'pluginAction' as const, plugin: a.plugin, action: a.action, inputs: a.inputs, text: typed } }),
     }));
   // Each user plug-in's details on the features canvas, after its actions.
   const detailGroup = t('common:nav.features');

@@ -95,7 +95,6 @@
     "inputLabel": "コマンド",
     "loading": "読み込み中",
     "loadingIndex": "タスク・記憶・納品記録を読み込み中…",
-    "empty": "一致する結果はありません",
     "missing": "一部のデータを読み込めていません（{{sources}}）。該当する分類は検索対象外です",
     "found_other": "{{count}} 件見つかりました",
     "hit": {

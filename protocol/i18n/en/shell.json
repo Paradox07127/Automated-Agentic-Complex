@@ -95,7 +95,6 @@
     "inputLabel": "Command",
     "loading": "Loading",
     "loadingIndex": "Loading tasks, memory and deliveries…",
-    "empty": "No matches",
     "missing": "Some sources haven’t loaded ({{sources}}), so those categories aren’t searched",
     "found_one": "Found {{count}} item",
     "found_other": "Found {{count}} items",

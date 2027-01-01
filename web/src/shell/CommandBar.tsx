@@ -19,7 +19,7 @@ const PAGE_TABS = '[data-page-tabs] [role="tab"]:not(:disabled, [hidden] *, [dat
 /** The pages the page list says a line about, and its search row. */
 type UseId = 'search' | 'home' | 'overview' | 'character' | 'dance' | 'chat' | 'memory' | 'tasks' | 'features' | 'inbox' | 'settings' | 'diag';
 
-export interface CommandBarProps {
+interface CommandBarProps {
   routes: PageRoute[];
   activeId: string | undefined;
   /** The open page's name; the button that lists every page carries it. */

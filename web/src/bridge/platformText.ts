@@ -1,5 +1,6 @@
 // Keys, paths and notes that differ by the shell's platform. A sentence that differs has a `<key>Windows` beside it in protocol/i18n.
 import type { BarDoing } from '../../../protocol/ui-bridge/collaboration.mts';
+import type { Setting } from '../../../protocol/settings/settings.generated.mts';
 import { hotkeyLabel, pressName, windowsKeys } from '../../../protocol/ui-bridge/hotkey.mts';
 import i18next from '../i18n';
 import type { AgenticComplexBridge } from './protocol';
@@ -19,6 +20,11 @@ export function keyText(text: string, platform: ShellPlatform = shellPlatform())
 /** `hotkeyLabel` on this system, in the display language. */
 export function hotkeyText(name: string, platform: ShellPlatform = shellPlatform()): string {
   return hotkeyLabel(name, platform, i18next.t('appCommon:hotkey.right'));
+}
+
+/** A hot key's own key on this system. */
+export function defaultHotkey(s: Pick<Setting, 'default' | 'windowsDefault'>, platform: ShellPlatform = shellPlatform()): string {
+  return (platform === 'windows' ? s.windowsDefault : undefined) ?? String(s.default);
 }
 
 /** Whether `e` presses the hot key `name` (config.json's); '' is no key. */
