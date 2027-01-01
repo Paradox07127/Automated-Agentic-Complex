@@ -6,8 +6,9 @@
 # --yield: <command> is stopped whenever a run without --yield queues behind it and starts again once that one is done.
 set -u
 here=$(dirname "$0")
+yield=
 if [ "${1:-}" = --yield ]; then
   shift
-  exec python3 -I "$here/fifo_lock.py" run --yield "${AAC_LOCK:-gpu}" "$@"
+  yield=--yield
 fi
-exec python3 -I "$here/fifo_lock.py" run "${AAC_LOCK:-gpu}" "$@"
+exec python3 -I "$here/fifo_lock.py" run $yield "${AAC_LOCK:-gpu}" "$@"

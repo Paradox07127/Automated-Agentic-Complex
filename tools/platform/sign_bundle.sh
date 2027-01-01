@@ -56,13 +56,22 @@ depth() { awk -F/ '{print NF "\t" $0}'; }
 skip=()
 [ -n "$app" ] && skip+=("$app/Contents/MacOS/$(main_exe "$app")")
 targets=()
+# Files, not < <(find …): bash ignores the exit code of that, and would sign a part and report success.
+lists=$(mktemp -d)
+trap 'rm -rf "$lists"' EXIT
+find "$root" -path "$components" -prune -o -type d \( -name '*.app' -o -name '*.bundle' -o -name '*.framework' -o -name '*.plugin' -o -name '*.appex' -o -name '*.xpc' \) -print0 > "$lists/bundles"
+find "$root" -path "$components" -prune -o -type f -print0 > "$lists/files"
 while IFS= read -r -d '' dir; do
     targets+=("$dir")
     exe=$(main_exe "$dir"); [ -n "$exe" ] && skip+=("$dir/Contents/MacOS/$exe")
-done < <(find "$root" -path "$components" -prune -o -type d \( -name '*.app' -o -name '*.bundle' -o -name '*.framework' -o -name '*.plugin' -o -name '*.appex' -o -name '*.xpc' \) -print0)
+done < "$lists/bundles"
 while IFS= read -r -d '' f; do
-    case "$(file -b "$f")" in *Mach-O*) targets+=("$f");; esac
-done < <(find "$root" -path "$components" -prune -o -type f -print0)
+    # file exits 0 for a file it cannot open.
+    [ -r "$f" ] || { echo "cannot read $f" >&2; exit 1; }
+    kind=$(file -b "$f")
+    case $kind in *Mach-O*) targets+=("$f");; esac
+done < "$lists/files"
+printf '%s\n' "${targets[@]-}" | depth | sort -t$'\t' -k1,1nr > "$lists/targets"
 
 count=0
 while IFS=$'\t' read -r _ path; do
@@ -70,7 +79,7 @@ while IFS=$'\t' read -r _ path; do
     for s in "${skip[@]-}"; do [ "$path" = "$s" ] && continue 2; done
     sign "$path"
     count=$((count + 1))
-done < <(printf '%s\n' "${targets[@]-}" | depth | sort -t$'\t' -k1,1nr)
+done < "$lists/targets"
 
 if [ -z "$app" ]; then
     echo "signed $count items in $root"

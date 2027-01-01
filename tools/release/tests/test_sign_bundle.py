@@ -147,6 +147,21 @@ if args[0] == "-d":
         verify = subprocess.run(["codesign", "--verify", "--strict", "--deep", str(app)], capture_output=True, text=True, encoding="utf-8", errors="replace")
         self.assertEqual(verify.returncode, 0, verify.stderr)
 
+    def test_a_payload_it_cannot_read_whole_is_an_error(self):
+        folder, file = self.root / "folder", self.root / "file"
+        for payload in (folder, file):
+            self.macho(payload / "bin/tool")
+            self.macho(payload / "lib/library.dylib")
+        for closed in (folder / "lib", file / "lib/library.dylib"):
+            closed.chmod(0)
+            self.addCleanup(closed.chmod, 0o755)
+        for root in (folder, file, self.root / "missing"):
+            with self.subTest(root=root.name):
+                result = subprocess.run([str(SCRIPT), "--payload", str(root)], env=self.env, capture_output=True,
+                                        encoding="utf-8")
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertNotIn("signed", result.stdout)
+
     def test_entitlements_lint_and_never_request_get_task_allow(self):
         files = sorted(ENTITLEMENTS.glob("*.plist"))
         for path in files:
