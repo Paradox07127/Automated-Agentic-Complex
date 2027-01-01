@@ -41,10 +41,10 @@ class OneBot(Pilot):
     def __init__(self, bot, key, *, say, busy, gone):
         """say(text): she says what answers nothing, at once or as a card. busy() -> whether she talks. gone(pilot): the framework
         closed the connection."""
-        super().__init__(bot["name"])
+        super().__init__(bot["name"], bot)
         self._url, self._key, self._user = bot["url"], key, bot["user_id"] or USER_ID
         self._say, self._busy, self._gone = say, busy, gone
-        self._ws, self._cv = None, threading.Condition()
+        self._ws, self._cv = None, threading.Condition(self._lock)
         self._events, self._own = [], []  # to send; (what it said of its own accord, when)
         self._turn = None  # the turn that takes its messages
         self._asked = self._last = 0.0  # when the user's words went out, and when its last message came, 0.0 before the first
@@ -102,6 +102,9 @@ class OneBot(Pilot):
             return True
 
     def left(self):
+        super().left()
+        with self._cv:
+            self._events.clear()
         threading.Thread(target=self._ws.close, daemon=True).start()  # it waits for the framework
 
     def _event(self, **event):

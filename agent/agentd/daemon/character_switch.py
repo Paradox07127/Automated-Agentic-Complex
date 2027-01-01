@@ -172,7 +172,7 @@ class CharacterSwitchMixin:
                  ("character agent switch", lambda: self.character_agent.restart_lines()),
                  ("motion chooser", lambda: self._use_motion(key, chooser, reactions)),
                  ("feed replay", self.registry.feed_again),
-                 ("ending a program's hold", self.outside.release),
+                 ("ending a program's hold", self.let_go),
                  ("telling programs", lambda: self.outside.publish("character", id=cid)))
         for name, step in steps:
             try:
@@ -213,8 +213,9 @@ class CharacterSwitchMixin:
 
     def _held_or_not(self):
         """Whether a program holds her takes her sessions' news from her or gives it back."""
-        if self.boarded is not None and self.outside.holder is not self.boarded:
-            self._alight()
+        with self._switch_lock:
+            if self.boarded is not None and self.outside.holder is not self.boarded:
+                self._alight()
         self.registry.feed_again()
         self.spatial.wake()
 
@@ -238,7 +239,7 @@ class CharacterSwitchMixin:
             self._cut("hide")
         if hiding:
             self.cut_recording()
-            self.outside.release()
             self._withdraw_screen("hidden")
             self._leave_table("hidden")
+            self.let_go()  # last: it waits while a character switch runs
         return dict(self.avatar)

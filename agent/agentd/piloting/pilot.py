@@ -1,17 +1,15 @@
 """An outside program that drives her: it hears what the user says to her and answers in her place."""
 import hashlib
 import hmac
-import logging
 import queue
 import secrets
 import threading
 
 from character_agent.harness.transport import HarnessError
 from character_agent.presentation import PreparedReply
-from fsutil import atomic_write_json
-from infra.set_aside import load_json
+from piloting.bots import service
+from piloting.saved import Saved
 
-LOG = logging.getLogger(__name__)
 STOP_POLL = 0.05  # seconds
 _DONE = object()
 
@@ -21,16 +19,35 @@ def quoting(quote, text):
     return "".join(f"> {line}\n" for line in quote.splitlines()) + "\n" + text if quote else text
 
 
+class _Turn:
+    """What the program answers to one message of the user's."""
+
+    def __init__(self):
+        self.pieces = queue.Queue()
+        self.state = "open"  # "ended" once its end is among the pieces, "left" when the program stopped driving her before that
+
+
 class Pilot:
-    """ask() and cut() run under the daemon's locks: they only hand on what they are given."""
+    """ask(), cut() and left() run under locks: they only hand on what they are given."""
 
     whole = False  # a piece of its answer is a message of its own, said at once however short
 
-    def __init__(self, name):
-        self.name = name
+    def __init__(self, name, bot=None):
+        """bot: what is saved of the user's bot, with its id; None for a program that came by itself."""
+        self.name, self.bot = name, bot
         self.topic = None  # the conversation it answers in
-        self._turns = {}  # turn id -> the queue of its answer
+        self._lock = threading.RLock()
+        self._turns = {}  # turn id -> its _Turn, from when it is accepted until it is over or the program drives her no more
         self._cut = (None, None)  # the last turn the user cut, and what they had heard of it
+
+    @property
+    def talk(self):
+        """Whose talk with the user its topic holds: a program is known by its name, a bot by its id while it is the same service."""
+        return f"program {self.name}" if self.bot is None else f"bot {self.bot['id']} {service(self.bot)}"
+
+    def connected(self):
+        """Whether it still hears what it is told."""
+        return True
 
     def ask(self, turn, text, source, quote):
         raise NotImplementedError
@@ -42,7 +59,17 @@ class Pilot:
         """It drives her now."""
 
     def left(self):
-        """It drives her no more."""
+        """It drives her no more: what it has not answered to its end stays so, and what it was not yet sent it does not get."""
+        with self._lock:
+            for turn in self._turns.values():
+                if turn.state == "open":
+                    turn.state = "left"
+            self._turns.clear()
+
+    def expect(self, turn):
+        """The user's message of that turn is for it."""
+        with self._lock:
+            self._turns[turn] = _Turn()
 
     def over(self, turn):
         """Whether the answer to that turn has ended without the program saying so. Asked while nothing comes."""
@@ -53,25 +80,30 @@ class Pilot:
         self.reply(turn, error)
 
     def reply(self, turn, text=None):
-        """The next piece of its answer, None for its end. Whether that turn still waits for one."""
-        pieces = self._turns.get(turn)
-        if pieces is not None:
-            pieces.put(_DONE if text is None else text)
-        return pieces is not None
+        """The next piece of its answer, None for its end. Whether that turn still waited for one."""
+        with self._lock:
+            asked = self._turns.get(turn)
+            if asked is None or asked.state != "open":
+                return False
+            asked.pieces.put(_DONE if text is None else text)
+            if text is None or isinstance(text, Exception):
+                asked.state = "ended"
+            return True
 
     def answer(self, line):
         """Runs as a line's prepare: gives its reply piece by piece as the program writes it."""
-        pieces, said = queue.Queue(), []
-        self._turns[line.line_id] = pieces
+        quoted, said, stale = line.trace.get("reply_to") or {}, [], line.stale()
+        with self._lock:
+            turn = self._turns.get(line.line_id)
+            if turn is not None and not stale:
+                self.ask(line.line_id, line.text, line.source, quoted.get("text") if quoted.get("kind") == "turn" else None)
         try:
-            quoted = line.trace.get("reply_to") or {}
-            self.ask(line.line_id, line.text, line.source, quoted.get("text") if quoted.get("kind") == "turn" else None)
             while not line.stale():
+                if turn is None or turn.state == "left":
+                    raise HarnessError("pilot_left")
                 try:
-                    piece = pieces.get(timeout=STOP_POLL)
+                    piece = turn.pieces.get(timeout=STOP_POLL)
                 except queue.Empty:
-                    if line.daemon.boarded is not self:
-                        raise HarnessError("pilot_left") from None
                     if self.over(line.line_id):
                         break
                     continue
@@ -85,7 +117,7 @@ class Pilot:
                     line.answer.pause()
             return PreparedReply("".join(said))
         finally:
-            del self._turns[line.line_id]
+            self._turns.pop(line.line_id, None)
 
     def was_cut(self, turn, heard):
         if self._cut != (turn, heard):
@@ -93,32 +125,25 @@ class Pilot:
             self.cut(turn, heard)
 
 
-class AllowedPilots:
-    """The programs that may drive her without asking the user again, each by a key of its own."""
-
-    def __init__(self, path):
-        self.path, self._lock = path, threading.Lock()
-        self._keys = load_json(path, LOG)[0] or {}  # name -> sha256 of the key
+class AllowedPilots(Saved):
+    """The programs that may drive her without asking the user again, each by a key of its own: name -> sha256 of the key"""
 
     def names(self):
-        return sorted(self._keys)
+        return sorted(self._all())
 
     def fits(self, name, key):
-        kept = self._keys.get(name)
+        kept = self._all().get(name)
         return kept is not None and hmac.compare_digest(kept, _digest(key))
 
     def allow(self, name):
         key = secrets.token_urlsafe(24)
-        self._save({**self._keys, name: _digest(key)})
+        with self._lock:
+            self._write({**self._all(), name: _digest(key)})
         return key
 
     def forget(self, name):
-        self._save({kept: key for kept, key in self._keys.items() if kept != name})
-
-    def _save(self, keys):
         with self._lock:
-            atomic_write_json(self.path, keys)
-            self._keys = keys
+            self._write({kept: key for kept, key in self._all().items() if kept != name})
 
 
 def _digest(key):

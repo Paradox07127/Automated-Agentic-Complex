@@ -933,6 +933,11 @@ class CharacterAgentController:
     def cancel_conversation(self, conversation_id, run_id, generation):
         with self.server._turn_lock:
             asked = {'run_id': run_id, 'generation': generation, 'conversation_id': conversation_id}
+            piloted = next((line for line in tuple(self.server._live_lines) if line.pilot is not None and line.line_id == run_id
+                            and line.generation == generation and line.conversation_id == conversation_id), None)
+            if piloted is not None:  # a program answers it: no run of hers is stored
+                self.server.cancel_turn('client_cancel', line_id=run_id)
+                return 202, {'run_id': run_id, 'cancellation_requested': True}
             side = self._side_runtime(run_id)
             if side is not None:
                 self._user_stop(side, **asked)

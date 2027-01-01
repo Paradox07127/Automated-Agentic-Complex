@@ -236,6 +236,12 @@ def run(args, secret_store, stages, errors):
     def stop(*_):
         asked.set()
         waker.send(b"\0")  # the byte of set_wakeup_fd can be read before this runs
+
+    def close():
+        try:
+            server.shut_programs_out()
+        finally:
+            server.shutdown_cleanly()
     signal.set_wakeup_fd(waker.fileno())
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
@@ -249,7 +255,7 @@ def run(args, secret_store, stages, errors):
     def let_agents_in(on, turned_off=True):
         # A null integration_token tells the program outside agents run that 外部智能体接入 is off.
         if not on:  # before the file, which a full disk refuses
-            server.outside.end()
+            server.shut_programs_out()
             for card in server.broker.pending():
                 if card["session_id"] == INTEGRATION:
                     server.broker.cancel_session(card["source"], INTEGRATION)
@@ -296,7 +302,7 @@ def run(args, secret_store, stages, errors):
             woken.recv(1)  # no wait for a thread or an event: on Windows a signal does not end one
             if asked.is_set():
                 asked.clear()
-                threading.Thread(target=server.shutdown_cleanly).start()  # it waits for serve() to return, which ends this loop
+                threading.Thread(target=close).start()  # it waits for serve() to return, which ends this loop
     except KeyboardInterrupt:
         pass
     finally:

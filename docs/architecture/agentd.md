@@ -25,7 +25,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 | `character/` | 行为 tick（`behavior`）、她的心情（`mood`）、她和用户最近一起做了什么（`together`）、此刻能不能说、响、看屏幕（`moment`，各处都问它）、某一类话现在能不能说（`gate`）、她主动说的一切（`thoughts`，智能体会话和重复的事由 `signals` 告诉它）、她看「一起看」的窗口（`viewer`：外壳每秒报一张 128×72 灰度图，它决定何时要字幕、何时要一张四格图去问模型，并记下看到的，供表情、开口和对话用；只在内存里）、互动档位（`interactions`）、给外壳的编号事件（`feed`）、给外部程序的事件和控制（`outside`）、角色绑定和动作图、mod 设置路由 |
 | `voice/` | C2 语音转发（`speech`）、按分句切回复（`clauses`）、声音来源、语音测试 |
 | `components/` | 可下载组件：目录（`index`）、已装组件的存放处与安装任务（`store`）；路由在 `api/components.py` |
-| `piloting/` | 代替她回答用户的外部程序：共同的接口和被允许的程序（`pilot`）、用户添加的机器人（`bots`）、两种机器人的客户端（`onebot` 主动连框架的 OneBot v11 反向 WebSocket，`chat_api` 用 OpenAI 兼容接口）；路由在 `api/pilots.py`，自己写的程序走 `api/integration.py` 的 WebSocket |
+| `piloting/` | 代替她回答用户的外部程序：共同的接口和被允许的程序（`pilot`）、用户添加的机器人（`bots`）、两种机器人的客户端（`onebot` 主动连框架的 OneBot v11 反向 WebSocket，`chat_api` 用 OpenAI 兼容接口）；路由在 `api/pilots.py`，自己写的程序走 `api/integration.py` 的 WebSocket。`daemon/piloting.py` 记着谁在驱动她（`boarded`）、哪个机器人正在连接（`boarding`），两者只在切换锁里改；消息、回答、台词和停止都比对这个对象本身，不比名字 |
 | `plugins/` | 用户自己的声明式插件：`plugin.json` 检查与 agentd 由它推出的字段（`manifest`）、已装的插件包及其开关、设置和导入暂存（`store`）、把一个动作当作她的一句来跑（`actions`）；路由在 `api/plugins.py`。内置插件的开关在 `infra/plugins.py` |
 | `models/` | ChatGPT 登录（`model_auth`）、模型设置（`model_backends`）、用量与费用（`usage`）、能力快照（`capabilities`） |
 | `motion/` | 动作目录、生成与导入（含 ZIP 导入）、动作设置、`/motion*` 路由和选段器（`chooser.py`） |

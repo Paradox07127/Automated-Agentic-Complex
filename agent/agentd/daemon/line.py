@@ -86,12 +86,12 @@ class Line(threading.Event):
     """One line she says, from what asks for it to its end. Set: it was cut."""
 
     def __init__(self, daemon, line_id=None, generation=0, source="text", text="", *, side=False, scripted=None, plain=None, written=None,
-                 material=None, recheck=None, why=None, on_voiced=None, emotion=None, recorded=None, apart=False):
+                 material=None, recheck=None, why=None, on_voiced=None, emotion=None, recorded=None, apart=None):
         """scripted: its whole words, which no model writes, said with emotion. recorded: the event of RecordedMixin.recorded_line
         that gave them: her voice engine does not speak them, their recording plays. plain: the line tells a result, and says this where no model can.
         written: what her model has written for a plain line already, markers and all.
         material: observed text for its live context only; history never keeps it. recheck() -> whether it may still be said.
-        why: what a line of her own comes from, for the log and the pages. apart: the program that drives her has her say it, so it is
+        why: what a line of her own comes from, for the log and the pages. apart: the Pilot that drives her and has her say it, so it is
         kept as that program's talk and is no part of her memory."""
         super().__init__()
         self.daemon, self.line_id, self.generation, self.source, self.text = daemon, line_id, generation, source, text

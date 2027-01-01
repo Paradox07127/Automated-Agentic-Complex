@@ -14,6 +14,9 @@ type Bot = PilotsResponse['bots'][number];
 type Kind = Bot['kind'];
 const EXAMPLE: Record<Kind, string> = { onebot: 'ws://127.0.0.1:6199/ws', chat: 'http://127.0.0.1:8642/v1' };
 
+/** Whom a saved key was given to: agentd removes it when this changes (piloting/bots.py, service). */
+const service = (kind: Kind, url: string) => (URL.canParse(url) ? `${kind} ${new URL(url).protocol}${new URL(url).host}` : null);
+
 /** 外部智能体接入: the user's bots, the programs that may drive her unasked, and who drives her now. */
 export function PilotRows() {
   const { t } = useTranslation(['settingsGroups', 'common', 'surfaces']);
@@ -94,6 +97,7 @@ function BotDialog({ bot, onClose, onSaved }: { bot: Bot | null; onClose: () => 
   const [key, setKey] = useState('');
   const [model, setModel] = useState(bot?.model ?? '');
   const [user, setUser] = useState(bot?.user_id == null ? '' : String(bot.user_id));
+  const keyKept = bot?.has_key && service(kind, url) === service(bot.kind, bot.url);
   const save = useMutation({
     mutationFn: (body: BotSaveRequestRequest) => saveBot(body),
     onSuccess: (now) => {
@@ -122,7 +126,7 @@ function BotDialog({ bot, onClose, onSaved }: { bot: Bot | null; onClose: () => 
         <SRow id="bot-name" title={t('pilots.name')} control={<span className={styles.field}><Field label={t('pilots.name')} value={name} maxLength={40} onChange={setName} /></span>} />
         <SRow id="bot-url" title={t('pilots.url')} control={<span className={styles.field}><Field label={t('pilots.url')} value={url} placeholder={EXAMPLE[kind]} onChange={setUrl} /></span>} />
         <SRow id="bot-key" title={t('pilots.key')}
-          control={<span className={styles.field}><Field type="password" label={t('pilots.key')} value={key} placeholder={bot?.has_key ? t('pilots.keyKept') : undefined} onChange={setKey} /></span>} />
+          control={<span className={styles.field}><Field type="password" label={t('pilots.key')} value={key} placeholder={keyKept ? t('pilots.keyKept') : undefined} onChange={setKey} /></span>} />
         {kind === 'chat'
           ? <SRow id="bot-model" title={t('pilots.model')} tip={t('pilots.modelDesc')} control={<span className={styles.field}><Field label={t('pilots.model')} value={model} onChange={setModel} /></span>} />
           : <SRow id="bot-user" title={t('pilots.user')} tip={t('pilots.userDesc')} control={<span className={styles.field}><Field label={t('pilots.user')} inputMode="numeric" value={user} placeholder="1002" onChange={(typed) => setUser(typed.replace(/\D/g, '').slice(0, 15))} /></span>} />}

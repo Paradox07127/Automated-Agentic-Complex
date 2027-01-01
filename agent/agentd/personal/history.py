@@ -29,7 +29,7 @@ QUOTE = "quote:"  # + event id -> {"text", "app"}: what the user had selected
 OPENED_FOR = "opened-for:"  # + character id -> "<topic archived while active> <topic opened in its place>"
 SHOWED = "shown:"  # + event id -> what the button that sent user_text, which she wrote, showed of it
 EMOTE = "emote:"  # + event id -> the id of the emote whose meaning user_text is
-PILOTED = "pilot:"  # + topic -> ["name of the program the user talks to there", the topic they came from]
+PILOTED = "pilot:"  # + topic -> ["name of the program the user talks to there", the topic they came from, its Pilot.talk]
 TOOK_UP = "took-up:"  # + event id -> turn id of the message before, which her reply answers too
 QUOTED = f"(SELECT value FROM conversation_settings WHERE key = '{QUOTE}' || h.event_id)"
 TOKEN = re.compile("[\u3040-\u309f\u30a0-\u30ff\u30fc\u3400-\u9fff\uf900-\ufaff]+|[0-9a-z]+")
@@ -347,7 +347,7 @@ class Conversations:
         return ident
 
     def _pilot(self, ident):
-        """[the program's name, the topic the user came from] of a program's topic, or None."""
+        """[the program's name, the topic the user came from, whose talk it is] of a program's topic, or None."""
         row = self.db.execute("SELECT value FROM conversation_settings WHERE key=?", (PILOTED + ident,)).fetchone()
         return json.loads(row[0]) if row else None
 
@@ -356,31 +356,31 @@ class Conversations:
         with self.lock:
             return (self._pilot(ident) or [None])[0]
 
-    def open_pilots(self, name):
-        """Makes the topic of what the user and that program say to each other the active one, and notes the one to go back to."""
+    def open_pilots(self, name, talk):
+        """Makes the topic of that Pilot.talk the active one, named after the program when it is new, and notes the one to go back to."""
         with self.lock, self.db:
             character = self.character_id
             before = self._active(character)
             home = (self._pilot(before) or [None, before])[1]
             row = self.db.execute("SELECT c.id FROM conversations c JOIN conversation_settings s ON s.key=?||c.id WHERE c.character_id=?"
-                                  " AND NOT c.archived AND json_extract(s.value,'$[0]')=? ORDER BY c.created_at DESC LIMIT 1",
-                                  (PILOTED, character, name)).fetchone()
+                                  " AND NOT c.archived AND json_extract(s.value,'$[2]')=? ORDER BY c.created_at DESC LIMIT 1",
+                                  (PILOTED, character, talk)).fetchone()
             ident = row[0] if row else self._create(self.title(name), character)
             self.db.executemany("INSERT OR REPLACE INTO conversation_settings VALUES(?,?)",
-                                [('active:' + character, ident), (PILOTED + ident, json.dumps([name, home], ensure_ascii=False))])
+                                [('active:' + character, ident), (PILOTED + ident, json.dumps([name, home, talk], ensure_ascii=False))])
         return ident
 
     def go_home(self, ident):
-        """Leaves a program's topic for the one the user came from, when it is still the active one."""
+        """Leaves a program's topic for the one the user came from, when it is still the active one -> the topic they are in then, else None."""
         with self.lock, self.db:
             pilot = self._pilot(ident)
             row = self.db.execute("SELECT character_id FROM conversations WHERE id=?", (ident,)).fetchone()
             if pilot is None or row is None or self._selected(row[0]) != ident:
-                return
+                return None
             if self.db.execute("SELECT 1 FROM conversations WHERE id=? AND NOT archived", (pilot[1],)).fetchone():
                 self.db.execute("INSERT OR REPLACE INTO conversation_settings VALUES(?,?)", ('active:' + row[0], pilot[1]))
-            else:
-                self._create('新对话', row[0])
+                return pilot[1]
+            return self._create('新对话', row[0])
 
     @staticmethod
     def title(value):
@@ -443,14 +443,14 @@ class Conversations:
         return dict(rows)
 
     def unread_owners(self, copies):
-        """(Line id, displayed words) -> topic for unambiguous copies of her own lines only."""
+        """(Line id, displayed words) -> topic for unambiguous copies of lines only that answer nothing the user said."""
         if not copies:
             return {}
         with self.lock:
             rows = self.db.execute("SELECT h.turn_id, t.conversation_id, h.reply FROM history_turns h"
                                    " JOIN conversation_turns t USING(event_id)"
                                    " WHERE h.turn_id IN (SELECT value FROM json_each(?))"
-                                   " GROUP BY h.turn_id HAVING count(*)=1 AND h.source='proactive'",
+                                   f" GROUP BY h.turn_id HAVING count(*)=1 AND (h.source='proactive' OR h.source='{PILOT}' AND h.user_text='')",
                                    (json.dumps(list({ident for ident, _ in copies})),)).fetchall()
         # History trims the final text. The bubble keeps the spaces around the same words.
         owners = {(ident, reply): topic for ident, topic, reply in rows if reply}

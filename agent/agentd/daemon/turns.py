@@ -51,13 +51,14 @@ class TurnsMixin:
             return 409, {"error": "plugin_off", "plugin": "screen_reading"}
         if said.resume_run_id and not plugins.on("personal_agent"):
             return 409, {"error": "plugin_off", "plugin": "personal_agent"}
-        chat, pilot = None, self.pilot
+        chat, pilot = None, self.pilot_for(said)
         if command is None and pilot is not None:
-            if said.look or said.scope_id or said.quote or said.read_url or said.plugin or said.question or said.resume_run_id \
+            if said.look or said.scope_id or said.quote or said.read_url or said.plugin or said.resume_run_id \
                     or said.look_window and said.source != "voice":
                 return 409, {"error": "piloted"}
             said = replace(said, look_window=None)
-        elif command is None and self.history is not None and self.history.conversations.pilot_of(self._active_conversation()):
+        elif command is None and self.pilot is None and self.history is not None and (topic := self._active_conversation()) is not None \
+                and self.history.conversations.pilot_of(topic):
             return 409, {"error": "pilot_away"}
         elif command is None:
             if self.mouth is None:
@@ -126,7 +127,7 @@ class TurnsMixin:
                 return 409, {"error": "conversation_not_active"}
             if self.closing:
                 return 503, {"error": "shutting_down"}
-            if pilot is not self.pilot:
+            if pilot is not self.pilot_for(said):
                 return 409, {"error": "cancelled"}
             attachment = said.scope_id
             if said.remember and pilot is None and self._opens_files(chat):
@@ -167,6 +168,8 @@ class TurnsMixin:
                     self.answer_emote(said.emote)
                 line = Line(self, secrets.token_hex(6), generation, said.source, said.text, side=side)
                 line.pilot = pilot
+                if pilot is not None:
+                    pilot.expect(line.line_id)
                 line.quiet = self.spatial.dancing()
                 if not side:
                     self._line = self._user_line = line
@@ -261,7 +264,7 @@ class TurnsMixin:
         line, text = self._user_line, said.text
         trace = line.trace
         before = trace.get("unread")
-        if not before or trace.get("begun") or trace["turn_id"] in self._erased or not self._current(trace) \
+        if not before or line.pilot is not None or trace.get("begun") or trace["turn_id"] in self._erased or not self._current(trace) \
                 or trace["conversation_id"] != self.history.conversations.active \
                 or line.state != "failed" and (line.is_set() or line not in self._live_lines):
             return text, said.shown, None
@@ -357,7 +360,7 @@ class TurnsMixin:
 
     def start_line(self, line_id, text, recheck=None, reason=None, source="proactive", material=None, gift=None,
                    conversation_id=None, resume_run_id=None, scripted=None, on_voiced=None, plain=None, written=None, emotion=None,
-                   apart=False):
+                   apart=None):
         """Callers check busy() first. scripted: (its event, its words), which no model writes. The others: see Line. A line
         that tells a result (plain) is only written into its conversation when the moment is not for it, and leaves work under
         way alone."""
@@ -427,7 +430,7 @@ class TurnsMixin:
         line.glance_over = over
 
     def claim_line(self, line_id, text, recheck=None, reason=None, material=None, conversation_id=None,
-                   resume_run_id=None, on_voiced=None, scripted=None, plain=None, written=None, emotion=None, apart=False):
+                   resume_run_id=None, on_voiced=None, scripted=None, plain=None, written=None, emotion=None, apart=None):
         lane = self._line_lane()
         with self._switch_lock:
             if self._occupied() if plain is None else self._talking():

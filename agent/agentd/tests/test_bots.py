@@ -12,9 +12,14 @@ from websockets.sync.server import serve
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from daemon.line import Message  # noqa: E402
+from infra import plugins  # noqa: E402
+from infra.secrets import ModelError  # noqa: E402
 from piloting import onebot  # noqa: E402
+from piloting.bots import Bots  # noqa: E402
+from piloting.pilot import AllowedPilots  # noqa: E402
 import support  # noqa: E402
 from test_pilot import PilotCase  # noqa: E402
+from test_playback_server import HALF  # noqa: E402
 
 
 class BotCase(PilotCase):
@@ -129,17 +134,31 @@ class OneBotTest(BotCase):
         self.assertEqual(self.framework.heard(self)[0]["raw_message"], "> 今天别出门。\n> 会下雨。\n\n为什么？")
 
     def test_taken_back_or_removed_while_it_still_connects_it_does_not_drive(self):
-        for method, path in (("POST", "/pilots/take-back"), ("DELETE", f"/pilots/bots/{self.bot}")):
-            with self.subTest(path):
+        def hidden_and_shown():
+            self.server.set_avatar(False, "user")
+            self.server.set_avatar(True, None)
+
+        def switched():
+            self.server.set_character(next(ident for ident in self.server.characters.ids() if ident != self.server.character))
+
+        def turned_off():
+            with patch.dict(plugins.resolved, external_access=False):
+                self.server.shut_programs_out()
+        edited = {"id": self.bot, "name": "别的名字", "kind": "onebot", "url": self.framework.url}
+        for how, meanwhile in (("taken back", lambda: self.request("POST", "/pilots/take-back")), ("hidden", hidden_and_shown),
+                               ("another character", switched), ("turned off", turned_off),
+                               ("edited", lambda: self.request("POST", "/pilots/bots", edited)),
+                               ("removed", lambda: self.request("DELETE", f"/pilots/bots/{self.bot}"))):
+            with self.subTest(how):
                 connect = onebot.OneBot.connect
 
                 def slow(pilot):
                     refused = connect(pilot)
-                    self.request(method, path)
+                    meanwhile()
                     return refused
                 with patch.object(onebot.OneBot, "connect", slow):
                     self.assertEqual(self.drive(self.bot), {"accepted": False})
-                self.assertIsNone(self.server.boarded)
+                self.assertEqual((self.server.boarded, self.server.boarding, self.server.outside.held()), (None, None, False))
                 support.until(self, lambda: self.framework.ws.close_code is not None)
 
     def test_a_bot_that_says_nothing_ends_the_turn_with_that_reason(self):
@@ -153,12 +172,23 @@ class OneBotTest(BotCase):
     def test_she_is_herself_again_once_the_framework_is_gone_and_leaves_it_when_taken_back(self):
         self.drive(self.bot)
         self.framework.ws.close()
-        support.until(self, lambda: self.server.boarded is None)
-        self.assertEqual(self.topics.active, self.home)
+        support.until(self, lambda: self.server.boarded is None and self.topics.active == self.home)
         self.drive(self.bot)
         self.request("DELETE", f"/pilots/bots/{self.bot}")
         support.until(self, lambda: self.framework.ws.close_code is not None)
         self.assertEqual((self.server.boarded, self.server.bots.shown(), self.secrets._values), (None, [], {}))
+
+    def test_an_edit_disconnects_it_and_removing_another_bot_does_not(self):
+        other = self.add(name="连不上", kind="onebot", url=self.framework.url, key="wrong")
+        self.drive(self.bot)
+        self.assertEqual(self.drive(other)["reason"], "refused")
+        self.request("DELETE", f"/pilots/bots/{other}")
+        self.assertEqual(self.server.boarded.bot["id"], self.bot)
+        self.request("POST", "/pilots/bots", {"id": self.bot, "name": "小助手", "kind": "onebot", "url": self.framework.url})  # saved as it was
+        self.assertIsNotNone(self.server.boarded)
+        self.request("POST", "/pilots/bots", {"id": self.bot, "name": "别的名字", "kind": "onebot", "url": self.framework.url})
+        self.assertIsNone(self.server.boarded)
+        support.until(self, lambda: self.framework.ws.close_code is not None)
 
     def test_why_it_cannot_be_reached_is_said(self):
         self.request("POST", "/pilots/bots", {"id": self.bot, "name": "小助手", "kind": "onebot", "url": self.framework.url, "key": "wrong"})
@@ -220,6 +250,46 @@ class ChatApiTest(BotCase):
         self.assertEqual([(m["role"], m["content"].replace("[emotion:happy]", "")) for m in second["messages"]],
                          [("user", "你好"), ("assistant", "你好呀。第二句。"), ("user", "再说一次")])
 
+    def test_another_service_hears_nothing_of_the_talk_with_the_one_before(self):
+        bot = {"name": "小助手", "kind": "chat", "url": self.chat.url}
+
+        def asked(chat, ident):
+            self.assertEqual(self.drive(ident), {"accepted": True})
+            self.say("说吧")
+            support.until(self, lambda: not self.server._live_lines)
+            return len(chat.asked[-1]["messages"])
+        self.assertEqual(asked(self.chat, self.bot), 1)
+        self.assertEqual(asked(self.chat, self.bot), 3)
+        moved = ChatServer(self)
+        self.request("POST", "/pilots/bots", {**bot, "id": self.bot, "url": moved.url, "key": "secret"})
+        self.assertEqual(asked(moved, self.bot), 1)
+        self.request("POST", "/pilots/bots", {**bot, "id": self.bot, "key": "secret"})
+        self.assertEqual(asked(self.chat, self.bot), 5)
+        self.request("DELETE", f"/pilots/bots/{self.bot}")
+        self.assertEqual(asked(self.chat, self.add(**bot)), 1)
+
+    def test_an_answer_that_was_cut_goes_back_as_far_as_it_was_heard(self):
+        self.drive(self.bot)
+        self.say("你好")
+        support.until(self, lambda: not self.server._live_lines)
+        self.requested()
+        speech = self.tts.bodies[0][1]["speech_id"]
+        self.receipt(speech, "started")
+        self.server.cancel_turn("client_cancel")
+        self.receipt(speech, "interrupted", HALF, reason="client_cancel")
+        self.say("再说一次")
+        support.until(self, lambda: len(self.chat.asked) == 2)
+        _, heard, _ = [m["content"] for m in self.chat.asked[1]["messages"]]
+        self.assertTrue(heard and "你好呀。第二句。".startswith(heard) and "第二句" not in heard, heard)
+
+    def test_a_talk_that_cannot_be_read_ends_the_turn(self):
+        self.drive(self.bot)
+        with patch.object(self.server.boarded, "_past", side_effect=ValueError("unknown_conversation")):
+            self.say("你好")
+            line = self.server._line
+            support.until(self, lambda: not self.server._live_lines)
+        self.assertIsNotNone(line.error)
+
     def test_what_the_user_quotes_goes_with_their_words(self):
         self.drive(self.bot)
         self.server.say(Message("为什么？", reply_to={"kind": "turn", "id": "t", "text": "今天别出门。"}))
@@ -254,6 +324,33 @@ class BotsTest(BotCase):
                               ({"kind": "onebot", "name": "b", "url": "ws://bot.example.com/ws"}, "insecure")):
             with self.subTest(error):
                 self.assertEqual(self.request("POST", "/pilots/bots", {**bot, **change}), (400, {"error": error}))
+
+    def test_a_key_goes_only_to_the_service_it_was_given_for(self):
+        bot = {"name": "a", "kind": "chat", "url": "https://bot.example.com/v1", "key": "secret"}
+        for kept, change in ((True, {"url": "https://bot.example.com:443/v2", "name": "b"}), (False, {"url": "https://other.example.com/v1"}),
+                             (False, {"url": "https://bot.example.com:444/v1"}), (False, {"kind": "onebot", "url": "wss://bot.example.com/v1"})):
+            with self.subTest(change):
+                ident = self.add(**bot)
+                [saved] = self.request("POST", "/pilots/bots", {"id": ident, **{key: bot[key] for key in ("name", "kind", "url")}, **change})[1]["bots"]
+                self.assertEqual((saved["has_key"], len(self.secrets._values)), (kept, int(kept)))
+                self.request("DELETE", f"/pilots/bots/{ident}")
+
+    def test_a_bot_whose_key_cannot_be_read_can_be_removed(self):
+        ident = self.add(name="a", kind="chat", url="https://bot.example.com/v1")
+        with patch.object(self.secrets, "get", side_effect=ModelError("secret_store_failed")):
+            self.assertEqual(self.request("DELETE", f"/pilots/bots/{ident}")[1]["bots"], [])
+
+    def test_a_file_that_cannot_be_read_now_is_not_written_over(self):
+        self.add(name="a", kind="chat", url="https://bot.example.com/v1")
+        key = self.server.allowed_pilots.allow("my-bot")
+        bots, allowed = Bots(self.folder / "bots.json", self.secrets), AllowedPilots(self.folder / "pilots.json")
+        body = {"name": "b", "kind": "chat", "url": "https://bot.example.com/v1"}
+        with patch("infra.set_aside.read_json", side_effect=PermissionError("locked")):
+            for does in (bots.shown, lambda: bots.save(body), allowed.names, lambda: allowed.allow("other")):
+                self.assertRaises(OSError, does)
+        self.assertIsNone(bots.save(body))
+        allowed.allow("other")
+        self.assertEqual(([bot["name"] for bot in bots.shown()], allowed.names(), allowed.fits("my-bot", key)), (["a", "b"], ["my-bot", "other"], True))
 
 
 if __name__ == "__main__":

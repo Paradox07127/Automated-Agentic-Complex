@@ -22,46 +22,47 @@ def take_back(h, body):
 
 
 def forget(h, name):
-    h.server.allowed_pilots.forget(name)
+    with h.server._switch_lock:  # a program that shows its key meanwhile is in before this or not at all
+        h.server.allowed_pilots.forget(name)
     h.json(200, _state(h.server))
 
 
 def save_bot(h, body):
-    problem = h.server.bots.save(body)
-    h.json(200, _state(h.server)) if problem is None else h.json(400, {"error": problem})
-
-
-def remove_bot(h, ident):
-    server, found = h.server, h.server.bots.get(ident)
-    if found is not None and any(pilot is not None and pilot.name == found[0]["name"] for pilot in (server.boarded, server.boarding)):
-        server.take_back()
-    server.bots.remove(ident)
+    server, ident = h.server, body.get("id")
+    before = ident and server.bots.saved(ident)
+    problem = server.bots.save(body)
+    if problem is not None:
+        return h.json(400, {"error": problem})
+    if before and server.bots.saved(ident) != before:
+        server.take_back(ident)  # it is connected as it was saved before
     h.json(200, _state(server))
 
 
+def remove_bot(h, ident):
+    h.server.bots.remove(ident)
+    h.server.take_back(ident)
+    h.json(200, _state(h.server))
+
+
 def drive(h, ident, body):
-    server, found = h.server, h.server.bots.get(ident)
-    if found is None:
+    server = h.server
+    if server.bots.saved(ident) is None:
         return h.json(404, {"error": "unknown_bot"})
-    pilot = server.boarding = _pilot(server, *found)
-    refused = pilot.connect()
-    if refused is None and server.boarding is not pilot:
-        pilot.left()
-        return h.json(200, {"accepted": False})
-    if refused is None:
-        server.take_back()
-        refused = server.board(pilot)
-        if refused is not None:
-            pilot.left()
+    refused = server.connect_bot(ident, lambda bot, key: _pilot(server, bot, key))
     h.json(200, {"accepted": refused is None, **({"reason": refused} if refused else {})})
 
 
 def _pilot(server, bot, key):
     if bot["kind"] == "onebot":
-        return OneBot(bot, key, say=lambda text: say_as_written(server, bot["name"], text, written=text), busy=server._occupied,
-                      gone=server.outside.release)
+        def say(text):
+            with server._switch_lock:
+                if server.boarded is pilot:
+                    say_as_written(server, bot["name"], text, by=pilot, written=text)
+        pilot = OneBot(bot, key, say=say, busy=server._occupied, gone=server.outside.release)
+        return pilot
 
     def past(topic):
-        return [(turn["user_text"], turn["reply"]) for turn in server.history.conversations.turns(topic, limit=PAST)["turns"]
+        """model: an answer that was cut is given as far as the user heard it, or whole when they heard nothing: they may have read it."""
+        return [(turn["user_text"], turn["reply"]) for turn in server.history.conversations.turns(topic, limit=PAST, model=True)["turns"]
                 if turn["source"] == PILOT and turn["reply"]]
     return ChatApi(bot, key, past=past)

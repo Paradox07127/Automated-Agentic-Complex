@@ -86,11 +86,14 @@ While it drives her:
 
 - Only text is sent to it. Your screen, files and selections are not; such a message is not sent, and you are told why.
 - Your conversation with it is kept in its own topic. It does not go into her memory and does not change her mood or the Daily Report.
+- When you click a button with a suggestion of hers or answer a question she asked you, she answers that herself; the bot does not get it.
 - In any other topic she answers you herself. Go back to its topic and it answers again.
 - When you click Stop or speak over her, she stops at once. The bot may still finish writing that answer, which counts toward its own usage.
 - She needs no chat model of her own for this. The bot uses its own model and quota.
 
 To have her back, click “Take back” on the chat page, in the feature’s details, or on the link icon beside her. She is also herself again when the bot disconnects, when you hide her and when you change the Operator. The bot’s topic stays, but nobody answers there while the bot is not connected. It does not connect by itself after you restart the app; click “Let it drive” again.
+
+Changing a bot’s details or removing it disconnects it at once. If you change its type or point its address at another server or port, the app treats it as another bot: the saved key is removed, so enter the key for the new one, and a new topic begins. The new server gets nothing of the earlier conversation.
 
 To have her expression follow what the bot says, add this to the bot’s prompt:
 
@@ -241,7 +244,7 @@ Each message is one JSON-RPC 2.0 object. What happens to her has no `id`; its `m
 
 | Method | Parameters |
 | --- | --- |
-| `hello` | `name`, what your program is called; letters, digits, `.`, `_` and `-` only |
+| `hello` | `name`, what your program is called; letters, digits, `.`, `_` and `-` only, and not just `.` or `..` |
 | `notify` | `text` |
 | `say` | `text`; `emotion` is optional |
 | `motions`, `outfits`, `dances`, `stop` | None |
@@ -262,7 +265,7 @@ Each message is one JSON-RPC 2.0 object. What happens to her has no `id`; its `m
 
 #### Drive her
 
-The program gives its name with `hello`, then calls `pilot`. You see a card, and the program gets its answer once you have decided: when `accepted` is true it drives her, otherwise `reason` says why not. If you chose not to be asked again, the answer also holds a `key`. Keep it and send it next time, and no card appears.
+The program gives its name with `hello`, then calls `pilot`. You see a card, and the program gets its answer once you have decided: when `accepted` is true it drives her, otherwise `reason` says why not. If you chose not to be asked again, the answer also holds a `key`. Keep it and send it next time, and no card appears. Without a `key` in the answer, a card appears next time too.
 
 While it drives her, the program gets two more notifications:
 

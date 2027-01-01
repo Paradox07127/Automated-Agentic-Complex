@@ -15,10 +15,10 @@ TIMEOUT = httpx.Timeout(10, read=600)  # seconds; an agent may work long before 
 class ChatApi(Pilot):
     def __init__(self, bot, key, *, past):
         """past(topic) -> [(what the user said, what it answered)], oldest first."""
-        super().__init__(bot["name"])
+        super().__init__(bot["name"], bot)
         self._url, self._model, self._past = bot["url"].rstrip("/"), bot["model"], past
         self._headers = {"Authorization": f"Bearer {key}"} if key else {}
-        self._key, self._lock = key, threading.Lock()
+        self._key = key
         self._request = None  # (turn, its connection or None before there is one)
 
     def connect(self):
@@ -45,6 +45,7 @@ class ChatApi(Pilot):
         self._stop(turn)
 
     def left(self):
+        super().left()
         self._stop()
 
     def _stop(self, turn=None):
@@ -69,9 +70,9 @@ class ChatApi(Pilot):
         return trace
 
     def _fetch(self, turn, text):
-        messages = [{"role": role, "content": said} for pair in self._past(self.topic) for role, said in zip(("user", "assistant"), pair) if said]
-        body = {"model": self._model, "messages": [*messages, {"role": "user", "content": text}], "stream": True}
         try:
+            messages = [{"role": role, "content": said} for pair in self._past(self.topic) for role, said in zip(("user", "assistant"), pair) if said]
+            body = {"model": self._model, "messages": [*messages, {"role": "user", "content": text}], "stream": True}
             with httpx.Client(headers=self._headers, timeout=TIMEOUT, trust_env=not is_loopback(self._url)) as client, \
                     client.stream("POST", self._url + "/chat/completions", json=body, extensions={"trace": self._connected(turn)}) as answer:
                 if not answer.is_success:
@@ -87,7 +88,7 @@ class ChatApi(Pilot):
             self.reply(turn)
         except httpx.HTTPError as error:
             self.fail(turn, HarnessError("pilot_unreachable", failure=self._detail(f"{type(error).__name__}: {error}")))
-        except HarnessError as error:
+        except Exception as error:  # also of the store the talk so far is read from: the user's turn would wait for ever
             self.fail(turn, error)
 
     def _detail(self, text):
