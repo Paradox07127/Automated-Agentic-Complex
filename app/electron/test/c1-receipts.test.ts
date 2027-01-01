@@ -60,12 +60,13 @@ test('every receipt in the C1 fixtures reaches agentd unchanged; the link drop m
 
 test('body_state and body_action lines reach their routes unchanged and in order with receipts', async () => {
   const route: Record<string, string> = { behavior_receipt: '/behavior/receipts', body_state: '/behavior/body_state', body_action: '/behavior/body_action' };
+  // `linked` says hello itself.
   const sent = readFileSync(join(PROTOCOL, 'C3-host-ipc/examples/avatar-to-companion-v29.ndjson'), 'utf8').split('\n').filter((l) => l.trim() !== '')
-    .map((l) => JSON.parse(l) as Message).filter((m) => (m.type as string) in route);
+    .map((l) => JSON.parse(l) as Message).filter((m) => m.type !== 'hello'), routed = sent.filter((m) => (m.type as string) in route);
   await linked(async (a, posted) => {
     for (const m of sent) a.send(m);
-    assert.ok(await until(2, () => posted.length === sent.length));
-    assert.deepEqual(posted, sent.map(({ v: _v, type, ...body }) => [route[type as string], body]));
+    assert.ok(await until(2, () => posted.length >= routed.length));
+    assert.deepEqual(posted, routed.map(({ v: _v, type, ...body }) => [route[type as string], body]));
   });
 });
 

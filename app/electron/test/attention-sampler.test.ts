@@ -49,7 +49,7 @@ const LOCKED = { presence: 'locked', doing: 'away', absence: { id: '179528040000
 function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number>; answer?: () => unknown;
   aware?: boolean; hidden?: () => boolean; sensesInput?: () => boolean; blacklist?: BlacklistRules; ownCaptureRecent?: () => boolean } = {}) {
   let clock = 1_763_539_200_000;
-  let fire: (() => void) | null = null;
+  let fire: (() => void) | null = null, interval = 0;
   const timers = new Set<() => void>();
   const requests: [string, Record<string, unknown>][] = [];
   const posts: Record<string, unknown>[] = [];
@@ -88,7 +88,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     userSpeaking: () => null,
     ownCaptureRecent: o.ownCaptureRecent ?? (() => false),
     now: () => clock,
-    every: (_ms, fn) => { fire = fn; return () => { fire = null; }; },
+    every: (ms, fn) => { [fire, interval] = [fn, ms]; return () => { fire = null; }; },
     after: (_ms, fn) => { timers.add(fn); return () => { timers.delete(fn); }; },
     log: (line) => logs.push(line),
     onSample: (s, news) => { samples.push(s); fresh.push(news); },
@@ -98,7 +98,8 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
   const sampler = new AttentionSampler(ports);
   return {
     sampler, helper, requests, posts, coarse, logs, samples, fresh, pauses, intakes, axWatch: ports.axWatch,
-    async second() { clock += 1000; fire?.(); await settle(20); },
+    /** The sampler's timer runs out. */
+    async beat() { clock += interval; fire?.(); await settle(20); },
     /** The window-event debounce runs out. */
     async debounce() {
       await settle(20);
@@ -119,17 +120,17 @@ test('an app that comes to the front before its window opens has the window by t
   t.sampler.agentd(true);
   await t.debounce();
   // The first answer has the window read once more.
-  await t.second();
+  await t.beat();
   await t.debounce();
   assert.equal(t.sampler.lastSample?.front?.windowId, null);
   t.fresh.length = 0;
-  await t.second();
+  await t.beat();
   assert.deepEqual(t.fresh, [false], 'still none: nothing new to read by');
   front = sampleResult().front as Record<string, unknown>;
-  await t.second();
+  await t.beat();
   assert.equal(t.sampler.lastSample?.front?.windowId, 640);
   const reads = t.requests.length;
-  await t.second();
+  await t.beat();
   assert.equal(t.requests.slice(reads).find(([op]) => op === 'attention.sample')?.[1].signals_only, true);
 });
 
@@ -140,10 +141,11 @@ test('secure input the helper does not know is asked once more; only a known fal
     // Only the titled beat follows the readings; the beat before it reads secure input.
     const t = setup({ helper: { 'attention.sample': (p) => ok(sampleResult({ secure_input: p.include_titles === true ? next() : true })) } });
     t.sampler.agentd(true);
-    await t.second();
+    await t.beat();
     const titled = t.posts.length === 1 && (t.posts[0]!.front as Record<string, unknown>).app === 'TextEdit';
     const left = t.posts.some((b) => 'title' in (b.front as Record<string, unknown>));
-    if (!titled || left !== known || t.samples.some((s) => !s.secureInput) !== known) wrong.push(JSON.stringify(answers));
+    const asked = t.requests.filter(([op, p]) => op === 'attention.sample' && p.include_titles === true).length;
+    if (!titled || left !== known || t.samples.some((s) => !s.secureInput) !== known || asked !== (answers[0] === null ? 2 : 1)) wrong.push(JSON.stringify(answers));
   }
   assert.deepEqual(wrong, [], `${wrong.length} of ${SECURE_READINGS.length} combinations`);
 });
@@ -161,14 +163,14 @@ test('input counts start over when sense_input_counts is turned back on; while i
         input_counters: { keys: 100 * n, left_clicks: 10 * n, right_clicks: n, scrolls: 5 * n, moves: 50 * n }, input_idles: { key: 1, pointer: 1, scroll: 1, click: 1 } }));
     } } });
     t.sampler.agentd(true);
-    await t.second();
+    await t.beat();
     senses = !turnOff;
     appId = 'com.apple.TextEdit';
     t.sampler.refresh();
-    for (let i = 0; i < 3; i++) await t.second();
+    for (let i = 0; i < 3; i++) await t.beat();
     assert.equal('input' in t.coarse.at(-1)!, !turnOff, 'no counts leave while it is off');
     senses = true;
-    await t.second();
+    await t.beat();
     const last = t.samples.at(-1)!.input!;
     return { keys10s: last.keys10s, switches60s: last.switches60s };
   };
@@ -180,7 +182,7 @@ test('lock: a beat with edge lock at once, paused polls that post nothing, then 
   let locked = false;
   const t = setup({ helper: { 'attention.sample': () => ok(sampleResult({ locked })) } });
   t.sampler.agentd(true);
-  await t.second();
+  await t.beat();
   locked = true;
   await t.edge('lock');
   assert.deepEqual(t.pauses, [true]);
@@ -188,12 +190,12 @@ test('lock: a beat with edge lock at once, paused polls that post nothing, then 
   assert.equal(t.posts.length, 2);
   assert.equal(t.posts[1]!.edge, 'lock');
   assert.equal(t.posts[1]!.locked, true);
-  await t.second();
+  await t.beat();
   assert.equal(t.posts.length, 2);
   assert.deepEqual(t.requests.at(-1), ['attention.sample', { signals_only: true, include_media: false }]);
   t.advance(5000);
   locked = false;
-  await t.second();
+  await t.beat();
   assert.deepEqual(t.pauses, [true, false]);
   assert.equal(t.posts.at(-1)!.edge, 'unlock');
   assert.equal(t.posts.at(-1)!.locked, false);
@@ -218,11 +220,11 @@ test('a lock that comes while a beat is out, and one whose beat failed, still re
   let sampled: ReturnType<typeof later<FakeAnswer>> | null = null;
   const stale = setup({ helper: { 'attention.sample': () => sampled?.promise ?? ok(sampleResult()) } });
   stale.sampler.agentd(true);
-  await stale.second();
+  await stale.beat();
   await stale.debounce();
   sampled = later<FakeAnswer>();
   const out = sampled;
-  void stale.second();
+  void stale.beat();
   await settle(20);
   stale.sampler.refresh();
   await stale.edge('lock');
@@ -238,7 +240,7 @@ test('a lock that comes while a beat is out, and one whose beat failed, still re
   t.sampler.agentd(true);
   t.sampler.event('presence.edge', { edge: 'unlock' });
   await settle(20);
-  await t.second();
+  await t.beat();
   assert.deepEqual(t.coarse.slice(0, 2).map((b) => b.edge), ['unlock', 'unlock']);
   t.sampler.agentd(false);
 });
@@ -247,17 +249,17 @@ test('a display sleep whose wake was lost ends once the helper\'s idle time drop
   let idle = 600;
   const t = setup({ helper: { 'attention.sample': () => ok(sampleResult({ idle_s: idle })) } });
   t.sampler.agentd(true);
-  await t.second();
+  await t.beat();
   await t.edge('display_sleep');
   for (let i = 0; i < 3; i++) {
     idle += 15;
     t.advance(14_000);
-    await t.second();
+    await t.beat();
   }
   assert.equal(t.sampler.systemPaused, true);
   idle = 2;
   t.advance(14_000);
-  await t.second();
+  await t.beat();
   assert.equal(t.sampler.systemPaused, false);
   assert.equal(t.posts.at(-1)!.edge, 'wake');
   assert.equal(t.posts.at(-1)!.asleep, false);
@@ -272,7 +274,7 @@ test('a browser tab answer counts only for the window it names: another window, 
     const t = setup({ helper: { 'attention.sample': ok(chromeIn(3)),
       'browser.front_tab': ok({ url_host: 'docs.example', incognito: false, ...named === undefined ? {} : { window_id: named } }) } });
     t.sampler.agentd(true);
-    await t.second();
+    await t.beat();
     assert.equal(sent(t), host, `window_id ${named}`);
     t.sampler.agentd(false);
   }
@@ -280,7 +282,7 @@ test('a browser tab answer counts only for the window it names: another window, 
   const t = setup({ helper: { 'attention.sample': () => ok(chromeIn(window)),
     'browser.front_tab': () => ok({ url_host: window === 3 ? 'docs.example' : 'mail.example', incognito: false, window_id: window }) } });
   t.sampler.agentd(true);
-  await t.second();
+  await t.beat();
   assert.equal(sent(t), 'docs.example');
   window = 4;
   // A wake reads the windows again and keeps the tab answer.
@@ -315,24 +317,24 @@ test('a browser tab answer kept over 5 s is asked again on a beat that reads no 
   const tabs = () => t.ops().filter((op) => op === 'browser.front_tab').length;
   const sent = () => (t.posts.at(-1)!.front as Record<string, unknown>).url_host;
   t.sampler.agentd(true);
-  await t.second();
+  await t.beat();
   const asked = tabs();
   host = 'bank.example';
-  await t.second();
+  await t.beat();
   assert.equal(t.requests.at(-1)![1].signals_only, true);
   assert.deepEqual([tabs(), sent()], [asked, 'docs.example']);
   t.advance(5000);
-  await t.second();
+  await t.beat();
   assert.deepEqual([tabs(), sent()], [asked + 1, 'bank.example']);
   // So is one the browser did not give, or gave for a private window.
   for (const answer of [err('timeout'), ok({ url_host: null, incognito: true, window_id: 3 })]) {
     t.helper['browser.front_tab'] = answer;
     t.advance(5000);
-    await t.second();
+    await t.beat();
     assert.notEqual(sent(), 'bank.example');
     t.helper['browser.front_tab'] = ok({ url_host: 'bank.example', incognito: false, window_id: 3 });
     t.advance(5000);
-    await t.second();
+    await t.beat();
     assert.equal(sent(), 'bank.example');
   }
   t.sampler.agentd(false);
@@ -349,8 +351,8 @@ test('a packaged app excluded by its program file name, or whose program file is
   ] as const) {
     const t = setup({ blacklist: parseBlacklist({ bundle_ids: bundles }), helper: { 'attention.sample': ok(notepad(exe)) } });
     t.sampler.agentd(true);
-    await t.second();
-    await t.second();
+    await t.beat();
+    await t.beat();
     const at = `${JSON.stringify(bundles)} ${exe}`;
     assert.ok(t.posts.length >= 2, at);
     assert.deepEqual(t.posts.map((b) => b.front), t.posts.map(() => (hidden ? { app: '<hidden>' } : { app: 'Notepad', bundle_id: `${appId}|notepad.exe`, pid: 31, window_id: 5, title: 'secret.txt', url_host: null })), at);
@@ -363,8 +365,8 @@ test('a front Safari window is asked for no page and brings no permission reques
     window: { window_id: 812, pid: 611, bounds: { x: 0, y: 25, width: 1440, height: 875 }, title: 'Docs' } };
   const t = setup({ helper: { 'attention.sample': ok(sampleResult({ front: safari })), 'browser.front_tab': err('automation_undetermined') } });
   t.sampler.agentd(true);
-  await t.second();
-  await t.second();
+  await t.beat();
+  await t.beat();
   assert.deepEqual(t.posts.at(-1)!.front, { app: 'Safari', bundle_id: 'com.apple.Safari' });
   assert.deepEqual(t.requests.filter(([op]) => op === 'browser.front_tab' || op === 'permissions.request'), []);
   t.sampler.agentd(false);
@@ -376,8 +378,8 @@ test('screen awareness off: no titles, no browser tab, no audio app ids, and no 
     audio_clients: [{ pid: 8, app_id: 'us.zoom.xos', name: 'zoom.us', running_input: true, running_output: null }] });
   const t = setup({ aware: false, helper: { 'attention.sample': ok(chrome), 'browser.front_tab': ok({ url_host: 'bank.example', incognito: false }) } });
   t.sampler.agentd(true);
-  await t.second();
-  await t.second();
+  await t.beat();
+  await t.beat();
   assert.deepEqual(t.requests.filter(([op]) => op === 'attention.sample').map(([, p]) => p),
     [{ include_titles: false, include_input: true, include_audio: true, signals_only: false, include_media: true },
       { include_titles: false, include_input: true, include_audio: true, signals_only: false, include_media: true }]);
@@ -394,16 +396,16 @@ test('a call in a browser counts as one after 5 minutes though our own microphon
   const t = setup({ helper: { 'attention.sample': () => ok(sampleResult({ ts: start + at, mic_active: null,
     audio_clients: [client(4000, 'helper', true), client(9, 'com.google.Chrome', call)] })) } });
   t.sampler.agentd(true);
-  await t.second();
-  assert.deepEqual([t.sampler.othersRecord, t.sampler.checkedAt], [true, start * 1000 + 1000]);
+  await t.beat();
+  assert.deepEqual([t.sampler.othersRecord, t.sampler.checkedAt], [true, start * 1000 + 2000]);
   at = 299;
-  await t.second();
+  await t.beat();
   assert.equal(t.coarse.at(-1)!.mic_active, false);
   at = 300;
-  await t.second();
+  await t.beat();
   assert.equal(t.coarse.at(-1)!.mic_active, true);
   call = false;
-  await t.second();
+  await t.beat();
   assert.deepEqual([t.coarse.at(-1)!.mic_active, t.sampler.othersRecord], [null, false]);
 });
 
@@ -414,9 +416,9 @@ test('voice input that plays no sound is no call however long it has the microph
     { pid: 9, app_id: 'com.example.dictation', name: 'Dictation', running_input: true, running_output: false },
     { pid: 10, app_id: 'com.apple.Music', name: 'Music', running_input: false, running_output: true }] })) } });
   t.sampler.agentd(true);
-  await t.second();
+  await t.beat();
   at = 900;
-  await t.second();
+  await t.beat();
   assert.deepEqual([t.coarse.at(-1)!.mic_active, t.sampler.othersRecord], [false, true]);
 });
 
@@ -424,11 +426,11 @@ test('a microphone read counts from when it was asked for, not from its answer',
   let answered = () => {};
   const t = setup({ helper: { 'attention.sample': () => new Promise((done) => { answered = () => done(ok(sampleResult())); }) } });
   t.sampler.agentd(true);
-  await t.second();
+  await t.beat();
   t.advance(300);
   answered();
   await settle(20);
-  assert.equal(t.sampler.checkedAt, 1_763_539_200_000 + 1000);
+  assert.equal(t.sampler.checkedAt, 1_763_539_200_000 + 2000);
 });
 
 test('while agentd\'s answer says paused: no titles, no browser tab, no audio app ids and no window part; a beat each time', async () => {
@@ -439,21 +441,21 @@ test('while agentd\'s answer says paused: no titles, no browser tab, no audio ap
     helper: { 'attention.sample': ok(chrome), 'browser.front_tab': ok({ url_host: 'bank.example', incognito: false, window_id: window.window_id }) } });
   const titles = () => t.requests.filter(([op]) => op === 'attention.sample').map(([, p]) => p.include_titles);
   t.sampler.agentd(true);
-  await t.second();
+  await t.beat();
   assert.deepEqual([titles(), t.posts.length, t.coarse.length], [[false, true], 1, 2]);
   paused = true;
-  await t.second();
+  await t.beat();
   assert.equal(t.sampler.user.paused, true);
   const tabs = t.ops().filter((op) => op === 'browser.front_tab').length;
   t.sampler.refresh();
   await t.debounce();
-  await t.second();
+  await t.beat();
   assert.deepEqual(titles().slice(3), [false, false]);
   assert.equal(t.ops().filter((op) => op === 'browser.front_tab').length, tabs);
   assert.deepEqual([t.posts.length, t.coarse.length], [2, 5]);
   paused = false;
-  await t.second();
-  await t.second();
+  await t.beat();
+  await t.beat();
   assert.deepEqual(titles().slice(5), [false, true]);
   assert.deepEqual([t.posts.length, t.coarse.length], [3, 7]);
   assert.equal((t.posts.at(-1)!.front as Record<string, unknown>).title, 'Bank');
@@ -465,20 +467,20 @@ test('a failed or malformed coarse answer keeps the last answer\'s paused; befor
   let answer: unknown = { ...LOCKED, paused: true };
   const t = setup({ post: async () => status, answer: () => answer });
   t.sampler.agentd(true);
-  await t.second();
+  await t.beat();
   assert.deepEqual(t.sampler.user, NO_ANSWER);
   status = 200;
-  await t.second();
+  await t.beat();
   assert.equal(t.sampler.user.paused, true);
   status = 503;
-  await t.second();
+  await t.beat();
   assert.deepEqual(t.sampler.user, { ...NO_ANSWER, paused: true });
   status = 200;
   answer = { presence: 'present' };
-  await t.second();
+  await t.beat();
   assert.deepEqual(t.sampler.user, { ...NO_ANSWER, paused: true });
   answer = LOCKED;
-  await t.second();
+  await t.beat();
   assert.deepEqual(t.sampler.user, LOCKED);
   t.sampler.agentd(false);
 });
@@ -489,11 +491,11 @@ test('a pause the shell sees stops reading at once; the answer to a beat sent be
     helper: { 'ax.watch': (p) => ok({ watching: p.pid !== null, pid: p.pid }) } });
   const watches = () => t.requests.filter(([op]) => op === 'ax.watch').map(([, p]) => p.pid);
   t.sampler.agentd(true);
-  await t.second();
+  await t.beat();
   assert.deepEqual([t.sampler.reading, watches()], [true, [702]]);
   held = later<number>();
   const inFlight = held;
-  await t.second();
+  await t.beat();
   t.sampler.pauseIntake();
   await settle(5);
   assert.deepEqual([t.sampler.reading, t.sampler.user.paused, watches(), t.intakes], [false, true, [702, null], [true, false]]);
@@ -501,7 +503,7 @@ test('a pause the shell sees stops reading at once; the answer to a beat sent be
   inFlight.resolve(200);
   await settle(5);
   assert.equal(t.sampler.reading, false);
-  await t.second();
+  await t.beat();
   assert.equal(t.sampler.reading, true);
   t.sampler.agentd(false);
 });
@@ -510,7 +512,7 @@ test('a pause the shell sees after a beat\'s titled sample went out and before i
   let held: ReturnType<typeof later<FakeAnswer>> | null = null;
   const t = setup({ helper: { 'attention.sample': (p) => (p.include_titles === true && held ? held.promise : ok(sampleResult())) } });
   t.sampler.agentd(true);
-  await t.second();
+  await t.beat();
   assert.equal(t.sampler.reading, true);
   const posts = t.posts.length, coarse = t.coarse.length;
   held = later<FakeAnswer>();
@@ -523,8 +525,8 @@ test('a pause the shell sees after a beat\'s titled sample went out and before i
   inFlight.resolve(ok(sampleResult()));
   await settle(20);
   assert.deepEqual([t.posts.length, t.coarse.length], [posts, coarse], 'nothing is sent from the beat sampled before the pause');
-  await t.second();
-  await t.second();
+  await t.beat();
+  await t.beat();
   assert.equal((t.posts.at(-1)!.front as Record<string, unknown>).title, 'notes.txt');
   assert.ok(t.posts.length > posts);
   t.sampler.agentd(false);
@@ -536,9 +538,9 @@ test('a pause while a beat is out: no title is asked for again and no browser fo
     window: { window_id: 3, pid: 9, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'Docs' } } }));
   const t = setup({ helper: { 'attention.sample': () => held?.promise ?? chrome(false), 'browser.front_tab': err('automation_undetermined') } });
   t.sampler.agentd(true);
-  await t.second();
+  await t.beat();
   for (const secure of [null, false]) {
-    await t.second();
+    await t.beat();
     held = later<FakeAnswer>();
     const inFlight = held;
     t.sampler.refresh();
@@ -566,7 +568,7 @@ test('a display that changes while the displays are being read is read again', a
   first.resolve(wide);
   await settle(20);
   await t.debounce();
-  await t.second();
+  await t.beat();
   assert.equal(t.sampler.frontFullscreen, false);
   t.sampler.agentd(false);
 });
@@ -576,7 +578,7 @@ test('a pause the shell sees before agentd\'s first answer: that answer, to a be
   const first = held;
   const t = setup({ post: () => held?.promise ?? Promise.resolve(200) });
   t.sampler.agentd(true);
-  await t.second();
+  await t.beat();
   assert.equal(t.coarse.length, 1);
   t.sampler.pauseIntake();
   held = null;
@@ -584,7 +586,7 @@ test('a pause the shell sees before agentd\'s first answer: that answer, to a be
   await settle(20);
   assert.equal(t.sampler.reading, false);
   assert.equal(t.requests.some(([op, p]) => op === 'attention.sample' && p.include_titles === true), false);
-  await t.second();
+  await t.beat();
   assert.equal(t.sampler.reading, true);
   t.sampler.agentd(false);
 });
@@ -594,8 +596,8 @@ test('while she is hidden nothing is read, whatever agentd answers, and reading 
   const t = setup({ hidden: () => hidden });
   const titled = () => t.requests.filter(([op, p]) => op === 'attention.sample' && p.include_titles === true).length;
   t.sampler.agentd(true);
-  await t.second();
-  await t.second();
+  await t.beat();
+  await t.beat();
   assert.deepEqual([t.sampler.user.paused, titled(), t.posts.length, t.intakes], [false, 0, 0, []]);
   hidden = false;
   t.sampler.refresh();
@@ -613,16 +615,16 @@ test('three failed coarse answers in a row stop reading until agentd answers aga
   let status = 200;
   const t = setup({ post: async () => status });
   t.sampler.agentd(true);
-  await t.second();
+  await t.beat();
   assert.equal(t.sampler.reading, true);
   status = 503;
-  await t.second();
-  await t.second();
+  await t.beat();
+  await t.beat();
   assert.equal(t.sampler.reading, true);
-  await t.second();
+  await t.beat();
   assert.equal(t.sampler.reading, false);
   status = 200;
-  await t.second();
+  await t.beat();
   assert.equal(t.sampler.reading, true);
   t.sampler.agentd(false);
 });
@@ -632,17 +634,17 @@ test('the pause stops the whole ax.watch: another subscriber\'s value-reading wa
   const t = setup({ answer: () => ({ ...LOCKED, paused }), helper: { 'ax.watch': (p) => ok({ watching: p.pid !== null, pid: p.pid }) } });
   const watches = () => t.requests.filter(([op]) => op === 'ax.watch').map(([, p]) => p);
   t.sampler.agentd(true);
-  await t.second();
+  await t.beat();
   await t.axWatch.set('typing', { pid: 702, notifications: ['value'], readValue: true, readSelectedText: true, onNotification: () => {} });
   const before = watches().length;
   paused = true;
-  await t.second();
+  await t.beat();
   t.sampler.refresh();
   await t.debounce();
-  await t.second();
+  await t.beat();
   assert.deepEqual(watches().slice(before).map((p) => [p.pid, p.read_value]), [[null, undefined]]);
   paused = false;
-  await t.second();
+  await t.beat();
   await t.debounce();
   assert.deepEqual(watches().slice(before).map((p) => [p.pid, p.read_value]), [[null, undefined], [702, true]]);
   t.sampler.agentd(false);
@@ -652,7 +654,7 @@ test('a pause after the helper restarted stops the watch the supervisor gave the
   const t = setup({ helper: { 'ax.watch': (p) => ok({ watching: p.pid !== null, pid: p.pid }) } });
   const watches = () => t.requests.filter(([op]) => op === 'ax.watch').map(([, p]) => p.pid);
   t.sampler.agentd(true);
-  await t.second();
+  await t.beat();
   assert.deepEqual(watches(), [702]);
   t.axWatch.helper(false);
   t.sampler.helper(false);
@@ -693,10 +695,10 @@ test('the title goes out as it is, and the exclusions are read at each beat', as
   const o = { blacklist: NO_RULES, helper: { 'attention.sample': ok(sampleResult({ front: { ...front, window: { ...front.window, title: 'From a.b@example.com' } } })) } };
   const t = setup(o);
   t.sampler.agentd(true);
-  await t.second();
+  await t.beat();
   assert.equal((t.posts.at(-1)!.front as Record<string, unknown>).title, 'From a.b@example.com');
   o.blacklist = parseBlacklist({ bundle_ids: ['com.apple.TextEdit'] });
-  for (let s = 0; s < 5; s++) await t.second();
+  for (let s = 0; s < 5; s++) await t.beat();
   assert.deepEqual(t.posts.at(-1)!.front, { app: '<hidden>' });
 });
 
@@ -707,7 +709,7 @@ test('incognito: an exclusion list with nothing on it still hides an incognito w
     const t = setup({ blacklist: parseBlacklist({ bundle_ids: [] }), helper: { 'attention.sample': ok(chrome),
       'browser.front_tab': ok({ url_host: 'private.example', incognito, window_id: 3 }) } });
     t.sampler.agentd(true);
-    await t.second();
+    await t.beat();
     const front = t.posts.at(-1)!.front as Record<string, unknown>;
     assert.deepEqual(incognito ? front : front.url_host, incognito ? { app: '<hidden>' } : 'private.example', String(incognito));
     t.sampler.agentd(false);
@@ -717,14 +719,14 @@ test('incognito: an exclusion list with nothing on it still hides an incognito w
 test('the sample asks for titles only once agentd answered it is not paused, at once; input counts only while sense_input_counts is on', async () => {
   const on = setup();
   on.sampler.agentd(true);
-  await on.second();
+  await on.beat();
   assert.deepEqual(on.requests.filter(([op]) => op === 'attention.sample').map(([, p]) => p),
     [{ include_titles: false, include_input: true, include_audio: true, signals_only: false, include_media: true },
       { include_titles: true, include_input: true, include_audio: false, signals_only: false, include_media: false }]);
   const off = setup({ sensesInput: () => false,
     helper: { 'attention.sample': ok(sampleResult({ audio_clients: [{ pid: 9, app_id: 'us.zoom.xos', name: 'zoom', running_input: true, running_output: null }] })) } });
   off.sampler.agentd(true);
-  await off.second();
+  await off.beat();
   assert.deepEqual(off.requests.find(([op]) => op === 'attention.sample')![1],
     { include_titles: false, include_input: false, include_audio: true, signals_only: false, include_media: true });
   assert.equal('input' in off.posts[0]!, false);
@@ -733,7 +735,7 @@ test('the sample asks for titles only once agentd answered it is not paused, at 
 test('frontNow while agentd\'s answer says paused: one sample without titles; no beat, watch, post or reading follows', async () => {
   const t = setup({ answer: () => ({ ...LOCKED, paused: true }), helper: { 'ax.watch': (p) => ok({ watching: p.pid !== null, pid: p.pid }) } });
   t.sampler.agentd(true);
-  await t.second();
+  await t.beat();
   await t.debounce();
   assert.equal(t.sampler.reading, false);
   const before = t.requests.length, last = t.sampler.lastSample, counts = [t.posts.length, t.coarse.length, t.samples.length];
@@ -761,7 +763,7 @@ test('on Windows too, a video in front puts the reflex on the rect the helper fi
   ] as const) {
     const s = setup({ helper: { 'attention.sample': ok(sampleResult({ video_pids: [702] })), 'ax.video_rect': ok({ rect }) } });
     s.sampler.agentd(true);
-    await s.second();
+    await s.beat();
     assert.deepEqual(s.sampler.reflex, { kind: 'video', rect: reflex });
     s.sampler.agentd(false);
   }
@@ -773,7 +775,7 @@ test('while she is hidden nothing looks for the video in the front window, and t
     'screens.list': () => { hides(); return SCREENS; }, 'ax.video_rect': ok({ rect: { x: 240, y: 220, width: 640, height: 360 } }) } });
   const looks = () => t.ops().filter((op) => op === 'ax.video_rect').length;
   t.sampler.agentd(true);
-  await t.second();
+  await t.beat();
   t.sampler.refresh();
   await t.debounce();
   assert.equal(looks(), 0);
@@ -793,18 +795,18 @@ test('an indicator read while a capture of ours lit it tells of no one else\'s, 
   let own = true;
   const t = setup({ ownCaptureRecent: () => own, helper: { 'attention.sample': ok(sampleResult({ mic_active: false, camera_active: false, capture_indicator: true })) } });
   t.sampler.agentd(true);
-  await t.second();
+  await t.beat();
   assert.deepEqual([t.samples.at(-1)!.screenCaptured, t.sampler.indicatorRead], [null, null]);
   own = false;
   t.sampler.refresh();
   await t.debounce();
   assert.equal(t.samples.at(-1)!.screenCaptured, null);
-  await t.second();
+  await t.beat();
   assert.equal(t.samples.at(-1)!.screenCaptured, true);
   const read = t.sampler.indicatorRead;
   assert.notEqual(read, null);
   t.helper['attention.sample'] = ok(sampleResult({ capture_indicator: null }));
-  await t.second();
+  await t.beat();
   assert.deepEqual([t.samples.at(-1)!.screenCaptured, t.sampler.indicatorRead], [null, read], 'one that cannot be read leaves the time of the last');
   t.sampler.agentd(false);
 });

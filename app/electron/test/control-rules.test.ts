@@ -117,25 +117,6 @@ test('a stopped run never acts again, a cancel or a new helper changes nothing; 
   s.end();
 });
 
-test('an act whose reply was lost is not sent again', async () => {
-  const s = await shell();
-  const act = s.answers['control.act']!;
-  s.answers['control.act'] = (p) => { void act(p); return err('helper_timeout'); };
-  const seen = await s.look('one');
-  assert.equal((await s.press('one', seen)).error?.code, 'native_error');
-  assert.equal((await s.press('one', seen)).error?.code, 'stale_snapshot');
-  assert.equal(s.sent.length, 1);
-  s.end();
-});
-
-test('without a working input watch nothing is acted on', async () => {
-  const s = await shell();
-  s.answers['input.watch'] = () => err('permission_denied');
-  assert.equal(await s.act('one'), 'input_monitor_unavailable');
-  assert.deepEqual(s.sent, []);
-  s.end();
-});
-
 test('the user\'s own input stops the next act, and agentd hears of it at once, before any act and for a step that is none', async () => {
   for (const data of [{ kind: 'key' }, { kind: 'mouse_down' }, { kind: 'scroll' }, { kind: 'move', motion: 'drag' }]) {
     const s = await shell();

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { WaterState } from '../../../protocol/ui-bridge/desktop.mts';
 import { PageSession } from '../src/common/page.ts';
+import { UNHEARD } from '../src/common/c3.ts';
 import type { C2a } from '../src/common/c3.generated.ts';
 import type { ScreenInfo } from '../src/common/placement.ts';
 import type { HostLink, LinkEvent } from '../src/main/renderer/link.ts';
@@ -14,6 +15,8 @@ const HER = { x: 700, y: 0, w: 200, h: 500 };
 function setup() {
   let ops: ReadonlyMap<string, (args: unknown[], page: PageSession) => unknown> = new Map();
   let hear: (e: LinkEvent) => void = () => {};
+  let seen: WaterState | null = null;
+  const page = new PageSession((_sub, _stream, _kind, payload) => { if (payload) seen = JSON.parse(payload.data) as WaterState; });
   const sent: Omit<C2a['spray'], 'v' | 'type'>[] = [], told: [string, number][] = [];
   const now = { her: HER, welcome: true, age: 0 as number | null, screens: [MAIN], full: false };
   const window = fakeWindow(44);
@@ -21,14 +24,15 @@ function setup() {
     url: 'agentic-complex-ui://app/stack.html#/water', makeWindow: () => window.win,
     toDip: (r) => ({ x: r.x, y: 900 - (r.y + r.h), width: r.w, height: r.h }),
     fromC3: (b) => b, screens: () => now.screens, cursor: () => ({ x: 0, y: 0 }),
-    register: (_c, _p, m) => { ops = m; }, unregister: () => {}, baseOps: new Map(), figure: () => now.her,
-    link: { on: (l: typeof hear) => { hear = l; return () => {}; }, sendSpray: (s: typeof sent[number]) => { sent.push(s); if (now.full) hear({ kind: 'lost', reason: 'x' }); } } as unknown as Pick<HostLink, 'on' | 'sendSpray'>,
+    register: (_c, _p, m) => { ops = m; call('water.onState', 1); }, unregister: () => {}, baseOps: new Map(), figure: () => now.her,
+    link: { on: (l: typeof hear) => { hear = l; return () => {}; }, sendSpray: (s) => { sent.push(s); if (now.full) hear({ kind: 'lost', reason: 'x' }); return !now.full; } } satisfies Pick<HostLink, 'on' | 'sendSpray'>,
     outline: ({ x, y }) => ({ hit: x >= now.her.x && x < now.her.x + now.her.w && y >= now.her.y && y < now.her.y + now.her.h, age: now.age }),
     welcome: () => now.welcome, tell: (kind, seconds) => told.push([kind, seconds]),
   });
-  const call = (op: string, ...args: unknown[]) => ops.get(op)!(args, new PageSession(() => {}));
+  const call = (op: string, ...args: unknown[]) => ops.get(op)!(args, page);
   const swap = () => hear({ kind: 'message', message: { type: 'character_changed' } } as LinkEvent);
-  const state = () => (overlay as unknown as { state: WaterState | null }).state;
+  /** What the page was told last. */
+  const state = () => seen;
   return { overlay, window, call, swap, lose: () => hear({ kind: 'lost', reason: 'x' }), sent, told, now, state };
 }
 
@@ -86,15 +90,24 @@ test('an outline the renderer no longer sends is not hit', () => {
   t.overlay.toggle();
   t.call('water.spray', { x: 710, y: 600, from: 'left' });
   assert.deepEqual(t.sent, []);
+  t.now.age = 0;
+  t.overlay.tick();
+  t.now.age = UNHEARD;
+  t.overlay.tick();
+  assert.deepEqual([t.sent, t.state()?.landing], [[{ landing: true, from: 'left' }, { landing: false, from: 'left' }], false]);
   t.overlay.stop();
 });
 
-test('it is for a character on the screen', () => {
+test('it is for a character on the screen and ends with its page, and the renderer hears that the water stopped', () => {
   const t = setup();
-  t.overlay.toggle();
+  for (const leave of [() => { t.now.welcome = false; t.overlay.changed(); }, () => t.window.emit('render-process-gone')]) {
+    t.now.welcome = true;
+    t.overlay.toggle();
+    t.call('water.spray', { x: 710, y: 600, from: 'left' });
+    leave();
+    assert.deepEqual([t.overlay.open, t.sent.splice(0)], [false, [{ landing: true, from: 'left' }, { landing: false, from: 'left' }]]);
+  }
   t.now.welcome = false;
-  t.overlay.changed();
-  assert.equal(t.overlay.open, false);
   t.overlay.toggle();
   assert.equal(t.overlay.open, false, 'she is hidden');
 });
