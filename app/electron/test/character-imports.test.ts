@@ -145,6 +145,12 @@ function over(name: string, body: (f: Fixture) => Promise<void>, extra: Partial<
 const catalog = (f: Fixture, ids: string[], def = ids[0]) =>
   writeLibrary(f.library, ids.map((id) => ({ id })), { default_character: def });
 
+/** The library after a change that undo can take back. */
+function changedLibrary(f: Fixture, revision: number, rows: { id: string }[]): void {
+  writeLibrary(f.library, rows, { default_character: rows[0]!.id, revision });
+  mkdirSync(join(f.library, '.undo', String(revision)), { recursive: true });
+}
+
 const SCANS = (f: Fixture) => join(f.dir, 'tmp', 'mmd-scan');
 
 /** A library of `id` with her package file, which names the folder her dances are made into. */
@@ -561,24 +567,34 @@ over('a model of the user\'s worn as a look is one of her looks and no character
   await f.call('character.listImportedMotions', 'si');
   assert.equal(arg(f.ran('list')[0]!, '--character'), 'robe', 'a motion is made for the body she has');
   const order: string[] = [], tool = f.tool;
-  f.tool = (script, args) => { order.push(`${args[0]} in ${f.link.body}`); return tool(script, args); };
+  f.tool = (script, args) => {
+    order.push(`${args[0]} in ${f.link.body}`);
+    if (args[0] === 'remove') changedLibrary(f, 2, [{ id: 'si' }, { id: 'cedar' }]);
+    return tool(script, args);
+  };
   writeFileSync(join(f.dir, 'config.json'), JSON.stringify({ mod_settings: { si: { robe: { hat: 1 }, summer: { hat: 1 } } } }));
   assert.deepEqual(await f.call('character.removeOutfit', 'si', 'robe'), { ok: true, appearance: { id: 'robe' } });
   assert.deepEqual(JSON.parse(readFileSync(join(f.dir, 'config.json'), 'utf8')), { mod_settings: { si: { summer: { hat: 1 } } } });
   assert.deepEqual([order, f.restarts, f.ran('remove').map((t) => [t[0], t[2]])], [['remove in si'], ['her own'], [['character_tool.py', 'robe']]]);
-  wears('robe');
-  assert.deepEqual(await f.call('character.undo', 'abc'), { ok: true });
-  assert.deepEqual([order.at(-1), f.switcher.current], ['undo in si', 'si']);
 
-  // Undo of her model's removal: its switches are kept under her.
-  const kept = join(f.library, '.undo', '1');
-  mkdirSync(kept, { recursive: true });
-  writeFileSync(join(kept, 'switches.json'), JSON.stringify({ mod_settings: { si: { robe: { hat: 1 }, summer: { hat: 1 } } } }));
-  writeFileSync(join(f.dir, 'config.json'), JSON.stringify({ mod_settings: { si: { summer: { hat: 0 } } } }));
-  f.tool = (_script, [name]) => done(name === 'last-change' ? { change: { id: 'abc', until: 0, bytes: 0, characters: [{ id: 'robe', name: '袍子', kind: 'removed' }] } }
-    : { revision: 2, ids: ['si', 'cedar'], characters: ['robe'], motions: [] });
+  // Undo of that removal: its switches and she in it are back, and what the user set for her other look since stays.
+  const withRobe = [{ id: 'si' }, { id: 'robe', name: '袍子', worn_by: 'si' }, { id: 'cedar' }];
+  const config = join(f.dir, 'config.json'), summer = { hat: 0 };
+  writeFileSync(config, JSON.stringify({ mod_settings: { si: { summer } } }));
+  let kind = 'removed';
+  f.tool = (_script, [name]) => {
+    if (name === 'last-change') return done({ change: { id: 'abc', until: 0, bytes: 0, characters: [{ id: 'robe', name: '袍子', kind }] } });
+    order.push(`undo in ${f.link.body}`);
+    writeLibrary(f.library, kind === 'removed' ? withRobe : [{ id: 'si' }, { id: 'cedar' }], { default_character: 'si', revision: 3 });
+    return done({ revision: 3, ids: ['si', 'cedar'], characters: ['robe'] });
+  };
   assert.deepEqual(await f.call('character.undo', 'abc'), { ok: true });
-  assert.deepEqual(JSON.parse(readFileSync(join(f.dir, 'config.json'), 'utf8')), { mod_settings: { si: { summer: { hat: 0 }, robe: { hat: 1 } } } });
+  assert.deepEqual([JSON.parse(readFileSync(config, 'utf8')), f.link.body], [{ mod_settings: { si: { summer, robe: { hat: 1 } } } }, 'robe']);
+
+  // Undo of its import: she changes back first, and its switches go.
+  kind = 'imported';
+  assert.deepEqual(await f.call('character.undo', 'abc'), { ok: true });
+  assert.deepEqual([order.at(-1), f.switcher.current, JSON.parse(readFileSync(config, 'utf8'))], ['undo in si', 'si', { mod_settings: { si: { summer } } }]);
 });
 
 /** character_tool's check of three packages, of another one it cannot read, and the request that inspected them. */
@@ -769,35 +785,71 @@ test('character.removePackage removes nothing while no renderer is linked and sh
   }
 });
 
-over('undo puts back the switches and the look of the changed characters, and one it takes out of the library gives way first', async (f) => {
-  const config = join(f.dir, 'config.json'), read = () => JSON.parse(readFileSync(config, 'utf8')) as Record<string, unknown>;
-  const kept = () => join(f.library, '.undo', '2'), at = (revision: number, ids: string[]) => {
-    writeLibrary(f.library, ids.map((id) => ({ id })), { default_character: ids[0], revision });
+over('undo puts back what the change took, leaves what the user chose since, and a character it takes out of the library gives way first', async (f) => {
+  const config = join(f.dir, 'config.json'), state = join(f.dir, 'state.json'), both = [{ id: 'birch' }, { id: 'si' }, { id: 'robe', worn_by: 'si' }];
+  const has = () => [(JSON.parse(readFileSync(config, 'utf8')) as { mod_settings: unknown }).mod_settings,
+    (JSON.parse(readFileSync(state, 'utf8')) as { last_appearance: Record<string, string> }).last_appearance.si];
+  const user = (mod_settings: object, si: string) => {
+    writeFileSync(config, JSON.stringify({ mod_settings }));
+    writeFileSync(state, JSON.stringify({ last_appearance: { si } }));
   };
+  const { install, inspect } = packages(f), { tool } = f;
+  install.si = done({ revision: 2, ids: ['birch', 'si'] });
   let kind = 'edited';
-  f.tool = (_script, [name]) => {
-    if (name === 'last-change') return done({ change: { id: 'abc', until: 0, bytes: 0, characters: [{ id: 'si', name: 'Si', kind }] } });
-    if (name === 'undo') return (at(3, ['birch', 'si']), done({ revision: 3, ids: kind === 'imported' ? ['birch'] : ['birch', 'si'], undone: 'abc', characters: ['si'] }));
-    at(2, ['birch', 'si']);
-    mkdirSync(kept(), { recursive: true });
-    return done({ ok: true });
+  const packed = (...looks: string[]) => { f.says.si = { appearances: looks.map((id) => ({ id, name: id })) }; };
+  f.tool = (script, args) => {
+    if (args[0] === 'last-change') return done({ change: { id: 'abc', until: 0, bytes: 0, characters: [{ id: 'si', name: 'Si', kind }] } });
+    if (args[0] === 'install') packed('default', 'mod_1', 'mod_2', 'swim');
+    if (args[0] === 'undo') {
+      packed('default', 'mod_1', 'mod_2');
+      writeLibrary(f.library, both, { default_character: 'birch', revision: 3 });
+      rmSync(join(f.library, '.undo'), { recursive: true, force: true });
+      return done({ revision: 3, ids: kind === 'imported' ? ['birch'] : ['birch', 'si'], undone: 'abc', characters: ['si'] });
+    }
+    if (args[0] !== 'check' && args[0] !== 'inspect') changedLibrary(f, 2, both);
+    return script === 'outfit_tool.py' ? done({ ok: true, made: true, appearance: { id: 'mod_3', name: '3' } }) : tool(script, args);
   };
-  at(1, ['birch', 'si']);
-  const before = { mod_settings: { si: { mod_1: { coat: 1 } }, birch: { mod_9: { hat: 0 } } } };
-  writeFileSync(config, JSON.stringify(before));
-  assert.equal((await f.call('character.removeOutfit', 'si', 'mod_1') as Installed).ok, true);
-  assert.deepEqual(read().mod_settings, { birch: { mod_9: { hat: 0 } } });
-  writeFileSync(config, JSON.stringify({ ...read(), mod_settings: { birch: { mod_9: { hat: 1 } } } }));
-  f.restarts.length = 0;
-  assert.deepEqual(await f.call('character.undo', 'abc'), { ok: true });
-  // Only hers: what the user set for another since stays.
-  assert.deepEqual(read(), { ...before, mod_settings: { ...before.mod_settings, birch: { mod_9: { hat: 1 } } } });
-  assert.deepEqual([f.restarts, f.switcher.held], [['reload held=true'], false]);
+  f.link.appearances = [{ id: 'default', name: '默认' }, { id: 'mod_1' }, { id: 'mod_2' }] as typeof f.link.appearances;
+  const undo = async () => {
+    f.restarts.length = 0;
+    assert.deepEqual(await f.call('character.undo', 'abc'), { ok: true });
+    assert.deepEqual([f.restarts, f.switcher.held], [['reload held=true'], false]);
+    return has();
+  };
+  const before = { si: { mod_1: { coat: 1 }, mod_2: { hat: 0 } }, birch: { mod_9: { hat: 0 } } };
+  const since = { si: { mod_1: { coat: 0 }, mod_2: { hat: 1 } }, birch: { mod_9: { hat: 1 } } };
+
+  for (const [worn, after] of [['mod_2', 'mod_2'], ['robe', 'robe'], ['swim', 'mod_1']] as const) {
+    user(before, 'mod_1');
+    assert.equal((await f.import({ step: 'start', task: await inspect(), items: [{ index: 1, replace: true }] })).ok, true);
+    await f.ctx.library.roster.ask();
+    user(since, worn);
+    assert.deepEqual(await undo(), [since, after], `an update, she wears ${worn} since`);
+  }
+
+  const { mod_1: _gone, ...others } = since.si;
+  for (const [worn, after] of [['default', 'mod_1'], ['mod_2', 'mod_2']] as const) {
+    user(before, 'mod_1');
+    assert.equal((await f.call('character.removeOutfit', 'si', 'mod_1') as Installed).ok, true);
+    assert.deepEqual(has(), [{ ...before, si: { mod_2: { hat: 0 } } }, 'default']);
+    user({ ...since, si: others }, worn);
+    assert.deepEqual(await undo(), [{ ...since, si: { ...others, mod_1: { coat: 1 } } }, after], `an outfit deleted, she wears ${worn} since`);
+  }
+
+  for (const [worn, after] of [['mod_3', 'mod_1'], ['mod_2', 'mod_2']] as const) {
+    user(before, 'mod_1');
+    f.picks = ['/mods/3'];
+    assert.equal((await f.call('character.outfitFolder', 'si', 'mod_3') as Imported).ok, true);
+    user({ ...since, si: { ...since.si, mod_3: { hat: 1 } } }, worn);
+    assert.deepEqual(await undo(), [since, after], `an outfit imported, she wears ${worn} since`);
+  }
+
   kind = 'imported';
   f.switcher.switchOutcome = async () => ({ kind: 'failed', stage: 'avatar', reason: 'load_failed' });
   assert.deepEqual(await f.call('character.undo', 'abc'), { ok: false, reason: 'load_failed' });
+  const undone = f.ran('undo').length;
   f.switcher.switchOutcome = async (id) => (f.switcher.current = id, { kind: 'switched' });
-  assert.deepEqual([await f.call('character.undo', 'abc'), f.switcher.current, f.ran('undo').length], [{ ok: true }, 'birch', 2]);
+  assert.deepEqual([await f.call('character.undo', 'abc'), f.switcher.current, f.ran('undo').length], [{ ok: true }, 'birch', undone + 1]);
 });
 
 over('a motion imported again is on, and one deleted keeps its switch for undo', async (f) => {

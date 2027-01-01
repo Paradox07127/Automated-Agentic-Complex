@@ -23,11 +23,11 @@ import {
   motionImportTitle, type Picture, scannedMmd,
 } from '../../common/imports.ts';
 import { silentSource } from '../../common/push.ts';
-import { storedModSettings, withModSettings } from '../../common/looks.ts';
+import { type ModValues, storedModSettings, withModSettings } from '../../common/looks.ts';
 import type { SwitchOutcome } from '../../common/switch.ts';
 import { HOST, SCHEME } from '../../common/ui.ts';
 import { NotSentError } from '../agentd/client.ts';
-import { forgetAppearance, forgetRemovedCharacter, pickFolder, type PickKind, readState, saveLastAppearance, savePickFolder } from '../placement/store.ts';
+import { forgetAppearance, forgetRemovedCharacter, pickFolder, type PickKind, saveLastAppearance, savePickFolder } from '../placement/store.ts';
 import { fileFilter, filesOrFolderProperties } from '../platform/index.ts';
 import { lastAppearance } from '../renderer/looks.ts';
 import type { Part } from '../../common/capture.ts';
@@ -78,12 +78,8 @@ function packageToolFailure(stderr: string): MotionFailure {
 /** `script`'s result line; throws its failure. */
 async function run(ctx: OpsContext, script: 'motion_tool' | 'dance_tool' | 'model_tool' | 'character_tool' | 'outfit_tool', args: string[],
   progress?: (p: ImportProgress) => void, signal?: AbortSignal): Promise<Json> {
-  const keep = keepingSwitches(ctx);
   const { last, status, stderr } = await ctx.library.runTool(`${script}.py`, args, progress, signal);
-  if (status === 0) {
-    keep();
-    return resultLine(last, script);
-  }
+  if (status === 0) return resultLine(last, script);
   if (script === 'character_tool') throw new PackageToolError(packageToolFailure(stderr));
   const failure = toolFailure(stderr), source = args.indexOf('--source') + 1 || args.indexOf('--bgm') + 1;
   if (script !== 'model_tool' && source > 0 && !signal?.aborted) importFailed(ctx, args[source]!, failure);
@@ -99,18 +95,35 @@ function importFailed(ctx: OpsContext, source: string, failure: MotionFailure): 
   recordError(ctx.config.supportDir, { component: 'shell', code: 'import_failed', message: reason, ...(detail !== undefined && { detail }), fault: { cause: 'bad_input' } });
 }
 
-/** Beside what `character_tool.py undo` puts back: the mod settings and the look of every character before the change. */
-const keptSwitches = (root: string) => join(root, '.undo', String(asObject(readDoc(root, 'current.json'))?.revision), 'switches.json');
-
-/** Reads them; the answer keeps them for undo when the library has changed since. */
-function keepingSwitches(ctx: OpsContext): () => void {
-  if (!ctx.library.catalog) return () => {};
-  const root = dirname(ctx.library.catalog), before = keptSwitches(root), { mod_settings } = configStore.read(ctx.config.path) ?? {};
-  const { last_appearance } = readState(ctx.config.supportDir);
-  return () => {
-    const file = keptSwitches(root);
-    if (file !== before && existsSync(dirname(file)) && !existsSync(file)) writeJson(file, { mod_settings, last_appearance }, ctx.log);
+/** A look that a change brought `character` or took from her, or the change of her package. */
+interface KeptLook {
+  character: string;
+  /** Absent for her package. */
+  look?: {
+    id: string;
+    /** Its switches before the change; absent for none. */
+    switches?: ModValues;
+    /** What she wears after the change unless the user has chosen another since. */
+    wears: string | null;
   };
+  /** What she wore before the change. */
+  wore: string | null;
+}
+
+/** Beside what `character_tool.py undo` puts back: the KeptLooks of the change that made the library what it is. */
+const keptLooks = (root: string) => join(root, '.undo', String(asObject(readDoc(root, 'current.json'))?.revision), 'looks.json');
+
+function keepLook(ctx: OpsContext, root: string, kept: KeptLook): void {
+  const file = keptLooks(root), { character, look } = kept;
+  const switches = look && storedModSettings(configStore.read(ctx.config.path) ?? {}, character)[look.id];
+  // A change taken back together with the last one starts with what that one kept.
+  if (existsSync(dirname(file))) writeJson(file, [...readDoc(file) as KeptLook[] | null ?? [], { ...kept, ...(look && { look: { ...look, switches } }) }], ctx.log);
+}
+
+/** Config.json with `switches` as the ones of `character`'s look; undefined drops them. */
+function withSwitches(config: Json, character: string, appearance: string, switches?: ModValues): Json {
+  const { [appearance]: _now, ...others } = storedModSettings(config, character);
+  return withModSettings(config, character, switches === undefined ? others : { ...others, [appearance]: switches });
 }
 
 /** A thrown failure as motion_tool's `{reason, detail}`. */
@@ -300,10 +313,13 @@ async function onOutfit<T>(work: Promise<T>): Promise<T> {
 async function outfitFrom(ctx: OpsContext, library: string, character: string, source: string, more: string[]): Promise<OpAnswer<'character.outfitFolder'>> {
   const name = basename(source);
   let made = false;
+  const wore = lastAppearance(ctx.config.supportDir, character);
   const line = await imports(ctx).run('outfit', name, async (progress) => {
     try {
       const result = await run(ctx, 'outfit_tool', ['import', ...forHer(library, character), '--source', source, ...more], progress, quitting.signal);
       made = result.made === true;
+      const { id } = result.appearance as { id: string };
+      if (made) keepLook(ctx, library, { character, look: { id, wears: id }, wore });
       return result;
     } catch (e) {
       // outfit_tool does not say which folder failed.
@@ -828,7 +844,10 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
             const line = await run(ctx, 'character_tool', ['install', c.source, '--library', library, '--expect', c.id,
               ...(replace ? ['--replace', '--expect-installed', c.installedPackage!] : []), ...(installed.length > 0 ? ['--same-change'] : [])], progress, quitting.signal);
             installed.push(c.id);
-            if (replace) replaced.push(c.id);
+            if (replace) {
+              replaced.push(c.id);
+              keepLook(ctx, library, { character: c.id, wore: lastAppearance(ctx.config.supportDir, c.id) });
+            }
             repaired ||= c.damaged;
             return lostIn(line);
           }, index === total ? finish : undefined);
@@ -886,24 +905,26 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const gone = changed.filter((c) => c.kind === 'imported').map((c) => c.id), left = await leave(before, gone, switchTo);
       if ('refused' in left) return left.refused;
       if (left.current !== null && gone.includes(ctx.avatar.dressed(left.current))) await takeOffModel(ctx, left.current);
-      const had = asObject(readDoc(keptSwitches(dirname(catalog))));
+      const kept = (readDoc(keptLooks(dirname(catalog))) as KeptLook[] | null ?? []).reverse();
       const { ids, characters } = await run(ctx, 'character_tool', ['undo', ...library, '--change', change]) as { ids: string[]; characters: string[] };
-      if (had) {
-        const wearers = new Map([...before.entries, ...readCatalogDocument(catalog).entries].map((e) => [e.id, e.worn_by]));
-        configStore.update(ctx.config.path, (config) => characters.reduce((next, id) => {
-          const wearer = wearers.get(id);
-          if (wearer === undefined) return withModSettings(next, id, storedModSettings(had, id));
-          // A model's are kept under who wears it.
-          const { [id]: _now, ...others } = storedModSettings(next, wearer), kept = storedModSettings(had, wearer)[id];
-          return withModSettings(next, wearer, kept === undefined ? others : { ...others, [id]: kept });
-        }, config));
-        for (const id of characters) {
-          const wore = asObject(had.last_appearance)?.[id];
-          if (typeof wore === 'string') saveLastAppearance(ctx.config.supportDir, id, wore);
-        }
+      const looks = [...kept.flatMap(({ character, look }) => (look ? [{ character, ...look }] : [])),
+        ...before.entries.flatMap((e) => (e.worn_by !== undefined && gone.includes(e.id) ? [{ character: e.worn_by, id: e.id, switches: undefined }] : []))];
+      if (looks.length > 0) configStore.update(ctx.config.path, (config) => looks.reduce((next, k) => withSwitches(next, k.character, k.id, k.switches), config));
+      const redressed: string[] = [], { entries } = readCatalogDocument(catalog);
+      if (kept.some((k) => !k.look)) await ctx.library.roster.ask();
+      /** Whether her package, as agentd last read it, has no look `id` and she wears no model of that id. */
+      const lacks = (character: string, id: string) => {
+        const own = ownLooks(ctx.library.roster.of(character));
+        return own.length > 0 && !own.some((a) => a.id === id) && !entries.some((e) => e.id === id && e.worn_by === character);
+      };
+      for (const { character, look, wore } of kept) {
+        const now = lastAppearance(ctx.config.supportDir, character);
+        if (wore === null || wore === now || !(look ? now === look.wears : now !== null && lacks(character, now))) continue;
+        saveLastAppearance(ctx.config.supportDir, character, wore);
+        redressed.push(character);
       }
       if (restartedWithout(ids, left.current, 'change undone')) rosterChanged();
-      else await published({ installed: characters, replaced: characters });
+      else await published({ installed: characters, replaced: [...characters, ...redressed] });
       return { ok: true as const };
     }));
   }
@@ -1047,10 +1068,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const expected = motionID(of), appearance = motionID(id);
       if (expected === null || appearance === null) throw new BridgeFailure('bad_args', 'character.removeOutfit');
       return onOutfit(editing(ctx, expected, async (library, character, link) => {
-        const forget = () => configStore.update(ctx.config.path, (config) => {
-          const { [appearance]: gone, ...kept } = storedModSettings(config, character);
-          return gone === undefined ? null : withModSettings(config, character, kept);
-        });
+        const { supportDir } = ctx.config, wore = lastAppearance(supportDir, character);
+        const forget = () => {
+          keepLook(ctx, library, { character, look: { id: appearance, wears: lastAppearance(supportDir, character) }, wore });
+          configStore.update(ctx.config.path, (config) => (appearance in storedModSettings(config, character) ? withSwitches(config, character, appearance) : null));
+        };
         if (readCatalogDocument(ctx.library.catalog!).entries.some((e) => e.id === appearance && e.worn_by === character)) {
           if (link.currentAppearance === appearance) await takeOffModel(ctx, character);
           await run(ctx, 'character_tool', ['remove', appearance, '--library', library]);
@@ -1063,10 +1085,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         }
         await run(ctx, 'outfit_tool', ['remove', ...forHer(library, character), '--appearance', appearance]);
         // C3: the first appearance of her list is her default.
-        const supportDir = ctx.config.supportDir, original = link.appearances[0]?.id;
-        if (original !== undefined && lastAppearance(supportDir, character) === appearance) {
-          saveLastAppearance(supportDir, character, original);
-        }
+        const original = link.appearances[0]?.id;
+        if (original !== undefined && wore === appearance) saveLastAppearance(supportDir, character, original);
         try {
           forget();
         } finally {
