@@ -8,6 +8,7 @@ import { changedShelf, EMPTY_SHELF, type DanceLoop, type DancesState } from '../
 import { handle } from '../src/common/bridge.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
+import { danceCommands } from '../src/main/commands/dance.ts';
 import type { Dances } from '../src/main/dances.ts';
 import { countedIn, danceKey, danceLibraryChanged, playlistSides, type AvatarHost } from '../src/main/ops/avatar.ts';
 import { registry } from '../src/main/ops/index.ts';
@@ -24,13 +25,15 @@ function show(list: Saved) {
   const save = (l: Saved) => writeFileSync(join(dir, 'config.json'), JSON.stringify({ motion_playlist: { items: IDS, loop: 'off', speed: 1, ...l } }) + ' '.repeat(saves += 1));
   save(list);
   const played: string[] = [], made: string[] = [];
-  const bars: ReturnType<typeof countedIn>[] = [], states: DancesState[] = [], stops: string[] = [], speeds: number[] = [], loops: boolean[] = [];
-  let hear: (e: unknown) => void = () => {};
+  const bars: ReturnType<typeof countedIn>[] = [], states: DancesState[] = [], stops: string[] = [], speeds: number[] = [], loops: boolean[] = [], from: number[] = [], controls: unknown[] = [], solo: unknown[] = [];
+  const heard: ((e: unknown) => void)[] = [], hear = (e: unknown) => heard.forEach((h) => h(e));
   const link = {
     hello: {}, actionProgress: null as { id: string; paused: boolean } | null, currentCharacter: 'si', dressed: (c: string) => c, livePlays: [] as { playId: string; id: string }[], waits: false, playWaits: () => link.waits, stopAction: (id: string) => stops.push(id),
-    on: (cb: typeof hear) => { hear = cb; return () => {}; },
-    playAction: async (_: string, id: string) => hear({ kind: 'message', message: { type: 'action_played', play_id: 'solo', id, phase: 'started' } }),
-    playListed: (_: string, id: string, speed: number, loop: boolean) => {
+    on: (cb: typeof hear) => { heard.push(cb); return () => {}; },
+    playAction: async (_: string, id: string, _speed: number, _loop: boolean, at = 0) => hear({ kind: 'message', message: { type: 'action_played', play_id: `solo-${solo.push([id, at])}`, id, phase: 'started' } }),
+    controlAction: async (c: unknown) => { controls.push(c); },
+    playListed: (_: string, id: string, speed: number, loop: boolean, at = 0) => {
+      from.push(at);
       speeds.push(speed);
       loops.push(loop);
       return `play-${played.push(id)}`;
@@ -40,7 +43,9 @@ function show(list: Saved) {
     list: async () => ({ entries: [...IDS.map((id) => ({ id, failed: {} })), { id: 'mmd_bad', failed: { si: 'missing' } }] }),
     ahead: (_: string, id: string) => made.push(id),
   };
-  const ctx: ReturnType<typeof opsContext> = opsContext(dir, { avatar: link as unknown as AvatarHost, dances: dances as unknown as Dances, queueChanged: () => void bars.push(countedIn(ctx)) });
+  const receipts: unknown[] = [], program = danceCommands({ link: link as unknown as AvatarHost, folder: () => 'made', log: () => {},
+    post: async (path, body) => { if (path === '/shell/receipts') receipts.push(body); return { status: 200 }; } });
+  const ctx: ReturnType<typeof opsContext> = opsContext(dir, { programDance: program.owns, avatar: link as unknown as AvatarHost, dances: dances as unknown as Dances, queueChanged: () => void bars.push(countedIn(ctx)) });
   const page = new PageSession((_, stream, _kind, e) => { if (stream === 'dances.onChange') states.push(JSON.parse(e!.data)); });
   const surfaces = { main: registry(ctx), stack: registry({ ...ctx, surface: 'stack' }) };
   const call = async (op: string, arg?: unknown, on: 'main' | 'stack' = 'main') => {
@@ -49,15 +54,44 @@ function show(list: Saved) {
     return r.ok ? r.value : r.error;
   };
   return {
-    played, made, save, call, link, bars, states, stops, speeds, loops, dances, path: ctx.config.path,
+    played, made, save, call, link, bars, states, stops, speeds, loops, from, controls, solo, dances, path: ctx.config.path,
     sides: () => playlistSides(ctx),
     changed: () => danceLibraryChanged(ctx),
     get: () => call('dances.get') as Promise<DancesState>,
     toggle: () => danceKey(ctx, 'toggle'),
-    progress: (t: number, part: [number, number] | null = null) => hear({ kind: 'actionProgress', progress: { playId: `play-${played.length}`, id: played.at(-1), t, duration: 10, part } }),
+    key: (what: 'toggle' | 'stop') => danceKey(ctx, what),
+    progress: (t: number, part: [number, number] | null = null, playId = `play-${played.length}`) => hear({ kind: 'actionProgress', progress: { playId, id: played.at(-1), t, duration: 10, part } }),
     /** What her renderer says of the dance playing now. */
     hears: (phase: string, reason?: string) => hear({ kind: 'message', message: { type: 'action_played', play_id: `play-${played.length}`, id: played.at(-1), phase, reason } }),
     lost: () => hear({ kind: 'lost', reason: 'closed' }),
+    /** What another program asks for over agentd's feed, and the answer to it. */
+    asks: async (op: 'play' | 'stop', id = '') => {
+      program.received({ event: 'dance', id: '1', data: JSON.stringify({ request_id: op, op, dance_id: 'd1', id, character: 'si' }) });
+      for (let i = 0; i < 40; i += 1) await Promise.resolve();
+      return receipts.at(-1);
+    },
+    /** Her renderer is asked to end for a restart `t` seconds into the dance, and dances on until it has. */
+    restarts: (t: number, more: { playId?: string; id?: string; paused?: boolean; rate?: number; part?: [number, number] | null } = {}) => {
+      const on = (at: number) => ({ playId: `play-${played.length}`, id: played.at(-1)!, t: at, duration: 100, paused: false, rate: 1, shift: 0, part: null, ...more });
+      link.actionProgress = on(t);
+      hear({ kind: 'restarting' });
+      hear({ kind: 'actionProgress', progress: on(t + 0.5) });
+      link.actionProgress = null;
+      hear({ kind: 'actionProgress', progress: null });
+      hear({ kind: 'lost', reason: 'EOF' });
+    },
+    /** Another restart before she has said where she is in the dance. */
+    restartsAgain: () => {
+      hear({ kind: 'restarting' });
+      hear({ kind: 'lost', reason: 'EOF' });
+    },
+    hides: () => hear({ kind: 'hidden' }),
+    /** What comes of the start: `current` with the character she is, or `failed`. */
+    comes: async (kind: 'current' | 'failed' = 'current', id = 'si') => {
+      if (kind === 'current') link.currentCharacter = id;
+      hear({ kind: 'character', event: { kind, id, ...(kind === 'failed' && { reason: 'host_exit' }) } });
+      for (let i = 0; i < 40; i += 1) await Promise.resolve();
+    },
     resume: async () => (await call('dances.get') as { resume: string | null }).resume,
   };
 }
@@ -469,6 +503,125 @@ test('a dance put next follows this pass of a repeated one, or the only one aske
   single.hears('completed');
   assert.deepEqual(single.played, ['mmd_a', 'mmd_c']);
   assert.equal((await single.get()).now, null);
+});
+
+test('a dance cut by a restart that was asked for goes on from where it was once she is back, and the queue after it', async () => {
+  const s = show({ loop: 'all' });
+  await s.call('dances.play', { start: 'mmd_b' });
+  s.hears('started');
+  await s.call('dances.change', { op: 'left', count: 3 });
+  s.restarts(41, { paused: true, rate: 1.5, part: [40, 50] });
+  const waiting = await s.get();
+  assert.deepEqual([waiting.now, waiting.coming, waiting.resume], [null, 'mmd_b', null], 'the pages still have a dance to stop');
+  await s.comes();
+  assert.deepEqual([s.played, s.from.at(-1), s.speeds.at(-1)], [['mmd_b', 'mmd_b'], 41.5, 1.5]);
+  assert.deepEqual(s.controls, []);
+  s.hears('started');
+  assert.deepEqual(s.controls, [{ op: 'loop', part: [40, 50] }, { op: 'pause' }]);
+  assert.equal((await s.get()).left, 3);
+  s.hears('completed');
+  assert.deepEqual([s.played.at(-1), s.from.at(-1), s.speeds.at(-1)], ['mmd_c', 0, 1], 'the next one as the queue has it');
+  s.hears('started');
+  assert.equal(s.controls.length, 2);
+});
+
+test('a dance played alone goes on after such a restart too', async () => {
+  const s = show({});
+  await s.call('dances.onChange', 1);
+  await s.call('avatar.playAction', 'mmd_d');
+  s.restarts(12, { playId: 'solo-1', id: 'mmd_d', paused: true });
+  assert.equal(s.states.at(-1)?.coming, 'mmd_d', 'the pages are told');
+  await s.comes();
+  assert.deepEqual([s.solo, s.played, s.controls], [[['mmd_d', 0], ['mmd_d', 12.5]], [], [{ op: 'pause' }]]);
+  s.progress(12.5, null, 'solo-2');
+  assert.equal((await s.get()).coming, null, 'on stage');
+});
+
+test('it goes on after each of several restarts, until she has said where she is in it', async () => {
+  const s = show({ loop: 'all' });
+  await s.call('dances.play', { start: 'mmd_b' });
+  s.hears('started');
+  s.restarts(41, { paused: true });
+  await s.comes();
+  s.restartsAgain();
+  assert.equal((await s.get()).coming, 'mmd_b');
+  await s.comes();
+  assert.deepEqual([s.played, s.from], [['mmd_b', 'mmd_b', 'mmd_b'], [0, 41.5, 41.5]], 'sent, not started');
+  s.hears('started');
+  s.restartsAgain();
+  await s.comes();
+  assert.deepEqual([s.played.length, s.from.at(-1)], [4, 41.5], 'started, without a place yet');
+  s.hears('started');
+  assert.deepEqual(s.controls, [{ op: 'pause' }, { op: 'pause' }]);
+  s.progress(41.5);
+  s.lost();
+  await s.comes();
+  assert.equal(s.played.length, 4, 'a renderer that ended on its own');
+  const alone = show({});
+  await alone.call('avatar.playAction', 'mmd_d');
+  alone.restarts(12, { playId: 'solo-1', id: 'mmd_d' });
+  await alone.comes();
+  alone.restartsAgain();
+  await alone.comes();
+  assert.deepEqual(alone.solo, [['mmd_d', 0], ['mmd_d', 12.5], ['mmd_d', 12.5]]);
+  alone.progress(12.5, null, 'solo-3');
+});
+
+test('a dance that goes on can be stopped before it starts, and a renderer that ends on its own in it gets it no second time', async () => {
+  const s = show({});
+  await s.call('dances.play', { start: 'mmd_b' });
+  s.hears('started');
+  s.restarts(41);
+  await s.comes();
+  await s.call('avatar.stopAction');
+  assert.deepEqual([s.stops, (await s.get()).coming], [['play-2'], null]);
+  const crashes = show({});
+  await crashes.call('dances.play', { start: 'mmd_b' });
+  crashes.hears('started');
+  crashes.restarts(41);
+  await crashes.comes();
+  crashes.lost();
+  await crashes.comes();
+  assert.deepEqual([crashes.played.length, (await crashes.get()).coming], [2, null]);
+});
+
+test('a dance another program asked for ends with the restart, for the program as for her', async () => {
+  const s = show({});
+  await s.get();
+  assert.deepEqual(await s.asks('play', 'mmd_d'), { request_id: 'play', ok: true });
+  s.hears('started');
+  s.restarts(12);
+  assert.equal((await s.get()).coming, null);
+  await s.comes();
+  assert.deepEqual([s.played, s.solo], [['mmd_d'], []]);
+  assert.deepEqual(await s.asks('stop'), { request_id: 'stop', ok: false, reason: 'not_dancing' });
+});
+
+test('it does not go on once the user stopped it or another dance was asked for meanwhile, she did not start or is another, nor after a crash', async () => {
+  const ways: [string, (s: ReturnType<typeof show>) => unknown][] = [
+    ['stopped on the page', (s) => s.call('dances.stop')],
+    ['stopped on the desktop', (s) => s.call('avatar.stopAction')],
+    ['stopped by its key', (s) => s.key('stop')],
+    ['hidden', (s) => s.hides()],
+    ['did not start', (s) => s.comes('failed')],
+    ['is another', (s) => s.comes('current', 'pelica')],
+  ];
+  for (const [way, act] of ways) {
+    const s = show({});
+    await s.call('dances.play', { start: 'mmd_b' });
+    s.hears('started');
+    s.restarts(41);
+    await act(s);
+    assert.equal((await s.get()).coming, null, way);
+    await s.comes();
+    assert.deepEqual(s.played, ['mmd_b'], way);
+  }
+  const s = show({});
+  await s.call('dances.play', { start: 'mmd_b' });
+  s.hears('started');
+  s.lost();
+  await s.comes();
+  assert.deepEqual(s.played, ['mmd_b'], 'a renderer that crashed in it could do so again');
 });
 
 test('the queue leaves the stage to a dance the user picked on its own that is still being made', async () => {

@@ -96,6 +96,8 @@ export interface OpsContext {
     Partial<Pick<CharacterSwitch, 'emptied'>>;
   /** The songs every character shares; null without a library. */
   dances?: Pick<Dances, keyof Dances> | null;
+  /** Whether another program and not the user had her dance the play `playId`. */
+  programDance?(playId: string): boolean;
   /** Refresh the desktop strip's previous and next buttons. */
   queueChanged?(): void;
   /** Where she stands on the desktop. */

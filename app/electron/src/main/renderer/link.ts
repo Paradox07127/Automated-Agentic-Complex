@@ -36,6 +36,10 @@ export type LinkEvent =
   | { kind: 'hello'; hello: AvatarHello }
   | { kind: 'message'; message: A2cMessage }
   | { kind: 'lost'; reason: string }
+  /** She is told to end for a restart; `lost` follows. */
+  | { kind: 'restarting' }
+  /** The user or the shell hides her, whether a renderer runs or not. */
+  | { kind: 'hidden' }
   | { kind: 'watchdog'; pid: number; reason: string }
   | { kind: 'character'; event: CharacterEvent }
   | { kind: 'appearance'; event: AppearanceEvent }
@@ -919,6 +923,7 @@ export class HostLink {
 
   /** False when no avatar has completed the handshake, so the caller stops it by signal. */
   sendQuit(reason: string): boolean {
+    if (reason === 'restart') this.emit({ kind: 'restarting' });
     return this.send({ v: 1, type: 'quit', reason });
   }
 
@@ -929,6 +934,7 @@ export class HostLink {
   /** Kept for the next connection; false when not sent. `leave`: hidden, she leaves with her effect first, for which she is not paused. */
   setVisible(visible: boolean, send = true, leave = false): boolean {
     this.hidden = !visible;
+    if (!visible) this.emit({ kind: 'hidden' });
     this.syncLinkTimers();
     if (!send || this.conn === null) return false;
     this.command(this.conn, { v: 1, type: 'set_visible', visible, ...(leave && { leave }) }, (r) => { if (visible && r.ok) this.options.onAvatarShown?.(); });
@@ -1102,7 +1108,7 @@ export class HostLink {
 
   /** Resolves once the avatar reports `started`. The user's play comes first: agentd gives her body up before it, and a `busy`
    *  answer, a sit or walk still ending, is asked again until LINK_TIMING.playBusy is over or a newer play is sent. */
-  async playAction(character: string, id: string, speed: number, loop: boolean): Promise<void> {
+  async playAction(character: string, id: string, speed: number, loop: boolean, at = 0): Promise<void> {
     await this.linked();
     let timer: ReturnType<typeof setTimeout> | undefined;
     return new Promise((resolve, reject) => {
@@ -1116,22 +1122,22 @@ export class HostLink {
         resolve: () => { clearTimeout(timer); resolve(); },
         reject: (e: Error) => { clearTimeout(timer); reject(e); },
       };
-      const play = this.sendAction(character, id, speed, loop, waiter);
+      const play = this.sendAction(character, id, speed, loop, waiter, at);
       if (play === null) reject(unsupported());
     });
   }
 
   /** playAction for the queue, which follows the `action_played` messages itself: sends at once and returns the play id,
-   *  null when nothing was sent. Only the answer after the `busy` ones comes as a message. */
-  playListed(character: string, id: string, speed: number, loop: boolean): string | null {
-    return this.sendAction(character, id, speed, loop, null)?.playId ?? null;
+   *  null when nothing was sent. Only the answer after the `busy` ones comes as a message. `at`: the second a dance begins at. */
+  playListed(character: string, id: string, speed: number, loop: boolean, at = 0): string | null {
+    return this.sendAction(character, id, speed, loop, null, at)?.playId ?? null;
   }
 
   /** A dance that is not made yet is made first: until then the play is open like a sent one, and what she does goes on. */
-  private sendAction(character: string, id: string, speed: number, loop: boolean, waiter: SentPlay['waiter']): SentPlay | null {
+  private sendAction(character: string, id: string, speed: number, loop: boolean, waiter: SentPlay['waiter'], at = 0): SentPlay | null {
     if (!this.capabilities.includes('actions')) return null;
     const playId = `e-${process.pid}-${Date.now().toString(36)}-${++this.playCounter}`;
-    const line = { v: 1 as const, type: 'play_action' as const, play_id: playId, character, id, speed, ...(loop && { loop }) };
+    const line = { v: 1 as const, type: 'play_action' as const, play_id: playId, character, id, speed, ...(loop && { loop }), ...(at > 0 && { at_s: at }) };
     const baking = new AbortController();
     const dance = this.options.dance?.(character, id, baking.signal) ?? null;
     if (!(dance instanceof Promise)) return this.sendPlay(playId, id, speed, () => this.send({ ...line, ...(dance !== null && { dance }) }), waiter);

@@ -116,6 +116,8 @@ A changed picture setting does not load her again: the main process sends `look`
 
 ## Dances on the desktop
 
+`PlaylistHost` in `src/main/ops/avatar.ts` runs the play queue. When a setting, a package install or the like asks for a renderer restart, it keeps the dance on stage and its position, and once she is back plays on from there with the `at_s` of `play_action`; after another restart before that dance has reported a position, it does the same again. It does not when the user stops it, hides her or plays another dance meanwhile, when the renderer fails to start, or when she is not back within 60 seconds. It does not after a crash of the renderer, nor for a dance an external agent asked for: agentd has told that agent that the dance was interrupted.
+
 When a dance's own camera is switched partway, `mmd.setMedia` sends `camera` to the desktop and the preview as well, and the renderer moves from one camera to the other in 0.8 seconds.
 
 ## Platform helper

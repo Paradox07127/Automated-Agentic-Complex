@@ -34,6 +34,10 @@
       "type": "string",
       "minLength": 1,
       "maxBytes": 1024
+    },
+    "at_s": {
+      "type": "number",
+      "minimum": 0
     }
   },
   "required": [
@@ -60,7 +64,8 @@
       "character": "aster",
       "id": "mmd_dance",
       "speed": 1,
-      "dance": "/Users/me/library/mmd-library/cache/mmd_dance/aster@1.0.0"
+      "dance": "/Users/me/library/mmd-library/cache/mmd_dance/aster@1.0.0",
+      "at_s": 41.5
     }
   ]
 }

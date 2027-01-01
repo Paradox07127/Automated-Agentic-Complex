@@ -6,7 +6,8 @@ import type { ActionPlayed } from './c3.ts';
 export type Songs = ReadonlyMap<string, DanceTrim | null>;
 
 interface PlaylistPorts {
-  send(id: string, speed: number, loop: boolean): string | null;
+  /** `at`: the second it begins at; 0 for where what she dances of it does. */
+  send(id: string, speed: number, loop: boolean, at: number): string | null;
   stop(playId: string): void;
   ahead(id: string): void;
   /** A play the user picked after the play `playId` waits to follow it. */
@@ -68,7 +69,7 @@ export class PlaylistPlayer {
       : queue.slice(at).find((id) => songs.has(id)) ?? (loop === 'all' || loop === 'shuffle' ? items[0] : undefined);
   }
 
-  start(shelf: DanceShelf, songs: Songs, start: string | undefined, resume: boolean): DancesPlayResult {
+  start(shelf: DanceShelf, songs: Songs, start: string | undefined, resume: boolean, at = 0): DancesPlayResult {
     const { queue, speed, loop } = shelf, items = queue.filter((id) => songs.has(id)), first = this.first(shelf, songs, start);
     if (first === undefined) return { ok: false, reason: 'empty' };
     this.songs = songs;
@@ -80,7 +81,7 @@ export class PlaylistPlayer {
       this.priority = [];
     }
     this.loop = loop;
-    return this.send(first) ? { ok: true } : { ok: false, reason: 'not_started' };
+    return this.send(first, true, at) ? { ok: true } : { ok: false, reason: 'not_started' };
   }
 
   /** `undone`: the queue is as it was before, and of the dances put next only those still right after this one stay so. */
@@ -247,12 +248,12 @@ export class PlaylistPlayer {
     }
   }
 
-  private send(id: string, onward = true): boolean {
+  private send(id: string, onward = true, at = 0): boolean {
     const repeating = this.loop === 'one';
     // Sending gives up a play that still waits: its answer is no end of the show.
     this.play = null;
     this.refused = null;
-    const playId = this.ports.send(id, this.speed, repeating);
+    const playId = this.ports.send(id, this.speed, repeating, at);
     this.play = playId === null ? null : { id, playId, trim: this.songs.get(id) ?? null, repeating, started: false, time: 0 };
     this.stoppedAt = playId === null ? id : null;
     if (playId === null) {

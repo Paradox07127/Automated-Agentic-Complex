@@ -1466,6 +1466,7 @@ function opsContext(surface: Surface): OpsContext {
     // agentd sends no voice_state when its voice engine restarts: each read asks it for the pids again.
     processHistory, voicePids: async () => (agentdState.kind === 'running' ? diagVoicePids(await readConnections()) : null),
     looks, switcher, dances,
+    programDance: (playId) => programDances?.owns(playId) === true,
     queueChanged: () => void tellDance(),
     placement: placer,
     preview,

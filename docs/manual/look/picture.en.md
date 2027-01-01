@@ -43,7 +43,7 @@ A new install starts at **High** on every computer; the app does not pick a leve
 | Low (Reduced Load) | Simpler models and textures; no ground shadow, bloom or particles | Base M1 |
 | Light (Minimum Load) | Draws at half resolution only; edges look jagged when zoomed in | When Low still stutters |
 
-After you change the level, the Operator reloads. It is normal for her to disappear for a few seconds.
+After you change the level, the Operator reloads. It is normal for her to disappear for a few seconds. If she was doing a dance you played, she goes on from the same place once she is back; a dance that an external agent asked for ends.
 
 ## Common rows
 

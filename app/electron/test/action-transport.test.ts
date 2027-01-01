@@ -19,8 +19,9 @@ test('her progress of the play reaches the page until its end; pause and seek na
   try {
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 3, character: 'aster', capabilities: ['actions'] });
     assert.ok(await until(2, () => link.connected));
-    const play = link.playAction('aster', 'mmd_dance', 1, false);
+    const play = link.playAction('aster', 'mmd_dance', 1, false, 61.5);
     assert.ok(await until(2, () => a.last('play_action') !== undefined));
+    assert.equal(a.last('play_action')!.at_s, 61.5);
     const playId = a.last('play_action')!.play_id as string;
     a.send({ type: 'action_played', play_id: playId, id: 'mmd_dance', phase: 'started', reason: null });
     await play;
@@ -52,6 +53,13 @@ test('her progress of the play reaches the page until its end; pause and seek na
     a.send({ type: 'action_progress', play_id: playId, t_s: 5, duration_s: 184.2, paused: false });
     assert.ok(await until(2, () => link.actionProgress!.t === 5));
     assert.deepEqual([link.actionProgress!.rate, link.actionProgress!.shift], [0.75, -0.1]);
+
+    const asked: string[] = [];
+    link.on((e) => { if (e.kind === 'restarting') asked.push(link.actionProgress!.id); });
+    link.sendQuit('hidden');
+    assert.deepEqual(asked, []);
+    link.sendQuit('restart');
+    assert.deepEqual(asked, ['mmd_dance'], 'told while what she dances is still known');
 
     a.send({ type: 'action_played', play_id: playId, id: 'mmd_dance', phase: 'completed', reason: null });
     assert.ok(await until(2, () => link.actionProgress === null));

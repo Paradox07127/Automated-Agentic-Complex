@@ -62,7 +62,10 @@ test('a renderer that connects again is hidden, paused and dressed as the one be
   const remembered = { hiddenLayers: () => null, modSettings: () => ({ default: { tail: 1 } }), switches: () => ({ wave: false }) };
   await withLink({ ...reports.options, remembered }, async (link) => {
     link.on(reports.linkEvent);
+    const hides: string[] = [];
+    link.on((e) => { if (e.kind === 'hidden') hides.push(e.kind); });
     link.setVisible(false);
+    assert.deepEqual(hides, ['hidden'], 'told while no renderer runs');
     for (const pid of [99, 100]) {
       // The second was launched with the arguments of a character it could not load.
       const a = await attach(link, { pid, capabilities: ['actions'],
