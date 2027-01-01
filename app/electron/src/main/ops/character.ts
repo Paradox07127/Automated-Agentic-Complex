@@ -113,11 +113,12 @@ interface KeptLook {
 /** Beside what `character_tool.py undo` puts back: the KeptLooks of the change that made the library what it is. */
 const keptLooks = (root: string) => join(root, '.undo', String(asObject(readDoc(root, 'current.json'))?.revision), 'looks.json');
 
-function keepLook(ctx: OpsContext, root: string, kept: KeptLook): void {
+/** False when undo can take the change back but `kept` was not written for it. */
+function keepLook(ctx: OpsContext, root: string, kept: KeptLook): boolean {
   const file = keptLooks(root), { character, look } = kept;
   const switches = look && storedModSettings(configStore.read(ctx.config.path) ?? {}, character)[look.id];
   // A change taken back together with the last one starts with what that one kept.
-  if (existsSync(dirname(file))) writeJson(file, [...readDoc(file) as KeptLook[] | null ?? [], { ...kept, ...(look && { look: { ...look, switches } }) }], ctx.log);
+  return !existsSync(dirname(file)) || writeJson(file, [...readDoc(file) as KeptLook[] | null ?? [], { ...kept, ...(look && { look: { ...look, switches } }) }], ctx.log);
 }
 
 /** Config.json with `switches` as the ones of `character`'s look; undefined drops them. */
@@ -313,13 +314,12 @@ async function onOutfit<T>(work: Promise<T>): Promise<T> {
 async function outfitFrom(ctx: OpsContext, library: string, character: string, source: string, more: string[]): Promise<OpAnswer<'character.outfitFolder'>> {
   const name = basename(source);
   let made = false;
-  const wore = lastAppearance(ctx.config.supportDir, character);
   const line = await imports(ctx).run('outfit', name, async (progress) => {
     try {
       const result = await run(ctx, 'outfit_tool', ['import', ...forHer(library, character), '--source', source, ...more], progress, quitting.signal);
       made = result.made === true;
       const { id } = result.appearance as { id: string };
-      if (made) keepLook(ctx, library, { character, look: { id, wears: id }, wore });
+      if (made) keepLook(ctx, library, { character, look: { id, wears: id }, wore: lastAppearance(ctx.config.supportDir, character) });
       return result;
     } catch (e) {
       // outfit_tool does not say which folder failed.
@@ -906,10 +906,18 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if ('refused' in left) return left.refused;
       if (left.current !== null && gone.includes(ctx.avatar.dressed(left.current))) await takeOffModel(ctx, left.current);
       const kept = (readDoc(keptLooks(dirname(catalog))) as KeptLook[] | null ?? []).reverse();
-      const { ids, characters } = await run(ctx, 'character_tool', ['undo', ...library, '--change', change]) as { ids: string[]; characters: string[] };
-      const looks = [...kept.flatMap(({ character, look }) => (look ? [{ character, ...look }] : [])),
-        ...before.entries.flatMap((e) => (e.worn_by !== undefined && gone.includes(e.id) ? [{ character: e.worn_by, id: e.id, switches: undefined }] : []))];
-      if (looks.length > 0) configStore.update(ctx.config.path, (config) => looks.reduce((next, k) => withSwitches(next, k.character, k.id, k.switches), config));
+      const looks: { character: string; id: string; switches?: ModValues }[] = [...kept.flatMap(({ character, look }) => (look ? [{ character, ...look }] : [])),
+        ...before.entries.flatMap((e) => (e.worn_by !== undefined && gone.includes(e.id) ? [{ character: e.worn_by, id: e.id }] : []))];
+      const settings = configStore.read(ctx.config.path) ?? {}, now = looks.map((k) => ({ ...k, switches: storedModSettings(settings, k.character)[k.id] }));
+      const put = (values: typeof looks) => {
+        if (values.length > 0) configStore.update(ctx.config.path, (config) => values.reduce((next, k) => withSwitches(next, k.character, k.id, k.switches), config));
+      };
+      // The undo deletes the library's copy of the switches, so config.json has them first.
+      put(looks);
+      const { ids, characters } = await run(ctx, 'character_tool', ['undo', ...library, '--change', change]).catch((e: unknown) => {
+        put(now);
+        throw e;
+      }) as { ids: string[]; characters: string[] };
       const redressed: string[] = [], { entries } = readCatalogDocument(catalog);
       if (kept.some((k) => !k.look)) await ctx.library.roster.ask();
       /** Whether her package, as agentd last read it, has no look `id` and she wears no model of that id. */
@@ -1082,16 +1090,19 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const expected = motionID(of), appearance = motionID(id);
       if (expected === null || appearance === null) throw new BridgeFailure('bad_args', 'character.removeOutfit');
       return onOutfit(editing(ctx, expected, async (library, character, link) => {
-        const { supportDir } = ctx.config, wore = lastAppearance(supportDir, character);
-        const forget = () => {
-          keepLook(ctx, library, { character, look: { id: appearance, wears: lastAppearance(supportDir, character) }, wore });
+        const { supportDir } = ctx.config, worn = () => lastAppearance(supportDir, character);
+        const forget = (wore: string | null, wears: string | null) => {
+          // Undo finds the switches it could not keep where they are.
+          if (!keepLook(ctx, library, { character, look: { id: appearance, wears }, wore })) return;
           configStore.update(ctx.config.path, (config) => (appearance in storedModSettings(config, character) ? withSwitches(config, character, appearance) : null));
         };
         if (readCatalogDocument(ctx.library.catalog!).entries.some((e) => e.id === appearance && e.worn_by === character)) {
+          const wore = worn();
           if (link.currentAppearance === appearance) await takeOffModel(ctx, character);
+          const wears = worn();
           await run(ctx, 'character_tool', ['remove', appearance, '--library', library]);
           try {
-            forget();
+            forget(wore, wears);
           } finally {
             rosterChanged();
           }
@@ -1099,10 +1110,10 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         }
         await run(ctx, 'outfit_tool', ['remove', ...forHer(library, character), '--appearance', appearance]);
         // C3: the first appearance of her list is her default.
-        const original = link.appearances[0]?.id;
+        const original = link.appearances[0]?.id, wore = worn();
         if (original !== undefined && wore === appearance) saveLastAppearance(supportDir, character, original);
         try {
-          forget();
+          forget(wore, worn());
         } finally {
           await reloadAvatar(ctx);
         }

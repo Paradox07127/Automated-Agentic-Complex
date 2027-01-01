@@ -852,6 +852,51 @@ over('undo puts back what the change took, leaves what the user chose since, and
   assert.deepEqual([await f.call('character.undo', 'abc'), f.switcher.current, f.ran('undo').length], [{ ok: true }, 'birch', undone + 1]);
 });
 
+over('a removal leaves a look chosen while it runs, for undo too, and the switches of the one removed where undo cannot keep them', async (f) => {
+  const config = join(f.dir, 'config.json'), state = join(f.dir, 'state.json'), before = { mod_settings: { si: { mod_1: { coat: 1 }, robe: { hat: 1 } } } };
+  const worn = () => (JSON.parse(readFileSync(state, 'utf8')) as { last_appearance: { si?: string } }).last_appearance.si;
+  const wear = (si: string) => writeFileSync(state, JSON.stringify({ last_appearance: { si } }));
+  const rows = [{ id: 'si' }, { id: 'robe', worn_by: 'si' }];
+  Object.assign(f.link, { currentAppearance: 'robe', appearances: [{ id: 'default' }, { id: 'mod_1' }, { id: 'mod_2' }] });
+  for (const [id, writable] of [['mod_1', true], ['robe', true], ['mod_1', false]] as const) {
+    writeLibrary(f.library, rows, { default_character: 'si', revision: 1 });
+    writeFileSync(config, JSON.stringify(before));
+    wear(id);
+    f.tool = (_script, [name]) => {
+      if (name === 'last-change') return done({ change: { id: 'abc', until: 0, bytes: 0, characters: [{ id: 'si', name: 'Si', kind: 'edited' }] } });
+      if (name === 'undo') return done({ revision: 3, ids: ['si'], characters: ['si'] });
+      changedLibrary(f, 2, rows);
+      // A folder in its place refuses the file.
+      if (!writable) mkdirSync(join(f.library, '.undo', '2', 'looks.json'));
+      wear('mod_2');
+      return done({ ok: true });
+    };
+    assert.equal((await f.call('character.removeOutfit', 'si', id) as Installed).ok, true);
+    assert.deepEqual([worn(), id in (JSON.parse(readFileSync(config, 'utf8')) as typeof before).mod_settings.si], ['mod_2', !writable], id);
+    assert.deepEqual(await f.call('character.undo', 'abc'), { ok: true });
+    assert.deepEqual([worn(), JSON.parse(readFileSync(config, 'utf8'))], ['mod_2', before], `${id} undone`);
+    rmSync(join(f.library, '.undo'), { recursive: true, force: true });
+  }
+});
+
+over('undo has the switches back before the library drops its copy of them, and as they were when it fails', async (f) => {
+  const config = join(f.dir, 'config.json'), read = () => (JSON.parse(readFileSync(config, 'utf8')) as { mod_settings: unknown }).mod_settings;
+  const now = { si: { mod_2: { hat: 1 }, mod_3: { hat: 1 } } }, back = { si: { mod_1: { coat: 1 }, mod_2: { hat: 1 } } };
+  changedLibrary(f, 2, [{ id: 'si' }]);
+  writeFileSync(join(f.library, '.undo', '2', 'looks.json'), JSON.stringify([
+    { character: 'si', look: { id: 'mod_1', switches: { coat: 1 }, wears: 'mod_2' }, wore: 'mod_2' }, { character: 'si', look: { id: 'mod_3', wears: 'mod_3' }, wore: 'mod_2' }]));
+  const during: unknown[] = [];
+  let undone: ToolResult = refused('package_busy: in use\n');
+  f.tool = (_script, [name]) => (name === 'last-change' ? done({ change: { id: 'abc', until: 0, bytes: 0, characters: [{ id: 'si', name: 'Si', kind: 'edited' }] } })
+    : (during.push(read()), undone));
+  writeFileSync(config, JSON.stringify({ mod_settings: now }));
+  assert.deepEqual(await f.call('character.undo', 'abc'), { ok: false, reason: 'package_busy', detail: 'in use' });
+  assert.deepEqual(read(), now);
+  undone = done({ revision: 3, ids: ['si'], characters: ['si'] });
+  assert.deepEqual(await f.call('character.undo', 'abc'), { ok: true });
+  assert.deepEqual([read(), during], [back, [back, back]]);
+});
+
 over('a motion imported again is on, and one deleted keeps its switch for undo', async (f) => {
   const put: unknown[] = [];
   f.ctx.agentd = { json: async (method: string, path: string, body: unknown) => (method === 'PUT' && put.push([path, body]), { status: 200, body: { character: 'si' } }) } as unknown as OpsContext['agentd'];

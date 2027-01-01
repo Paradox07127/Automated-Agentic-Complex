@@ -104,11 +104,14 @@ export function readJson(path: string, log: (line: string) => void): Record<stri
   }
 }
 
-export function writeJson(path: string, value: unknown, log: (line: string) => void): void {
+/** Whether it was written; a failure goes to `log`. */
+export function writeJson(path: string, value: unknown, log: (line: string) => void): boolean {
   try {
     mkdirSync(dirname(path), { recursive: true });
     writeAtomic(path, JSON.stringify(value), 0o600);
+    return true;
   } catch (e) {
     log(`write_failed ${path} ${errorText(e)}`);
+    return false;
   }
 }
