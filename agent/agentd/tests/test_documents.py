@@ -46,6 +46,23 @@ class DocumentsTest(unittest.TestCase):
         self.assertEqual(result['sections'], [{'index': 1, 'name': None, 'text': 'Launch plan\nShip in May'},
                                               {'index': 2, 'name': None, 'text': 'Risks\nLate parts'}])
 
+    def test_pptx_keeps_a_line_break_inside_a_paragraph(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'broken-line.pptx'
+            with zipfile.ZipFile(FIXTURES / 'two-slides.pptx') as source, zipfile.ZipFile(path, 'w') as target:
+                for name in source.namelist():
+                    target.writestr(name, source.read(name).replace(b'Launch </a:t></a:r>', b'Launch</a:t></a:r><a:br/>'))
+            self.assertEqual(extract(path, pages=(1, 1))['sections'][0]['text'], 'Launch\nplan\nShip in May')
+
+    def test_pptx_finds_a_slide_whose_target_has_dot_segments(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'dots.pptx'
+            with zipfile.ZipFile(FIXTURES / 'two-slides.pptx') as source, zipfile.ZipFile(path, 'w') as target:
+                for name in source.namelist():
+                    target.writestr(name, source.read(name).replace(b'Target="slides/slide1', b'Target="./slides/slide1')
+                                    .replace(b'Target="slides/slide2', b'Target="../ppt/slides/slide2'))
+            self.assertEqual(extract(path)['sections'], extract(FIXTURES / 'two-slides.pptx')['sections'])
+
     def test_a_text_too_long_for_one_answer_is_read_to_its_end_by_offset(self):
         for name in ('three-pages.pdf', 'paragraphs-table.docx', 'two-sheets.xlsx', 'two-slides.pptx'):
             with self.subTest(name=name):

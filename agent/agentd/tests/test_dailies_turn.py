@@ -83,6 +83,13 @@ class DailiesTurnTests(integration.IntegrationFixture):
         [stopped] = self.asks(('stop',))
         stop.assert_called_once_with()
         self.assertEqual(list(stopped['runs']), ['arknights'])
+        # A run that ends just before its stop leaves the other one to be stopped.
+        ended, stop = self.ran('done', game='endfield'), Mock()
+        self.game('endfield', current=lambda: ended, stop=Mock(side_effect=ValueError('not_running')))
+        self.game('arknights', stop=stop)
+        [stopped] = self.asks(('stop',))
+        stop.assert_called_once_with()
+        self.assertEqual(list(stopped['runs']), ['endfield', 'arknights'])
 
     def test_the_configurations_are_named_when_the_picked_one_is_gone(self):
         self.game('endfield', start=Mock(side_effect=ValueError('config_gone')), public=lambda: {'configs': ['周本', '月卡']})
@@ -105,6 +112,7 @@ class DailiesTurnTests(integration.IntegrationFixture):
         self.assertEqual(self.server.dailies['arknights'].public()['stage'], 'CE-6')
         self.assertEqual([r['error']['code'] for r in refused], ['no_task', 'no_task', 'no_folder'])
         self.assertEqual(len(refused[1]['error']['tasks']), 6)
+        self.assertNotIn('MaaEnd', refused[1]['error']['message'])  # which plays the other game
         for answer in (listed, changed):  # there is no maa-cli here: what she changed does not run yet
             self.assertIn('maa-cli', answer['cannot_start'])
         self.game('arknights', public=lambda: {'problem': None})

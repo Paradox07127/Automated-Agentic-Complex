@@ -1,3 +1,4 @@
+from contextlib import suppress
 from datetime import datetime
 
 from tool_gateway.registry import tool
@@ -19,6 +20,7 @@ WHY = {
         'already_open': 'MaaEnd is open already: the user closes it first, then asks again.',
         'open_failed': 'The system could not open MaaEnd.',
         'not_described': 'This MaaEnd describes its tasks in a way you cannot read: the user changes them in MaaEnd itself.',
+        'no_task': 'It has no such task; these are the ones it has. The user adds others in MaaEnd.',
         'own_value': 'Only the user fills this in, in MaaEnd; you do not know what it holds.'},
     'arknights': {
         'no_program': f'No maa-cli was found: the user installs it as the manual says, or picks its file in {PAGE}.',
@@ -34,7 +36,7 @@ WHY = {
         'always_on': 'Starting the game cannot be left out.'}}
 ANY = {'running': 'A run of this game is under way; stop it first.',
        'not_running': 'You follow no run now.',
-       'no_task': 'It has no such task; these are the ones it has. The user adds others in MaaEnd.',
+       'no_task': 'It has no such task; these are the ones it has.',
        'no_option': 'The task has no such option as it is set now: it may stand under a choice that is not made. This is how it is set.',
        'bad_value': 'The option does not take this.'}
 
@@ -108,8 +110,9 @@ class DailiesTurn:
                 asked = [name for name in asked if games[name].current()]
                 if not asked:
                     raise ValueError('not_running')
-                for game in asked:
-                    games[game].stop()
+                for name in asked:
+                    with suppress(ValueError):  # it ended just now
+                        games[name].stop()
             elif action == 'start':
                 game = args.get('game') or picked(self.controller.server.memory)
                 asked = [game]
@@ -120,7 +123,7 @@ class DailiesTurn:
 
     def _refused(self, game, error):
         code = str(error)
-        why = ANY.get(code) or WHY.get(game, {}).get(code)
+        why = WHY.get(game, {}).get(code) or ANY.get(code)
         return {'error': {'code': code, **({'game': game} if game else {}), **({'message': why} if why else {}), **(error.detail if isinstance(error, Refused) else {}),
                           **({'configurations': self.controller.server.dailies[game].public()['configs']} if code in ('no_config', 'config_gone') else {})}}
 

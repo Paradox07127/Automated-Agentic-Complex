@@ -1,8 +1,7 @@
-from __future__ import annotations
-
 from functools import partial
 import io
 from pathlib import Path
+import posixpath
 import threading
 import zipfile
 
@@ -21,10 +20,9 @@ _NS = {'p': 'http://schemas.openxmlformats.org/presentationml/2006/main',
 
 
 class DocumentError(ValueError):
-    def __init__(self, code, message=None):
+    def __init__(self, code):
         self.code = code
-        self.message = message or code
-        super().__init__(self.message)
+        super().__init__(code)
 
 
 def extract(path, *, max_chars, pages=None, offset=0, clean=list, max_bytes=MAX_BYTES, joined=False):
@@ -187,11 +185,14 @@ def _pptx(stream, pages, result):
         names = set(archive.namelist())
         title = xml('docProps/core.xml').findtext('dc:title', namespaces=_NS) if 'docProps/core.xml' in names else None
 
+        text, line_break = f'{{{_NS["a"]}}}t', f'{{{_NS["a"]}}}br'
+
         def paragraphs(index):
             target = slides[index]
             # A relationship target is relative to ppt/ unless it starts with a slash.
-            for paragraph in xml(target[1:] if target.startswith('/') else 'ppt/' + target).iterfind('.//a:p', _NS):
-                yield ''.join(run.text or '' for run in paragraph.iterfind('.//a:t', _NS))
+            for paragraph in xml(posixpath.normpath(posixpath.join('/ppt', target))[1:]).iterfind('.//a:p', _NS):
+                yield ''.join('\n' if part.tag == line_break else part.text or ''
+                              for part in paragraph.iter() if part.tag in (text, line_break))
 
         indexes = _range(pages, len(slides))
         sections = ((index + 1, None, paragraphs(index)) for index in indexes)

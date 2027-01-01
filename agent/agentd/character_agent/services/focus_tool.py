@@ -1,9 +1,9 @@
-from datetime import datetime
 import math
 
 from character.focus import MINUTES
 from tool_gateway.registry import tool
 from infra import plugins
+from infra.localtime import local
 
 
 LENGTH = {'type': 'integer', 'minimum': MINUTES.start, 'maximum': MINUTES.stop - 1}
@@ -19,7 +19,7 @@ class FocusTurn:
 
     @staticmethod
     def tool_definitions():
-        """None while light_ai is off."""
+        """Empty while light_ai is off."""
         if not plugins.on('light_ai'):
             return []
         return [
@@ -70,7 +70,6 @@ class FocusTurn:
     def _public(focus, now):
         if focus is None:
             return None
-        local = lambda ts: datetime.fromtimestamp(ts).astimezone().isoformat()
         return {'state': 'break' if focus['resting'] else 'focus', **{key: focus[key] for key in ('round', 'rounds', 'minutes', 'break_minutes')},
-                'started_at': local(focus['started_at']), 'until': local(focus['until']),
+                'started_at': local(focus['started_at']).isoformat(), 'until': local(focus['until']).isoformat(),
                 'remaining_minutes': max(0, math.ceil((focus['until'] - now) / 60))}

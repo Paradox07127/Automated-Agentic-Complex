@@ -1,15 +1,12 @@
 from datetime import datetime
 
+from infra.localtime import local
 from infra.request_schemas_generated import REQUEST_SCHEMAS
 from tool_gateway.registry import paged, tool
 
 FIELDS = REQUEST_SCHEMAS['timed-change-request.json']['properties']
 SNOOZE = 900  # seconds
 SHOWN = ('id', 'does', 'text', 'instruction', 'clock', 'days', 'event', 'state', 'last_job_id', 'last_error')
-
-
-def _local(at):
-    return datetime.fromtimestamp(at).astimezone().isoformat()
 
 
 class TimedTurn:
@@ -49,7 +46,7 @@ class TimedTurn:
 
     def _public(self, item):
         return {**{key: item[key] for key in SHOWN if item[key] is not None},
-                **({} if item['at'] is None else {'at': _local(item['at'])}), **({'snoozed': True} if item['snoozed'] else {})}
+                **({} if item['at'] is None else {'at': local(item['at']).isoformat()}), **({'snoozed': True} if item['snoozed'] else {})}
 
     @staticmethod
     def _spec(args, now):
@@ -76,7 +73,7 @@ class TimedTurn:
                 raise ValueError('timed_unavailable')
             if action == 'list':
                 page, after = paged([item for item in store.list() if item['state'] != 'done'], args)
-                return {'items': [self._public(item) for item in page], 'next_offset': after, 'now': _local(store.clock())}
+                return {'items': [self._public(item) for item in page], 'next_offset': after, 'now': local(store.clock()).isoformat()}
             spec = self._spec(args, store.clock())
             if action == 'add':
                 if 'text' not in spec:
