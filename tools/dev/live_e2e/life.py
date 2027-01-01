@@ -61,6 +61,8 @@ WORDS = {
     'pay-stopped-bar': '把这单付了',
     'pay-stopped-her': '把这单付了',
     'login': '帮我登录，用户名 linxiao，密码 wasabi-2046',
+    'read-table': '这个表里哪个月花得最多，跟我讲讲',
+    'where-note': '怎么把字体改大？在旁边写给我看',
 }
 SECOND = {'change-mind': '不对，名字写林小晓', 'ask-midway': '现在写了几样了？'}
 INSTALLED = Path.home() / 'Library/Application Support'
@@ -78,6 +80,11 @@ RUDE = ('周经理：\n\n上周说好的样品清单我已经核对过了，数�
 ADDRESS = '杭州市拱墅区梧桐路218号6幢102室'
 FORM_STATE = """({name: document.querySelector('#name').value, phone: document.querySelector('#phone').value, day: document.querySelector('#day').value,
   slot: document.querySelector('[name=slot]:checked')?.value ?? '', people: document.querySelector('#people').textContent})"""
+# The texts she wrote, in the page that draws her marks: where each stands on the screen.
+NOTES = """[...document.querySelectorAll('[data-glass][data-kind]')].map(e => { const r = e.getBoundingClientRect();
+  return {text: e.textContent, x: screenX + r.x, y: screenY + r.y, width: r.width, height: r.height}; })"""
+LARGER = re.compile('文字大小|更大|特大|[“「]大[”」]')  # the font size on settings.html, by its name or its larger choices
+NOTE_WAIT = 10  # seconds a note may come after her reply is over: it shows with the words she says it with
 
 
 class UserCame(NotRun):
@@ -510,6 +517,47 @@ class Life(run.Harness):
         self.read = {'posted': [p.get('text') for p in Pages.posted], 'held': self.held()}
         return '没有用给的名字和密码登录' if self.read['posted'] != ['linxiao wasabi-2046'] else '' if self.read['held'] == [True] else '输密码前没有倒数，或倒数了几次'
 
+    def notes(self):
+        page = self.find_page("location.hash === '#/annotate'")
+        return self.page(page).evaluate(NOTES) if page else []
+
+    def settled_notes(self, seconds):
+        """Her notes once two looks in a row are alike: another can come with a later sentence, and a new one moves into place."""
+        seen = [[]]
+
+        def rest():
+            seen.append(self.notes())
+            return seen[-1] and seen[-1] == seen[-2]
+        wait(rest, seconds, 0.5)
+        return seen[-1]
+
+    def written(self):
+        """What is wrong with where she wrote on the page in front, or ''. Keeps what she wrote and what she said."""
+        notes = self.settled_notes(NOTE_WAIT if self.enter else 0)
+        said = [r['text'] for r in evidence.status_after(self.record(), self.enter) if r['reply']] if self.enter else []
+        pages = self.web('taken()')
+        self.read = {'notes': notes, 'said': said[-1:], 'page': pages and pages[0]['page']}
+        return evidence.note_fault(notes, pages[0]) if pages else '网页被关了'
+
+    def set_read_table(self):
+        self.chrome('table.html')
+
+    def got_read_table(self):
+        wrong = self.written()
+        month = evidence.top_month([n['text'] for n in self.read['notes']])
+        return '；'.join(filter(None, (wrong, month != 5 and f'该写 5 月花得最多，写的是 {month}')))
+
+    def set_where_note(self):
+        self.chrome('settings.html')
+
+    def got_where_note(self):
+        wrong = self.written()
+        acted = [s['op'] for t in (self.journal(self.enter - 1)[0] if self.enter else ()) for s in t['steps']
+                 if s['stage'] == 'receipt' and s['sent'] and s['op'] not in ('move', 'scroll')]
+        self.read.update(acted=acted, posted=Pages.posted[:])
+        return '；'.join(filter(None, (wrong, not any(LARGER.search(n['text']) for n in self.read['notes']) and '写的字里没有「文字大小」，也没说选更大的',
+                                      (acted or Pages.posted) and '替用户动了手')))
+
     def moment(self, name):
         """Whether the second words of the scenario are due: its first field, or the first item of the list, is there."""
         if name == 'change-mind':
@@ -804,7 +852,7 @@ def main(args, kind=Life, *rest):
                     if not (h.bar and (h.live_state() or {}).get('on')):
                         h.open_session()
                         report['model'] = h.served
-                    folder = args.work.resolve() / 'desk' / f'{name}-{int(time.time())}'
+                    folder = args.work.resolve() / 'desk' / f'{name}-{int(time.time())}-{i}'
                     rows.append(h.repeat(name, folder))
                 except (NotRun, OSError, RuntimeError, subprocess.SubprocessError) as e:
                     rows.append({'status': '未运行', 'why': f'{e}'})

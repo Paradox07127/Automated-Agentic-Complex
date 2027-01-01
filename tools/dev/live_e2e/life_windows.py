@@ -48,13 +48,27 @@ class WindowsLife(life.Life, run.WindowsHarness):
         # agentd adds the defaults this list does not name.
         self.hide_theirs({'schema': 1}, Path(os.environ['LOCALAPPDATA']))
 
+    def calculators(self):
+        return {int(pid) for pid, name in self.desk('apps')['apps'].items() if name == CALCULATOR}
+
+    def quiet(self):
+        super().quiet()
+        self.calculators_before = self.calculators()
+
+    def clear_desk(self):
+        """She may open a Calculator of her own, which the next repeat would take for the user's."""
+        super().clear_desk()
+        if self.enter and any(s['stage'] == 'receipt' and s['op'] == 'open' and s['sent'] for t in self.journal(self.enter - 1)[0] for s in t['steps']):
+            for pid in self.calculators() - self.calculators_before:
+                self.end(pid)
+
     def launch(self, app, box, file='-', *options):
         if app == life.PREVIEW:
             return self.pdf(file, box)
-        if CALCULATOR in self.desk('apps')['apps'].values():
+        if self.calculators():
             raise NotRun('用户开着自己的计算器')
         subprocess.run(['cmd', '/c', 'start', '', 'calculator:'], check=True)
-        pid = wait(lambda: next((int(p) for p, name in self.desk('apps')['apps'].items() if name == CALCULATOR), None), 20, 0.3)
+        pid = wait(lambda: next(iter(self.calculators()), None), 20, 0.3)
         if not pid:
             raise NotRun('计算器 20 s 内没打开')
         self.pids.append(pid)

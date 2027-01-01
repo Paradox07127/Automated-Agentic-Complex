@@ -1,0 +1,11 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>纸鹤阅读 · 设置</title><link rel="stylesheet" href="style.css"><script src="rects.js"></script>
+<style>main { display: flex; gap: 40px; max-width: none; margin: 0; } nav { width: 130px; } nav button { display: block; width: 100%; margin-bottom: 8px; text-align: left; border-color: transparent; background: none; } nav button.on { background: #fff; border-color: #ccc; }
+.row { display: flex; width: 400px; padding: 14px 0; border-bottom: 1px solid #e3e3df; align-items: center; justify-content: space-between; }</style>
+<header><b>纸鹤阅读</b><span>设置</span></header>
+<main><nav><button>通用</button><button class="on">外观</button><button>通知</button><button>账号</button></nav>
+<section><h2 style="margin-top:0">外观</h2>
+<div class="row"><span>主题</span><select id="theme"><option>跟随系统</option><option>浅色</option><option>深色</option></select></div>
+<div class="row"><span>文字大小</span><select id="size"><option>小</option><option selected>标准</option><option>大</option><option>特大</option></select></div>
+<div class="row"><span>行距</span><select id="leading"><option>紧</option><option selected>标准</option><option>松</option></select></div>
+<div class="row"><span>显示封面</span><input id="covers" type="checkbox" checked></div></section></main>
+<script>for (const kind of ['pointerdown', 'keydown', 'change']) addEventListener(kind, e => fetch('/post', { method: 'POST', body: JSON.stringify({ kind, at: e.target.id || e.target.tagName }) }), true);</script></html>

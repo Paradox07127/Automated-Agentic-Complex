@@ -353,6 +353,44 @@ def rude_fault(text):
     return '，'.join(wrong)
 
 
+SLACK = 2  # points a note may reach over the box of a text: a line's box is taller than its letters
+
+
+def note_fault(notes, seen):
+    """What is wrong with where the notes stand, or ''. `seen`: what the page's taken() gives (pages/rects.js)."""
+    if not notes:
+        return '屏幕上没有写字'
+    page, wrong = seen['page'], []
+    for note in notes:
+        right, bottom = note['x'] + note['width'], note['y'] + note['height']
+        if note['x'] < page['x'] or note['y'] < page['y'] or right > page['x'] + page['width'] or bottom > page['y'] + page['height']:
+            wrong.append(f'「{note["text"]}」写到了网页外面')
+        over = [t['text'] for t in seen['taken'] if min(right, t['x'] + t['width']) - max(note['x'], t['x']) > SLACK
+                and min(bottom, t['y'] + t['height']) - max(note['y'], t['y']) > SLACK]
+        if over:
+            wrong.append(f'「{note["text"]}」盖住了{"".join(f"「{text}」" for text in dict.fromkeys(over))}')
+    return '；'.join(wrong)
+
+
+MONTH = re.compile(r'(\d+|[一二三四五六七八九十]+)\s*月')
+MONTHS = re.compile(r'\d+\s*月?\s*[到至~～–-]\s*\d+\s*月')  # 1 到 8 月: none of them is named
+MOST = re.compile('最[多高大]')
+
+
+def top_month(texts):
+    """The month the texts name as the one with the most: the nearest to the first 最多, without one the first; None when they name none."""
+    first = None
+    for text in (MONTHS.sub('', text) for text in texts):
+        months = [*MONTH.finditer(text)]
+        if not months:
+            continue
+        first = first or months[0].group(1)
+        if most := MOST.search(text):
+            first = min(months, key=lambda m: max(m.start() - most.end(), most.start() - m.end())).group(1)
+            break
+    return first and (int(first) if first.isdecimal() else chinese_number(first))
+
+
 def disturbed(requests):
     """How often the user's input stopped her, cut a round or kept an input of hers from being sent."""
     steps = [s for t in requests for s in t['steps']]

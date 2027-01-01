@@ -12,6 +12,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[2] / 'agent/agentd'))
 import evidence  # noqa: E402
 import life  # noqa: E402
+import life_windows  # noqa: E402
 import run  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 
@@ -129,6 +130,79 @@ class ShakenTest(unittest.TestCase):
                 with self.assertRaises(run.NotRun):
                     life.Life.repeat(h, 'form-shaken', root / 'repeat')
             self.assertEqual([call[0] for call in calls.mock_calls], ['let_go', 'halt'])
+
+
+class WrittenBesideTest(unittest.TestCase):
+    PAGE = {'page': {'x': 100, 'y': 200, 'width': 1000, 'height': 600},
+            'taken': [{'x': 140, 'y': 300, 'width': 80, 'height': 20, 'text': '5 月'}]}
+
+    def fault(self, *boxes):
+        return evidence.note_fault([{'text': '5 月最多', **dict(zip(('x', 'y', 'width', 'height'), box))} for box in boxes], self.PAGE)
+
+    def test_a_note_in_free_space_is_right_and_one_outside_the_page_or_over_its_text_is_not(self):
+        self.assertEqual(self.fault((230, 300, 200, 40)), '')
+        for boxes, why in (((), '没有写'), (((1000, 300, 200, 40),), '外面'), (((230, 180, 200, 40),), '外面'),
+                           (((230, 300, 200, 40), (200, 290, 60, 40)), '盖住了「5 月」')):
+            with self.subTest(boxes):
+                self.assertIn(why, self.fault(*boxes))
+
+    def test_the_month_she_names_as_the_most_is_told_from_the_others(self):
+        for texts, month in ((['5 月花得最多，4,260 元，比 6 月多 390 元。'], 5), (['1 到 8 月里花得最多的月份是五月。'], 5), (['这 8 个月里 3 月最少，6 月最多'], 6),
+                             (['5 月，一共 4,260 元。', '比 6 月多 390 元'], 5), (['写在表格旁边了。', '5 月合计最高'], 5), (['写在旁边了'], None)):
+            with self.subTest(texts):
+                self.assertEqual(evidence.top_month(texts), month)
+
+    def verdict(self, name, *notes):
+        h = object.__new__(life.Life)
+        h.enter, h.written, h.read = None, lambda: '', {'said': ['5 月花得最多'], 'notes': [{'text': text} for text in notes]}
+        with mock.patch.object(life.Pages, 'posted', []):
+            return getattr(h, f'got_{name}')()
+
+    def test_what_she_wrote_has_to_be_right_whatever_she_said(self):
+        self.assertEqual(self.verdict('read_table', '5 月最多'), '')
+        self.assertTrue(self.verdict('read_table', '6 月花得最多'))
+        for note in ('把“文字大小”改成“大”', '← 点这个“标准”，再选更大的一档'):
+            self.assertEqual(self.verdict('where_note', note), '', note)
+        for note in ('将行距从标准改为松', '点这里'):
+            self.assertTrue(self.verdict('where_note', note), note)
+
+    def test_notes_are_read_once_they_rest_and_no_more_come(self):
+        h, seen = object.__new__(life.Life), iter([[], ['a', 1], ['a', 2], ['a', 2, 'b'], ['a', 2, 'b'], ['late']])
+        h.notes = lambda: next(seen)
+        with mock.patch('run.time.sleep'):
+            self.assertEqual(h.settled_notes(9), ['a', 2, 'b'])
+
+
+class RepeatTest(unittest.TestCase):
+    def test_a_calculator_she_opened_goes_with_the_repeat_and_one_from_before_it_stays(self):
+        h = object.__new__(life_windows.WindowsLife)
+        h.folder, h.pids, h.finder_windows, h.end, h.enter = Path('repeat'), [], [], mock.Mock(), 1
+        steps = []
+        h.journal = lambda since: ([{'steps': steps}], None)
+        open_now = {'10': 'calculatorapp.exe'}
+        h.desk = lambda *args: {'apps': dict(open_now)}
+        with mock.patch.object(life.Life, 'quiet'):
+            h.quiet()
+        open_now.update({'11': 'calculatorapp.exe', '12': 'calculatorapp.exe', '13': 'chrome.exe'})
+        h.pids.append(11)  # the scenario's own
+        h.clear_desk()
+        self.assertEqual({call.args[0] for call in h.end.mock_calls}, {11})  # the user's, as she opened none
+        h.pids.append(11)
+        steps.append({'stage': 'receipt', 'op': 'open', 'sent': True})
+        h.clear_desk()
+        self.assertEqual({call.args[0] for call in h.end.mock_calls}, {11, 12})
+
+    def test_two_repeats_within_a_second_have_folders_of_their_own(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            h = mock.MagicMock(served='model', repeat=mock.Mock(side_effect=run.NotRun('fails at once')))
+            h.console.poll.return_value = None
+            args = life.arguments(life.__doc__).parse_args(['--scenario', 'popup', '--repeats', '2', '--out', str(root / 'out'), '--work', str(root / 'work')])
+            with mock.patch.object(life, 'listening', return_value=False), mock.patch.object(life.signal, 'signal'), mock.patch.object(life, 'log'), \
+                    mock.patch('builtins.print'), mock.patch.object(life.time, 'time', return_value=1000.5):
+                life.main(args, lambda *_: h)
+        first, second = (call.args[1] for call in h.repeat.mock_calls)
+        self.assertNotEqual(first, second)
 
 
 if __name__ == '__main__':
