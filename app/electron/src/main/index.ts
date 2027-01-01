@@ -963,6 +963,7 @@ const helper = new HelperSupervisor({
     axWatch?.event(e.event, e.data);
     pushToTalk?.event(e.event, e.data);
     attention?.event(e.event, e.data);
+    frames?.event(e.event, e.data);
     recorders?.event(e.event, e.data);
     live?.event(e.event, e.data);
     helperDisplays?.event(e.event, e.data);

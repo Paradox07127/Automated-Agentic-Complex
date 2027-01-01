@@ -527,6 +527,120 @@ test('a picture taken before the window or page in front changed never leaves', 
   }
 });
 
+test('a picture taken while another app was in front between two looks never leaves, and one of an app that may show waits for nothing', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });
+  const secret = { ...privateWindow, bounds: { x: 600, y: 300, width: 900, height: 500 } };
+  const other = { ...foreground, window_id: 44, pid: 12, app_id: 'notes', app_name: 'Notes', bounds: secret.bounds };
+  const cases: [string, boolean, typeof secret | typeof other | null, number, boolean, { leftOut?: number[]; rules?: ReturnType<typeof parseBlacklist>; stays?: boolean; typed?: boolean }?][] = [
+    ['an excluded app over whole displays', false, secret, 11, true],
+    ['an excluded app just after an input of hers, and the next picture comes late', false, secret, 11, true, { typed: true }],
+    ['an excluded app that has no window before and after', false, null, 11, true],
+    ['a new window of an excluded app whose other one the capture leaves out', false, secret, 11, true, { leftOut: [43] }],
+    ['an excluded app over the one window', true, secret, 11, true],
+    ['an app that is not to be shown with the one window', true, other, 12, true],
+    ['an app that may show', false, other, 12, false],
+    ['an app that may show, and the user stays there', false, other, 12, false, { stays: true }],
+    ['an app that may show but for some titles', false, other, 12, true, { rules: parseBlacklist({ titles: ['salary'] }) }],
+    ['such an app, and the user stays there', false, other, 12, true, { rules: parseBlacklist({ titles: ['salary'] }), stays: true }],
+    ['an app without a window while nothing is excluded', false, null, 12, false, { rules: parseBlacklist({}) }],
+    ['a window of ours', true, secret, 271, false],
+    ['the app whose window shows', true, secret, 10, false],
+  ];
+  for (const reading of [false, true]) for (const [app, only, behind, pid, waits, { leftOut = [], rules, stays, typed } = {}] of cases) {
+    if (stays && reading) continue; // the view changed under that picture
+    const name = `${app}, ${reading ? 'while a picture is read' : 'during an upload'}`;
+    const { h, hub } = fixture(), sent: string[] = [], id = PUSHED_FEED + '2', uploads: PromiseWithResolvers<void>[] = [];
+    h.displays = [{ id, bounds: right, points: 1920 }];
+    h.windows = behind ? [foreground, behind] : [foreground];
+    h.leftOut = leftOut;
+    if (rules) h.rules = rules;
+    h.data = 'before';
+    const tick = async (ms: number) => { t.mock.timers.tick(ms); await settle(); };
+    const share = hub.share({ side: 2576, only, chosen: () => null, busy: () => true }, async f => {
+      sent.push(f.picture.data);
+      const upload = Promise.withResolvers<void>();
+      uploads.push(upload);
+      await upload.promise;
+      return true;
+    }, () => {});
+    try {
+      await settle();
+      for (let i = 0; !sent.length && i < 10; i++) await tick(100);
+      assert.deepEqual(sent, ['before'], name);
+      const visit = () => {
+        for (const front_pid of stays ? [pid] : [pid, 10]) hub.event('workspace.changed', { reason: 'front_app', front_pid });
+        if (!stays) return;
+        h.windows = [other, foreground];
+        h.front = { front: { windowId: other.window_id, pid, bundleId: other.app_id } } as AttentionSample;
+      };
+      // It comes to the front and goes; the last picture taken holds it.
+      const taken = Date.now();
+      h.captured = () => taken + 50;
+      h.data = 'between';
+      await tick(100);
+      if (typed) share.afterInput();
+      if (reading) h.onDraw = () => { h.onDraw = () => {}; visit(); };
+      else visit();
+      uploads[0].resolve();
+      await tick(0);
+      for (let i = 0; i < (typed ? 6 : 1); i++) await tick(100);
+      assert.deepEqual(sent, waits ? ['before'] : ['before', 'between'], name);
+      if (!waits) continue;
+      h.captured = () => Date.now();
+      h.data = 'of now';
+      await tick(100);
+      assert.deepEqual(sent, ['before', 'of now'], name);
+    } finally {
+      share.stop();
+      for (const upload of uploads) upload.resolve();
+      await settle();
+    }
+  }
+});
+
+test('the first picture of whole displays waits for the next one only when an excluded window moved or closed since before the capture', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });
+  const moved = { ...privateWindow, bounds: { x: 300, y: 400, width: 500, height: 300 } };
+  for (const [name, then, waits, unread] of [
+    ['it stays', [foreground, privateWindow], false],
+    ['it moves', [foreground, moved], true],
+    ['it closes', [foreground], true],
+    ['it closes, and the look before the capture failed', [foreground], true, true],
+    ['nothing is excluded, and a window moves', null, false],
+    ['nothing is excluded, and the look before the capture failed', null, false, true],
+  ] as const) {
+    const { h, hub, reader } = fixture(), sent: string[] = [], id = PUSHED_FEED + '2';
+    h.displays = [{ id, bounds: right, points: 1920 }];
+    if (!then) {
+      h.windows = [foreground];
+      h.rules = parseBlacklist({});
+    }
+    if (unread) h.onList = () => { h.panel = true; };
+    const taken = Date.now();
+    h.captured = () => taken;
+    h.data = 'first';
+    const open = reader.sources;
+    reader.sources = async (...args) => {
+      await open(...args);
+      h.onList = () => {};
+      h.panel = false;
+      h.windows = then ? [...then] : [{ ...foreground, bounds: moved.bounds }];
+      t.mock.timers.tick(20);
+    };
+    const share = hub.share({ side: 2576, only: false, chosen: () => null, busy: () => true }, async f => { sent.push(f.picture.data); return true; }, () => {});
+    try {
+      await settle();
+      assert.deepEqual(sent, waits ? [] : ['first'], name);
+      if (!waits) continue;
+      h.captured = () => Date.now();
+      h.data = 'second';
+      t.mock.timers.tick(100);
+      await settle();
+      assert.deepEqual(sent, ['second'], name);
+    } finally { share.stop(); }
+  }
+});
+
 test('sharing one window, a small window that keeps changing over it holds no picture back', async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });
   const { h, hub } = fixture(), id = PUSHED_FEED + '2';

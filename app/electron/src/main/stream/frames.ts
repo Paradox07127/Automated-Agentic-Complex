@@ -406,10 +406,17 @@ export class FrameHub {
   private command = 0;
   private focus: DesktopFrame['target'] = null;
   private only = false;
+  /** Called with the process whose window came to the front. */
+  private fronted: ((pid: number) => void) | null = null;
   /** The display the model chose. */
   private aside: Rect | null = null;
 
   constructor(p: Ports) { this.p = p; }
+
+  /** A helper event; `workspace.changed` is read. */
+  event(name: string, data: Record<string, unknown>): void {
+    if (name === 'workspace.changed' && data.reason === 'front_app' && typeof data.front_pid === 'number') this.fronted?.(data.front_pid);
+  }
 
   private sync(): Promise<void> {
     const serial = ++this.command;
@@ -464,6 +471,7 @@ export class FrameHub {
       if (this.p.reader.changed === changed) this.p.reader.changed = null;
       this.focus = this.aside = null;
       this.only = false;
+      this.fronted = null;
       this.desktop = null;
       // Motion keeps the page alive, but a native share must not wait behind its own first frame.
       if (this.motion) this.p.reader.stopDesktop?.();
@@ -482,9 +490,31 @@ export class FrameHub {
         this.desktop = { tiles: shown, epoch };
         return this.sync();
       };
-      await open(o.only ? [active] : tiles);
       let last = '', covered = '', force = true, refused = '', picked = 'null', sent = false;
-      let canvas = this.p.drawing(), hidden: number | null = null, exposed = o.only, restarted = o.only;
+      let canvas = this.p.drawing(), hidden: number | null = null, exposed = o.only;
+      /** The next picture is to be from now on, if the last view or this one is exposed or one between them may have been. */
+      let restarted = o.only;
+      /** The process whose window the last look had as the target. */
+      let facing: number | undefined;
+      /** The other processes that came to the front since then. */
+      const visitors = new Set<number>();
+      // One can come and go between two looks, with a picture taken while it was there.
+      this.fronted = pid => {
+        if (pid === facing || this.p.ownPids().includes(pid)) return;
+        restarted = true;
+        visitors.add(pid);
+      };
+      const excludes = () => {
+        const { bundles, names, domains, titles } = this.p.blacklist();
+        return bundles.size + names.size + domains.length + titles.length > 0;
+      };
+      /** A visitor may have shown an excluded window that `view` no longer lists. Without rules for sites or titles, an app with a
+       *  window that may show has none. */
+      const passed = (view: Snapshot) => {
+        const { domains, titles } = this.p.blacklist(), whole = domains.length + titles.length === 0;
+        return excludes() && [...visitors].some(pid => !(whole
+          && (pid === view.target?.pid || view.windows.some(w => w.pid === pid && view.shown.includes(w.windowId)))));
+      };
       /** Nothing of the last view counts for the next picture. */
       const restart = () => {
         last = '';
@@ -578,6 +608,7 @@ export class FrameHub {
           }
         }
         const { target } = before;
+        facing = target?.pid;
         hidden = target && before.masks.some(m => contains(m, target.bounds)) ? hidden ?? start : null;
         if (hidden !== null && start - hidden < LEAVE_OUT_MS) return schedule(BUSY_MS);
         refused = '';
@@ -587,10 +618,13 @@ export class FrameHub {
           failed('view_changed');
           restart();
         }
+        if (opened !== null && key !== opened) restarted = true;
+        opened = null;
         // A picture taken before the view changed can hold what is hidden now.
-        if (restarted && (exposed || before.exposed) && input?.at !== Infinity) input = { at: Date.now(), drawn: true };
+        if (restarted && (exposed || before.exposed || passed(before)) && input?.at !== Infinity) input = { at: Date.now(), drawn: !input || input.drawn };
         exposed = before.exposed;
         restarted = false;
+        visitors.clear();
         // Watching costs the media page a comparison: none while a change would bring no look sooner.
         const watch = spare(start);
         const pending = input, asked = Date.now(), steady = this.p.reader.steady?.() ?? 0, newest = pushed.get(active.id) ?? 0;
@@ -623,11 +657,12 @@ export class FrameHub {
             pages.clear();
             return retryAfterPanel();
           }
+          facing = after.target?.pid;
           if (key !== viewKey(active.id, after) || this.p.hidden()) {
             restart();
             this.focus = null;
             failed('view_changed');
-          } else if (masks !== JSON.stringify([after.masks, after.allowed]) || JSON.stringify(o.chosen()) !== picked) {
+          } else if (restarted && (exposed || after.exposed || passed(after)) || masks !== JSON.stringify([after.masks, after.allowed]) || JSON.stringify(o.chosen()) !== picked) {
             force = true;
           } else {
             if (pending !== input) return wait();
@@ -645,6 +680,15 @@ export class FrameHub {
         // The source controls cadence. Never queue a second capture behind an upload.
         wait();
       };
+      // The first picture can be from before the first look, and show an excluded window where it no longer is.
+      let opened: string | null = null;
+      if (!o.only) {
+        const view = await desktopSnapshot().catch(() => null);
+        if (!current()) return;
+        opened = view ? viewKey(active.id, view) : '';
+        exposed = view ? view.exposed : excludes();
+      }
+      await open(o.only ? [active] : tiles);
       await tick();
     };
     const error = (e: unknown) => {
