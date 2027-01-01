@@ -362,11 +362,27 @@ it('undo keeps what another window saved while the change was on its way, and a 
   expect(await items('new')).toEqual(['c']);
 });
 
+it('undo keeps what another window saves just before it or just before the change', async () => {
+  const { result } = renderHook(() => useDances(true));
+  await save({ op: 'add', to: 'queue', ids: ['a', 'b'] });
+  const change = bridge.dances.change, spy = vi.spyOn(bridge.dances, 'change');
+  const after = (other: DancesChange) => spy.mockImplementationOnce(async (c) => (await change(other), change(c)));
+  let back = (await result.current.change({ op: 'create', id: 'mine', name: '我的', ids: [] }))!;
+  after({ op: 'create', id: 'other', name: '另一个', ids: ['c'] });
+  await act(async () => void (await back()));
+  expect((await state()).lists).toEqual([{ id: 'other', name: '另一个', items: ['c'] }]);
+
+  after({ op: 'add', to: 'queue', ids: ['d'] });
+  back = (await result.current.change({ op: 'next', ids: ['c'] }))!;
+  await act(async () => void (await back()));
+  expect((await state()).queue).toEqual(['a', 'b', 'd']);
+});
+
 it('undo leaves a queue that was replaced since as it is', async () => {
   const { result } = renderHook(() => useDances(true));
-  await save({ op: 'restore', shelf: { queue: ['a', 'b', 'c'], from: 'all' } });
+  await bridge.dances.play({ ids: ['a', 'b', 'c'], from: 'all' });
   const back = (await result.current.change({ op: 'remove', from: 'queue', ids: ['b'] }))!;
-  await save({ op: 'restore', shelf: { queue: ['d', 'a'], from: 'favorites' } });
+  await bridge.dances.play({ ids: ['d', 'a'], from: 'favorites' });
   await act(async () => void (await back()));
   expect((await state()).queue).toEqual(['d', 'a']);
 });

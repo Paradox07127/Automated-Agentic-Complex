@@ -21,7 +21,7 @@ import { playChain } from '../renderer/play-chain.ts';
 import { currentCharacterOf } from '../wiring.ts';
 import type { PageOps, OpsContext } from './context.ts';
 import { watch } from './events.ts';
-import { changedShelf, type DancesChange, type DancesPlay, type DancesState, type DancesPlayResult } from '../../../../../protocol/ui-bridge/dances.mts';
+import { changedShelf, danceUndo, type DanceShelf, type DancesChange, type DancesPlay, type DancesState, type DancesPlayResult, type DancesUndo } from '../../../../../protocol/ui-bridge/dances.mts';
 import { agentdError } from '../../../../../protocol/ui-bridge/shell.mts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 import { slip } from '../log.ts';
@@ -86,6 +86,10 @@ class PlaylistHost {
   private starts = 0;
   /** A start of the queue has yet to send its first dance: `left` is for that show. */
   private opening = false;
+  /** Changes of the queue asked for while a play loads the library, for the queue it brings; null while none loads. */
+  private waiting: (() => void)[] | null = null;
+  /** The start that her lost renderer or another character ended. */
+  private missed: number | null = null;
   /** The dance counted in before it is sent, and the ones put next meanwhile. */
   private counted: { id: string; at: number; next: string[]; over: (go: boolean) => void } | null = null;
   /** Her renderer was asked to end for a restart; `at`: where she is in the user's dance on stage. */
@@ -174,13 +178,26 @@ class PlaylistHost {
   }
 
   private giveUp(opening = false): void {
-    const { counted } = this, dropped = this.opening && !opening;
+    const { counted, waiting } = this, dropped = this.opening && !opening;
     this.starts += 1;
     this.counted = null;
     this.opening = opening;
+    this.waiting = opening ? [] : null;
     counted?.over(false);
     if (dropped) this.dropLimit();
+    waiting?.forEach((run) => run());
   }
+
+  /** The play `ticket` has its queue, or came to nothing. */
+  loaded(ticket: number): void {
+    if (!this.under(ticket)) return;
+    const { waiting } = this;
+    this.waiting = null;
+    waiting?.forEach((run) => run());
+  }
+
+  /** Why the play `ticket`, no longer under way, did not start. */
+  ended(ticket: number): DancesPlayResult { return { ok: false, reason: this.missed === ticket ? 'not_started' : 'called_off' }; }
 
   /** The start `ticket` of the queue has sent its first dance or come to nothing. */
   opened(ticket: number): void {
@@ -203,6 +220,7 @@ class PlaylistHost {
   private lost(): void {
     const { ending, cut } = this;
     this.ending = null;
+    this.missed = this.starts;
     this.giveUp();
     this.character = this.ctx.avatar.currentCharacter;
     if (ending) this.keep(ending.at);
@@ -290,6 +308,7 @@ class PlaylistHost {
   follow(): void {
     const current = this.ctx.avatar.currentCharacter;
     if (current === this.character) return;
+    this.missed = this.starts;
     this.begin();
     this.character = current;
     this.player.end();
@@ -320,13 +339,20 @@ class PlaylistHost {
 
   tell(): void { this.events.send(this.seen()); }
 
-  change(change: DancesChange): DancesState {
-    let saved: SavedDances, before: string[], queueChanged = false;
+  /** `change`, once the play that loads the library has its queue when it is one of the queue. */
+  async asked(change: DancesChange): Promise<DancesUndo | null> {
+    const { waiting } = this, place = 'to' in change ? change.to : 'in' in change ? change.in : 'from' in change ? change.from : null;
+    if (!waiting || (place !== 'queue' && change.op !== 'next' && change.op !== 'undo')) return this.change(change);
+    return new Promise((done) => waiting.push(() => done((async () => this.change(change))())));
+  }
+
+  change(change: DancesChange): DancesUndo | null {
+    let saved: SavedDances, before: DanceShelf, queueChanged = false;
     configStore.update(this.ctx.config.path, (config) => {
       const { shelf, played } = savedDances(config);
       const result = changedShelf(shelf, change, this.player.current ?? this.counted?.id ?? null, change.op === 'next' ? this.player.following(change.ids) : null);
       saved = { shelf: result, played };
-      before = shelf.queue;
+      before = shelf;
       if (result === shelf) return null;
       queueChanged = result.queue !== shelf.queue || result.loop !== shelf.loop;
       const { queue: items, from, loop, speed, countIn, favorites, lists, looks, views } = result;
@@ -337,20 +363,19 @@ class PlaylistHost {
     if (change.op === 'look') this.ctx.danceLookChanged?.();
     if (change.op === 'view') this.viewChanged(change.id).catch((e: unknown) => this.ctx.log(`dances: the view of ${change.id} not changed: ${errorText(e)}`));
     if (queueChanged || change.op === 'next') {
-      this.player.edit(saved!.shelf, change.op === 'next' ? change.ids : undefined, undefined, change.op === 'restore');
+      this.player.edit(saved!.shelf, change.op === 'next' ? change.ids : undefined, undefined, change.op === 'undo' || change.op === 'replace');
       if (this.counted) {
         const { shelf } = saved!, kept: Songs = new Map(shelf.queue.map((id) => [id, null]));
         // Taken out, it leaves its place to the one after it.
-        const first = this.player.first({ ...shelf, queue: before! }, kept, this.counted.id);
+        const first = this.player.first({ ...shelf, queue: before!.queue }, kept, this.counted.id);
         if (first === undefined) this.begin();
         else this.counted.id = first;
         if (change.op === 'next') this.counted?.next.push(...change.ids);
       }
       this.ctx.queueChanged?.();
     }
-    const state = this.state(saved!);
-    this.events.send(state);
-    return state;
+    this.events.send(this.state(saved!));
+    return danceUndo(before!, saved!.shelf);
   }
 
   /** The place kept for the dance `id` changed: she is seen from it at once, unless through the camera the dance has. */
@@ -471,12 +496,13 @@ async function playDances(ctx: OpsContext, o: DancesPlay): Promise<DancesPlayRes
   try {
     return await openShow(ctx, host, ticket, o);
   } finally {
+    host.loaded(ticket);
     if (!host.counting) host.opened(ticket);
   }
 }
 
 async function openShow(ctx: OpsContext, host: PlaylistHost, ticket: number, o: DancesPlay): Promise<DancesPlayResult> {
-  const replace = () => { if ('ids' in o && o.ids) host.change({ op: 'restore', shelf: { queue: o.ids, from: o.from ?? null } }); };
+  const replace = () => { if ('ids' in o && o.ids) host.change({ op: 'replace', queue: o.ids, from: o.from ?? null }); };
   const character = ctx.avatar.currentCharacter, notStarted = { ok: false, reason: 'not_started' } as const;
   if (character === null || ctx.avatar.hello === null || !ctx.dances) {
     replace();
@@ -491,7 +517,7 @@ async function openShow(ctx: OpsContext, host: PlaylistHost, ticket: number, o: 
     return notStarted;
   }
   host.follow();
-  if (!host.under(ticket)) return notStarted;
+  if (!host.under(ticket)) return host.ended(ticket);
   // Before this, the dance on stage could go on into the new queue.
   replace();
   const state = host.state(), resume = 'resume' in o;
@@ -520,7 +546,7 @@ export async function danceKey(ctx: OpsContext, what: 'toggle' | 'next' | 'previ
   if (host.counting || host.waits || host.player.current !== null || ctx.avatar.livePlays.some((p) => isDance(p.id))) return;
   const resumed = host.state().resume !== null;
   const played = await playDances(ctx, resumed ? { resume: true } : { ids: undefined, from: null, start: undefined });
-  if (!played.ok) throw new BridgeFailure('failed', i18n.t(played.reason === 'empty' ? 'appMain:desktop.danceNone' : 'appMain:desktop.danceNoAnswer'));
+  if (!played.ok && played.reason !== 'called_off') throw new BridgeFailure('failed', i18n.t(played.reason === 'empty' ? 'appMain:desktop.danceNone' : 'appMain:desktop.danceNoAnswer'));
 }
 
 export function avatarOps(ctx: OpsContext): PageOps {
@@ -763,7 +789,7 @@ export function avatarOps(ctx: OpsContext): PageOps {
         return host.events.subscribe(onEvent);
       },
     }),
-    'dances.change': ([value]) => playlistOf(ctx).change(danceChangeArg(value)),
+    'dances.change': ([value]) => playlistOf(ctx).asked(danceChangeArg(value)),
     'dances.play': ([value]) => playDances(ctx, dancePlayArg(value)),
     'dances.stop': () => bridged(async () => endDances(ctx)),
     'dances.skip': ([by]) => {

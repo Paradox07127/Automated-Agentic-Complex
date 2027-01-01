@@ -1,6 +1,6 @@
 // `mmd.*` types: the MMD library every character shares, re-exported by protocol.ts.
 import type { DanceLyrics, DanceMark, DanceTrim, FootIk, ImportState, MmdBake, MmdImportPlan, MmdMedia, MmdScan } from '../../../protocol/ui-bridge/motion.mts';
-import type { DancesChange, DancesPlay, DancesPlayResult, DancesState } from '../../../protocol/ui-bridge/dances.mts';
+import type { DancesChange, DancesPlay, DancesPlayResult, DancesState, DancesUndo } from '../../../protocol/ui-bridge/dances.mts';
 import type { ImportedMotion, Unsubscribe } from './protocol';
 
 /** A dance in the MMD library every character shares; `failed` has dance_tool's code of why it cannot be played, by the character it failed for.
@@ -93,9 +93,10 @@ export interface DancesOps {
   get(): Promise<DancesState>;
   /** Each change from any window, and each start and end of a dance. */
   onChange(cb: (s: DancesState) => void): Unsubscribe;
-  /** Applies one change to what is saved now, whatever the page showed; a dance that plays goes on. */
-  change(change: DancesChange): Promise<DancesState>;
-  /** Skips the dances the current character cannot play. */
+  /** Applies one change to what is saved now, whatever the page showed; a dance that plays goes on. Resolves with what takes it back; null when
+   *  it changed nothing that undo covers. */
+  change(change: DancesChange): Promise<DancesUndo | null>;
+  /** Skips the dances the current character cannot play. Starts after the changes asked for before it, and any later stop ends it. */
   play(o?: DancesPlay): Promise<DancesPlayResult>;
   /** The dance before (-1) or after (1) the one playing, whatever `loop` says of the end of one; false for none. */
   skip(by: -1 | 1): Promise<boolean>;

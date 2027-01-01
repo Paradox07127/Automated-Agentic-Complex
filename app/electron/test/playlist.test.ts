@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test, type TestContext } from 'node:test';
-import { changedShelf, EMPTY_SHELF, type DanceLoop, type DancesState } from '../../../protocol/ui-bridge/dances.mts';
+import { changedShelf, danceUndo, EMPTY_SHELF, type DanceLoop, type DancesState } from '../../../protocol/ui-bridge/dances.mts';
 import { handle } from '../src/common/bridge.ts';
 import { PageSession } from '../src/common/page.ts';
 import type { PlayFrom } from '../src/common/playlist.ts';
@@ -224,7 +224,7 @@ test('removing the dance on stage keeps it playing through to its next playable 
   s.hears('completed');
   assert.deepEqual(s.played, ['mmd_b', 'mmd_c']);
   s.hears('started');
-  await s.call('dances.change', { op: 'restore', shelf: { queue: [] } });
+  await s.call('dances.change', { op: 'remove', from: 'queue', ids: IDS });
   assert.equal((await s.get()).now, 'mmd_c');
   s.hears('completed');
   assert.equal((await s.get()).now, null);
@@ -288,7 +288,7 @@ test('two windows editing together keep both changes and see starts and ends acr
   assert.deepEqual(config.dance_lists.played, s.states.at(-1)!.played);
 });
 
-test('changedShelf move keeps queue order, next keeps the player in place and restore undoes both across windows', async () => {
+test('changedShelf move keeps queue order, next keeps the player in place and undo takes both back across windows', async () => {
   const s = show({});
   await s.call('dances.play', { start: 'mmd_b' });
   s.hears('started');
@@ -296,17 +296,17 @@ test('changedShelf move keeps queue order, next keeps the player in place and re
   const move = { op: 'move' as const, in: 'queue', ids: ['mmd_e', 'mmd_c'], before: 'mmd_b' };
   const moved = changedShelf(shelf, move, 'mmd_b');
   assert.deepEqual(moved.queue, ['mmd_a', 'mmd_c', 'mmd_e', 'mmd_b', 'mmd_d']);
-  await s.call('dances.change', move);
+  const unmove = await s.call('dances.change', move);
   assert.deepEqual((await s.get()).queue, moved.queue);
   const next = { op: 'next' as const, ids: ['mmd_c', 'mmd_b', 'mmd_a'] };
   const queued = changedShelf(moved, next, 'mmd_b');
   assert.deepEqual(queued.queue, ['mmd_e', 'mmd_b', 'mmd_c', 'mmd_a', 'mmd_d']);
-  await s.call('dances.change', next, 'stack');
+  const unqueue = await s.call('dances.change', next, 'stack');
   assert.deepEqual((await s.get()).queue, queued.queue);
   assert.equal(changedShelf({ ...shelf, from: 'favorites' }, { op: 'remove', from: 'queue', ids: IDS }, null).from, null, 'an emptied queue comes from no list');
-  const restore = { op: 'restore' as const, shelf: { queue: shelf.queue } };
-  assert.deepEqual(changedShelf(queued, restore, 'mmd_b'), shelf);
-  await s.call('dances.change', restore);
+  await s.call('dances.change', unqueue);
+  assert.deepEqual((await s.get()).queue, moved.queue);
+  await s.call('dances.change', unmove);
   assert.deepEqual((await s.get()).queue, IDS);
   s.hears('completed');
   assert.equal(s.played.at(-1), 'mmd_c');
@@ -316,7 +316,8 @@ test('the shared lists preserve other settings and reject bad edits or an unread
   const s = show({});
   writeFileSync(s.path, '{"python":"/py"}');
   for (const bad of [{ op: 'speed', speed: NaN }, { op: 'loop', loop: 'repeat' }, { op: 'next', ids: [''] },
-    { op: 'rename', list: 'mine', name: ' ' }, { op: 'restore', shelf: { speed: 1 } }, { op: 'restore', shelf: { lists: [{}] } }]) {
+    { op: 'rename', list: 'mine', name: ' ' }, { op: 'replace', queue: IDS, from: null },
+    { op: 'undo', before: EMPTY_SHELF, after: {} }, { op: 'undo', before: EMPTY_SHELF, after: { ...EMPTY_SHELF, lists: [{}] } }]) {
     assert.equal((await s.call('dances.change', bad) as { code: string }).code, 'invalid_args');
   }
   assert.equal(readFileSync(s.path, 'utf8'), '{"python":"/py"}');
@@ -413,19 +414,76 @@ test('a stop or newer start while the library loads cancels the older start', as
   const first = s.call('dances.play');
   await s.call('dances.stop', undefined, 'stack');
   pending.resolve(await list());
-  assert.deepEqual(await first, { ok: false, reason: 'not_started' });
+  assert.deepEqual(await first, { ok: false, reason: 'called_off' });
   const second = s.call('dances.play');
   await s.call('dances.play', { start: 'mmd_d' }, 'stack');
-  assert.deepEqual(await second, { ok: false, reason: 'not_started' });
+  assert.deepEqual(await second, { ok: false, reason: 'called_off' });
   assert.deepEqual(s.played, ['mmd_d']);
+});
+
+test('an undo keeps what another window saved since', async () => {
+  const s = show({});
+  const undo = await s.call('dances.change', { op: 'next', ids: ['mmd_e'] });
+  await s.call('dances.change', { op: 'remove', from: 'queue', ids: ['mmd_b'] }, 'stack');
+  await s.call('dances.change', { op: 'create', id: 'mine', name: 'x', ids: ['mmd_a'] }, 'stack');
+  await s.call('dances.change', undo);
+  const { queue, lists } = await s.get();
+  assert.deepEqual([queue, lists], [['mmd_a', 'mmd_c', 'mmd_d', 'mmd_e'], [{ id: 'mine', name: 'x', items: ['mmd_a'] }]]);
+});
+
+test('a play waits for no change: the two asked for together are made in order, and a stop right after ends it', async () => {
+  for (const stop of [(s: ReturnType<typeof show>) => s.key('stop'), (s: ReturnType<typeof show>) => s.call('avatar.stopAction')]) {
+    const s = show({});
+    const change = s.call('dances.change', { op: 'remove', from: 'queue', ids: ['mmd_b'] }), play = s.call('dances.play', { start: 'mmd_a' });
+    await stop(s);
+    await change;
+    assert.deepEqual(await play, { ok: false, reason: 'called_off' });
+    assert.deepEqual([s.played, (await s.get()).queue], [[], ['mmd_a', 'mmd_c', 'mmd_d', 'mmd_e']]);
+  }
+});
+
+test('a change of the queue asked for while a play loads the library is made to the queue it brings, or to the old one when the play is stopped', async () => {
+  for (const stopped of [false, true]) {
+    const s = show({}), pending = Promise.withResolvers<Awaited<ReturnType<typeof s.dances.list>>>(), library = await s.dances.list();
+    s.dances.list = () => pending.promise;
+    const play = s.call('dances.play', { ids: ['mmd_a', 'mmd_b', 'mmd_c'], from: 'all', start: 'mmd_a' });
+    const next = s.call('dances.change', { op: 'next', ids: ['mmd_e'] }), add = s.call('dances.change', { op: 'add', to: 'queue', ids: ['mmd_d'] }, 'stack');
+    if (stopped) {
+      await s.key('stop');
+      const undo = await next;
+      await add;
+      assert.deepEqual((await s.get()).queue, ['mmd_e', 'mmd_a', 'mmd_b', 'mmd_c', 'mmd_d']);
+      await s.call('dances.change', undo);
+      assert.deepEqual((await s.get()).queue, IDS);
+    }
+    pending.resolve(library);
+    assert.deepEqual(await play, stopped ? { ok: false, reason: 'called_off' } : { ok: true });
+    if (stopped) continue;
+    const undo = await next;
+    await add;
+    assert.deepEqual((await s.get()).queue, ['mmd_a', 'mmd_e', 'mmd_b', 'mmd_c', 'mmd_d']);
+    await s.call('dances.change', undo);
+    assert.deepEqual((await s.get()).queue, ['mmd_a', 'mmd_b', 'mmd_c', 'mmd_d']);
+  }
+});
+
+test('a play whose renderer is lost or whose character changes while the library loads says that she did not take it', async () => {
+  for (const ends of [(s: ReturnType<typeof show>) => s.lost(), (s: ReturnType<typeof show>) => s.comes('current', 'other')]) {
+    const s = show({}), pending = Promise.withResolvers<Awaited<ReturnType<typeof s.dances.list>>>(), library = await s.dances.list();
+    s.dances.list = () => pending.promise;
+    const play = s.call('dances.play');
+    await ends(s);
+    pending.resolve(library);
+    assert.deepEqual([await play, s.played], [{ ok: false, reason: 'not_started' }, []]);
+  }
 });
 
 test('unchanged moves, play next and undo leave the saved queue untouched', async () => {
   const s = show({}), original = readFileSync(s.path, 'utf8');
-  const { queue, from } = await s.get();
-  assert.equal(from, null);
+  const shelf = await s.get();
+  assert.equal(shelf.from, null);
   for (const change of [{ op: 'move', in: 'queue', ids: ['mmd_a'], before: 'mmd_b' },
-    { op: 'next', ids: ['mmd_a'] }, { op: 'restore', shelf: { queue, from } }]) {
+    { op: 'next', ids: ['mmd_a'] }, { op: 'undo', before: shelf, after: shelf }]) {
     await s.call('dances.change', change);
     assert.equal(readFileSync(s.path, 'utf8'), original);
   }
@@ -451,10 +509,11 @@ test('adding to the end after removing the last dance on stage still extends the
   assert.deepEqual(s.played, ['mmd_b', 'mmd_c']);
 });
 
-test('a change of the queue keeps a saved list whose name is longer than the page allows', async () => {
+test('a change of the queue, and its undo, keep a saved list whose name is longer than the page allows', async () => {
   const s = show({}), name = 'n'.repeat(65);
   writeFileSync(s.path, JSON.stringify({ motion_playlist: { items: IDS }, dance_lists: { lists: [{ id: 'l', name, items: ['mmd_a'] }] } }));
-  await s.call('dances.change', { op: 'speed', speed: 1.5 });
+  await s.call('dances.change', await s.call('dances.change', { op: 'remove', from: 'queue', ids: ['mmd_b'] }));
+  assert.deepEqual((await s.get()).queue, IDS);
   assert.deepEqual((JSON.parse(readFileSync(s.path, 'utf8')) as { dance_lists: { lists: unknown[] } }).dance_lists.lists, [{ id: 'l', name, items: ['mmd_a'] }]);
 });
 
@@ -539,7 +598,7 @@ test('a stop or an action of its own while the library loads cancels the start',
   for (const [op, arg] of [['avatar.stopAction'], ['avatar.playAction', 'mmd_e']] as const) {
     const s = show({}), starting = s.call('dances.play');
     await s.call(op, arg);
-    assert.deepEqual(await starting, { ok: false, reason: 'not_started' });
+    assert.deepEqual(await starting, { ok: false, reason: 'called_off' });
     assert.deepEqual(s.played, []);
   }
 });
@@ -859,7 +918,8 @@ test('a play time is written beside lists the shell cannot read, which stay', as
 test('undoing the list the queue came from leaves the queue without a source', () => {
   const list = { id: 'l1', name: 'x', items: ['mmd_a'] };
   const shelf = { ...EMPTY_SHELF, queue: ['mmd_a'], from: 'l1', lists: [list] };
-  assert.equal(changedShelf(shelf, { op: 'restore', shelf: { lists: [] } }, null).from, null);
+  const undo = danceUndo(EMPTY_SHELF, { ...EMPTY_SHELF, lists: [list] })!;
+  assert.deepEqual(changedShelf(shelf, undo, null), { ...EMPTY_SHELF, queue: ['mmd_a'] });
 });
 
 test('one step back at the end of a shuffled round leaves the steps before it', async () => {
@@ -986,7 +1046,7 @@ test('a changed library is told at once, and what it leaves beside the dance on 
 test('a count ends in the queue and the library of then: the dance after the one taken out, or none once a newer start or a stop came', async (t) => {
   const s = counted(t, {});
   await s.begin('mmd_b');
-  await s.call('dances.change', { op: 'remove', from: 'queue', ids: ['mmd_b'] });
+  const undo = await s.call('dances.change', { op: 'remove', from: 'queue', ids: ['mmd_b'] });
   assert.equal((await s.get()).coming, 'mmd_c');
   await s.over();
   s.hears('completed');
@@ -994,7 +1054,7 @@ test('a count ends in the queue and the library of then: the dance after the one
   await s.call('dances.stop');
 
   s.played.length = 0;
-  await s.call('dances.change', { op: 'restore', shelf: { queue: IDS } });
+  await s.call('dances.change', undo);
   await s.begin('mmd_b');
   s.dances.list = async () => ({ entries: IDS.filter((id) => id !== 'mmd_b').map((id) => ({ id, failed: {} })) });
   await s.changed();
@@ -1023,8 +1083,8 @@ for (const loop of ['off', 'single', 'one', 'shuffle'] as const)
     await s.call('dances.change', { op: 'next', ids: ['mmd_d'] });
     const { queue } = await s.get();
     assert.deepEqual(queue, ['mmd_a', 'mmd_b', 'mmd_d', 'mmd_e', 'mmd_c']);
-    await s.call('dances.change', { op: 'next', ids: ['mmd_a'] });
-    await s.call('dances.change', { op: 'restore', shelf: { queue } });
+    await s.call('dances.change', await s.call('dances.change', { op: 'next', ids: ['mmd_a'] }));
+    assert.deepEqual((await s.get()).queue, queue);
     await s.over();
     s.hears('completed');
     s.hears('completed');
@@ -1034,13 +1094,12 @@ for (const loop of ['off', 'single', 'one', 'shuffle'] as const)
 for (const [loop, follows] of [['single', null], ['one', 'mmd_a'], ['shuffle', 'mmd_b']] as const)
   test(`a dance put next and then undone, or taken out and put back, does not follow; one put next before it still does: ${loop}`, async (t) => {
     t.mock.method(Math, 'random', () => 0);
-    for (const undo of ['restore', 'remove']) {
+    for (const undo of ['undo', 'remove']) {
       const s = show({ loop });
       await s.call('dances.play');
       s.hears('started');
-      await s.call('dances.change', { op: 'next', ids: ['mmd_d'] });
-      const { queue } = await s.get();
-      if (undo === 'restore') await s.call('dances.change', { op: 'restore', shelf: { queue: IDS } });
+      const back = await s.call('dances.change', { op: 'next', ids: ['mmd_d'] });
+      if (undo === 'undo') await s.call('dances.change', back);
       else {
         await s.call('dances.change', { op: 'remove', from: 'queue', ids: ['mmd_d'] });
         await s.call('dances.change', { op: 'add', to: 'queue', ids: ['mmd_d'] });
@@ -1052,8 +1111,7 @@ for (const [loop, follows] of [['single', null], ['one', 'mmd_a'], ['shuffle', '
       await kept.call('dances.play');
       kept.hears('started');
       await kept.call('dances.change', { op: 'next', ids: ['mmd_d'] });
-      await kept.call('dances.change', { op: 'next', ids: ['mmd_e'] });
-      await kept.call('dances.change', { op: 'restore', shelf: { queue } });
+      await kept.call('dances.change', await kept.call('dances.change', { op: 'next', ids: ['mmd_e'] }));
       kept.hears('completed');
       assert.deepEqual(kept.played, ['mmd_a', 'mmd_d']);
     }
@@ -1126,7 +1184,7 @@ test('a skip or another action while the library loads for a start stays', async
     const start = s.call('dances.play', { start: 'mmd_d' });
     await s.op(op, ...args);
     pending.resolve(await list());
-    assert.deepEqual(await start, { ok: false, reason: 'not_started' }, `${op} ${args}`);
+    assert.deepEqual(await start, { ok: false, reason: 'called_off' }, `${op} ${args}`);
     assert.deepEqual(s.played, want, `${op} ${args}`);
   }
 });

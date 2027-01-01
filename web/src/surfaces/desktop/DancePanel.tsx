@@ -61,8 +61,8 @@ function PanelMenu({ label, items, at, opener, onClose }: { label: string; items
 /** The queue, the library, 收藏 and the user's lists over the strip, one at a time. `now` is the dance on the desktop. */
 export const DancePanel = memo(function DancePanel({ now, paused }: { now: string; paused: boolean }) {
   const { t } = useTranslation(['surfaces', 'common']);
-  const { mmd, window: shell } = getBridge();
-  const { state: shelf, error, change, play: start } = useDances(true);
+  const { dances, mmd, window: shell } = getBridge();
+  const { state: shelf, error, change } = useDances(true);
   const current = useRuntimeSnapshot()?.character.current ?? '';
   const [library, setLibrary] = useState<MmdEntry[] | null>(null);
   const [unread, setUnread] = useState<string | null>(null);
@@ -112,8 +112,8 @@ export const DancePanel = memo(function DancePanel({ now, paused }: { now: strin
     const missed = (reason: string) => tell({ text: t('ring.receipt.danceFailed', { name: e.title, reason }) });
     const why = notPlayable(e, current);
     if (why !== null) return missed(why);
-    start(place!.id === 'queue' ? { start: e.id } : { ids: rows.filter((r) => notPlayable(r, current) === null).map((r) => r.id), from: place!.id, start: e.id })
-      .then((r) => r && !r.ok && missed(t(r.reason === 'empty' ? 'dance.nonePlayable' : 'ring.receipt.noResponse')), failed);
+    dances.play(place!.id === 'queue' ? { start: e.id } : { ids: rows.filter((r) => notPlayable(r, current) === null).map((r) => r.id), from: place!.id, start: e.id })
+      .then((r) => !r.ok && r.reason !== 'called_off' && missed(t(r.reason === 'empty' ? 'dance.nonePlayable' : 'ring.receipt.noResponse')), failed);
   };
 
   const open = (e: MouseEvent<HTMLElement>, of: 'loop' | 'dance', dance?: string) => {

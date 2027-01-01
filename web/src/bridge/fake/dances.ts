@@ -1,5 +1,5 @@
 // The fake bridge's `dances.*`: the shelf in memory, played without a clock, so that no dance ends by itself.
-import { changedShelf, EMPTY_SHELF, type DanceShelf, type DancesState } from '../../../../protocol/ui-bridge/dances.mts';
+import { changedShelf, danceUndo, EMPTY_SHELF, type DanceShelf, type DancesState } from '../../../../protocol/ui-bridge/dances.mts';
 import type { AgenticComplexBridge } from '../protocol';
 
 export function fakeDances(): AgenticComplexBridge['dances'] {
@@ -22,9 +22,10 @@ export function fakeDances(): AgenticComplexBridge['dances'] {
     },
     change: async (change) => {
       if (change.op === 'left') left = change.count;
+      const before = shelf;
       shelf = changedShelf(shelf, change, now);
       tell();
-      return state();
+      return danceUndo(before, shelf);
     },
     play: async (o = {}) => {
       if (!('resume' in o) && o.ids) shelf = { ...shelf, queue: [...new Set(o.ids)], from: o.from ?? null };

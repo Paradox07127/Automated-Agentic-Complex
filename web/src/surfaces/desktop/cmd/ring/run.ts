@@ -93,7 +93,7 @@ export async function runCmdAction(item: RunItem, state: RunState, switching: bo
         }
         // The queue plays on from this dance with its own loop setting.
         const r = await dances.play(...(item.resume ? [{ resume: item.resume }] : item.start !== undefined ? [{ start: item.start }] : []));
-        if (!r.ok) desktop.notice(t('surfaces:ring.receipt.danceFailed', { name: item.label, reason: t(r.reason === 'empty' ? 'surfaces:ring.receipt.notInQueue' : 'surfaces:ring.receipt.noResponse') }));
+        if (!r.ok && r.reason !== 'called_off') desktop.notice(t('surfaces:ring.receipt.danceFailed', { name: item.label, reason: t(r.reason === 'empty' ? 'surfaces:ring.receipt.notInQueue' : 'surfaces:ring.receipt.noResponse') }));
         return;
       }
       case 'pose':

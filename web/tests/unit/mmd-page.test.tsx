@@ -292,9 +292,8 @@ describe('舞蹈 page', () => {
     expect(isDisabled(here())).toBe(true);
   });
 
-  it('a number typed in the timer is kept by a press elsewhere and not by Escape, and a play waits until it is saved', async () => {
-    const saving = deferred<void>(), change = bridge.dances.change;
-    const changed = vi.spyOn(bridge.dances, 'change').mockImplementation(async (c) => (await saving.promise, change(c)));
+  it('a number typed in the timer is kept by a press elsewhere and not by Escape, and a play is sent after it', async () => {
+    const changed = vi.spyOn(bridge.dances, 'change').mockReturnValue(new Promise(() => {}));
     const play = vi.spyOn(bridge.dances, 'play');
     await mount();
     await waitFor(() => expect(shelf.props.playOff).toBeNull());
@@ -312,9 +311,7 @@ describe('舞蹈 page', () => {
     expect(screen.queryByRole('spinbutton', { name: '开始前倒数' })).toBeNull();
     await waitFor(() => expect(changed).toHaveBeenCalledExactlyOnceWith({ op: 'countIn', seconds: 7 }));
     await act(async () => shelf.props.onPlay({ start: 'mmd_a' }));
-    expect(play).not.toHaveBeenCalled();
-    await act(async () => saving.resolve());
-    await waitFor(() => expect(play).toHaveBeenCalled());
+    expect(play, 'the shell takes them in order').toHaveBeenCalledOnce();
   });
 
   it('leaves another motion on the desktop alone, whose speed is not that of the dances', async () => {
@@ -455,7 +452,7 @@ describe('舞蹈 page', () => {
     let tell: (s: DancesState) => void = () => {};
     vi.spyOn(bridge.dances, 'onChange').mockImplementation((cb) => ((tell = cb), () => {}));
     vi.spyOn(bridge.mmd, 'setMedia').mockRejectedValue(new Error('disk_full'));
-    const change = vi.spyOn(bridge.dances, 'change').mockResolvedValue(EMPTY_DANCES), was = { shot: 'full', turn: 180, tilt: 0, zoom: 1, pan: [0, 0], fov: 30, aspect: 0.5625 } satisfies DanceView;
+    const change = vi.spyOn(bridge.dances, 'change').mockResolvedValue(null), was = { shot: 'full', turn: 180, tilt: 0, zoom: 1, pan: [0, 0], fov: 30, aspect: 0.5625 } satisfies DanceView;
     stage();
     await mount();
     await act(async () => tell({ ...EMPTY_DANCES, views: { mmd_a: was } }));

@@ -89,15 +89,21 @@ export type DancesChange =
   /** null: as any other dance. */
   | { op: 'look'; id: string; look: DanceLook | null }
   | { op: 'view'; id: string; view: DanceView | null }
-  /** Undo: puts these back as they were. */
-  | { op: 'restore'; shelf: Partial<Pick<DanceShelf, 'queue' | 'from' | 'favorites' | 'lists'>> };
+  /** Takes back the change that made `after` of `before`; what came later stays. */
+  | { op: 'undo'; before: DanceLists; after: DanceLists }
+  /** The queue a play brings; only the shell asks for it. */
+  | { op: 'replace'; queue: string[]; from: string | null };
+
+/** What an undo covers. */
+export type DanceLists = Pick<DanceShelf, 'queue' | 'from' | 'favorites' | 'lists'>;
+export type DancesUndo = Extract<DancesChange, { op: 'undo' }>;
 
 /** `dances.play`: `ids` become the queue, `from` its source, and it starts at `start`, or without one at the first, any when shuffled; without `ids`
  *  the queue as it is starts there. `resume` goes on from the dance it stopped at. */
 export type DancesPlay = { ids?: string[]; from?: string | null; start?: string } | { resume: true };
 
-/** `empty`: nothing in the queue that she can play. `not_started`: the avatar took nothing. */
-export type DancesPlayResult = { ok: true } | { ok: false; reason: 'empty' | 'not_started' };
+/** `empty`: nothing in the queue that she can play. `not_started`: the avatar took nothing. `called_off`: a stop, a skip or another play came first. */
+export type DancesPlayResult = { ok: true } | { ok: false; reason: 'empty' | 'not_started' | 'called_off' };
 
 export const EMPTY_SHELF: DanceShelf = { queue: [], from: null, loop: 'all', speed: 1, countIn: 0, favorites: [], lists: [], looks: {}, views: {} };
 /** With no dance on the desktop. */
@@ -110,12 +116,59 @@ const kept = <T,>(all: Record<string, T>, id: string, value: T | null): Record<s
 
 const sameItems = (a: string[], b: string[]) => a === b || (a.length === b.length && a.every((id, i) => id === b[i]));
 
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const listsOf = ({ queue, from, favorites, lists }: DanceShelf): DanceLists => ({ queue, from, favorites, lists });
+
+/** What takes the change from `before` to `after` back; null when it changed nothing that undo covers. */
+export function danceUndo(before: DanceShelf, after: DanceShelf): DancesUndo | null {
+  const undo: DancesUndo = { op: 'undo', before: listsOf(before), after: listsOf(after) };
+  return same(undo.before, undo.after) ? null : undo;
+}
+
+/** `now` without what made `after` of `before`; what came later stays. */
+function idsBack(before: string[], after: string[], now: string[]): string[] {
+  const unmoved = same(now.filter((id) => after.includes(id)), after.filter((id) => now.includes(id)));
+  const back = unmoved ? before.filter((id) => now.includes(id) || !after.includes(id)) : now.filter((id) => before.includes(id) || !after.includes(id));
+  const rest = unmoved ? now : before;
+  rest.forEach((id, i) => {
+    if (after.includes(id) || back.includes(id)) return;
+    // To its place after the nearest one before it that is there.
+    back.splice(back.indexOf(rest.slice(0, i).findLast((b) => back.includes(b)) ?? '') + 1, 0, id);
+  });
+  return back;
+}
+
+function shelfBack(before: DanceLists, after: DanceLists, now: DanceLists): DanceLists {
+  const of = (lists: DanceList[], id: string) => lists.find((l) => l.id === id), ids = (lists: DanceList[]) => lists.map((l) => l.id);
+  // A queue from elsewhere is another queue.
+  const sameQueue = now.from === after.from;
+  // A list this change made goes again only while it is as it was made.
+  const made = ids(after.lists.filter((l) => of(before.lists, l.id) || same(l, of(now.lists, l.id))));
+  return {
+    queue: sameQueue ? idsBack(before.queue, after.queue, now.queue) : now.queue,
+    from: sameQueue ? before.from : now.from,
+    favorites: idsBack(before.favorites, after.favorites, now.favorites),
+    lists: idsBack(ids(before.lists), made, ids(now.lists)).map((id) => {
+      const was = of(before.lists, id), then = of(after.lists, id), l = of(now.lists, id);
+      if (!was || !then || !l) return l ?? was!;
+      return { id, name: l.name === then.name ? was.name : l.name, items: idsBack(was.items, then.items, l.items) };
+    }),
+  };
+}
+
 /** The shelf after `change`; the same object when it changes nothing. `now` is the dance of the queue that plays, `following` the one after its
  *  place when it was taken out of the queue. */
 export function changedShelf(shelf: DanceShelf, change: DancesChange, now: string | null, following: string | null = null): DanceShelf {
   const itemsOf = (place: string) => place === 'queue' ? shelf.queue : place === 'favorites' ? shelf.favorites : shelf.lists.find((l) => l.id === place)?.items;
   const put = (place: string, items: string[]): DanceShelf => place === 'queue' ? { ...shelf, queue: items, from: items.length > 0 ? shelf.from : null } : place === 'favorites' ? { ...shelf, favorites: items }
     : { ...shelf, lists: shelf.lists.map((l) => (l.id === place ? { ...l, items } : l)) };
+  /** What stays as it is keeps its identity: a new queue is a change to the player. */
+  const withLists = (to: Partial<DanceLists> & Pick<DanceLists, 'from'>): DanceShelf => {
+    const lists = to.lists ?? shelf.lists;
+    const from = to.from === 'all' || to.from === 'favorites' || lists.some((l) => l.id === to.from) ? to.from : null;
+    const changed = Object.entries({ ...to, from }).filter(([key, value]) => !same(value, shelf[key as keyof DanceLists]));
+    return changed.length > 0 ? { ...shelf, ...Object.fromEntries(changed) } : shelf;
+  };
   /** `moved` before `before`, which is not one of them, or at the end. */
   const before = <T,>(rest: readonly T[], moved: readonly T[], at: number) => placed(rest, moved, at < 0 ? rest.length : at);
   switch (change.op) {
@@ -163,15 +216,7 @@ export function changedShelf(shelf: DanceShelf, change: DancesChange, now: strin
     case 'view': return change.view === null && !(change.id in shelf.views) ? shelf : { ...shelf, views: kept(shelf.views, change.id, change.view) };
     // The player's own: no show after this one has it.
     case 'left': return shelf;
-    case 'restore': {
-      const restored = { ...shelf, ...change.shelf };
-      if (restored.from !== 'all' && restored.from !== 'favorites' && !restored.lists.some((l) => l.id === restored.from)) restored.from = null;
-      if (restored.from !== shelf.from || !sameItems(restored.queue, shelf.queue) || !sameItems(restored.favorites, shelf.favorites)) return restored;
-      const { lists } = restored;
-      return lists.length === shelf.lists.length && lists.every((l, i) => {
-        const old = shelf.lists[i]!;
-        return l.id === old.id && l.name === old.name && sameItems(l.items, old.items);
-      }) ? shelf : restored;
-    }
+    case 'undo': return withLists(shelfBack(change.before, change.after, listsOf(shelf)));
+    case 'replace': return withLists({ queue: change.queue, from: change.from });
   }
 }

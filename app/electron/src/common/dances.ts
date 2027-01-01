@@ -1,5 +1,5 @@
 // The shared dance shelf at the config.json and page boundaries.
-import { COUNT_IN_MAX, DANCE_FOV, DANCE_LOOK, DANCE_LOOPS, DANCE_SHOTS, EMPTY_SHELF, LEFT_MAX, type DanceList, type DanceLook, type DanceView, type DancesChange, type DanceShelf, type DancesPlay, type DancesState } from '../../../../protocol/ui-bridge/dances.mts';
+import { COUNT_IN_MAX, DANCE_FOV, DANCE_LOOK, DANCE_LOOPS, DANCE_SHOTS, EMPTY_SHELF, LEFT_MAX, type DanceList, type DanceLists, type DanceLook, type DanceView, type DancesChange, type DanceShelf, type DancesPlay, type DancesState } from '../../../../protocol/ui-bridge/dances.mts';
 import { BridgeFailure } from './bridge.ts';
 import { isSpeed, motionID, motionTitle } from './character.ts';
 import { finite, isObject, oneOf } from './json.ts';
@@ -63,6 +63,13 @@ export const danceLookArg = (v: unknown): DanceLook | null => ownArg(v, lookOf);
 export const danceViewArg = (v: unknown): DanceView | null => ownArg(v, viewOf);
 const ids = (v: unknown): string[] => Array.isArray(v) ? v.map(id) : invalid();
 
+/** With the names of the lists as they are saved: one a page could not give must not keep a change from being undone. */
+function undoArg(v: unknown): DanceLists {
+  if (!isObject(v) || !Array.isArray(v.lists)) invalid();
+  return { queue: ids(v.queue), from: optionalId(v.from), favorites: ids(v.favorites),
+    lists: v.lists.map((l) => isObject(l) && typeof l.name === 'string' ? { id: id(l.id), name: l.name, items: ids(l.items) } : invalid()) };
+}
+
 export function danceChangeArg(c: unknown): DancesChange {
   if (!isObject(c)) invalid();
   switch (c.op) {
@@ -80,21 +87,7 @@ export function danceChangeArg(c: unknown): DancesChange {
     case 'left': return c.count === null || (Number.isInteger(c.count) && (c.count as number) >= 1 && (c.count as number) <= LEFT_MAX) ? { op: c.op, count: c.count as number | null } : invalid();
     case 'look': return { op: c.op, id: id(c.id), look: danceLookArg(c.look) };
     case 'view': return { op: c.op, id: id(c.id), view: danceViewArg(c.view) };
-    case 'restore': {
-      if (!isObject(c.shelf)) invalid();
-      const restore: DancesChange = { op: c.op, shelf: {} };
-      for (const [key, value] of Object.entries(c.shelf)) {
-        if (key === 'queue' || key === 'favorites') restore.shelf[key] = [...new Set(ids(value))];
-        else if (key === 'from') restore.shelf.from = optionalId(value);
-        else if (key === 'lists' && Array.isArray(value)) {
-          restore.shelf.lists = value.map((l) => {
-            if (!isObject(l)) invalid();
-            return { id: id(l.id), name: name(l.name), items: [...new Set(ids(l.items))] };
-          });
-        } else invalid();
-      }
-      return restore;
-    }
+    case 'undo': return { op: c.op, before: undoArg(c.before), after: undoArg(c.after) };
     default: invalid();
   }
 }

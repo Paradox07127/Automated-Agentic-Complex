@@ -307,8 +307,6 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   // What the user asked for until it is saved.
   const [asked, setAsked] = useState<number | null>(null);
   const speeds = useRef(0);
-  /** Ends once the speed, the mode and the timer set last are saved: a play has them. */
-  const asking = useRef<Promise<unknown>>(Promise.resolve());
   // A dance played alone, from the ring, has its own.
   const alone = run !== null && run.id === onDesk?.id && dances.state?.now === null;
   const speed = asked ?? (alone ? run.rate : dances.state?.speed) ?? 1;
@@ -316,13 +314,13 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     const mine = (speeds.current += 1);
     setAsked(v);
     if (desk) controlDesk({ op: 'rate', rate: v });
-    asking.current = dances.change({ op: 'speed', speed: v }).catch(failed('inspector.offsetFailed')).then(() => speeds.current === mine && setAsked(null));
+    void dances.change({ op: 'speed', speed: v }).catch(failed('inspector.offsetFailed')).then(() => speeds.current === mine && setAsked(null));
   };
   useEffect(() => controlStage({ op: 'rate', rate: speed }), [speed]);
   const setLoop = (to: DanceLoop) => {
     // The stage loads again to play in a loop, or out of one.
     if ((to === 'one') !== (loop === 'one')) goBack();
-    asking.current = dances.change({ op: 'loop', loop: to }).catch(failed('inspector.offsetFailed'));
+    void dances.change({ op: 'loop', loop: to }).catch(failed('inspector.offsetFailed'));
   };
   /** On the stage, from its start. */
   const preview = (id: string) => {
@@ -397,9 +395,9 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const play = (o: DancesPlay) => {
     const mine = (plays.current += 1);
     giveWay();
-    void Promise.all([sound.saved(), asking.current]).then(() => (mine === plays.current ? getBridge().dances.play(o) : null)).then(
+    void sound.saved().then(() => (mine === plays.current ? getBridge().dances.play(o) : null)).then(
       (r) => {
-        if (r && !r.ok) toast(t(r.reason === 'empty' ? 'deck.empty' : 'page.playFailed'), { severity: 'danger' });
+        if (r && !r.ok && r.reason !== 'called_off') toast(t(r.reason === 'empty' ? 'deck.empty' : 'page.playFailed'), { severity: 'danger' });
       },
       playFailed,
     );
@@ -644,7 +642,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
               onPlaced={(to) => sound.set(picked, { ...sound.of(picked), ...to })}
               editOff={editOff}
               queue={dances.state}
-              onQueue={(c) => void (asking.current = dances.change(c).catch(failed('inspector.offsetFailed')))}
+              onQueue={(c) => void dances.change(c).catch(failed('inspector.offsetFailed'))}
               onView={(side) => (side ? seeSide(side) : seeOwn())}
               here={here}
               onZoomed={setZoomed}

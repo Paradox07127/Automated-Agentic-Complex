@@ -359,6 +359,10 @@ it('says why a dance does not play, that a list is empty and that the dances wer
   const why = dance('乙').getAttribute('aria-description')!;
   expect(note()).toContain(why);
   expect(within(dance('乙')).getByText('乙').title, 'said before the press too').toBe(`乙\n${why}`);
+  const before = note();
+  play.mockResolvedValue({ ok: false, reason: 'called_off' });
+  await press('甲');
+  expect(note(), 'stopped by the user').toBe(before);
   play.mockResolvedValue({ ok: false, reason: 'not_started' });
   await press('甲');
   expect(note()).toContain('未响应播放请求');
@@ -397,45 +401,23 @@ it('finds a dance by its project, as the library does', async () => {
   expect(rows()).toEqual(['丁']);
 });
 
-it('plays a dance only once the change made before it is in', async () => {
+it('a dance picked while a change is being saved goes to the shell right after it, so that a stop from anywhere ends it', async () => {
+  const { dances } = window.agenticComplex!, real = dances.change;
   const { change, play } = await lists();
-  const { dances } = window.agenticComplex!;
-  const state = await dances.get();
-  let read = () => {};
-  vi.spyOn(dances, 'get').mockImplementationOnce(() => new Promise((resolve) => (read = () => resolve(state))));
+  let saved = () => {};
+  change.mockImplementationOnce(async (c) => {
+    const undo = await real(c);
+    await new Promise<void>((resolve) => (saved = resolve));
+    return undo;
+  });
   await more('乙', '移出「播放队列」');
   await click('全部 4', 'tab');
   await press('乙');
-  expect(play).not.toHaveBeenCalled();
-  await act(async () => read());
+  await dances.stop();
+  await act(async () => saved());
+  const { queue, now } = await dances.get();
+  expect([queue.includes('mmd_b'), now]).toEqual([true, null]);
   expect(change.mock.invocationCallOrder[0]).toBeLessThan(play.mock.invocationCallOrder[0]!);
-  expect((await dances.get()).queue).toContain('mmd_b');
-});
-
-it('leaves out a dance that still waits for a change once another is picked or she is stopped', async () => {
-  const { play } = await lists();
-  const { dances, avatar } = window.agenticComplex!;
-  const state = await dances.get(), stop = vi.spyOn(avatar, 'stopAction');
-  let read = () => {};
-  const slow = () => vi.spyOn(dances, 'get').mockImplementationOnce(() => new Promise((resolve) => (read = () => resolve(state))));
-  await click('全部 4', 'tab');
-  slow();
-  await more('乙', '收藏');
-  await press('乙');
-  await press('丙');
-  await act(async () => read());
-  expect(play).toHaveBeenCalledOnce();
-  expect(play).toHaveBeenCalledWith(expect.objectContaining({ start: 'mmd_c' }));
-  slow();
-  await more('丁', '收藏');
-  await press('丁');
-  await click('停止跳舞');
-  await act(async () => read());
-  expect(stop).toHaveBeenCalledOnce();
-  expect(play).toHaveBeenCalledOnce();
-  expect((await dances.get()).favorites).toContain('mmd_d');
-  await press('丁');
-  expect(play).toHaveBeenCalledTimes(2);
 });
 
 it('goes while another motion plays: its keys would act on that one', async () => {
