@@ -3,8 +3,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../bridge';
 import { writeSettings } from '../data/settings';
-import { bridgeFailure } from '../domain/errorText';
+import { saveRefused, shellReason } from '../domain/errorText';
 import { Btn, Dialog } from '../ui';
+import { reportPageException } from './pageException';
 import { toast } from './toast';
 
 /** Once, before the first error report is sent: what goes out, and a key that turns it off. Only one of its two keys closes it:
@@ -17,16 +18,21 @@ export function ReportNotice() {
   useEffect(() => {
     getBridge().app.errorReports().then((r) => setDue(r.due), () => {});
   }, []);
-  const fail = (reason: string | null) => toast(t('reports.notSaved', { reason: reason ?? '' }), { severity: 'danger' });
+  const fail = (reason: string) => toast(t('reports.notSaved', { reason }), { severity: 'danger' });
   const done = async (on: boolean) => {
     setSaving(true);
     try {
-      const refused = on ? null : (await writeSettings(client, { errorReports: false })).error;
-      if (refused) return fail(refused);
-      await getBridge().app.errorReportsTold();
+      if (!on) {
+        const saved = await writeSettings(client, { errorReports: false });
+        if (saved.error) return fail(saveRefused(saved));
+      }
+      const noted = getBridge().app.errorReportsTold();
+      // Off, nothing goes out and the shell asks no more, so the notice goes even when this is not noted.
+      if (on) await noted;
+      else noted.catch((e) => reportPageException(e, null));
       setDue(false);
     } catch (e) {
-      fail(bridgeFailure(e).detail);
+      fail(shellReason(e));
     } finally {
       setSaving(false);
     }

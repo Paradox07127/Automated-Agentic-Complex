@@ -89,3 +89,17 @@ it('the main window: the error can be copied, and a failed copy says so there', 
   expect(await screen.findByText('当前环境暂不支持复制诊断信息')).toBeTruthy();
   await recovers();
 });
+
+it('a thrown text is logged with its place, as it has no stack', async () => {
+  await import('../../src/shell/pageException');
+  window.dispatchEvent(new ErrorEvent('error', { error: 'kaboom', message: 'Uncaught kaboom', filename: 'assets/main.js', lineno: 3, colno: 14 }));
+  expect(logged()).toContain('page_exception: kaboom');
+  expect(logged()).toContain('at assets/main.js:3:14');
+});
+
+it('a bridge call nobody caught is logged with its code, without the detail, which may hold private text', async () => {
+  await import('../../src/shell/pageException');
+  window.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason: { code: 'op_failed', detail: "EACCES: open '/Users/someone/config.json'" } }));
+  expect(logged()).toContain('page_exception: op_failed\n');
+  expect(logged()).not.toContain('someone');
+});
