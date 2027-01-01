@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BridgeFailure } from '../src/common/bridge.ts';
+import { PushSource } from '../src/common/push.ts';
+import { PreviewController } from '../src/main/preview/controller.ts';
 import { previewOutput, PreviewSession, type PreviewSelection } from '../src/main/preview/session.ts';
 import { settle } from './wait.ts';
 
@@ -263,5 +265,37 @@ test('a stage drawn at another size goes on where it was: playing, paused or at 
   position(5, true);
   transport.emit({ event: 'disconnected' });
   assert.deepEqual(load(at(1200, 'mmd_b')), anew);
+  s.disconnect();
+});
+
+test('a show asked for while the renderer restarts waits for it, and is live once it is back', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const transport = new FakeTransport(), presenter = new FakePresenter();
+  let reload = () => {};
+  const s = new PreviewSession<string>({ transport, presenter, log: () => {}, reload: () => reload() });
+  const controller = new PreviewController({
+    view: {
+      place() {}, load: async (value) => { await s.load(value); return true; }, sequence: async () => {}, view() {}, control() {}, camera() {}, setVolume() {}, packagesChanged() {},
+      hide: () => { presenter.active = false; }, onReload: (f) => { reload = f; }, progress: new PushSource('progress'), position: new PushSource('position'),
+    },
+    avatar: () => ({ character: 'si', appearance: null }), library: async () => ({ package: '/b.acchar', overlay: null, character: 'si', clips: [] }),
+    modSettings: () => ({}), look: () => ({}), dance: () => '/made',
+  });
+  let said: unknown = null;
+  const shown = controller.show({ x: 0, y: 0, w: 300, h: 400 }, 'mmd_a', false, 0, true).then((on) => { said = on; }, (e: unknown) => { said = e; });
+  await settle();
+  // The one that goes away took the load; the next one is a second in the coming.
+  for (let i = 0; i < 2; i += 1) {
+    transport.emit({ event: 'disconnected' });
+    await settle();
+    assert.equal(said, null, 'the page still loads');
+    t.mock.timers.tick(1000);
+    await settle();
+  }
+  assert.equal(transport.connections.length, 3);
+  transport.emit({ event: 'frame', load_id: 3 }, 'surface', 1);
+  presenter.finish();
+  await shown;
+  assert.equal(said, true);
   s.disconnect();
 });

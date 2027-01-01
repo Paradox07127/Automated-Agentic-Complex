@@ -106,11 +106,11 @@ macOS 菜单栏图标和 Windows 托盘图标都由左键开关控制台，提�
 
 ## 角色页预览
 
-macOS 上主窗口的角色页的预览由桌面渲染器进程（`MacOS/AgenticComplexMetalAvatar`）提供，经 Mach port rendezvous 与 Electron 主进程连接：主进程用 `<bundle id>.preview.<pid>` 注册（check in）端口名，渲染器从 `--agentic-complex-preview-rendezvous` 参数取得这个名字并查找它；帧是 IOSurface。预览不需要把渲染器放进 Electron.app，开发控制台起的外壳与打包版走同一条路径。渲染器没起来或连接断开时，角色页预览报「实时预览服务断开了」，页面退回静态立绘。
+macOS 上主窗口的角色页的预览由桌面渲染器进程（`MacOS/AgenticComplexMetalAvatar`）提供，经 Mach port rendezvous 与 Electron 主进程连接：主进程用 `<bundle id>.preview.<pid>` 注册（check in）端口名，渲染器从 `--agentic-complex-preview-rendezvous` 参数取得这个名字并查找它；帧是 IOSurface。预览不需要把渲染器放进 Electron.app，开发控制台起的外壳与打包版走同一条路径。
 
 主进程把每帧的 IOSurface 用 `sharedTexture.importSharedTexture` 导入，经 `sendSharedTexture` 交给主窗口，preload 把它画进页面报的矩形。窗口隐藏、最小化或页面隐藏预览时发 `pause`，回来时发 `resume`。Windows 上预览走渲染器的 C3 连接（`src/main/preview/pipe.ts`），帧是 NT 句柄。
 
-预览按桌面的渲染比例画；离开屏幕 20 秒后释放连接，服务断开而页面仍在显示时每秒重连一次，最多 20 次。
+预览按桌面的渲染比例画；离开屏幕 20 秒后释放连接，服务断开而页面仍在显示时每秒重连一次，最多 20 次；这期间还在载入的预览继续等：重新去连后 15 秒没有第一帧，报 `preview_first_frame_timeout`；连上又断、20 次用完，报 `preview_disconnected`。
 
 画面设置改了，预览不重新装载她：主进程发 `look`，渲染端给已经装好的她换上，舞接着跳（`src/main/preview/session.ts`）。她装载时才用得上的设置（`look.build`）改了才重新装载，装好后回到原来的位置，播放或暂停照旧。
 

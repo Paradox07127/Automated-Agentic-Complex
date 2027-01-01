@@ -398,15 +398,20 @@ export class PreviewSession<S> {
     return true;
   }
 
-  private reloadLater(): void {
-    if (this.options.reload === undefined || this.reloads >= MAX_RELOADS) return;
+  /** False when it is not tried again. */
+  private reloadLater(): boolean {
+    if (this.options.reload === undefined || this.reloads >= MAX_RELOADS) return false;
     this.reloads += 1;
     const load = this.loadID;
     clearTimeout(this.reloadTimer);
     this.reloadTimer = setTimeout(() => {
       // A newer load, or a preview off screen, is the page's to ask for.
-      if (this.loadID === load && !this.connected && this.options.presenter.active) this.options.reload?.();
+      if (this.loadID !== load || this.connected) return;
+      if (this.options.presenter.active) this.options.reload?.();
+      // Whoever still waits gets what comes of that one.
+      this.reject('superseded', 'asked for again');
     }, RECONNECT_AFTER_MS);
+    return true;
   }
 
   private awaitFirstFrame(expected: number): void {
@@ -499,9 +504,10 @@ export class PreviewSession<S> {
         if (!this.connected) return;
         this.endConnection();
         // A service that is there but refuses this process (a `reason`) stays refused; one that went away comes back.
-        const returns = this.selection !== null && failureOf(message) === null;
+        const returns = this.selection !== null && failureOf(message) === null && this.reloadLater();
+        // A load still on its way waits for that, as a renderer restart takes the service away for a moment.
+        if (returns && this.phase.kind === 'loading' && !this.sequenced) return clearTimeout(this.timeout);
         this.fail(eventFailure(message, { code: 'preview_disconnected', detail: 'the preview service went away' }));
-        if (returns) this.reloadLater();
         return;
       case 'progress':
         if (this.selection === null || message.load_id !== this.loadID || this.phase.kind !== 'loading' || typeof message.fraction !== 'number') return;

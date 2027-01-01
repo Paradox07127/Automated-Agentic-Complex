@@ -106,11 +106,11 @@ On both platforms a left click on the menu bar or tray icon toggles the console.
 
 ## Operator page preview
 
-On macOS the main window's Operator page preview is served by the desktop renderer process (`MacOS/AgenticComplexMetalAvatar`) over a Mach port rendezvous with the Electron main process. The main process checks in `<bundle id>.preview.<pid>`; the renderer gets the name in `--agentic-complex-preview-rendezvous` and looks it up. Frames are IOSurfaces. The renderer does not need to be placed inside Electron.app, so a shell started by the Dev Console takes the same path as the packaged app. When the renderer is not running or the connection drops, the Operator page preview reports “The live preview service disconnected” and the page falls back to a still portrait.
+On macOS the main window's Operator page preview is served by the desktop renderer process (`MacOS/AgenticComplexMetalAvatar`) over a Mach port rendezvous with the Electron main process. The main process checks in `<bundle id>.preview.<pid>`; the renderer gets the name in `--agentic-complex-preview-rendezvous` and looks it up. Frames are IOSurfaces. The renderer does not need to be placed inside Electron.app, so a shell started by the Dev Console takes the same path as the packaged app.
 
 The main process imports each frame's IOSurface with `sharedTexture.importSharedTexture` and passes it to the main window through `sendSharedTexture`; the preload draws it into the rectangle the page reports. A hidden or minimized window, or a page that hides the preview, sends `pause`; coming back sends `resume`. On Windows the preview goes over the renderer's C3 link (`src/main/preview/pipe.ts`), and frames are NT handles.
 
-The preview draws at the desktop's render scale. It releases the connection 20 s after it leaves the screen; when the service drops while the page still shows it, it reconnects every second, at most 20 times.
+The preview draws at the desktop's render scale. It releases the connection 20 s after it leaves the screen; when the service drops while the page still shows it, it reconnects every second, at most 20 times. A preview still loading waits meanwhile: it reports `preview_first_frame_timeout` when a reconnect brings no first frame within 15 s, and `preview_disconnected` when the service keeps dropping until the 20 are used up.
 
 A changed picture setting does not load her again: the main process sends `look`, and the renderer puts it on the character already loaded while the dance goes on (`src/main/preview/session.ts`). Only a setting she is loaded with (`look.build`) loads her again; the preview then returns to the same position, playing or paused as before.
 
