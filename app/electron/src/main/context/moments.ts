@@ -40,11 +40,11 @@ export function wordsOf(image: NativeImage): { format: 'jpeg'; width: number; he
 
 /** 1 to 4, three pixels wide and five high. */
 const DIGITS = ['010110010010111', '110001010100111', '110001010001110', '101101111001001'];
-const DOT = 4;
+const DOT = 4, BADGE = { width: 5 * DOT, height: 7 * DOT };
 
 /** Writes the number of the moment in the lower right corner of its tile, white on black. */
 function number(whole: Buffer, row: number, right: number, bottom: number, n: number): void {
-  const width = 5 * DOT, height = 7 * DOT;
+  const { width, height } = BADGE;
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
     const column = Math.floor(x / DOT) - 1, line = Math.floor(y / DOT) - 1;
     const lit = column >= 0 && column < 3 && line >= 0 && line < 5 && DIGITS[n]![line * 3 + column] === '1';
@@ -52,11 +52,13 @@ function number(whole: Buffer, row: number, right: number, bottom: number, n: nu
   }
 }
 
-/** `moments` in the order of time, two in a row and numbered from 1, as one JPEG (base64). Black stands where there are fewer than four. */
-export function together(images: Images, moments: readonly NativeImage[]): string {
-  const { width, height } = moments.at(-1)!.getSize(), whole = Buffer.alloc(width * 2 * height * 2 * 4);
+/** `moments` in the order of time, two in a row and numbered from 1, as one JPEG (base64). Black stands where one is missing; the last is there. */
+export function together(images: Images, moments: readonly (NativeImage | undefined)[]): string {
+  const last = moments.at(-1)!.getSize(), width = Math.max(last.width, BADGE.width), height = Math.max(last.height, BADGE.height);
+  const whole = Buffer.alloc(width * 2 * height * 2 * 4);
   for (let i = 3; i < whole.length; i += 4) whole[i] = 255;
   moments.forEach((moment, n) => {
+    if (!moment) return;
     const size = moment.getSize(), tile = (size.width === width && size.height === height ? moment : moment.resize({ width, height })).toBitmap();
     const left = (n % 2) * width * 4, top = (n >> 1) * height;
     for (let y = 0; y < height; y++) tile.copy(whole, (top + y) * width * 2 * 4 + left, y * width * 4, (y + 1) * width * 4);

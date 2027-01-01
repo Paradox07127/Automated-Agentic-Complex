@@ -87,7 +87,9 @@ export class CompanionWatch {
   private async load(): Promise<void> {
     const mine = ++this.turn;
     const reply = await this.ports.agentd('GET', '/watch/state');
-    if (mine === this.turn && reply.status === 200) this.take(reply.body as unknown as WatchState);
+    if (mine !== this.turn) return;
+    if (reply.status === 200) this.take(reply.body as unknown as WatchState);
+    else this.ports.after(LOOK_MS, () => { if (mine === this.turn) void this.load(); });
   }
 
   private take(state: WatchState): void {
@@ -108,11 +110,11 @@ export class CompanionWatch {
     const found = await this.find(window);
     if (this.state.watch?.id !== id) return;
     if (found !== this.told) {
-      const reply = await this.ports.agentd('POST', '/watch/seen', { id, state: found });
+      const mine = this.turn, reply = await this.ports.agentd('POST', '/watch/seen', { id, state: found });
       if (this.state.watch?.id !== id) return;
       if (reply.status === 200) {
         this.told = found;
-        this.take(reply.body as unknown as WatchState);
+        if (mine === this.turn) this.take(reply.body as unknown as WatchState);
       }
     }
     if ((found === 'front' || found === 'shown') && !this.waits()) await this.show(id, window);
@@ -129,7 +131,7 @@ export class CompanionWatch {
     const current = () => this.state.watch?.id === id && !this.ports.paused();
     const taken = await this.ports.reader.picture(window, current);
     if (!current()) return;
-    const denied = 'why' in taken && taken.why === 'permission_denied';
+    const denied = 'why' in taken ? taken.why === 'permission_denied' || this.denied : false;
     if (denied !== this.denied) {
       this.denied = denied;
       this.ports.changed();
@@ -151,8 +153,8 @@ export class CompanionWatch {
     if (!current()) return;
     if (read && !this.reading) void this.read(id, image, allowed);
     if (moments.length === 0 || !await allowed()) return;
-    const asked = moments.flatMap((n) => this.moments.get(n) ?? []);
-    if (asked.length > 0) await this.ports.agentd('POST', '/watch/picture', { id, jpeg: together(this.ports.images, asked), now: false });
+    const asked = moments.map((n) => this.moments.get(n));
+    if (asked.at(-1)) await this.ports.agentd('POST', '/watch/picture', { id, jpeg: together(this.ports.images, asked), now: false });
   }
 
   /** Whether what was taken of `window` while `kept` was the moments may still be sent. */

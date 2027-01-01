@@ -27,7 +27,7 @@ const IMAGES = { createFromBuffer: (b: Buffer) => plain(1920, 1080, Buffer.alloc
 
 function setup() {
   const s = { windows: [FILM] as C12Window[] | null, front: { pid: 701, windowId: 1 }, dead: false, now: 0, rules: parseBlacklist({ app_names: ['Secret'], titles: ['bank'] }),
-    refusal: null as Awaited<ReturnType<WindowReader['refusal']>>, framed: () => {},
+    refusal: null as Awaited<ReturnType<WindowReader['refusal']>>, framed: () => {}, down: false, seen: Promise.resolve(), read: Promise.resolve(),
     timers: [] as (() => void)[], told: [] as string[], agentd: { watch: null, ended: null } as WatchState,
     shows: { why: 'paused' } as Awaited<ReturnType<WindowReader['picture']>>, next: { on: true, read: false, now: false, moments: [] as number[] }, indicatorRead: null as number | null, paused: false, listed: 0, ocr: Promise.resolve(), readFrom: [] as unknown[], sent: [] as [string, Record<string, unknown>][] };
   const c = new CompanionWatch({
@@ -53,7 +53,12 @@ function setup() {
         const state = body!.state as string;
         s.told.push(state);
         s.agentd = state === 'gone' ? { watch: null, ended: 'window_gone' } : { watch: { ...s.agentd.watch!, paused: state === 'away' }, ended: null };
+        const answer = { ...s.agentd };
+        await s.seen;
+        return { status: 200, body: answer };
       }
+      if (s.down) return { status: 0, body: null };
+      await s.read;
       return { status: 200, body: { ...s.agentd } };
     },
     now: () => s.now,
@@ -136,7 +141,7 @@ test('一起看 gives agentd a small gray picture a second, and the words, read 
   await second();
   assert.deepEqual(s.sent.map(([path, body]) => [path, body.seq]), [['/watch/frame', 0], ['/watch/frame', 1]]);
   assert.equal(Buffer.from(s.sent[0]![1].gray as string, 'base64').length, 128 * 72);
-  s.next = { on: true, read: true, now: true, moments: [0, 2, 999] };
+  s.next = { on: true, read: true, now: true, moments: [0, 999, 2] };
   await second();
   assert.deepEqual(s.sent.slice(3).map(([path, body]) => [path, body.lines ?? Buffer.from(body.jpeg as string, 'base64').toString()]),
     [['/watch/picture', '1280x720:10'], ['/watch/picture', '640x360:10'], ['/watch/words', ['a line']]]);
@@ -206,6 +211,32 @@ test('一起看 stops at once when she is hidden or the screen is not to be read
   s.framed = () => {};
   await second();
   assert.deepEqual(s.sent.slice(2).map(([path]) => path), ['/watch/frame', '/watch/picture', '/watch/words'], 'no moment from before is left');
+});
+
+test('一起看 takes the end of a watch also when an answer from before it comes late, and when agentd could not be asked at first', async () => {
+  const { s, c, start, second, tell } = setup();
+  await start();
+  let answer = () => {};
+  s.seen = new Promise((resolve) => { answer = resolve; });
+  s.front = { pid: 702, windowId: 2 };
+  await second();
+  s.agentd = { watch: null, ended: 'quiet' };
+  let read = () => {};
+  s.read = new Promise((resolve) => { read = resolve; });
+  await tell();
+  answer();
+  await settle();
+  read();
+  await settle();
+  assert.deepEqual(c.state, { watch: null, ended: 'quiet' });
+  s.seen = Promise.resolve();
+  s.agentd = { watch: { id: 'w2', window: PICKED, paused: false, sees: null }, ended: null };
+  s.down = true;
+  await tell();
+  assert.deepEqual(c.state, { watch: null, ended: 'quiet' });
+  s.down = false;
+  await second();
+  assert.equal(c.shown().watch?.id, 'w2');
 });
 
 test('一起看 drops the moments of a window once it is excluded', async () => {
@@ -304,6 +335,9 @@ test('一起看 sends nothing of a window that may not be read, and says when th
   s.shows = { why: 'permission_denied' };
   await second();
   assert.deepEqual([s.sent, c.shown().watch!.sees], [[], 'no_permission']);
+  s.shows = { why: 'secure_input' };
+  await second();
+  assert.equal(c.shown().watch!.sees, 'no_permission', 'a password typed meanwhile gives no permission');
   s.shows = { image: Buffer.from([10]).toString('base64') };
   await second();
   assert.equal(c.shown().watch!.sees, null);
@@ -317,6 +351,9 @@ test('the moments stand in the order of time, two in a row, and the words come f
   assert.deepEqual([at(0, 0), at(40, 1), at(3, 60), at(79, 119)], [1, 2, 3, 0]);
   // The 1 of the first and the foot of the 2 of the second: white dots in a black box.
   assert.deepEqual([at(30, 40), at(28, 36), at(40 + 26, 50), at(40 + 21, 33)], [255, 255, 255, 0]);
+  together({ ...IMAGES, createFromBitmap: (b, size) => { made = Buffer.from(b); return IMAGES.createFromBitmap(b, size); } }, [level(1), undefined, level(3)]);
+  assert.deepEqual([at(0, 0), at(40, 1), at(68, 36), at(3, 60)], [1, 0, 0, 3], 'one that is gone leaves its place empty');
+  assert.doesNotThrow(() => together(IMAGES, [plain(1280, 20)]), 'a window lower than the number');
   assert.equal(Buffer.from(grayOf(plain(1280, 720)), 'base64')[0], 255);
   assert.deepEqual([wordsOf(plain(1280, 720)).width, wordsOf(plain(1280, 720)).height], [1280, 288]);
 });
