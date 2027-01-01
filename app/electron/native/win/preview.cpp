@@ -89,7 +89,7 @@ napi_value Adapters(napi_env env, napi_callback_info) {
   if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&factory)))) return result;
   IDXGIAdapter1* adapter = nullptr;
   uint32_t count = 0;
-  for (UINT i = 0; factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; i++) {
+  for (UINT i = 0; SUCCEEDED(factory->EnumAdapters1(i, &adapter)); i++) {
     DXGI_ADAPTER_DESC1 d{};
     if (SUCCEEDED(adapter->GetDesc1(&d))) {
       char luid[18];

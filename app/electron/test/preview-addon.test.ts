@@ -37,9 +37,9 @@ after(() => {
 
 interface Host { child: ChildProcess; out: string; exit: number | null }
 
-/** A fake host on the rendezvous name, once it has sent its hello. */
-async function spawnHost(): Promise<Host> {
-  const child = spawn(fakeHost, [addon.rendezvous()], { stdio: ['ignore', 'pipe', 'inherit'] });
+/** A fake host on the rendezvous name, once it has sent its hello; `takes` is how many messages a host that reads none has room for. */
+async function spawnHost(...takes: number[]): Promise<Host> {
+  const child = spawn(fakeHost, [addon.rendezvous(), ...takes.map(String)], { stdio: ['ignore', 'pipe', 'inherit'] });
   hosts.push(child);
   const host: Host = { child, out: '', exit: null };
   child.stdout!.on('data', (b: Buffer) => { host.out += b.toString(); });
@@ -126,6 +126,30 @@ test('a host that dies while started gives exactly one disconnected; a host spaw
   addon.stop();
   await until(3, () => second.exit !== null);
   assert.equal(second.exit, 0);
+});
+
+test('a connection whose first messages the host does not take ends with one disconnected', { skip: !mac && 'the macOS preview addon runs on macOS only' }, async () => {
+  const ended: Got[] = [];
+  addon.start(listen(ended));
+  for (let i = 0; i < 3; i++) assert.equal(addon.send(`{"op":"view","i":${i}}`), true);
+  const full = await spawnHost(2);
+  await until(3, () => ended.length > 0);
+  // The host lives, and its queue is still full: the next start fails the same way.
+  const again: Got[] = [];
+  addon.start(listen(again));
+  await until(3, () => again.length > 0);
+  await sleep(300);
+  assert.deepEqual([ended, again].map((g) => g.map((m) => m.json)), [['{"event":"disconnected"}'], ['{"event":"disconnected"}']]);
+  assert.deepEqual([addon.send('{"op":"resume"}'), full.exit], [false, null]);
+  addon.stop();
+  full.child.kill('SIGKILL');
+});
+
+test('a message of more than 8192 bytes is refused, also when a character lies across that byte', { skip: !mac && 'the macOS preview addon runs on macOS only' }, async () => {
+  addon.start(() => {});
+  const json = (bytes: number) => `{"op":"${'x'.repeat(bytes - 9)}"}`;
+  assert.deepEqual([addon.send(json(8192)), addon.send(json(8193)), addon.send(`${'x'.repeat(8191)}界`)], [true, false, false]);
+  addon.stop();
 });
 
 test('a message box asks for the keyboard as it comes, and Return and Esc answer it', { skip: !mac && 'the macOS preview addon runs on macOS only' }, async () => {

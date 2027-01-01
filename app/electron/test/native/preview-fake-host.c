@@ -2,12 +2,15 @@
 // argv[1], says hello with its own port and prints `hello`. On `connected` it sends `{"event":"greeting","surface":<id>}` and one
 // frame (sequence 7) of a 64x32 IOSurface; every JSON it receives comes back as `{"event":"echo","length":N[,"of":<json>]}`; on
 // `disconnected` it prints `disconnected` and exits 0. Exits 3 after 20 s without a message.
+// With argv[2] its queue holds that many messages and it takes none of them.
 #include <IOSurface/IOSurface.h>
 #include <bootstrap.h>
 #include <mach/mach.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 typedef struct {
   mach_msg_header_t header;
@@ -51,11 +54,12 @@ int main(int argc, char **argv) {
   if (argc < 2 || bootstrap_look_up(bootstrap_port, argv[1], &server) != KERN_SUCCESS) return 2;
   mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &own);
   // As PreviewTransport.m does for the real host's port.
-  mach_port_limits_t limits = {.mpl_qlimit = MACH_PORT_QLIMIT_LARGE};
+  mach_port_limits_t limits = {.mpl_qlimit = argc > 2 ? (mach_port_msgcount_t)atoi(argv[2]) : MACH_PORT_QLIMIT_LARGE};
   mach_port_set_attributes(mach_task_self(), own, MACH_PORT_LIMITS_INFO, (mach_port_info_t)&limits, MACH_PORT_LIMITS_INFO_COUNT);
   if (Send("{\"event\":\"hello\"}", own, MACH_MSG_TYPE_MAKE_SEND, 0) != KERN_SUCCESS) return 2;
   printf("hello\n");
   fflush(stdout);
+  if (argc > 2) sleep(20);
   IOSurfaceRef surface = Surface();
   static struct { EWPreviewWire wire; mach_msg_trailer_t trailer; } r;
   static char text[8193], reply[8192];

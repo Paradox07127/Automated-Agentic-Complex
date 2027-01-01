@@ -28,7 +28,7 @@ bool MakeDevice(ID3D11Device1** device, ID3D11DeviceContext** context, LUID* lui
   if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&factory)))) return false;
   IDXGIAdapter1* adapter = nullptr;
   bool ok = false;
-  for (UINT i = 0; !ok && factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; i++) {
+  for (UINT i = 0; !ok && SUCCEEDED(factory->EnumAdapters1(i, &adapter)); i++) {
     DXGI_ADAPTER_DESC1 d{};
     if (SUCCEEDED(adapter->GetDesc1(&d)) && !(d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)) {
       ID3D11Device* base = nullptr;

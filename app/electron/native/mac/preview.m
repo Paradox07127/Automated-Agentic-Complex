@@ -137,6 +137,7 @@ static bool SendWire(mach_port_t to, const char *json, size_t length) {
 
 static bool SendText(mach_port_t to, const char *json) { return SendWire(to, json, strlen(json)); }
 
+static const char CONNECTED[] = "{\"event\":\"connected\"}";
 static const char DISCONNECTED[] = "{\"event\":\"disconnected\"}";
 
 /** Queue only: drops the host's right and its dead-name request. */
@@ -183,8 +184,9 @@ static void Hello(mach_port_t port) {
   host = port;
   if (started && connectPending) {
     connectPending = false;
-    SendText(host, "{\"event\":\"connected\"}");
-    for (size_t i = 0; i < pendingCount; i++) SendWire(host, pending[i], pendingLength[i]);
+    bool sent = SendText(host, CONNECTED);
+    for (size_t i = 0; sent && i < pendingCount; i++) sent = SendWire(host, pending[i], pendingLength[i]);
+    if (!sent) EndStarted();
   }
   DropPending();
 }
@@ -297,7 +299,8 @@ static void SetReceiver(napi_env env, napi_value callback) {
 
 // start(onMessage: (json: string, surface: object | null, sequence: number) => void): drops
 // any earlier connection and sends the host `connected`, or does so right after the next hello when no host has said one. The
-// host's dead port, and a new host's hello, come as `{"event":"disconnected"}`.
+// host's dead port, a new host's hello, and a host that does not take `connected` or a kept send, come as
+// `{"event":"disconnected"}`.
 static napi_value Start(napi_env env, napi_callback_info info) {
   size_t argc = 1;
   napi_value argv[1];
@@ -319,11 +322,11 @@ static napi_value Start(napi_env env, napi_callback_info info) {
   Rendezvous();
   uint64_t token = generation;
   dispatch_sync(queue, ^{
-    started = true;
+    started = rendezvousPort != MACH_PORT_NULL;
     startedToken = token;
     DropPending();
     connectPending = host == MACH_PORT_NULL;
-    if (!connectPending) SendText(host, "{\"event\":\"connected\"}");
+    if (!connectPending && !SendText(host, CONNECTED)) EndStarted();
   });
   return NULL;
 }
@@ -334,7 +337,8 @@ static napi_value Send(napi_env env, napi_callback_info info) {
   size_t argc = 1;
   napi_value argv[1], result;
   napi_get_cb_info(env, info, &argc, argv, NULL, NULL);
-  static char json[MAX_JSON + 2];
+  // Room for the longest character past the limit: a cut one is left out of the length, which would then fit.
+  static char json[MAX_JSON + 5];
   size_t length = 0;
   if (argc < 1 || !StringArg(env, argv[0], json, sizeof(json), &length)) {
     Throw(env, "send(json)");
