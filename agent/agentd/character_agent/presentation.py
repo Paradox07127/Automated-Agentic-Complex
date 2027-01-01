@@ -22,11 +22,16 @@ class PreparedReply:
         yield self.text
 
 
-def _rest(said, final, leads=()):
+def _rest(said, final, leads, last):
+    """What the answer `final` has beyond the streamed `said`; `leads` are its beginnings up to an item, `last` its last item."""
     if final.startswith(said) or said.startswith(final):
         return final[len(said):]
-    if said and final.endswith(said):
-        return "\n\n" + final[:-len(said)].strip()
+    # Cut only whole lines off the end: "ok" does not end "It is not ok".
+    ends = lambda tail: ("\n" + final).endswith("\n" + tail.lstrip("\n"))  # noqa: E731
+    if final.endswith(said) and ends(said):
+        final, leads = final[:-len(said)].strip(), ()
+    elif final.endswith(last) and ends(last):
+        final = final[:-len(last)].rstrip("\n")
     lead = max((lead for lead in leads if lead and final.startswith(lead)), key=len, default="")
     final = final[len(lead):].lstrip("\n") if lead else final
     return "\n\n" + final if final.strip() else ""
@@ -46,6 +51,8 @@ class StreamedReply(PreparedReply):
         self._cv = threading.Condition()
 
     def delta(self, text, item_id=None, final=True):
+        if not text:
+            return
         with self._cv:
             if self._parts and item_id != self._parts[-1][1]:
                 self._stepped()
@@ -89,7 +96,7 @@ class StreamedReply(PreparedReply):
             return bool(self._parts)
 
     def stream(self):
-        said, final_said, final_parts, leads, taken, item = [], [], [], [], 0, None
+        said, final_said, final_parts, leads, last_at, taken, item = [], [], [], [], 0, 0, None
         while True:
             with self._cv:
                 ready = lambda: len(self._parts) > taken or self._done
@@ -107,8 +114,9 @@ class StreamedReply(PreparedReply):
                     continue
                 if final and final_said and part_item != item:
                     leads += ["".join(final_said), "".join(final_parts)]
+                    last_at = len(final_parts)
                 if said and part_item != item:
-                    told = "".join(said)
+                    told = "".join(said[-2:])
                     gap = "\n" * max(0, 2 - (len(told) - len(told.rstrip("\n"))) - (len(part) - len(part.lstrip("\n"))))
                     if gap:
                         said.append(gap)
@@ -133,10 +141,9 @@ class StreamedReply(PreparedReply):
         if not (self.text.startswith(told) or self.text.endswith(told)) and (
                 self.text.startswith(gapless) or self.text.endswith(gapless)):
             told = gapless
-        rest = _rest(told, self.text, leads)
+        rest = _rest(told, self.text, leads, "".join(final_parts[last_at:]))
         if rest and said and not final_said and not rest.startswith("\n\n"):
             rest = "\n\n" + rest
         if rest:
             self.opening = self._first is None
-            said.append(rest)
             yield rest

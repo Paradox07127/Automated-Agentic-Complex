@@ -794,6 +794,25 @@ class RuntimeTests(unittest.TestCase):
         answer.prepared(PreparedReply(sentence))
         self.assertEqual(''.join(answer.stream()).count(sentence), 1)
 
+    def test_the_end_of_an_answer_adds_only_what_was_not_streamed(self):
+        from character_agent.presentation import StreamedReply
+        for parts, final, heard in (
+            (['One.', 'All checks passed.'], 'Verification failed.\n\nAll checks passed.',
+             'One.\n\nAll checks passed.\n\nVerification failed.'),
+            (['One.', 'Two.'], 'Two.', 'One.\n\nTwo.'),
+            (['Before', 'bad', 'After'], 'Before\n\nGood\n\nAfter', 'Before\n\nbad\n\nAfter\n\nGood'),
+            (['Hello.'], '\n\nHello.', 'Hello.'),
+            (['One.', 'Two.'], 'Notice.\n\nOne.\n\nTwo.', 'One.\n\nTwo.\n\nNotice.'),
+            (['One.', ''], 'One.', 'One.'),
+            (['ok'], 'It is not ok', 'ok\n\nIt is not ok'),
+            (['One.', 'ok'], 'It is not ok', 'One.\n\nok\n\nIt is not ok')):
+            with self.subTest(final=final):
+                answer = StreamedReply()
+                for at, part in enumerate(parts):
+                    answer.delta(part, f'item-{at}')
+                answer.prepared(PreparedReply(final))
+                self.assertEqual(''.join(answer.stream()), heard)
+
     def test_a_retried_preamble_does_not_repeat_the_answer_after_a_tool(self):
         from character_agent.presentation import StreamedReply
         def script(session, prompt, options):
