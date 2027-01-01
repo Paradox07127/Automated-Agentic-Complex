@@ -305,12 +305,15 @@ def convert(library, args, folder, source, member, name, base, character, versio
     # Every file the model took; its names may be none a directory of this system can hold.
     with zipfile.ZipFile(keep / SOURCE, "w") as archive:
         for used in files.used: archive.writestr(used, files.file(used))
+    had = ()
+    if replaces is not None:
+        with suppress(*BAD_PACKAGE), zipfile.ZipFile(library.root / replaces) as old: had = json.loads(old.read("interaction/mod-settings.json"))["appearances"]["default"]["settings"]
     part = folder / ("package" + SUFFIX)
     tell = lambda stage: progress(stage, 0)  # noqa: E731
-    if package is None: report = content_module("model_import.own_build").write(model, character, name, named(CARD, name), part, version=version, tell=tell)
+    if package is None: report = content_module("model_import.own_build").write(model, character, name, named(CARD, name), part, version=version, had=had, tell=tell)
     else:
         card, lore = (package.card(), read_json(package.resolve(package.lore_ref))) if "persona" in copies else (CARD, None)
-        report = content_module("model_import.build").write(package, model, character, name, named(card, name), part, version=version, lore=lore,
+        report = content_module("model_import.build").write(package, model, character, name, named(card, name), part, version=version, had=had, lore=lore,
                                                             voice=package.components.get("voice") if "voice" in copies else None, worn=worn, materials=materials, tell=tell)
     Package(part)
     write_json(keep / "imports.json", dict(schema=SCHEMA, name=name, member=member, **(dict(base=dict(id=package.id, version=package.version)) if package else {}),

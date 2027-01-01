@@ -363,9 +363,9 @@ def report(model, scale, chosen, decisions):
                 pieces=[dict(mesh=model.meshes[d.mesh].name, reason=d.reason) for d in decisions])
 
 
-def write(base, model, character, name, card, out, version='1.0.0', lore=None, voice=None, worn=False, materials=False, tell=lambda stage: None):
+def write(base, model, character, name, card, out, version='1.0.0', had=(), lore=None, voice=None, worn=False, materials=False, tell=lambda stage: None):
     """Write the package of `model` from the Package `base` to the file `out`; returns the report: what each piece was taken for, and why.
-    lore: its lore file's content, None for none; voice: the voice component of `base` it speaks with; worn: it is a look of `base`, not a character of its own;
+    had: switches.read()'s; lore: its lore file's content, None for none; voice: the voice component of `base` it speaks with; worn: it is a look of `base`, not a character of its own;
     materials: its pieces take the materials of `base`'s that are painted with the same textures."""
     tell('textures'); chains.grow(model); decisions = parts.decide(model)
     with tempfile.TemporaryDirectory(prefix='model-import-') as folder:
@@ -378,7 +378,7 @@ def write(base, model, character, name, card, out, version='1.0.0', lore=None, v
         own = fit.rest[len(fit.nodes):]; work.rig = dict(work.rig, nodes=fit.nodes+own); work.rig_ids.update(n['source_id'] for n in own)
         # The pictures and her face have nothing of each other's.
         with ThreadPoolExecutor(1) as beside:painting = beside.submit(kit.paint, model, told, shades, work.source if materials else None, work.read_blob); faces = face.fit(work, model, fit)
-        painting.result(); offered(work); settings, conditions, raises = switches.read(model)
+        painting.result(); offered(work); settings, conditions, raises = switches.read(model, had)
         clones, drawn, fronts, segments, vertices = add_meshes(work, model, fit, chosen, faces, conditions); cutout.write(work, model, drawn); outline(work, model, drawn, fronts, segments)
         items = {m['mesh'] for m in work.palette['meshes'] if item(m)}
         outfit_compose.remove_meshes(work.source, work.graph, work.palette, lambda mesh: mesh not in items and not mesh.startswith(('outfit:'+APPEARANCE+'/', 'desktop-weather-')))

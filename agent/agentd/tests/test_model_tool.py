@@ -39,10 +39,10 @@ class ModelToolTests(unittest.TestCase):
         alone = mock.patch.object(model_tool.content_module("model_import.own_build"), "write", self.write_alone)
         alone.start(); self.addCleanup(alone.stop)
 
-    def write(self, base, model, character, name, card, out, version, lore, voice, worn, materials, tell):
+    def write(self, base, model, character, name, card, out, version, had, lore, voice, worn, materials, tell):
         """build.write's package in miniature: motion_fixture's body with the card, lore, name, voice and origin it was given."""
         from test_vmd_import import authored_rig
-        self.materials = materials; self.rigid = model.rigid
+        self.materials = materials; self.rigid = model.rigid; self.had = had
         for stage in ("textures", "motions", "package"): tell(stage)
         with tempfile.TemporaryDirectory() as folder:
             tree = Path(folder) / "tree"; motion_fixture(tree, character, rig=authored_rig())
@@ -50,12 +50,13 @@ class ModelToolTests(unittest.TestCase):
             del doc["components"]["game_data"]
             if voice is not None: doc["components"]["voice"] = voice
             write_json(tree / "character.json", doc); write_json(tree / "persona/card.json", card); write_json(tree / "persona/lore.json", lore or dict(budget_tokens=0, entries=[]))
+            write_json(tree / "interaction/mod-settings.json", dict(appearances=dict(default=dict(settings=[dict(id="setting", name=version)]))))
             pack(tree, out)
         return dict(left_out=model.left_out)
 
-    def write_alone(self, model, character, name, card, out, version, tell):
+    def write_alone(self, model, character, name, card, out, version, had, tell):
         """own_build.write's package in miniature."""
-        report = self.write(None, model, character, name, card, out, version, None, None, False, False, tell); self.alone = model.rigid; return report
+        report = self.write(None, model, character, name, card, out, version, had, None, None, False, False, tell); self.alone = model.rigid; return report
 
     def base(self, cid="base", voice=False):
         """Install a character that can lend every kind of mesh."""
@@ -215,6 +216,14 @@ class ModelToolTests(unittest.TestCase):
             self.assertEqual(self.materials, wanted)
         self.library.install(made["package"], model=made["model"])
         self.built("rebuild", "box", out="again.acchar"); self.assertTrue(self.materials)
+
+    def test_a_rebuild_is_told_the_switches_of_the_package_it_replaces(self):
+        self.installed(); self.assertEqual(self.had, ())
+        for base in ("base", ""):
+            self.built("rebuild", "box", f"--base={base}", out=f"again{base}.acchar"); self.assertEqual(self.had, [dict(id="setting", name="1.0.0")])
+        # One too damaged to tell is rebuilt without.
+        path = self.library.root / self.library.snapshot()["characters"][1]["package"]; path.chmod(0o644); path.write_bytes(b"broken")
+        self.built("rebuild", "box", "--base=", out="mended.acchar"); self.assertEqual(self.had, ())
 
     def test_a_rebuild_keeps_or_changes_whether_a_model_swings_by_its_own_physics(self):
         self.base(); rigid = object(); load = model_tool.load

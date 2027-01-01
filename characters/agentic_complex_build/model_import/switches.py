@@ -11,22 +11,26 @@ from .skeleton import SIDES
 OFF = re.compile(r'脱掉|脫掉|脱下|脱|脫|隐藏|隱藏|摘下|摘掉|取下|去掉|非表示|消し|消す|消$|オフ$|(?i:\b(?:hide|remove|no)\b|\boff\b)')
 
 
-def read(model):
-    """([the settings], material -> the condition it is drawn under, False for never, [(the id of one that raises her, how far its author does)])."""
-    settings, conditions, taken, raises = [], {}, set(), []
+def read(model, had=()):
+    """([the settings], material -> the condition it is drawn under, False for never, [(the id of one that raises her, how far its author does)]).
+    had: the settings of the package this one replaces. What the user chose is kept by id, so a switch of the same name keeps its own."""
+    settings, conditions, raises = [], {}, []; order = [s['id'] for s in had]; taken, left = {*order}, [(s['name'], s['id']) for s in had]
     for s in model.switches:
         if not (s.shows or s.hides):continue
         named = s.name.split('·')[-1]; part = OFF.sub('', named).strip(' _-')
         # Named for the part, it is on while the part shows; else on is what the file's own switch does.
         names_part = part and s.hides and not s.shows and OFF.search(named); name = mod_settings.label(part if names_part else s.name)
         if name is None:name = mod_settings.label(model.materials[(s.shows or s.hides)[0]].name) or '#%d' % (len(settings)+1)
-        key = mod_settings.setting_id(s.name, taken); taken.add(key); setting = mod_settings.Setting(key, name, {}, [{}, {}])
+        if own := next((h for h in left if h[0] == name), None):left.remove(own); key = own[1]
+        else:key = mod_settings.setting_id(s.name, taken); taken.add(key)
+        setting = mod_settings.Setting(key, name, {}, [{}, {}])
         settings.append(dict(id=key, name=name, category=mod_settings.category(setting, [dict(mesh='')]), default=0, values=[dict(value=v, **(dict(hidden=True) if v == int(bool(names_part)) else {})) for v in (0, 1)]))
         if s.raises:raises.append((key, s.raises))
         for materials, value in ((s.shows, 1), (s.hides, 0)):
             for m in materials:
                 # One that shows a material and then draws it another way never draws it as it is.
                 if (c := conditions.setdefault(m, {})) is not False and c.setdefault(key, [value]) != [value]:conditions[m] = False
+    settings.sort(key=lambda s: order.index(s['id']) if s['id'] in order else len(order))
     # Beyond these the player refuses the table.
     for s in settings[mod_settings.MAX_SETTINGS:]:
         model.left_out.append('material_morph:'+s['name'])

@@ -326,6 +326,13 @@ class PmxImport(unittest.TestCase):
         # Each on its own and both at once, as the file adds them up.
         self.assertEqual(places, {(0, 0): [.5, .5], (1, 0): [1., .5], (0, 1): [.5, 0.], (1, 1): [1., 0.]}); self.assertNotIn(0, conditions)
 
+    def test_a_switch_keeps_its_id_in_a_rebuild_that_finds_one_more_before_it(self):
+        more = lambda figure, first: ('歪', 3, [figure.vertex(first)+struct.pack('<4f', 1, 0, 0, 0)]); hat = self.painted('帽子', 1, diffuse=(0, 0, 0, -1)); old = switches.read(self.looks(hat)[0])[0]
+        model = self.looks(more, hat)[0]; self.assertEqual([s.name for s in model.switches], ['歪', '帽子']); settings, conditions, _ = switches.read(model, old)
+        self.assertEqual([(s['id'], s['name']) for s in settings], [('setting', '帽子'), ('setting_2', '歪')]); self.assertEqual(conditions[1]['setting'], [0])
+        # An id is not given again once its switch is gone.
+        self.assertEqual([s['id'] for s in switches.read(self.looks(more)[0], old)[0]], ['setting_2'])
+
     def test_a_picture_that_moves_by_whole_ones_is_stretched_where_a_corner_stays(self):
         """It repeats, so only a triangle that moves by them as a whole looks as before."""
         corner = lambda *ways: lambda figure, first: ('歪', 3, [figure.vertex(first+k)+struct.pack('<4f', way, 0, 0, 0) for k, way in enumerate(ways)])
