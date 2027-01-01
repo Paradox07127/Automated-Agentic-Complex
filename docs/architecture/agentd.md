@@ -260,7 +260,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 注视：默认算前台窗口；5 s 内在另一扇窗上滚动或点击过、之后没有按键时，算鼠标所在窗口；同一窗口 ≥ 5 s 算注视。
 - 窗口标题和网址只在 `share_screen_text` 开着时给「嘴」、进活动摘要；选中的文字由 `share_typed_text` 记录，给「嘴」还要 `share_screen_text` 开着。
 
-黑名单文件 `blacklist.json` 由 `observation/blacklist.py` 的 `Blacklist` 读写，默认内容是其中的 `DEFAULTS`。标题规则是纯文字，折叠大小写后标题包含它就挡住。`title_patterns` 只放以前版本留下的正则写法；还有一条时，窗口全挡。`mode` 是 `allow`（以前版本只读列出的窗口）时全部挡住，直到外壳告诉过用户，或用户在名单里移除它。`/blacklist` 不属于哪个插件，屏幕感知关着时也能读写。
+黑名单文件 `blacklist.json` 由 `observation/blacklist.py` 的 `Blacklist` 读写，默认内容是其中的 `DEFAULTS`。文件缺失、读不了或损坏时，隐藏全部窗口。标题规则是纯文字，折叠大小写后标题包含它就挡住。`title_patterns` 只放以前版本留下的正则写法；还有一条时，窗口全挡。`mode` 是 `allow`（以前版本只读列出的窗口）时全部挡住，直到外壳告诉过用户，或用户在名单里移除它。`/blacklist` 不属于哪个插件，屏幕感知关着时也能读写。
 
 ## 窗口内容与上传预算
 
