@@ -28,7 +28,9 @@ function partOf(body: string, lang: UiLanguage): string {
   const of = (id: string) => marks.findIndex((m) => m[1] === id);
   const at = [of(lang === 'zh-Hans' ? 'zh' : lang), of('en'), 0].find((i) => i >= 0)!;
   const mark = marks[at];
-  return mark ? body.slice(mark.index + mark[0].length, marks[at + 1]?.index).split(/^-->/m)[0]! : body;
+  if (!mark) return body;
+  const part = body.slice(mark.index + mark[0].length, marks[at + 1]?.index);
+  return mark[0].endsWith('-->') ? part : part.split(/^-->/m)[0]!;
 }
 
 export function readNote(body: string, name: string, lang: UiLanguage): Note {

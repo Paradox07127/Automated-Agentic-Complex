@@ -48,6 +48,11 @@ it('reads Japanese that GitHub does not show, and keeps it and what follows out 
   expect(readNote(body, 'App 1.2', 'en')).toEqual(readNote(MARKED, 'App 1.2', 'en'));
 });
 
+it('keeps what follows a comment of several lines in a part whose mark is closed', () => {
+  const body = '<!-- lang:en -->\n- One.\n<!-- to do:\ncheck\n-->\n- Two.\n';
+  expect(readNote(body, 'App 1.2', 'en')).toMatchObject({ text: '- One.\n\n- Two.', count: 2 });
+});
+
 it('shows a body without marks whole, under the release’s own name', () => {
   const body = '## 修复\n\n- 一。\n\n## Fixes\n\n- One.';
   expect(readNote(body, 'App 1.1', 'en')).toEqual({ title: 'App 1.1', text: body, count: 2 });
