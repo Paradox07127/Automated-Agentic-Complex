@@ -15,7 +15,7 @@ function setup(t: TestContext) {
   mkdirSync(join(dir, 'logs'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const world = { now: START, active: true, used: 16, held: 4 as number | null, reads: 0 };
-  const make = () => new MachineLog({ supportDir: dir, active: () => world.active, now: () => world.now, read: async () => {
+  const make = () => new MachineLog({ supportDir: dir, log: () => {}, active: () => world.active, now: () => world.now, read: async () => {
     world.reads += 1;
     const usage = (pid: number, gib: number) => ({ pid, root_pid: 1, parent_pid: 1, name: 'x', cpu_time_ns: 0, memory_bytes: gib * GIB, gpu_percent: null, gpu_memory_bytes: null });
     return { at_ns: 0, cpu_busy_ns: 0, cpu_total_ns: 0, memory_total_bytes: 32 * GIB, memory_used_bytes: world.used * GIB, gpu: null,
@@ -47,8 +47,8 @@ test('a process that filled the memory is told by the last reading it was in, no
 test('one that holds what it loaded is not rising, and one without a number tells only the machine', async (t) => {
   const { make, run, line } = setup(t), log = make();
   await run(log, 60);
-  assert.deepEqual(log.around(line()).reading, { free: 0.5, app: 0.156, held: 0.125, rising: false });
-  assert.deepEqual(log.around(line({ pid: undefined })).reading, { free: 0.5, app: 0.156 });
+  assert.deepEqual(log.around(line()).reading, { free: 0.5, app: 0.15625, held: 0.125, rising: false });
+  assert.deepEqual(log.around(line({ pid: undefined })).reading, { free: 0.5, app: 0.15625 });
 });
 
 test('no reading stands in for one that is missing or a minute old', async (t) => {
@@ -67,13 +67,20 @@ test('nothing is read while the character is off the screen', async (t) => {
   assert.equal(world.reads, 0);
 });
 
-test('the readings outlive a restart of the app, until the logs are cleared', async (t) => {
-  const { make, run, line } = setup(t), log = make();
+test('the readings outlive a restart of the app, until they are old or the logs are cleared', async (t) => {
+  const { world, make, run, line } = setup(t), log = make();
   await run(log, 2);
   log.save();
   assert.equal(make().around(line()).reading!.held, 0.125);
-  log.clear();
+  world.now += 2 * 3_600_000;
+  make().save();
+  world.now -= 2 * 3_600_000;
   assert.equal(make().around(line()).reading, null);
+  log.woke();
+  const late = log.sample();
+  log.clear();
+  await late;
+  assert.deepEqual(log.around(line()), { reading: null, woke: false });
 });
 
 test('a failure just after the computer woke is marked', (t) => {

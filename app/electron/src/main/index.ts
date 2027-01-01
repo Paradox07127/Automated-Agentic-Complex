@@ -1760,7 +1760,7 @@ const updater = new Updater({
   failed: (e, stage) => recordError(supportDir, { component: 'shell', code: 'install_failed', message: 'update', detail: errorText(e), stage, fault: updateFault(e) }),
 });
 const readUsage = () => helper.request('system.usage', { pids: [process.pid] }).then((r) => (r.ok ? r.result : null));
-const machineLog = new MachineLog({ supportDir, active: () => renderer.pid !== undefined && !hostLink.hidden && settingsNow().send_error_reports === true, read: readUsage });
+const machineLog = new MachineLog({ supportDir, log: companionLog, active: () => renderer.pid !== undefined && !hostLink.hidden && settingsNow().send_error_reports === true, read: readUsage });
 const errorReports = new Reports({
   supportDir, log: companionLog,
   url: typeof AAC_REPORTS === 'object' && configError === null && (AAC_REPORTS.anywhere || CONTENTS !== null && !explicitConfig) ? AAC_REPORTS.url : '',

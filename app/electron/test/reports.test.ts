@@ -13,13 +13,14 @@ function setup(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), 'reports-')), logs = join(dir, 'logs');
   mkdirSync(logs);
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const world = { now: START, on: true as boolean | 'default' | null, status: 204, sent: [] as Report[] };
+  const world = { now: START, on: true as boolean | 'default' | null, status: 204, sent: [] as Report[], posting: () => {} };
   const make = () => new Reports({
     supportDir: dir, url: 'https://reports.test/v1/report', on: () => world.on, now: () => world.now, log: () => {},
     machine: async () => ({ os: 'mac 27.3', machine: { gpu: 'apple' } }), around: () => ({ reading: null, woke: false }),
     words: { files: new Set(['daemon/line.py']), types: new Set(), routes: new Set(), scripts: new Set(), errnos: new Set(), models: new Set() },
     post: async (_url, body) => {
       if (world.status === 0) throw new Error('offline');
+      world.posting();
       if (world.status < 300) world.sent.push(JSON.parse(body) as Report);
       return world.status;
     },
@@ -52,6 +53,7 @@ test('one failure goes out once a day, across restarts and a rotated file', asyn
   make().told();
   world.now += 1000;
   fail(1);
+  world.now += 180_000;
   fail(1, { count: 30 });
   await make().send();
   assert.deepEqual(world.sent.map((r) => r.count), ['10-99']);
@@ -127,10 +129,70 @@ test('the user sees what went out for thirty days, and an edited list shows no f
   assert.deepEqual(reports.view().sent.map((s) => s.report), world.sent);
   const path = join(logs, 'reports.json'), state = JSON.parse(readFileSync(path, 'utf8')) as { sent: object[] };
   writeFileSync(path, JSON.stringify({ ...state, sent: [...state.sent, { at: '2027-01-05', report: { note: 'jane' } }] }));
-  assert.equal(reports.view().sent.length, 1);
+  const restarted = make();
+  assert.equal(restarted.view().sent.length, 1);
+  world.on = false;
   world.now += 31 * DAY;
+  await restarted.send();
+  assert.equal(restarted.view().sent.length, 0);
+  assert.doesNotMatch(readFileSync(path, 'utf8'), /daemon/);
+});
+
+test('what failed while it was off stays here when the choice cannot be written, and what went out goes out once', async (t) => {
+  const { logs, world, make, fail } = setup(t), reports = make();
+  reports.told();
+  rmSync(join(logs, 'reports.json'));
+  mkdirSync(join(logs, 'reports.json')); // no file takes the place of a directory
+  world.on = false;
+  reports.follow();
+  world.now += 1000;
+  fail(1);
+  world.now += 1000;
+  world.on = true;
+  reports.follow();
   await reports.send();
-  assert.equal(reports.view().sent.length, 0);
+  assert.equal(world.sent.length, 0);
+  world.now += 1000;
+  fail(2);
+  await reports.send();
+  await reports.send();
+  assert.equal(world.sent.length, 1);
+});
+
+test('repeats counted across the moment it was turned on are not told', async (t) => {
+  const { world, make, fail } = setup(t), reports = make();
+  reports.told();
+  world.now += 1000;
+  fail(1, { count: 12 });
+  await reports.send();
+  assert.deepEqual(world.sent.map((r) => r.count), ['1']);
+});
+
+test('a failure sent just before midnight does not go out again after it', async (t) => {
+  const { world, make, fail } = setup(t), reports = make();
+  reports.told();
+  world.now = Date.parse('2027-01-05T23:59:00Z');
+  fail(1);
+  world.now += 30_000;
+  await reports.send();
+  world.now += 60_000;
+  await reports.send();
+  assert.equal(world.sent.length, 1);
+  fail(1);
+  world.now += 1000;
+  await reports.send();
+  assert.equal(world.sent.length, 2);
+});
+
+test('a report that arrives after the switch went off is still listed', async (t) => {
+  const { world, make, fail } = setup(t), reports = make();
+  reports.told();
+  world.now += 1000;
+  fail(1);
+  world.posting = () => { world.on = false; reports.follow(); };
+  await reports.send();
+  assert.deepEqual(reports.view().sent.map((s) => s.report), world.sent);
+  assert.equal(world.sent.length, 1);
 });
 
 test('clearing the logs forgets the reports, not that the user was told', async (t) => {
@@ -154,6 +216,8 @@ test('one who turned it off and whose settings were reset is told again before a
   world.on = false;
   reports.follow();
   world.on = 'default';
+  reports.clear();
+  assert.equal(reports.view().due, true);
   world.now += 1000;
   fail(1);
   await reports.send();

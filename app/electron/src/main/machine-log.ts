@@ -1,17 +1,17 @@
 // How full the memory was, and what each process of the app held, just before one of them failed: afterwards its memory is
 // free again and tells nothing. A reading is taken every 10 s while the character is on screen; at quit they are kept in
 // logs/memory.json for the failures not yet reported.
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { isObject, parseJson } from '../common/json.ts';
+import { isObject } from '../common/json.ts';
 import type { HelperResults } from '../common/ops.generated.ts';
 import { cpuName, driverName, gpuName, type Machine, type Reading } from '../common/report.ts';
-import { writeAtomic } from './files.ts';
+import { readJson, writeJson } from './files.ts';
 
 export const MEMORY = { everyMs: 10_000, keptMs: 70 * 60_000, staleMs: 60_000, risingMs: 5 * 60_000, settledMs: 60_000, wokeMs: 120_000 } as const;
 const GIB = 2 ** 30;
 
-/** Shares of the machine's memory, 0 to 1; `gpu`: of a graphics card with memory of its own. */
+/** Shares of the machine's memory, 0 to 1; `gpu`: of a graphics card's own memory, on a Mac of what Metal advises to hold at most. */
 interface Sample { at: number; free: number; gpuFree?: number; held: Record<string, [memory: number, gpu?: number]> }
 
 export interface MachineLogOptions {
@@ -20,10 +20,11 @@ export interface MachineLogOptions {
   active(): boolean;
   /** `system.usage` of the shell and everything under it; null when the helper has no answer. */
   read(): Promise<HelperResults['system.usage'] | null>;
+  log(line: string): void;
   now?: () => number;
 }
 
-const share = (part: number, whole: number) => Math.round(Math.min(1, Math.max(0, part / whole)) * 1000) / 1000;
+const share = (part: number, whole: number) => Math.round(Math.min(1, Math.max(0, part / whole)) * 1e5) / 1e5;
 
 export class MachineLog {
   private readonly o: MachineLogOptions;
@@ -36,20 +37,25 @@ export class MachineLog {
     this.o = options;
     this.now = options.now ?? Date.now;
     this.path = join(options.supportDir, 'logs', 'memory.json');
-    const kept = existsSync(this.path) ? parseJson(readFileSync(this.path, 'utf8')) : null;
-    this.samples = isObject(kept) && Array.isArray(kept.samples) ? kept.samples as Sample[] : [];
+    const kept = readJson(this.path, options.log)?.samples;
+    this.samples = Array.isArray(kept) ? kept as Sample[] : [];
   }
 
   async sample(): Promise<void> {
     if (!this.o.active()) return;
-    const r = await this.o.read();
-    if (r === null) return;
+    const held = this.samples, r = await this.o.read();
+    // Other samples: cleared meanwhile.
+    if (r === null || this.samples !== held) return;
     const at = this.now(), card = r.gpu?.memory_total_bytes ? r.gpu : null;
-    this.samples = this.samples.filter((s) => at - s.at < MEMORY.keptMs);
+    this.samples = this.fresh();
     this.samples.push({ at, free: share(r.memory_total_bytes - r.memory_used_bytes, r.memory_total_bytes),
       ...(card?.memory_used_bytes != null && { gpuFree: share(card.memory_total_bytes! - card.memory_used_bytes, card.memory_total_bytes!) }),
       held: Object.fromEntries(r.usage.map((u) => [u.pid, [share(u.memory_bytes, r.memory_total_bytes),
         ...(card !== null && u.gpu_memory_bytes !== null ? [share(u.gpu_memory_bytes, card.memory_total_bytes!)] : [])] as Sample['held'][string]])) });
+  }
+
+  private fresh(): Sample[] {
+    return this.samples.filter((s) => this.now() - s.at < MEMORY.keptMs);
   }
 
   /** The computer woke from sleep. */
@@ -75,12 +81,13 @@ export class MachineLog {
 
   /** At quit. */
   save(): void {
-    if (this.samples.length > 0) writeAtomic(this.path, `${JSON.stringify({ samples: this.samples })}\n`, 0o600);
+    writeJson(this.path, { samples: this.fresh() }, this.o.log);
   }
 
   /** The user cleared the logs. */
   clear(): void {
     this.samples = [];
+    this.resumed = [];
     rmSync(this.path, { force: true });
   }
 }

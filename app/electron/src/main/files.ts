@@ -8,8 +8,8 @@ import { asObject, errorText } from '../../../../protocol/ui-bridge/values.mts';
 
 /** Writes `content` to a new temporary file beside `path`, syncs it to disk and renames it over `path`; `mode` is the new file's. */
 export function writeAtomic(path: string, content: string | Uint8Array, mode?: number): void {
-  const temp = `${path}.${process.pid}.tmp`;
-  // Whatever an earlier process left at this name goes first; `wx` then refuses anything put back in between.
+  const temp = `${path}.tmp`;
+  // Whatever a process that ended while writing left goes first; `wx` then refuses anything put back in between.
   rmSync(temp, { force: true });
   const fd = openSync(temp, 'wx', mode);
   try {

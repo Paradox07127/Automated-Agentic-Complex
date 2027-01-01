@@ -1,7 +1,7 @@
 // Error reports: what error.jsonl and agentd-error.jsonl gained is made into reports (common/report.ts) and sent, each failure
 // once a day. Nothing is sent before the user was told of it, with the switch off, or from a checkout. A trouble of this
 // file's own is a log line, never a record.
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseJson, isObject } from '../common/json.ts';
 import { ERROR_FILES } from '../common/log-line.ts';
@@ -9,7 +9,7 @@ import { isReport, type Machine, type Reading, type Report, reportOf, signatureO
 import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 import { settingValues } from '../common/settings.ts';
 import { configStore } from './config-store.ts';
-import { writeAtomic } from './files.ts';
+import { readJson, writeJson } from './files.ts';
 import { readTail } from './ops/logs.ts';
 
 export const REPORTING = { every: 3600, perDay: 10, tail: 2 << 20, giveUpDays: 7, keptDays: 30 } as const;
@@ -54,28 +54,28 @@ export class Reports {
   private readonly o: ReportsOptions;
   private readonly now: () => number;
   private readonly path: string;
+  /** What reports.json holds, or should where it cannot be written: off stays off, and what went out is known. */
+  private state: State;
   private sending: Promise<void> | null = null;
 
   constructor(options: ReportsOptions) {
     this.o = options;
     this.now = options.now ?? Date.now;
     this.path = join(options.supportDir, 'logs', 'reports.json');
-  }
-
-  private read(): State {
-    const text = existsSync(this.path) ? readFileSync(this.path, 'utf8') : '';
-    const v = parseJson(text), s = isObject(v) ? v : {};
-    return { told: s.told === true, from: typeof s.from === 'number' ? s.from : null, seen: typeof s.seen === 'number' ? s.seen : 0,
+    const s = readJson(this.path, options.log) ?? {};
+    this.state = { told: s.told === true, from: typeof s.from === 'number' ? s.from : null, seen: typeof s.seen === 'number' ? s.seen : 0,
       sent: (Array.isArray(s.sent) ? s.sent : []).filter((x): x is Sent => isObject(x) && typeof x.at === 'string' && isReport(x.report)) };
   }
 
   private write(change: Partial<State>): void {
-    writeAtomic(this.path, `${JSON.stringify({ ...this.read(), ...change })}\n`, 0o600);
+    this.state = { ...this.state, ...change };
+    writeJson(this.path, this.state, this.o.log);
   }
 
   /** What the pages show: whether this build can send, whether the notice is due, and every report sent in the last 30 days, the newest first. */
   view(): { available: boolean; due: boolean; sent: Sent[] } {
-    const { told, sent } = this.read();
+    this.follow();
+    const { told, sent } = this.state;
     return { available: this.o.url !== '', due: !told && this.o.url !== '' && !!this.o.on(), sent: sent.toReversed() };
   }
 
@@ -85,9 +85,11 @@ export class Reports {
   }
 
   /** The switch may have moved: off forgets what was not sent, on begins with the next failure. One that is on again without
-   *  the user, after a reset of the settings, is told of again first. */
+   *  the user, after a reset of the settings, is told of again first. What went out over 30 days ago is forgotten. */
   follow(): void {
-    const { told, from } = this.read(), on = this.o.on();
+    const { told, from, sent } = this.state, on = this.o.on();
+    const kept = sent.filter((x) => this.now() - Date.parse(x.at) < REPORTING.keptDays * DAY_MS);
+    if (kept.length < sent.length) this.write({ sent: kept });
     if (!told) return;
     if (on === 'default' && from === null) this.write({ told: false });
     else if (!!on !== (from !== null)) this.write({ from: on ? this.now() : null });
@@ -95,8 +97,10 @@ export class Reports {
 
   /** The user cleared the logs. */
   clear(): void {
-    const { told } = this.read();
+    this.follow();
+    const { told } = this.state;
     rmSync(this.path, { force: true });
+    this.state = { told: false, from: null, seen: 0, sent: [] };
     if (told) this.told();
   }
 
@@ -109,38 +113,43 @@ export class Reports {
   private async sweep(): Promise<void> {
     if (this.o.url === '') return;
     this.follow();
-    const began = this.now(), { from, seen, sent } = this.read();
+    const began = this.now(), { from, seen, sent } = this.state;
     if (from === null) return;
     const { os, machine } = await this.o.machine();
     if (os === null) return;
-    const today = new Date(began).toISOString().slice(0, 10), kept = sent.filter((x) => began - Date.parse(x.at) < REPORTING.keptDays * DAY_MS);
-    const done = new Set(kept.filter((x) => x.at.startsWith(today)).map((x) => signatureOf(x.report)));
+    const today = new Date(began).toISOString().slice(0, 10);
+    const done = new Set(sent.filter((x) => x.at.startsWith(today)).map((x) => signatureOf(x.report)));
     let room = REPORTING.perDay - done.size;
-    for (const report of this.found(Math.max(from, seen - LATE_MS, began - REPORTING.giveUpDays * DAY_MS), { os, machine })) {
+    for (const report of this.found(from, Math.max(from, seen - LATE_MS, began - REPORTING.giveUpDays * DAY_MS), { os, machine })) {
       if (done.has(signatureOf(report))) continue;
       if (room-- <= 0) break;
       // Checked again right before each: the switch may have moved while the last one was on its way.
-      if (this.read().from !== from || !this.o.on()) return;
+      if (this.state.from !== from || !this.o.on()) return;
       const status = await this.o.post(this.o.url, JSON.stringify(report));
       if (status === 429 || status >= 500) throw new Error(`the receiver answered ${status}`);
       if (status >= 400) this.o.log(`error report refused with ${status}`);
-      kept.push({ at: new Date(this.now()).toISOString(), report });
-      if (this.read().from === from) this.write({ sent: kept });
+      this.write({ sent: [...this.state.sent, { at: new Date(this.now()).toISOString(), report }] });
     }
-    if (this.read().from === from) this.write({ seen: began, sent: kept });
+    if (this.state.from === from) this.write({ seen: began });
   }
 
-  /** The reports of the failures since `since`, those of one signature as one. */
-  private found(since: number, on: { os: string; machine: Machine }): Report[] {
+  /** The reports of the failures since `since` that are in none sent yet, those of one signature as one. */
+  private found(from: number, since: number, on: { os: string; machine: Machine }): Report[] {
+    const sentAt = new Map(this.state.sent.map((x) => [signatureOf(x.report), Date.parse(x.at)]));
     const groups = new Map<string, { line: Record<string, unknown>; count: number }>();
     for (const name of Object.values(ERROR_FILES)) {
       const path = join(this.o.supportDir, 'logs', name);
       for (const text of [`${path}.1`, path].flatMap((file) => readTail(file, REPORTING.tail).split('\n'))) {
         const line = parseJson(text);
-        if (!isObject(line) || typeof line.t !== 'string' || !(Date.parse(line.t) > since)) continue;
+        if (!isObject(line) || typeof line.t !== 'string') continue;
+        const at = Date.parse(line.t);
+        if (!(at > since)) continue;
         const report = reportOf(line, on, 1, this.o.words);
         if (report === null) continue;
-        const key = signatureOf(report), n = typeof line.count === 'number' ? line.count : 1;
+        const key = signatureOf(report);
+        if (at <= (sentAt.get(key) ?? 0)) continue;
+        // A count line this near `from` can hold repeats from before it.
+        const n = typeof line.count === 'number' && at - LATE_MS >= from ? line.count : 1;
         groups.set(key, { line, count: (groups.get(key)?.count ?? 0) + n });
       }
     }
