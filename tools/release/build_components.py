@@ -77,7 +77,7 @@ def stage_ui(web_dist, ui_art, target, game_ui=None):
     shutil.copytree(web_dist, ui, ignore=shutil.ignore_patterns('*.map'))
     # The packagers take the app icon from the art directory; no page loads it.
     if ui_art: shutil.copytree(ui_art, ui / 'art', ignore=shutil.ignore_patterns('AppIcon*', '.*'))
-    if game_ui and Path(game_ui).is_dir(): shutil.copytree(game_ui, ui / 'game-ui')
+    if game_ui and Path(game_ui).is_dir(): shutil.copytree(game_ui, ui / 'game-ui', ignore=shutil.ignore_patterns('.*'))
     elif game_ui: print('no game UI art at ' + str(game_ui) + ': the app ships without the card table art', flush=True)
     (target / 'ui-bridge').mkdir()
     shutil.copy2(ROOT / 'protocol/ui-bridge/routes.json', target / 'ui-bridge/routes.json')
@@ -157,7 +157,6 @@ def stage_agentd(service):
         if any(p in ('tests', '__pycache__') for p in relative.parts): continue
         if path.suffix not in ('.py', '.json', '.txt', '.md', '.mjs', '.lock', '.npz'): continue
         target = service / relative; target.parent.mkdir(parents=True, exist_ok=True); shutil.copy2(path, target)
-    return service
 
 
 def stage_mocap(target):
@@ -190,13 +189,12 @@ def stage_docs(docs_target):
         source = ROOT / 'docs' / filename
         if source.is_file():
             shutil.copy2(source, docs_target / filename)
-    return docs_target
 
 
 def stage_content(content, game_materials=None):
     """Copy the importers and the game material table `game_materials` into content; its caller supplies the import roots."""
     content.mkdir(parents=True)
-    (content / '__init__.py').write_text('"""VMD importer shipped in the app; the caller provides its import roots."""\n', encoding='utf-8')
+    (content / '__init__.py').write_text('"""The importers shipped in the app; the caller provides their import roots."""\n', encoding='utf-8')
     for relative in CONTENT_SOURCES:
         shutil.copy2(ROOT / relative, content / Path(relative).name)
     for package in CONTENT_PACKAGES:

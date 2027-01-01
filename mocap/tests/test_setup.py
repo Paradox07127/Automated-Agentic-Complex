@@ -58,15 +58,19 @@ class SetupTests(unittest.TestCase):
 
     def test_a_built_component_is_tried_out_on_the_backend_as_it_is(self):
         """The script runs in the component's own Python: a call that the backend no longer takes shows nowhere else before a build ends."""
-        backend = mock.create_autospec(backend_instant.InstantHmrBackend, instance=True, _hmr=types.SimpleNamespace(provider='GPU'),
-                                       _face_model=mock.Mock())
-        backend._frame_pose.return_value = ('parameters', 'shape'), 'places', 'seen'
-        with mock.patch.object(backend_instant, 'InstantHmrBackend', return_value=backend), \
-                mock.patch.object(sys, 'argv', ['-c', '', '', '']), mock.patch.object(sys, 'path', sys.path[:]), \
-                self.assertRaises(SystemExit) as ended:
-            exec(build_mocap_component.LOAD, {})
-        self.assertFalse(ended.exception.code)
-        backend._joints.assert_called_once_with('parameters', 'shape')
+        for detector in ('GPU', 'CPUExecutionProvider'):
+            backend = mock.create_autospec(backend_instant.InstantHmrBackend, instance=True, _hmr=types.SimpleNamespace(provider='GPU'),
+                                           _det=types.SimpleNamespace(get_providers=lambda: [detector]), _face_model=mock.Mock())
+            backend._frame_pose.return_value = ('parameters', 'shape'), 'places', 'seen'
+            with self.subTest(detector=detector), mock.patch.object(backend_instant, 'InstantHmrBackend', return_value=backend), \
+                    mock.patch.object(sys, 'argv', ['-c', '', '', '']), mock.patch.object(sys, 'path', sys.path[:]), \
+                    self.assertRaises(SystemExit) as ended:
+                exec(build_mocap_component.LOAD, {})
+            if detector == 'GPU':
+                self.assertFalse(ended.exception.code)
+                backend._joints.assert_called_once_with('parameters', 'shape')
+            else:
+                self.assertEqual(ended.exception.code, 1)
 
 
 if __name__ == '__main__':

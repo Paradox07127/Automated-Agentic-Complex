@@ -69,7 +69,7 @@ from mocap.backend_instant import InstantHmrBackend, TimedFit
 backend = InstantHmrBackend(weights_dir=sys.argv[2], instanthmr_dir=sys.argv[3])
 backend._ensure_loaded()
 print('the body model runs on', backend._hmr.provider)
-if backend._hmr.provider == 'CPUExecutionProvider':
+if 'CPUExecutionProvider' in (backend._hmr.provider, backend._det.get_providers()[0]):
     sys.exit(1)
 frame = np.zeros((480, 640, 3), np.uint8)
 backend._detect_person(frame, None, np.array([0, 0, 640, 480]), lambda box: 1.0)
@@ -185,9 +185,10 @@ def build(id, doc, title, description, stage, trial, requires={}):
         (scratch / 'tmp').mkdir()
         trial(installed, child_environment(scratch / 'tmp'), platform)
         entry_file = out / f'{id}-{platform}.json'
+        (scratch / 'entry.json').write_text(json.dumps(entry, indent=2) + '\n', encoding='utf-8')
         entry_file.unlink(missing_ok=True)  # there is none beside another build's archive
         os.replace(scratch / 'packed' / name, out / name)
-        entry_file.write_text(json.dumps(entry, indent=2) + '\n', encoding='utf-8')
+        os.replace(scratch / 'entry.json', entry_file)
     finally:
         shutil.rmtree(scratch)
     print(f'{out / name}: {entry["archive_bytes"] / 1e6:.0f} MB, {entry["bytes"] / 1e6:.0f} MB to download in all, '

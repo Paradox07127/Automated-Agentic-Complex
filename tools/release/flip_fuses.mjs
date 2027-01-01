@@ -21,5 +21,6 @@ await flipFuses(app, {
 const { version, ...wire } = await getCurrentFuseWire(app);
 const states = { [FuseState.ENABLE]: 'enabled', [FuseState.DISABLE]: 'disabled', [FuseState.REMOVED]: 'removed' };
 const fuses = Object.fromEntries(Object.entries(wire).map(([index, state]) => [FuseV1Options[index] ?? index, states[state] ?? String(state)]));
-const file = path.relative(app, pathToFuseFile(app)).split(path.sep).join('/');
+// On Windows the fuse file is the exe that was given.
+const file = (path.relative(app, pathToFuseFile(app)) || path.basename(app)).split(path.sep).join('/');
 console.log(JSON.stringify({ file, version, fuses }));

@@ -14,7 +14,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-# First: it sets the path up for the two motion modules.
+# First: it sets the path up for motion.setup_windows.
 from build_mocap_component import PYTHON_PATH, ROOT, build, fail, fetch, listed, pinned, stage_python  # noqa: E402
 from motion.setup_windows import ARDY_CODE, ARDY_MODEL, ENCODER, TORCH_INDEX, hf_files, hf_url  # noqa: E402
 
@@ -66,6 +66,8 @@ def stage(payload, work, platform):
     models = pinned(work, 'models', MODELS)
     for repo, revision, names in MODELS:
         found, folder = hf_files(repo, revision), repo.split('/')[1]
+        if lacking := set(names) - {name for file in found for name in (file, file.split('/')[0] + '/')}:
+            fail(f'{repo} has no {", ".join(sorted(lacking))} at {revision}')
         for name in sorted(name for name in found if name in names or name.split('/')[0] + '/' in names):
             fetch(hf_url(repo, revision, name), models / folder / name, found[name])
             files.append(listed(f'models/{folder}/{name}', hf_url(repo, revision, name), models / folder / name))

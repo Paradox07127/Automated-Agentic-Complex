@@ -11,18 +11,19 @@ SOURCE, ART = ROOT / 'app/packaging/ui-art-src', ROOT / 'app/packaging/ui-art'
 CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 
 
-def render(svg, out, tmp):
+def render(svg, out):
     w, h = (round(float(n)) for n in re.search(r'viewBox="0 0 ([\d.]+) ([\d.]+)"', svg.read_text(encoding='utf-8')).groups())
-    page, shot = tmp / 'p.html', tmp / 's.png'
-    page.write_text(f'<!doctype html><style>html,body{{margin:0;background:transparent}}img{{display:block}}</style>'
-                    f'<img src="{svg.as_uri()}" width="{w}" height="{h}">', encoding='utf-8')
-    # The window is at least 500 px a side: headless Chrome clips smaller windows' screenshots.
-    subprocess.run([CHROME, '--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1',
-                    '--allow-file-access-from-files', '--default-background-color=00000000',
-                    f'--window-size={max(w, 500)},{max(h, 500)}', f'--screenshot={shot}', page.as_uri()],
-                   check=True, capture_output=True)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    Image.open(shot).convert('RGBA').crop((0, 0, w, h)).save(out, optimize=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        page, shot = Path(tmp) / 'p.html', Path(tmp) / 's.png'
+        page.write_text(f'<!doctype html><style>html,body{{margin:0;background:transparent}}img{{display:block}}</style>'
+                        f'<img src="{svg.as_uri()}" width="{w}" height="{h}">', encoding='utf-8')
+        # The window is at least 500 px a side: headless Chrome clips smaller windows' screenshots.
+        subprocess.run([CHROME, '--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1',
+                        '--allow-file-access-from-files', '--default-background-color=00000000',
+                        f'--window-size={max(w, 500)},{max(h, 500)}', f'--screenshot={shot}', page.as_uri()],
+                       check=True, capture_output=True)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        Image.open(shot).convert('RGBA').crop((0, 0, w, h)).save(out, optimize=True)
 
 
 def icns(png, out, tmp):
@@ -40,10 +41,17 @@ def ico(png, out):
     image.save(out, sizes=[each.size for each in (image, *smaller)], append_images=smaller)
 
 
-shutil.rmtree(ART, ignore_errors=True)
-with tempfile.TemporaryDirectory() as tmp:
-    for svg in sorted(SOURCE.rglob('*.svg')):
-        render(svg, ART / svg.relative_to(SOURCE).with_suffix('.png'), Path(tmp))
-    icns(ART / 'brand/AppIcon-1024.png', ART / 'brand/AppIcon.icns', Path(tmp))
-ico(ART / 'brand/AppIcon-1024.png', ART / 'brand/AppIcon.ico')
-print(sum(p.is_file() for p in ART.rglob('*')), 'files in', ART)
+def main():
+    with tempfile.TemporaryDirectory() as tmp:
+        made = Path(tmp) / 'ui-art'
+        for svg in sorted(SOURCE.rglob('*.svg')):
+            render(svg, made / svg.relative_to(SOURCE).with_suffix('.png'))
+        icns(made / 'brand/AppIcon-1024.png', made / 'brand/AppIcon.icns', Path(tmp))
+        ico(made / 'brand/AppIcon-1024.png', made / 'brand/AppIcon.ico')
+        # Only once all of it is made.
+        if ART.exists(): shutil.rmtree(ART)
+        shutil.move(made, ART)
+    print(sum(p.is_file() for p in ART.rglob('*')), 'files in', ART)
+
+
+if __name__ == '__main__': main()

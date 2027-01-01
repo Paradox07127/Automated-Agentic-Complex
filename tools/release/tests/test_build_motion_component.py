@@ -42,8 +42,8 @@ class BuildMotionComponentTest(unittest.TestCase):
     def setUp(self):
         self.out = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
 
-    def build(self, platform, returncode=0):
-        """build.main() for platform: every repository lists one more file, and its small files without a sha256."""
+    def build(self, platform, returncode=0, lacks=None):
+        """build.main() for platform: every repository lists one more file, not the one named lacks, and its small files without a sha256."""
         def fetch(url, dest, sha256=None):
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(fakes.python_archive(platform) if 'python-build-standalone' in url else url.encode())
@@ -52,7 +52,7 @@ class BuildMotionComponentTest(unittest.TestCase):
             names = next(names for name, _, names in build.MODELS if name == repo)
             names = [name + 'mean.npy' if name.endswith('/') else name for name in names]
             return {'README.md': None, **{name: None if name.endswith('.json') else hashlib.sha256(
-                build.hf_url(repo, revision, name).encode()).hexdigest() for name in names}}
+                build.hf_url(repo, revision, name).encode()).hexdigest() for name in names if name != lacks}}
 
         def trial(argv, **options):
             if '-c' in argv:
@@ -101,6 +101,9 @@ class BuildMotionComponentTest(unittest.TestCase):
     def test_a_trial_that_fails_or_an_archive_github_refuses_leaves_no_entry(self):
         with self.assertRaises(SystemExit):
             self.build('macos-arm64', returncode=1)
+        # The model's terms, which the trial does not read.
+        with self.assertRaises(SystemExit):
+            self.build('macos-arm64', lacks='LICENSE-LLAMA-3.txt')
         with patch.object(component_index, 'MAX_ARCHIVE', 100), self.assertRaisesRegex(ValueError, r'archive_too_large: \S+ is \d+ bytes'):
             self.build('macos-arm64')
         self.assertEqual([path.name for path in self.out.iterdir()], ['work'])
