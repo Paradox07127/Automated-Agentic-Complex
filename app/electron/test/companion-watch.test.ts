@@ -243,7 +243,7 @@ test('一起看 takes the end of a watch also when an answer from before it come
 test('一起看 does not ask again while agentd says that it is off, and asks once its plug-ins change', async () => {
   const { s, c, start } = setup();
   await start();
-  s.timers = [];
+  assert.equal(s.timers.length, 1);
   s.off = true;
   c.agentd(true);
   await settle();
