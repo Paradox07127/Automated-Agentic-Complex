@@ -81,5 +81,5 @@ export function stamp(t: number, now: number): string {
 
 export function matches(f: Fact, q: string): boolean {
   const s = q.trim().toLowerCase();
-  return !s || `${factText(f)} ${SRC[f.source].short}${SRC[f.source].full} ${catLabel(f)}`.toLowerCase().includes(s);
+  return !s || `${factText(f)} ${SRC[f.source].short} ${SRC[f.source].full} ${catLabel(f)}`.toLowerCase().includes(s);
 }

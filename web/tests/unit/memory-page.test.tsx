@@ -277,6 +277,14 @@ describe('项目', () => {
     shown.getByText('验证主窗口展示');
   });
 
+  it('a second link into the page searches for what it names', async () => {
+    const { router } = mount('&q=重连', 'projects');
+    const box = () => screen.findByRole<HTMLInputElement>('textbox', { name: /搜索/ });
+    expect((await box()).value).toBe('重连');
+    await act(async () => router.history.push('/?still=1&view=projects&q=窗口'));
+    expect((await box()).value).toBe('窗口');
+  });
+
   it('with none yet asks for no coding sessions, which only add to what the briefings tell', async () => {
     setPlugins({ 'plugins.light_ai': true, 'plugins.daily_brief': true, 'plugins.coding_sessions': false });
     answer = (_m, path) => (path === '/memory/projects' ? { status: 200, body: { projects: [] } } : undefined);

@@ -167,6 +167,7 @@ export function MemoryPage() {
   ];
   const projects = (
     <Projects
+      key={arrivedQ}
       projects={projectsOn ? work.data : []}
       failed={work.isError}
       initialQ={arrivedQ}
