@@ -108,7 +108,7 @@ def free_port():
 class ArtifactSmokeTests(unittest.TestCase):
     def setUp(self):
         # As under an outer holder of the gpu lock: the shared lock is left alone.
-        tmp = tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parent)
+        tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(os.path.realpath(tmp.name))
         env = mock.patch.dict(os.environ, {'LOCK_HELD_gpu': '1', 'TMPDIR': str(self.root)})

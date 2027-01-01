@@ -63,6 +63,7 @@ AVATAR_TROUBLE = re.compile(r'nonfinite|crash|fatal|panic|abort|traceback|\berro
 # What a page call raises when the page throws, goes away or does not answer.
 PAGE_ERRORS = (OSError, RuntimeError)
 PAGE_TIMEOUT = 90
+PLAYBACK_ENDS = ('playback.ended', 'playback.interrupted')
 
 
 def port_listening(port):
@@ -209,7 +210,7 @@ class Run:
             if self.voices_before.get(path) == data: continue
             try: ar = json.loads(data).get('ar') if data is not None else None
             except ValueError: ar = None
-            changed.append(dict(manifest=path, ar=ar, into_run=bool(ar) and str(ar).startswith(str(self.work)), removed=data is None))
+            changed.append(dict(manifest=path, ar=ar, into_run=bool(ar) and Path(str(ar)).is_relative_to(self.work), removed=data is None))
         self.result['voice_base_changed'] = changed
         if changed:
             self.step('voice_base', False, 'the run changed the installed voice base: ' + ', '.join(c['manifest'] for c in changed))
@@ -394,7 +395,7 @@ class Run:
             turn.update(ok=False, error='/say answered %s %s' % (reply.get('status'), json.dumps(reply.get('error') or reply.get('body'), ensure_ascii=False)))
             self.result['turns'].append(turn)
             self.step('say.' + label, False, turn['error'])
-            return turn
+            return
         deadline = time.monotonic() + wait_s
         events = []
         self.trace_error = None
@@ -415,7 +416,6 @@ class Run:
         self.result['turns'].append(turn)
         self.step('say.' + label, turn['ok'], turn.get('error'), first_token_s=turn.get('first_token_s'),
                   first_audio_s=turn.get('first_audio_s'), playback_s=turn.get('playback_s'))
-        return turn
 
     def turn_events(self, after_row):
         db = self.db()
@@ -435,15 +435,13 @@ class Run:
 
     @staticmethod
     def turn_done(events, playback):
-        kinds = [e['kind'] for e in events]
+        kinds = {e['kind'] for e in events}
         if 'turn.settled' not in kinds: return False
-        if 'speech.requested' not in kinds or 'speech.failed' in kinds: return True
-        if any(k in ('playback.ended', 'playback.interrupted') for k in kinds): return True
-        speech = lambda kind: {e['attrs'].get('speech_id') for e in events if e['kind'] == kind}  # noqa: E731
-        finished = [e for e in events if e['kind'] == 'speech.finished']
-        # Every clause synthesized: done when nothing is to be played, or when every synthesis failed.
-        return speech('speech.requested') <= speech('speech.finished') and (
-            not playback or all(e.get('status') == 'failed' for e in finished))
+        if 'playback.interrupted' in kinds: return True  # the clauses after it are never spoken
+        # A clause is over when its playback is, or its synthesis when nothing plays it.
+        over = {e['attrs']['clause_id'] for e in events if e['kind'] in PLAYBACK_ENDS
+                or e['kind'] == 'speech.finished' and (not playback or e.get('status') != 'ok')}
+        return {e['attrs']['clause_id'] for e in events if e['kind'] == 'speech.requested'} <= over
 
     @staticmethod
     def _gap(a, b):
@@ -464,12 +462,17 @@ class Run:
         finished = started and first(lambda e: e['kind'] == 'model.finished' and e.get('span_id') == started.get('span_id'))
         audio = first(lambda e: e['kind'] == 'speech.first_audio')
         played = first(lambda e: e['kind'] == 'playback.started')
-        ended = first(lambda e: e['kind'] in ('playback.ended', 'playback.interrupted'))
+        # The end of her last clause, or that of the first one that was not played to its end (None: it has none).
+        ends = {e['attrs']['clause_id']: e for e in events if e['kind'] in PLAYBACK_ENDS}
+        ended = None
+        for clause in [e['attrs']['clause_id'] for e in events if e['kind'] == 'speech.requested']:
+            ended = ends.get(clause)
+            if ended is None or ended['kind'] != 'playback.ended' or ended.get('status') != 'ok': break
         settled = first(lambda e: e['kind'] == 'turn.settled')
         line = first(lambda e: e['kind'] == 'line.parsed')
         rel = lambda e: None if e is None else self._gap(received, e)  # noqa: E731
         failures = [dict(kind=e['kind'], status=e.get('status'), attrs={k: v for k, v in e['attrs'].items() if k not in ('text',)})
-                    for e in events if e.get('status') not in (None, 'ok') or e['kind'] == 'speech.failed']
+                    for e in events if e.get('status') not in (None, 'ok')]
         reply = None
         if line is not None:
             reply = (line.get('_text') and json.loads(line['_text']).get('text')) or line['attrs'].get('text')
@@ -663,12 +666,11 @@ class Run:
             self.result['error'] = str(e) if isinstance(e, Failure) else '%s: %s' % (type(e).__name__, e)
             self.step(self.step_name, False, self.result['error'])
         finally:
-            self.kill_rest()
-            if self.support is not None:
-                self.renderer_report()
-                self.voice_base_report()
-                self.usage()
-                self.keep_logs()
+            for collect in (self.kill_rest, *(() if self.support is None else (
+                    self.renderer_report, self.voice_base_report, self.usage, self.keep_logs))):
+                try: collect()
+                except Exception as e:  # noqa: BLE001 - the others, the report and the cleanup still run
+                    self.step(collect.__name__, False, '%s: %s' % (type(e).__name__, e))
             self.result['ok'] = self.result['error'] is None and all(s['ok'] for s in self.result['steps'])
             within = self.budget_report()
             (self.out / 'result.json').write_text(json.dumps(self.result, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')

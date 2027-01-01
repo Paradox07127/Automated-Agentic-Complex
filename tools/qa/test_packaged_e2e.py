@@ -1,4 +1,5 @@
 """packaged_e2e.py's verdicts and report against stubbed pages, processes and events; no app is launched."""
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -24,8 +25,9 @@ def event(kind, ms, status='ok', **attrs):
 
 
 TURN = [event('input.received', 0), event('model.started', 10), event('model.first_token', 500),
-        event('speech.requested', 600, speech_id='a'), event('speech.first_audio', 900), event('speech.finished', 1000, speech_id='a'),
-        event('playback.started', 1100), event('playback.interrupted', 1300, status='cancelled', reason='stalled'),
+        event('speech.requested', 600, clause_id='a'), event('speech.first_audio', 900, clause_id='a'), event('speech.finished', 1000, clause_id='a'),
+        event('playback.started', 1100, clause_id='a'),
+        event('playback.interrupted', 1300, status='cancelled', clause_id='a', reason='stalled'),
         event('model.finished', 1400), event('turn.settled', 1500, state='completed')]
 
 
@@ -46,8 +48,12 @@ class PackagedE2ETest(unittest.TestCase):
 
     def test_speech_fails_when_playback_is_interrupted_or_never_ends(self):
         stalled = [e for e in TURN if e['kind'] != 'playback.interrupted']
-        ended = [event('playback.ended', 1300) if e['kind'] == 'playback.interrupted' else e for e in TURN]
-        for name, events, error in (('ended', ended, None), ('interrupted', TURN, 'playback end {"kind": "playback.interrupted"'),
+        ended = [event('playback.ended', 1300, clause_id='a') if e['kind'] == 'playback.interrupted' else e for e in TURN]
+        two = [*ended, event('speech.requested', 700, clause_id='b')]
+        failed = [*two, event('speech.finished', 1600, status='failed', clause_id='b')]
+        for name, events, error in (('ended', ended, None), ('the second clause stalled', two, 'playback end null'),
+                                    ('the second clause failed', failed, 'playback end null'),
+                                    ('both ended', [*two, event('playback.ended', 1700, clause_id='b')], None), ('interrupted', TURN, 'playback end {"kind": "playback.interrupted"'),
                                     ('stalled', stalled, 'playback end null')):
             with self.subTest(name):
                 run = make_run(self.root)
@@ -55,10 +61,34 @@ class PackagedE2ETest(unittest.TestCase):
                 run.last_trace_row = lambda: 0
                 run.bridge = lambda call: dict(status=202)
                 run.turn_events = lambda after, events=events: events
-                turn = run.say('first_1', 'a', wait_s=0.1)
+                run.say('first_1', 'a', wait_s=0.1)
+                turn = run.result['turns'][-1]
+                self.assertEqual(run.turn_done(events, True), name not in ('stalled', 'the second clause stalled'))
                 self.assertEqual(turn['ok'], error is None, turn)
                 if error:
                     self.assertIn(error, turn['error'])
+
+    def test_a_report_that_cannot_be_made_keeps_the_others_and_the_first_error(self):
+        run = make_run(self.root)
+
+        def prepare():
+            run.out.mkdir()
+            run.work = self.root / 'work'
+            run.support = run.work / 'support'
+            (run.support / 'logs').mkdir(parents=True)
+            (run.support / 'logs/companion.log').write_text('a line\n', encoding='utf-8')
+            (run.support / 'agentd').mkdir()
+            (run.support / 'agentd/activity.sqlite').write_bytes(b'no database' * 99)
+            run.voices_before = run.voice_manifests()
+            raise P.Failure('agentd did not start')
+        run.prepare = prepare
+        with mock.patch('builtins.print'), mock.patch.object(run, 'leftover', return_value=[]):
+            self.assertEqual(run.run(), 1)
+        result = json.loads((run.out / 'result.json').read_text(encoding='utf-8'))
+        self.assertEqual(result['error'], 'agentd did not start')
+        self.assertEqual([s['name'] for s in result['steps'] if not s['ok']], ['setup', 'usage'])
+        self.assertTrue((run.out / 'logs/companion.log').is_file())
+        self.assertFalse(run.work.exists())
 
     def test_a_voice_manifest_the_run_changes_or_removes_fails_the_run(self):
         base = self.root / 'voice-base'
