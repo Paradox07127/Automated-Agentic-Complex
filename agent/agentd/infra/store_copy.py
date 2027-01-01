@@ -1,6 +1,7 @@
 """The daily copy of agentd.sqlite, which takes the place of a damaged one at the start. What takes words out of the store takes
 the copy with it, and so does what the user sets (infra.store.FORGETS and WISHES); the next tick makes a new one."""
 from contextlib import closing, suppress
+import errno
 import logging
 import os
 import shutil
@@ -10,7 +11,7 @@ import time
 
 from fsutil import replace
 from infra import paths
-from infra.set_aside import move_aside
+from infra.set_aside import delete_all, move_aside
 from infra.store import SUFFIXES, USER_VERSION, StoreConnection, drop_copies, journal, sound, stale, unfinished
 
 LOG = logging.getLogger(__name__)
@@ -24,13 +25,6 @@ ROOM = 64 << 20  # bytes a copy leaves free on the disk
 
 class Stopped(Exception):
     pass
-
-
-def _drop(names):
-    """What cannot go now stays for the next time."""
-    for name in names:
-        with suppress(OSError):
-            name.unlink(missing_ok=True)
 
 
 class StoreCopy:
@@ -76,7 +70,7 @@ class StoreCopy:
             LOG.warning("no copy of agentd.sqlite was made: %s", error)
             self.record("store_copy_failed", f"no copy of agentd.sqlite: {error}", error=error)
         finally:
-            _drop(unfinished(self.copy))
+            delete_all(unfinished(self.copy))
 
     def _go_on(self, *_):
         if self.stopping.wait(PAUSE):
@@ -87,8 +81,8 @@ class StoreCopy:
         db, new = self.db, unfinished(self.copy)[0]
         size = sum(os.path.getsize(name) for name in (db.path, f"{db.path}-wal") if os.path.exists(name))
         if shutil.disk_usage(new.parent).free < size + ROOM:
-            raise OSError("the disk has no room for it")
-        _drop(unfinished(self.copy))
+            raise OSError(errno.ENOSPC, "the disk has no room for it")
+        delete_all(unfinished(self.copy))
         os.close(os.open(new, os.O_CREAT | os.O_WRONLY, 0o600))  # sqlite keeps the mode of an empty file
         with closing(sqlite3.connect(new)) as made:
             # From the live connection, whose writes reach the copy too: one from any other would begin it again.
@@ -106,7 +100,7 @@ def restore(state_dir, settle):
     """Puts the daily copy in the place of an agentd.sqlite that is damaged or gone: when that copy was made, None for nothing done.
     settle(db) changes the copy first. An end in between is taken up by the next start."""
     store, copy = paths.agentd_db(state_dir), paths.daily_copy(state_dir)
-    _drop(unfinished(copy))
+    delete_all(unfinished(copy))
     if stale(copy).exists():
         drop_copies(store)
     if copy.exists() and journal(copy).exists():

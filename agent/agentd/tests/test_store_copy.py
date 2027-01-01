@@ -19,6 +19,7 @@ from character_agent.services.jobs import JobStore  # noqa: E402
 from character_agent.services.taken_back import revoke_deliveries  # noqa: E402
 from daemon.start_storage import settle_copy  # noqa: E402
 from infra import paths, store_copy  # noqa: E402
+from infra.fault import cause_of  # noqa: E402
 from infra.store import FORGETS, USER_DATA, open_store, sound, truncate_owed  # noqa: E402
 from infra.store_copy import StoreCopy, restore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
@@ -56,11 +57,12 @@ class StoreCopyCase(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.state = Path(self.tmp.name)
         self.path, self.copy, self.recorded = paths.agentd_db(self.state), paths.daily_copy(self.state), []
+        self.causes = []
 
     def open(self):
         db = open_store(self.path)
         self.addCleanup(db.close)
-        copies = StoreCopy(db, lambda code, message, **_: self.recorded.append(code))
+        copies = StoreCopy(db, lambda code, message, error=None, **_: self.recorded.append(code) or self.causes.append(cause_of(error)))
         self.addCleanup(copies.close, 5)
         return db, copies
 
@@ -418,7 +420,7 @@ class CopyTest(StoreCopyCase):
                 self.assertLogs("infra.store_copy", "WARNING"):
             self.tick(copies)
         self.assertEqual((self.copy.stat().st_mtime, self.recorded), (before.st_mtime, ["store_copy_failed"]))
-
+        self.assertEqual(self.causes, ["disk_full"])
 
     def test_no_copy_is_made_while_one_with_deleted_words_cannot_go(self):
         db, copies = self.open()
