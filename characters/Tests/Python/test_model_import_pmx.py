@@ -590,12 +590,16 @@ class PmxImport(unittest.TestCase):
     def test_a_zip_with_names_of_no_such_encoding_opens(self):
         found = self.opened('x.zip', packed([(b'box.pmx', Figure().bytes()), (b'tex/caf\x82.png', png(CLOTH))])); self.assertEqual(found.models, ['box.pmx']); self.assertTrue(found.holds('tex/caf\u00e9.png'))
 
-    def test_a_zip_marked_as_utf_8_throughout_keeps_the_names_that_are(self):
-        figure = Figure(); figure.textures = ['服.png']; data = bytearray(packed([('頭髪.pmx'.encode(), figure.bytes()), ('服.png'.encode('cp932'), png(CLOTH))]))
-        for magic, flags in ((b'PK\3\4', 7), (b'PK\1\2', 9)):
-            at = -1
-            while (at := data.find(magic, at+1)) >= 0:data[at+flags] |= 8
-        found = self.opened('x.zip', bytes(data)); self.assertEqual(found.models, ['頭髪.pmx']); self.assertIsNotNone(pmx.read(found, '頭髪.pmx').materials[0].color)
+    def test_a_zip_marked_as_utf_8_throughout_takes_the_names_its_model_asks_for(self):
+        # The GBK of 图 is UTF-8 too, of another letter.
+        for member, picture, encodings in (('頭髪.pmx', '服.png', ('utf-8', 'cp932')), ('模型.pmx', '图.png', ('gbk', 'gbk'))):
+            with self.subTest(member):
+                figure = Figure(); figure.textures = [picture]; data = bytearray(packed([(member.encode(encodings[0]), figure.bytes()), (picture.encode(encodings[1]), png(CLOTH))]))
+                for magic, flags in ((b'PK\3\4', 7), (b'PK\1\2', 9)):
+                    at = -1
+                    while (at := data.find(magic, at+1)) >= 0:data[at+flags] |= 8
+                found = self.opened('x.zip', bytes(data)); self.assertEqual(found.models, [member])
+                self.assertIsNotNone(pmx.read(found, member).materials[0].color); self.assertEqual(found.used, [member, picture])
 
     def test_a_zip_whose_files_do_not_tell_its_encoding_is_read_in_the_one_its_names_fit(self):
         for encoding, folders in (('gbk', ('佩丽卡', '管理员', '骏卫', '女仆装', '嘅佩丽卡')), ('cp932', ('夏服', '水着', '制服', 'メイド服', 'モデル', '夏服ソ'))):
