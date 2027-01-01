@@ -63,15 +63,19 @@ class Voice:
     engine = SimpleNamespace(provider="gsv_api")
 
     def __init__(self):
-        self.clauses, self.begun, self.cut, self.heard = [], 0, [], ""
+        self.clauses, self.emotions, self.begun, self.cut, self.heard = [], [], 0, [], ""
 
     def begin_utterance(self, *_):
         self.begun += 1
         return f"u{self.begun}"
 
-    def add_clause(self, utterance, text, prepared=None):
+    def add_clause(self, utterance, text, prepared=None, emotion=None):
         self.clauses.append(str(text))
+        self.emotions.append(emotion)
         return f"s{len(self.clauses)}"
+
+    def clause_ref(self, speech_id):
+        return {"clause_id": speech_id}
 
     def end_utterance(self, utterance):
         pass

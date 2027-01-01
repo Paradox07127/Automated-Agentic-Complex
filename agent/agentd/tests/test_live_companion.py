@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from live_support import Collaboration, ProviderError, Talk, Voice, until
+from brain.markers import EMOTIONS
 from character.guide import MARKS
 from infra import plugins
 from live.intent import no_view
@@ -351,6 +352,121 @@ class LookTest(Companion):
         still.set()
         self.over()
         self.assertEqual(self.told()[3:], [("look", 172), None])  # on the screen: the user may have moved the window
+
+    def test_with_a_question_of_hers_she_looks_at_the_user_until_the_answer(self):
+        c = self.c
+        c.say("保存", '["click",100,50]\n', '["done","存到哪里？","ask"]\n')
+        self.over()
+        self.assertEqual(self.told()[-1], ("user", None))
+        c.say("桌面", held('["say","好。"]\n'))
+        until(lambda: c.turn and c.turn.doing)
+        self.assertEqual(self.told()[-1], ("think", 0))
+
+
+class FeelingTest(Companion):
+    """What her voice, her face and her body are told of what she says, and of how a request ended."""
+
+    CLICK, GLAD, SORRY = '["click",10,10]\n', ("celebrate", "happy"), ("apologize", "sad")
+
+    def setUp(self, voiced=True):
+        super().setUp()
+        self.relay, self.felt = Voice() if voiced else None, []
+        self.c = Collaboration(self, self.relay, feels=lambda line, clause, *felt: self.felt.append((clause and clause["clause_id"], *felt)))
+
+    def test_a_sentence_is_said_and_shown_with_the_feeling_she_gave_it(self):
+        c = self.c
+        for emotion in EMOTIONS:
+            self.assertIn(emotion, c.rules)
+        c.say("讲讲", '["say","真好看。","happy"]\n["say","一共三列。"]\n["say","就这些。","dancing"]\n')
+        c.over()
+        self.assertEqual((self.relay.emotions, self.felt), (["happy", None, None], []))
+        for clause in ("s1", "s2", "s3"):
+            c.live.reached(clause)
+        self.assertEqual(self.felt, [("s1", "none", "happy"), ("s2", "none", None)])
+
+    def test_words_that_are_only_shown_bring_her_feeling_along_but_not_while_the_user_speaks(self):
+        for speaks in (False, True):
+            with self.subTest(speaks=speaks):
+                self.setUp(voiced=False)
+                c = self.c
+                c.desktop.gate = threading.Event()
+                c.say("保存", self.CLICK, self.CLICK, '["say","真好看。","happy"]\n["done","存好了","did"]\n')
+                until(lambda: c.turn.acts)
+                if speaks:
+                    self.draft(c, "draft_begin")
+                c.desktop.gate.set()
+                c.over()
+                self.assertEqual(self.felt, [] if speaks else [(None, "none", "happy"), (None, *self.GLAD)])
+
+    def test_the_end_of_a_request_shows_once_what_it_came_to(self):
+        cases = [("did", 0, None), ("did", 1, None), ("did", 2, self.GLAD), ("did", 3, self.GLAD), ("could_not", 0, self.SORRY),
+                 ("could_not", 1, None), ("could_not", 2, self.SORRY), ("ask", 2, None), ("answer", 2, None), ("other", 2, None)]
+        for kind, steps, shown in cases:
+            with self.subTest(kind, steps=steps):
+                self.setUp()
+                self.c.say("做", *[self.CLICK] * steps, f'["done","这是第一句话。这是第二句话。","{kind}"]\n')
+                self.c.over()
+                self.assertEqual(self.felt, [], "she has not said it yet")
+                for clause in ("s1", "s2"):
+                    self.c.live.reached(clause)
+                self.assertEqual((self.felt, self.relay.emotions), ([("s1", *shown)] if shown else [], [shown and shown[1]] * 2))
+
+    def test_an_act_she_counted_down_to_is_one_step(self):
+        with patch("live.turn.HOLD", .02):
+            self.c.say("付了", '["hold",10,10,"付款"]\n' + self.CLICK, '["done","付好了","did"]\n')
+            self.c.over()
+        self.c.live.reached("s1")
+        self.assertEqual((len(self.c.desktop.inputs), self.felt), (2, []))
+
+    def test_an_error_is_told_with_regret(self):
+        self.c.desktop.refuse["text"] = "screen_locked"
+        self.c.say("写上", self.CLICK + '["type","牛奶"]\n')
+        self.c.over()
+        self.c.live.reached("s1")
+        self.assertEqual((self.felt, self.relay.emotions[0]), ([("s1", *self.SORRY)], "sad"))
+
+    def test_an_end_without_a_sentence_is_shown_with_the_last_one_or_at_once_when_that_was_heard(self):
+        for heard in (False, True):
+            with self.subTest(heard=heard):
+                self.setUp()
+                c = self.c
+
+                def end(text, cancelled):
+                    yield '["say","都存好了。"]\n'
+                    until(lambda: self.relay.clauses)
+                    if heard:
+                        c.live.reached("s1")
+                    yield '["done","did"]\n'
+                c.say("保存", self.CLICK, self.CLICK, end)
+                c.over()
+                c.live.reached("s1")
+                self.assertEqual(self.felt, [(None if heard else "s1", *self.GLAD)])
+
+    def test_new_words_of_the_user_end_it(self):
+        for heard in (False, True):
+            with self.subTest(heard=heard):
+                self.setUp()
+                c = self.c
+                c.say("保存", self.CLICK, self.CLICK, '["done","存好了","did"]\n')
+                c.over()
+                if heard:
+                    c.live.reached("s1")
+                self.draft(c, "draft_begin")
+                c.live.reached("s1")
+                self.assertEqual(self.felt, [("s1", *self.GLAD), (None, "none", None)] if heard else [])
+
+    def test_a_request_that_is_ended_for_her_shows_nothing(self):
+        def takes_over(c):
+            with c.live._lock:
+                c.live._taken_over(c.live._live)
+        for end in (lambda c: c.input("interrupt", token=c.turn.input_id), lambda c: c.live.stop("card_table"), takes_over):
+            with self.subTest(end):
+                self.setUp()
+                self.c.say("保存", self.CLICK, self.CLICK, held())
+                self.c.asks(3)
+                end(self.c)
+                self.c.live.reached("s1")
+                self.assertEqual((self.felt, self.relay.emotions), ([], [None] * len(self.relay.clauses)))
 
 
 class DisplaysTest(Companion):

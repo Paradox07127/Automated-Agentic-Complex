@@ -54,6 +54,12 @@ class LinesTest(unittest.TestCase):
                 self.assertEqual(read(json.dumps(["done", *args])), [("done", *args)])
         self.assertEqual([c[0] for c in read('["done",3]\n["done","好","did","did"]')], ["invalid"] * 2)
 
+    def test_a_sentence_is_said_whatever_stands_where_its_feeling_goes(self):
+        for args in (["好"], ["好", "happy"], ["好", "dancing"], ["好", None], ["好", ["happy"]]):
+            with self.subTest(args):
+                self.assertEqual(read(json.dumps(["say", *args])), [("say", *args)])
+        self.assertEqual([c[0] for c in read('["say"]\n["say",3,"happy"]\n["say","好","happy","sad"]')], ["invalid"] * 3)
+
     def test_without_a_picture_no_place_is_a_place(self):
         self.assertEqual([c[0] for c in read('["click",0,0]\n["say","好"]', size=(0, 0))], ["invalid", "say"])
 

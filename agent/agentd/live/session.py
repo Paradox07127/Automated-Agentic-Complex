@@ -80,13 +80,15 @@ class _Live:
 
 class LiveSessions:
     """voice() -> the relay to voice a reply on, None to show it only. reply_language() -> the language code the replies keep to, None to
-    follow the user's."""
+    follow the user's. feels(line_id, clause as relay.clause_ref, intent, emotion): what her face and body show from now on with that clause,
+    with words that are only shown where it is None."""
 
     def __init__(self, guide, publish, paused, serves, language, voice, clock=clock,
                  character=lambda: "", controller=lambda: None, wake_voice=lambda: None,
                  appearance=lambda: "game", trace=None, user_turn=lambda active: None,
-                 egress=EgressPolicy, speech_cancelled=lambda speech_id, reason: None, reply_language=lambda: None):
-        self._reply_language = reply_language
+                 egress=EgressPolicy, speech_cancelled=lambda speech_id, reason: None, reply_language=lambda: None,
+                 feels=lambda line_id, clause, intent, emotion: None):
+        self._reply_language, self._feels = reply_language, feels
         self._speech_cancelled = speech_cancelled
         self.egress = egress
         self._user_turn = user_turn
@@ -221,7 +223,7 @@ class LiveSessions:
 
             live = _Live(session, Reactor(self._voice, self._guide, self._publish, language,
                                           lambda revision: self._dismissed(live, revision), lambda: live.revision,
-                                          config.page_text, measure, lambda: live.drafting, self._speech_cancelled),
+                                          config.page_text, measure, lambda: live.drafting, self._speech_cancelled, self._feels),
                          self._clock(), scope, config, name)
             with self._lock:
                 if self._opening is not ticket or self._paused():

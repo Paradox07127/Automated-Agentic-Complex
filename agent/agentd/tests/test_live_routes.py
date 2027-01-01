@@ -296,6 +296,54 @@ class LiveRoutesTest(unittest.TestCase):
         cut = [i for i in self.server.registry.intents_since(0) if i.get("event") == "speech_cancelled"]
         self.assertEqual([(c["speech_id"], c["utterance_id"], c["reason"]) for c in cut], [("s1", "u1", "client_cancel")])
 
+    def feeling(self, *replies, voiced=True):
+        """The server whose collaboration has said the last of replies, and her voice, which plays nothing yet."""
+        self.provide(provider.LUNA)
+        self.server.avatar["visible"] = True
+        relay = self.server.speech = support.FakeRelay()
+        relay.receipt, relay.added_as, relay.turn_of = lambda *_: (True, None), lambda sid: sid, lambda sid: relay.clauses[sid][0]
+        relay.busy = lambda: False
+        voice = patch.object(self.server.live, "_voice", lambda: relay if voiced else None)
+        voice.start()
+        self.addCleanup(voice.stop)
+        sid = self.request("POST", "/live/start")[1]["session_id"]
+        self.opened[-1].replies += replies
+        self.request("POST", "/live/input", dict(session_id=sid, phase="text", text="不用看屏幕，打开它"))
+        until(lambda: not self.server.live._live.turn)
+        return relay
+
+    def shown(self, event="clause_intent"):
+        return [i for i in self.server.registry.intents_since(0) if i.get("event") == event]
+
+    def test_what_she_feels_reaches_her_face_as_the_sentence_is_heard_with_chat_turns_before_and_after(self):
+        relay = self.feeling('["say","真好看。","happy"]\n["say","没找到。","sad"]\n')
+        first, second = relay.clauses
+        self.server._new_turn()  # the renderer drops what is older than the newest turn it was told of
+        self.assertEqual(self.shown(), [])
+        for heard in (first, second):
+            self.server.playback(heard, "started", 0, 48000, None)
+            self.assertEqual(self.shown()[-1]["turn_generation"], self.server.turn_generation)
+        self.assertEqual([(i["utterance_id"], i["clause_id"], i["intent"], i["emotion"]) for i in self.shown()],
+                         [("u1", "u1.c0", "none", "happy"), ("u1", "u1.c1", "none", "sad")])
+        self.assertEqual([e["data"]["face"] for e in self.server.feed.since(0) if e["event"] == "mood"], ["happy", "sad"])
+
+    def test_without_her_voice_the_feeling_comes_and_goes_with_the_text(self):
+        self.feeling('["say","真好看。","happy"]\n', voiced=False)
+        [clause] = self.shown()
+        self.assertEqual((clause["clause_id"], clause["emotion"]), (None, "happy"))
+        self.assertEqual([(t["line_id"], t["state"]) for t in self.shown("text_line")], [(clause["line_id"], "started"), (clause["line_id"], "ended")])
+
+    def test_the_end_of_a_request_moves_her_only_where_she_has_a_motion_for_it(self):
+        for has in (True, False):
+            with self.subTest(has=has):
+                self.setUp()
+                relay = self.feeling('["done","没办成","could_not"]\n')
+                with patch.object(self.server.spatial, "chooser", Mock(has=lambda intent: has)), \
+                        patch.object(self.server.spatial, "motion_clause") as moved:
+                    self.server.playback(next(iter(relay.clauses)), "started", 0, 48000, None)
+                self.assertEqual([call.args[1:] for call in moved.call_args_list], [("apologize", "sad")] if has else [])
+                self.assertEqual([(i["intent"], i["emotion"]) for i in self.shown()], [("apologize", "sad")])
+
     def test_each_privacy_or_owner_change_ends_the_session_and_the_log_holds_no_request(self):
         support.enable_plugins(self, "screen_live", "computer_use")
         self.provide(provider.LUNA)

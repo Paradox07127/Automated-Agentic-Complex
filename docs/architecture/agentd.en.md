@@ -61,6 +61,17 @@ The closing `live.step` event of a request has its durations: from sending the f
 
 Her body follows the same `step` (`Reactor.stage`). From the user's first spoken word, or once typed words are sent, she looks at the front window; when working out the first step takes more than 0.4 s she plays the thinking motion of her package, if it has one. She looks at the place of a click, drag, scroll or countdown, and her unit goes there. While she types, presses keys, waits for the picture or looks at a result, her eyes stay on the last such place of the request, or on the window while there is none. While she waits for the user's hands she looks at the user, and her unit comes back. The look ends with the request, and no input waits for a motion of hers. She does not look at the window when the user does not want the screen looked at. In a fullscreen app only the place of an act draws her eyes.
 
+What she says carries a feeling: the model writes one word of `EMOTIONS` as the second value of `say`, or none; an unknown word counts as none. It goes to the voice engine with the clause, and as the user begins to hear the sentence `_live_feels` tells her face, her bubble and her body by the chat's `clause_intent`. These sentences belong to no chat turn: the event has the number of the newest turn then, so neither drops the other's. Without a voice the feeling comes with the text, and not while the user speaks. At the end of a request she reacts once by its `result`, with her last sentence:
+
+| `result` | What she does |
+| --- | --- |
+| `did`, after more than one step | Glad (`celebrate`, `happy`) |
+| `could_not` or `failed`, unless she took exactly one step | Sorry (`apologize`, `sad`) |
+| `ask` | Looks at the user until they say more |
+| Any other | Nothing |
+
+A countdown is no step. The motion comes from her package: without one, or in a seat, her body does nothing, and nothing waits for it. New words of the user drop a reaction that has not begun; a motion under way plays to its end.
+
 ### Root files
 
 Callers outside the package find the Python files in its root by path or by top-level module name.

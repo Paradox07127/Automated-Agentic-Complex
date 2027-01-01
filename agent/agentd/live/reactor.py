@@ -19,11 +19,12 @@ LOG = logging.getLogger(__name__)
 
 class Reactor:
     def __init__(self, voice, guide, publish, language, dismissed, revision, page_text, measure, recording,
-                 speech_cancelled):
+                 speech_cancelled, feels=lambda line_id, clause, intent, emotion: None):
         self.page_text = page_text
         self._recording = recording
         self._measure = measure
         self._speech_cancelled = speech_cancelled  # (speech_id or not a string, reason): the renderer stops playing
+        self._feels = feels
         self._voice, self._guide, self._publish = voice, guide, publish
         self._dismissed, self._revision = dismissed, revision
         self._language = language if language in MIN_CLAUSE else "zh"
@@ -38,11 +39,16 @@ class Reactor:
         self._drawn = set()  # the ids of this request's own marks
         self._screen = None  # the display her marks are on
         self._at = None  # the rect on the screen around the last place of this request she clicked, dragged to or counted down at
+        self._last = None  # the speech id of the first clause she said last
+        self._feelings = {}  # by speech id, of clauses not heard yet: (the line, its relay, intent, emotion)
+        self._felt = False  # whether her face or body shows a feeling she was given here
         self._listening = self._prepared = None
         self.result = None  # what the last request came to: one of turn.KINDS, handed_off, failed, stopped, taken_over; None when not known
 
     def ended(self, result):
         self.result = result
+        if result == "ask":
+            self._face_user()
 
     def bind(self, journal):
         self._journal, self._first_clause = journal, None
@@ -96,11 +102,14 @@ class Reactor:
         if stage == "reconnect":
             return
         if stage == "user":
-            self._guide.glance(self, {"window_id": None, "target": None, "gesture": "user"})
+            self._face_user()
         elif self._at:
             self._guide.glance(self, {"window_id": None, "target": None, "rect": self._at, "gesture": "look"})
         else:
             self._face(frame, "think" if stage in ("think", "search") else "look")
+
+    def _face_user(self):
+        self._guide.glance(self, {"window_id": None, "target": None, "gesture": "user"})
 
     def _face(self, frame, gesture):
         """She looks at the whole window in front, where there is one."""
@@ -119,8 +128,9 @@ class Reactor:
             self._utterance = relay.begin_utterance(self._line, None, None, "clause_end")
             self._spoken = (relay, self._utterance)
 
-    def say(self, text, *, final=True):
-        """text: a whole utterance, spoken without waiting for the next. final: the line ends with it."""
+    def say(self, text, emotion=None, intent="none", *, final=True):
+        """text: a whole utterance, spoken without waiting for the next. final: the line ends with it. Her face and body show emotion and
+        intent as it begins to be heard."""
         if self._line is None:
             if not text.strip():
                 return
@@ -130,9 +140,27 @@ class Reactor:
             self._send(shown, False)
             self._said += shown
         self._fed += len(text)
-        self._add(self._splitter.feed(text) + self._splitter.close())
+        first = self._add(self._splitter.feed(text) + self._splitter.close(), emotion)
+        if first:
+            self._last = first
+            self._feelings[first] = self._line, self._relay, intent, emotion
+        elif self._utterance is None and not self._recording():
+            self._feel(self._line, None, intent, emotion)
         if final:
             self.end()
+
+    def react(self, emotion, intent):
+        """What she said last shows it, or she does at once when that was heard already."""
+        if self._last in self._feelings:
+            self._feelings[self._last] = *self._feelings[self._last][:2], intent, emotion
+        elif not self._recording():
+            self._feel(f"live-{secrets.token_hex(6)}", None, intent, emotion)
+
+    def _feel(self, line_id, clause, intent, emotion):
+        plain = intent == "none" and not emotion
+        if self._felt or not plain:
+            self._felt = not plain
+            self._feels(line_id, clause, intent, emotion)
 
     def end(self, cut=False):
         if self._line is None:
@@ -237,6 +265,9 @@ class Reactor:
     def reached(self, speech_id, started=True):
         if self._journal and self._first_clause and speech_id == self._first_clause:
             self._journal.heard(started)
+        if speech_id in self._feelings:
+            line_id, relay, intent, emotion = self._feelings.pop(speech_id)
+            self._feel(line_id, relay.clause_ref(speech_id) if started else None, intent, emotion)
         for mark, frame, _ in self._cued.pop(speech_id, {}).values():
             self.mark(mark, frame)
 
@@ -315,6 +346,8 @@ class Reactor:
 
     def interrupt(self):
         """What the user took in of the reply this cuts; None when it cut nothing."""
+        self._feelings.clear()
+        self._feel(f"live-{secrets.token_hex(6)}", None, "none", None)
         heard = self._said if self._line is not None and self._utterance is None else None
         self.end(cut=True)
         if self._spoken is not None:
@@ -338,10 +371,13 @@ class Reactor:
         self.unmark_all(("note", "sketch", "label", "hand") if keep_notes else ())
         return heard
 
-    def _add(self, clauses):
+    def _add(self, clauses, emotion=None):
+        """The speech id of the first of them that will be spoken."""
+        first = None
         if self._utterance is not None:
             for clause in clauses:
-                sid = self._relay.add_clause(self._utterance, clause)
+                sid = self._relay.add_clause(self._utterance, clause, emotion=emotion)
+                first = first or sid
                 if sid and not self._first_clause:
                     self._first_clause = sid
                 # A clause's end counts the spaces after its last word, which the next one's text may begin with.
@@ -351,6 +387,7 @@ class Reactor:
                     self._cued[sid] = heard
                     for key in heard:
                         del self._pending[key]
+        return first
 
     def _send(self, text, final, cancelled=False):
         self._publish("line", {"line_id": self._line, "text_delta": text, "intents": [], "final": final,

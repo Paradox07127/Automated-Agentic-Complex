@@ -116,7 +116,7 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         from live.session import LiveSessions
         return LiveSessions(self.guide, self.feed.publish, trace=self._trace, egress=lambda: self.egress,
                             paused=self.hidden, user_turn=self.user_now.user_turn, speech_cancelled=self._speech_cancelled,
-                            serves=self._live_serves,
+                            serves=self._live_serves, feels=self._live_feels,
                             appearance=lambda: saved_value(self.privacy_config, "live_appearance"),
                             controller=lambda: self.character_agent, wake_voice=lambda: self.voice.wake(),
                             character=lambda: (given_names(self).get(self.character) or self.characters.load_card(self.character)["name"]) if self.character else "",

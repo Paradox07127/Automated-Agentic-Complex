@@ -11,10 +11,11 @@ import subprocess
 import threading
 import time
 
+from brain.markers import EMOTIONS
 from infra import plugins
 from infra.platform.launch import launch
 from live import sites
-from live.commands import MARKED, Command, key_of
+from live.commands import HANDS, MARKED, Command, key_of
 from live.desktop import Refused
 from live.geometry import projection
 from live.guidance import localized, narrated, one_line, progress
@@ -175,6 +176,7 @@ class Turn:
         self._report = ""  # what became of the last reply, until she has begun to answer it
         self._unsure = False  # whether the step that was not may have been, as no answer tells
         self._done = []
+        self._tried = 0  # steps of the whole request, those refused too
         self._stopped = []  # the acts the user stopped during their countdown
         self._counted = None  # the act whose countdown began and of which nothing went out yet
         self._blind = False  # she was told that the user does not want the screen looked at
@@ -402,10 +404,11 @@ class Turn:
                 continue
             op, args = event.op, event.args
             self.journal.step("command", "failed" if event.failure else "ok", op=op, line=event.line, reason=event.failure)
+            self._tried += op in HANDS or op == "open"
             try:
                 if op == "say":
                     said += args[0]
-                    self._say(args[0])
+                    self._say(args[0], next((emotion for emotion in EMOTIONS if args[1:] == (emotion,)), None))
                     with self._held():
                         self._said = said
                         if self.acts and not self._woken:
@@ -416,11 +419,15 @@ class Turn:
                     else:
                         if len(args) == 1 and args[0] in KINDS:
                             args = ("", args[0])
+                        result = args[1] if len(args) > 1 and args[1] in KINDS else None
                         if args and args[0]:
-                            self._say(args[0])
+                            self._say(args[0], *self._reaction(result))
+                        elif reaction := self._reaction(result):
+                            with self._held():
+                                if not self._woken:
+                                    self.live.reactor.react(*reaction)
                         self.answer = args[0] if args and args[0] else said or self.answer
-                        if len(args) > 1 and args[1] in KINDS:
-                            self._result = args[1]
+                        self._result = result
                         return None
                 elif op == "invalid":
                     self._steps.append((f"line {event.line}" + (f" ({args[0]})" if args else ""), "invalid"))
@@ -710,12 +717,18 @@ class Turn:
                         still = time.monotonic() + QUIET
             return {"fresh_ms": fresh_ms, "still_ms": round((time.monotonic() - began) * 1000), "pictures": pictures}
 
-    def _say(self, text):
+    def _say(self, text, emotion=None, intent="none"):
         with self._held():
             if self._woken:
                 raise Refused("interrupted")
             self.journal.answering()
-            self.live.reactor.say(text, final=False)
+            self.live.reactor.say(text, emotion=emotion, intent=intent, final=False)
+
+    def _reaction(self, result):
+        """(emotion, intent) of the last sentence of a request that came to result; () for none, as after every single click."""
+        if result == "did" and self._tried > 1:
+            return "happy", "celebrate"
+        return ("sad", "apologize") if result in ("could_not", "failed") and self._tried != 1 else ()
 
     def _draw(self, command):
         """Whether it changed what is drawn."""
@@ -801,18 +814,17 @@ class Turn:
 
     def _finish(self, code):
         """Under the owner's lock."""
-        live = self.live
+        live, result = self.live, ("stopped" if code == "stopped" else "failed") if code else self._result
         if code:
             self.answer = message(code, self.owner._language())
-            live.reactor.say(self.answer, final=False)
+            live.reactor.say(self.answer, *self._reaction(result), final=False)
             live.stopped = self if self._steps else None
         live.reactor.end()
         if self.acts:
             live.reactor.fade_actions()
         self.journal.answering()
-        self._end("blocked" if code else "ok", code or ("done" if self.acts else "answer"),
-                  ("stopped" if code == "stopped" else "failed") if code else self._result)
         live.reactor.rest()
+        self._end("blocked" if code else "ok", code or ("done" if self.acts else "answer"), result)
         live.turn = None
         if live.request_id:
             live.answer = self.answer

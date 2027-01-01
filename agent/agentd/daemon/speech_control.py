@@ -4,10 +4,11 @@ import time
 
 from character.binding import given_names
 from daemon.constants import SPEECH_TRACES
+from daemon.line import TEXT_HOLD_MAX_MS
 from daemon.recorded import RecordedMixin
 from voice.speech import PLAYER_GONE, TTS_GONE
 from sessions.registry import remember
-from traces.trace_store import new_span_id
+from traces.trace_store import new_span_id, new_trace_id
 from infra.localtime import ms_since, wall
 
 LOG = logging.getLogger(__name__)
@@ -139,8 +140,8 @@ class SpeechControlMixin(RecordedMixin):
         """Of her line about the user's water only what she feels shows: letting the user off is no heart."""
         self.mood_bubble.said("none" if line_id == self._water_line else intent, emotion)
 
-    def _clause_intent(self, line_id, intent, emotion, generation, trace_id, clause):
-        """clause None: a line shown only as text. While she dances it carries no intent or emotion."""
+    def _clause_intent(self, line_id, intent, emotion, generation, trace_id, clause, moves=True):
+        """clause None: a line shown only as text. While she dances it carries no intent or emotion. moves: her body shows it too."""
         clause = clause or dict.fromkeys(("utterance_id", "clause_id", "spoken_text_revision"))
         if self.spatial.dancing():
             intent, emotion = "none", None
@@ -151,7 +152,19 @@ class SpeechControlMixin(RecordedMixin):
         if clause["clause_id"] is None:
             self._bubble_said(line_id, intent, emotion)
             self._look_up(intent)
-        self.spatial.motion_clause((clause["utterance_id"], clause["clause_id"]), intent, emotion)
+        if moves:
+            self.spatial.motion_clause((clause["utterance_id"], clause["clause_id"]), intent, emotion)
+
+    def _live_feels(self, line_id, clause, intent, emotion):
+        """What she says in a collaboration belongs to no chat turn: it goes out as of the newest, so that neither drops the other's.
+        An intent there is how a request ended: without a motion for it her body does nothing."""
+        generation, trace_id, chooser = self.turn_generation, new_trace_id(), self.spatial.chooser
+        if clause is None:
+            self._text_line(line_id, generation, trace_id)
+        self._clause_intent(line_id, intent, emotion, generation, trace_id, clause,
+                            moves=intent == "none" or chooser is not None and chooser.has(intent))
+        if clause is None:
+            self._text_line(line_id, generation, trace_id, TEXT_HOLD_MAX_MS)
 
     def hold_speech(self, on):
         """on: the user may be about to speak, so she stays silent for HOLD_S while her turn goes on. Without on, or once

@@ -4,6 +4,7 @@ import json
 import math
 import re
 
+from brain.markers import EMOTIONS
 from tool_gateway.computer_use import KEYS, MODIFIERS
 
 HANDS = frozenset(("click", "double", "right", "move", "drag", "scroll", "type", "key"))  # real mouse and keyboard input
@@ -41,7 +42,7 @@ Mouse and keyboard, in pixels of the newest picture's large view, origin top lef
 ["wait",seconds] only while something visibly loads. After any other step write no wait: the next picture is taken once the screen is still
 
 To the user:
-["say","one short sentence"] is spoken at once
+["say","one short sentence"] is spoken at once. When it has a feeling add that, ["say","It is open!","happy"], one of: {emotions}
 ["hold",x,y,"what you do there"] moves the mouse onto that control and counts down 5 seconds there. The lines after it are carried out unless the user stops you
 ["done","one short sentence","did"] ends the request: "did" the result, "could_not" why, "ask" your question, "answer" to theirs. ["done"] when nothing to say
 
@@ -72,7 +73,7 @@ At most {marks} marks. Ids are short ASCII names, used again to replace, ["erase
 More:
 ["search","query"] looks something up on the web and gives you the results
 ["display",n] makes the n-th view the large one: 1 is the large view, 2 the topmost at its right
-["handoff"] only when the user asks for the work to go on in the background"""
+["handoff"] only when the user asks for the work to go on in the background""".replace("{emotions}", ", ".join(sorted(EMOTIONS)))
 
 
 @dataclass(frozen=True)
@@ -150,8 +151,10 @@ def _valid(op, a, size):
         return n == 0
     if op == "hold":
         return n == 3 and _point(*a[:2], size) and _text(a[2], 200)
-    if op in ("say", "search", "open"):
-        return n == 1 and _text(a[0], 2000 if op == "say" else 200)
+    if op == "say":
+        return n in (1, 2) and _text(a[0], 2000)
+    if op in ("search", "open"):
+        return n == 1 and _text(a[0], 200)
     if op == "done":
         return n == 0 or n <= 2 and isinstance(a[0], str) and len(a[0]) <= 2000
     if op == "wait":
