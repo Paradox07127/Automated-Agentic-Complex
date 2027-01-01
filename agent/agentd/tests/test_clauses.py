@@ -58,6 +58,9 @@ class ClauseTest(unittest.TestCase):
                     clauses = [clause for at in range(0, len(case["text"]), size) for clause in splitter.feed(case["text"][at:at + size])]
                     self.assertEqual("".join(clauses + splitter.close()), expected)
 
+    def test_a_display_formula_right_after_a_letter_is_not_spoken(self):
+        every_cut(self, "so$$x$$ holds for all", ["so holds for all"])
+
     def test_a_dollar_sign_that_opens_no_formula_holds_no_clause_back(self):
         def come(text):
             splitter = ClauseSplitter("zh", breeze=True)
@@ -77,6 +80,8 @@ class ClauseTest(unittest.TestCase):
     def test_marks_without_a_sound_are_no_clause(self):
         every_cut(self, "我们终于成功了！🎉(≧▽≦)", ["我们终于成功了！"])
         every_cut(self, "我们终于成功了！T_T", ["我们终于成功了！"])
+        every_cut(self, "我们终于成功了！T_T！", ["我们终于成功了！"])
+        every_cut(self, "你今天也辛苦了。QwQ。\n", ["你今天也辛苦了。"])
         every_cut(self, "这部电影真的很好看。★★★", ["这部电影真的很好看。", "★★★"])
 
 

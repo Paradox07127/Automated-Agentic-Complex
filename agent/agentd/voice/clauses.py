@@ -99,8 +99,8 @@ class ClauseSplitter:
         """What is left once the reply is over, however short."""
         self._clean(final=True)
         out = self._cut()
-        # Spaces, closers, emoji or a face: they belong to the clause before, as a request of their own is said as a noise.
-        if not self._count(len(self._text))[0] or FACE.fullmatch(self._text):
+        # Spaces, marks, emoji or a face: they belong to the clause before, as a request of their own is said as a noise.
+        if not any(map(_sounded, FACE.sub("", self._text))):
             return out
         return out + [self._take(len(self._text))]
 
