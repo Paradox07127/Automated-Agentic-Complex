@@ -337,22 +337,12 @@
                         "clubs"
                       ],
                       "additionalProperties": false
-                    },
-                    "last": {
-                      "enum": [
-                        "spades",
-                        "hearts",
-                        "diamonds",
-                        "clubs",
-                        null
-                      ]
                     }
                   },
                   "required": [
                     "kind",
                     "relic",
-                    "counts",
-                    "last"
+                    "counts"
                   ],
                   "additionalProperties": false
                 },

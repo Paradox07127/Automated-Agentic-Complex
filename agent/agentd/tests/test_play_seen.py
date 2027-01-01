@@ -116,7 +116,7 @@ class TwentyOneTest(unittest.TestCase):
         def picking(game):
             shop(game)
             game._seats[bj.USER].visit.ready = False
-            game._seats[bj.USER].pending = {"kind": "suit", "relic": "R1", "counts": {}, "last": None}
+            game._seats[bj.USER].pending = {"kind": "suit", "relic": "R1", "counts": {}}
 
         def out(game):
             shop(game)

@@ -526,7 +526,6 @@ export interface PlayBlackjackResponse {
       kind: 'suit';
       relic: string;
       counts: { spades: number; hearts: number; diamonds: number; clubs: number };
-      last: 'spades' | 'hearts' | 'diamonds' | 'clubs' | null;
     } | {
       kind: 'peek';
       offer: Array<{

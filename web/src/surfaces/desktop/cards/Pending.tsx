@@ -250,7 +250,7 @@ function OptionMark({ o, art }: { o: ChangeOption; art: CardFaces['shop'] | null
   );
 }
 
-/** A relic's suit: the four suits with the deck's count of each, and the last pick. */
+/** A relic's suit: the four suits with the deck's count of each. */
 function PickSuit({ pending, faces, onPick, ...frame }: PendingProps & { pending: Extract<WirePending, { kind: 'suit' }> }) {
   const { t } = useTranslation('play');
   const [suit, setSuit] = useState<CardSuit | null>(null);
@@ -266,14 +266,13 @@ function PickSuit({ pending, faces, onPick, ...frame }: PendingProps & { pending
       </div>
       <div className={styles.suits} role="radiogroup" aria-label={t('pick.suit.title')}>
         {SUITS.map((s) => (
-          <button key={s} type="button" role="radio" aria-checked={suit === s} data-last={pending.last === s || undefined} onClick={() => setSuit(s)}>
+          <button key={s} type="button" role="radio" aria-checked={suit === s} onClick={() => setSuit(s)}>
             <TableCard card={{ rank: 1, suit: s, uid: 0, face_up: true, temp: false, enh: null }} faces={faces} />
             <span>{t(`suit.${s}`)}</span>
             <small>{t('pick.suit.count', { n: pending.counts[s] ?? 0 })}</small>
           </button>
         ))}
       </div>
-      {pending.last && <p className={styles.last}>{t('pick.suit.last', { suit: t(`suit.${pending.last}`) })}</p>}
     </Frame>
   );
 }

@@ -229,8 +229,7 @@
     "suit": {
       "title": "Select 1 suit",
       "need": "Select 1 suit",
-      "count": "{{n}} cards",
-      "last": "Last selected: {{suit}}"
+      "count": "{{n}} cards"
     },
     "rewind": {
       "title": "Card enhancement: Rewind",

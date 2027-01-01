@@ -74,7 +74,7 @@ class _Seat:
         return [c for c in self.hand if c not in self.counted] if self.counted else self.hand
 
     def can_draw(self):
-        return bool(self.deck) and (len(self.hand) < HAND_CAP or "R95" in self.relics)
+        return bool(self.deck) and len(self.hand) < HAND_CAP
 
     @property
     def minimum(self):
@@ -391,7 +391,7 @@ class Game:
         seat.state[relic] = {"used": None, "times": 0, "suit": None}
         if relic in relics.CHOOSES_SUIT:
             counts = {suit: sum(c["suit"] == suit for c in seat.deck) for suit in SUITS}
-            self._ask(name, {"kind": "suit", "relic": relic, "counts": counts, "last": None})
+            self._ask(name, {"kind": "suit", "relic": relic, "counts": counts})
         else:
             self._fire(name, "gain", only=relic)
 
