@@ -4,16 +4,18 @@ kimodo-finetune-20261105/lora-report.md). server.py --lora merges the result.
   encode      vectors of every manifest text and the eval prompts from the service's text encoder, keyed by the text's
               sha256.
   selfsample  Kimodo samples through the service's generate path: each generate body (no seed) of the --prompts JSON
-              list for seeds 0..N-1, written as a dataset with the prompt as caption.
+              list for seeds 0..N-1, written as a new dataset with the prompt as caption.
   train       rank-8 LoRA (--rank, --alpha) on the q/k/v rows of in_proj_weight in the 32 attention layers of both stages
               (--targets adds out_proj and the feed-forward linear1/linear2), the seven x0 losses of tech report eq. (1);
-              <out>/lora.pt holds the EMA weights, <out>/train.jsonl and eval.jsonl the logs.
+              <out>, a new directory: lora.pt holds the EMA weights, train.jsonl and eval.jsonl the logs. --resume goes on from
+              the last checkpoint in <out>, with the options the run was started with.
 Dataset: <dir>/manifest.jsonl rows {id, npz, frames, seconds, caption, caption_template, character, category} and
 <dir>/<npz> with local_rot_mats [T, 30, 3, 3], root_positions [T, 3], fps 30; a row without caption or caption_template
 is skipped. Run on cuda with python -I -B and the service's environment (run-ws.sh).
 """
 import argparse
 import hashlib
+import itertools
 import json
 import math
 import os
@@ -66,7 +68,7 @@ def text_key(text):
 
 def clip_text(row):
     """caption, else caption_template, stripped as the service strips a prompt; '' without either."""
-    return (row.get('caption') or row.get('caption_template') or '').strip()
+    return (row.get('caption') or '').strip() or (row.get('caption_template') or '').strip()
 
 
 def read_dataset(d):
@@ -80,12 +82,16 @@ def read_dataset(d):
             skipped += 1
             continue
         with np.load(d/row['npz'], allow_pickle=False) as z:
-            clips.append({'id': row['id'], 'text': text, 'local_rot_mats': z['local_rot_mats'], 'root_positions': z['root_positions']})
+            rotations, positions, fps = z['local_rot_mats'], z['root_positions'], z.get('fps')
+        if fps != sv.FPS or not 0 < len(rotations) == len(positions):
+            sys.exit(f'{d/row["npz"]}: {len(rotations)} rotations and {len(positions)} root positions at {fps} fps; '
+                     f'a clip needs as many of one as of the other, at {sv.FPS} fps')
+        clips.append({'id': row['id'], 'text': text, 'local_rot_mats': rotations, 'root_positions': positions})
     return clips, skipped
 
 
 def split_val(ids):
-    """The validation ids: the 5% (at least one) whose sha256 sorts first."""
+    """The validation ids: the 5% of the set ids (at least one) whose sha256 sorts first."""
     return set(sorted(ids, key=text_key)[:math.ceil(len(ids)*VAL_FRACTION)])
 
 
@@ -125,9 +131,10 @@ def sample_constraints(mr, x, lens):
         sets = []
         if random.random() >= NO_CONSTRAINTS:
             for kind in random.sample(PATTERNS, 2 if random.random() < TWO_PATTERNS else 1):
-                fr = torch.randperm(L, device=device)[:1+int(min(MAX_KEYS-1, L-1)*random.random()**2)].sort().values
                 if kind == 'root_path':
                     fr = torch.arange(L, device=device)
+                else:
+                    fr = torch.randperm(L, device=device)[:1+int(min(MAX_KEYS, L)*random.random()**2)].sort().values
                 if kind in ('root_path', 'root_keys'):
                     heading = m['global_root_heading'][b, fr] if random.random() < 0.5 else None
                     c = cs.Root2DConstraintSet(sk, fr, m['smooth_root_pos'][b, fr][:, [0, 2]], global_root_heading=heading)
@@ -261,26 +268,28 @@ def encode(args):
     texts.update({text_key(p): p for p in EVAL_PROMPTS})
     reader = MultilingualEncoder(args.text_model, DEV)
     vecs = {k: torch.from_numpy(reader.embed(t)[0]) for k, t in texts.items()}
-    weights = Path(args.text_model, 'model.safetensors').read_bytes()
-    encoder = f'{Path(args.text_model).name} sha256 {hashlib.sha256(weights).hexdigest()}'
-    torch.save({'encoder': encoder, 'texts': texts, 'vecs': vecs}, args.out)
+    files = b''.join(Path(args.text_model, name).read_bytes() for name in sv.TEXT_FILES)
+    encoder = f'{Path(args.text_model).name} sha256 {hashlib.sha256(files).hexdigest()}'
+    save_replace({'encoder': encoder, 'texts': texts, 'vecs': vecs}, args.out)
     print(json.dumps({'texts': len(texts), 'encoder': encoder, 'out': args.out}))
 
 
 def selfsample(args):
-    bodies = json.loads(Path(args.prompts).read_text(encoding='utf-8'))
+    requests = [sv.parse_generate(body, bk.KimodoBackend, bk.KimodoBackend.default_steps)
+                for body in json.loads(Path(args.prompts).read_text(encoding='utf-8'))]
+    if not requests:
+        sys.exit(f'{args.prompts}: no prompts')
     # A row's caption and frames describe one prompt; several segments would be recorded as their first.
-    several = [i for i, body in enumerate(bodies) if len(body.get('segments', ())) > 1]
+    several = [i for i, r in enumerate(requests) if len(r['segments']) > 1]
     if several:
         raise SystemExit(f'{args.prompts}: bodies {several} have several segments; selfsample takes one prompt per body')
     out = Path(args.out)
-    (out/'clips').mkdir(parents=True, exist_ok=True)
+    (out/'clips').mkdir(parents=True)
     backend = bk.KimodoBackend(DEV, LazyTextEncoder(args.text_model, DEV))
     rows = []
-    for i, body in enumerate(bodies):
+    for i, r in enumerate(requests):
         for seed in range(args.seeds):
-            r = sv.parse_generate(dict(body, seed=seed), backend, backend.default_steps)
-            arrays, _, _ = backend.generate(**r)
+            arrays, _, _ = backend.generate(**{**r, 'seed': seed})
             cid = f'p{i:03d}_s{seed}'
             np.savez(out/'clips'/f'{cid}.npz', local_rot_mats=arrays['local_rot_mats'][0], root_positions=arrays['root_positions'][0], fps=sv.FPS)
             rows.append({'id': cid, 'npz': f'clips/{cid}.npz', 'frames': r['segments'][0][1], 'seconds': r['segments'][0][1]/sv.FPS, 'caption': r['segments'][0][0],
@@ -301,10 +310,28 @@ def rms(a, b):
     return float(np.sqrt(np.mean(np.sum((np.asarray(a, np.float64)-np.asarray(b, np.float64))**2, -1))))
 
 
+def number(kind, ok, rule):
+    """argparse type: a `kind` for which ok(value); `rule` tells the operator what that is."""
+    def parse(s):
+        value = kind(s)
+        if not ok(value):
+            raise argparse.ArgumentTypeError(f'{s}: {rule}')
+        return value
+    parse.__name__ = kind.__name__  # argparse names the type after it when kind(s) fails
+    return parse
+
+
+COUNT = number(int, lambda v: v > 0, 'a whole number from 1')
+POSITIVE = number(float, lambda v: 0 < v < math.inf, 'a number above 0')
+SHARE = number(float, lambda v: 0 <= v <= 1, 'a number from 0 to 1')
+
+
 def parse_oversample(s):
     """--oversample REGEX=FACTOR: (compiled case-insensitive REGEX, FACTOR); the last '=' splits."""
-    regex, sep, factor = s.rpartition('=')
+    regex, _, factor = s.rpartition('=')
     try:
+        if not regex or not 0 <= float(factor) < math.inf:
+            raise ValueError('FACTOR is a number from 0')
         return re.compile(regex, re.IGNORECASE), float(factor)
     except (re.error, ValueError) as e:
         raise argparse.ArgumentTypeError(f'{s!r}: REGEX=FACTOR ({e})') from None
@@ -330,8 +357,35 @@ def train(args):
     torch.manual_seed(args.seed)
     random.seed(args.seed)
     out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
+    free = ('out', 'resume', *(('steps',) if args.lr_schedule == 'constant' else ()))  # may change on a resume
+    settings = repr({k: v for k, v in sorted(vars(args).items()) if k not in free})
+    if args.resume:
+        ck = torch.load(out/'ckpt.pt', weights_only=True)
+        if ck['settings'] != settings:
+            sys.exit(f'{out} was started with {ck["settings"]}; resume it with the same options, not {settings}')
     cache = torch.load(args.text, weights_only=True)
+    raw = {'data': (args.data, *read_dataset(args.data))}
+    if args.retain:
+        raw['retain'] = (args.retain, *read_dataset(args.retain))
+    for d, clips, _ in raw.values():
+        if len({c['id'] for c in clips}) < 2:
+            sys.exit(f'{d}: needs two clips with a caption, one to train on and one to validate with')
+    keys = sorted({c['text'] for _, clips, _ in raw.values() for c in clips})
+    missing = [t for t in (*keys, *EVAL_PROMPTS) if text_key(t) not in cache['vecs']]
+    if missing:
+        sys.exit(f'{len(missing)} texts are not in {args.text}, e.g. {missing[0]!r}: run encode on this data')
+    val_ids = {name: split_val({c['id'] for c in clips}) for name, (_, clips, _) in raw.items()}
+    cum_weights = None
+    if args.oversample:
+        texts = [c['text'] for c in raw['data'][1] if c['id'] not in val_ids['data']]
+        weights = oversample_weights(texts, args.oversample)
+        if not 0 < sum(weights) < math.inf:
+            sys.exit(f'--oversample: the weights of the {len(texts)} training clips add up to {sum(weights)}; no clip can be drawn')
+        for r, f in args.oversample:
+            hit = [w for t, w in zip(texts, weights) if r.search(t)]
+            print(json.dumps({'oversample': r.pattern, 'factor': f, 'clips': len(hit), 'share': sum(hit)/sum(weights)}), flush=True)
+        cum_weights = list(itertools.accumulate(weights))
+    out.mkdir(parents=True, exist_ok=args.resume)
     model = bk.load_model(bk.MODEL, device=DEV, text_encoder=bk.NoText())
     net, mr, diff = model.denoiser.model, model.motion_rep, model.diffusion
     for p in model.parameters():
@@ -342,35 +396,21 @@ def train(args):
     params = [p for mod in mods.values() for p in mod.parameters()]
     ema = lora_tensors(mods)
 
-    raw = {'data': (args.data, *read_dataset(args.data))}
-    if args.retain:
-        raw['retain'] = (args.retain, *read_dataset(args.retain))
-    keys = sorted({c['text'] for _, clips, _ in raw.values() for c in clips})
-    missing = [t for t in keys if text_key(t) not in cache['vecs']]
-    if missing:
-        sys.exit(f'{len(missing)} texts are not in {args.text}, e.g. {missing[0]!r}: run encode on this data')
     vec_rows = {t: i for i, t in enumerate(keys)}
     vecs = torch.stack([cache['vecs'][text_key(t)] for t in keys]).to(DEV)
     sets = {}
     for name, (d, clips, skipped) in raw.items():
-        val = split_val([c['id'] for c in clips])
+        val = val_ids[name]
         sets[name] = {'train': [], 'val': []}
         for c in clips:
             sets[name]['val' if c['id'] in val else 'train'].append((featurize(mr, c, DEV), vec_rows[c['text']]))
         print(json.dumps({'set': name, 'dir': d, 'clips': len(clips), 'skipped_without_text': skipped, 'train': len(sets[name]['train']),
                           'val': sorted(val), 'frames': sum(len(c['root_positions']) for c in clips)}), flush=True)
-    weights = None
-    if args.oversample:
-        texts = [keys[i] for _, i in sets['data']['train']]
-        weights = oversample_weights(texts, args.oversample)
-        for r, f in args.oversample:
-            hit = [w for t, w in zip(texts, weights) if r.search(t)]
-            print(json.dumps({'oversample': r.pattern, 'factor': f, 'clips': len(hit), 'share': sum(hit)/sum(weights)}), flush=True)
 
     def draw():
         if args.retain and random.random() < args.retain_ratio:
             return random.choice(sets['retain']['train'])
-        return random.choice(sets['data']['train']) if weights is None else random.choices(sets['data']['train'], weights)[0]
+        return random.choice(sets['data']['train']) if cum_weights is None else random.choices(sets['data']['train'], cum_weights=cum_weights)[0]
 
     def forward_loss(items, aug, t, noise, constraints, drop):
         x0, pad, lens, h0, x = make_batch(mr, [f for f, _ in items], aug)
@@ -456,7 +496,6 @@ def train(args):
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lr_factor(args.lr_schedule, args.steps))
     start = 0
     if args.resume:
-        ck = torch.load(out/'ckpt.pt', weights_only=False)
         start = ck['step']
         for layer, mod in mods.items():
             for n in ('A', 'B'):
@@ -467,12 +506,12 @@ def train(args):
         random.setstate(ck['random'])
         torch.set_rng_state(ck['torch'])
         torch.cuda.set_rng_state(ck['cuda'])
-    else:
-        for name in ('train.jsonl', 'eval.jsonl'):
-            (out/name).unlink(missing_ok=True)
+        for name in ('train.jsonl', 'eval.jsonl'):  # the run may have logged past its last checkpoint, and been cut off inside a row
+            rows = (out/name).read_text(encoding='utf-8').splitlines(keepends=True)
+            (out/name).write_text(''.join(row for row in rows if row.endswith('\n') and json.loads(row)['step'] <= start), encoding='utf-8')
 
     def checkpoint(step):
-        save_replace({'step': step, 'lora': lora_tensors(mods), 'ema': ema, 'opt': opt.state_dict(), 'sched': sched.state_dict(),
+        save_replace({'step': step, 'settings': settings, 'lora': lora_tensors(mods), 'ema': ema, 'opt': opt.state_dict(), 'sched': sched.state_dict(),
                     'random': random.getstate(), 'torch': torch.get_rng_state(), 'cuda': torch.cuda.get_rng_state()}, out/'ckpt.pt')
 
     diff.calc_diffusion_vars(torch.arange(1000, device=DEV))
@@ -489,6 +528,7 @@ def train(args):
         loss = L['total'].mean()
         opt.zero_grad(set_to_none=True)
         loss.backward()
+        nn.utils.clip_grad_norm_(params, math.inf, error_if_nonfinite=True)  # clips nothing; ends the run on a NaN before it reaches the weights
         opt.step()
         lr = sched.get_last_lr()[0]
         sched.step()
@@ -527,23 +567,23 @@ def main():
     s = sub.add_parser('selfsample')
     s.add_argument('--prompts', required=True)
     s.add_argument('--text-model', required=True, help="the text encoder's directory")
-    s.add_argument('--seeds', type=int, required=True)
+    s.add_argument('--seeds', type=COUNT, required=True)
     s.add_argument('--out', required=True)
     t = sub.add_parser('train')
     t.add_argument('--data', required=True)
     t.add_argument('--text', required=True)
     t.add_argument('--retain')
-    t.add_argument('--retain-ratio', type=float, default=0.5)
+    t.add_argument('--retain-ratio', type=SHARE, default=0.5)
     t.add_argument('--out', required=True)
-    t.add_argument('--steps', type=int, default=4000)
-    t.add_argument('--batch', type=int, default=32)
-    t.add_argument('--lr', type=float, default=1e-4)
+    t.add_argument('--steps', type=COUNT, default=4000)
+    t.add_argument('--batch', type=COUNT, default=32)
+    t.add_argument('--lr', type=POSITIVE, default=1e-4)
     t.add_argument('--bf16', action='store_true')
     t.add_argument('--constraints', choices=('off', 'on'), default='off')
     t.add_argument('--resume', action='store_true')
     t.add_argument('--seed', type=int, default=0)
-    t.add_argument('--rank', type=int, default=8)
-    t.add_argument('--alpha', type=float, default=16.0)
+    t.add_argument('--rank', type=COUNT, default=8)
+    t.add_argument('--alpha', type=POSITIVE, default=16.0)
     t.add_argument('--targets', type=parse_targets, default=['qkv'], help='comma-separated qkv, out, ffn')
     t.add_argument('--oversample', type=parse_oversample, action='append', default=[], metavar='REGEX=FACTOR',
                    help='draw data clips whose caption matches REGEX (case-insensitive) FACTOR times as often; repeatable')
