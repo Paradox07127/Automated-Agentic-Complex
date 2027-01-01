@@ -491,6 +491,113 @@ describe('舞蹈 page', () => {
     expect((light() as HTMLInputElement).value).toBe('140');
   });
 
+  /** The page's 画面 panel, and a drag of its light strength that has not come to rest yet. */
+  async function lookPanel() {
+    const look = vi.spyOn(bridge.avatar.preview, 'look').mockResolvedValue(), save = vi.spyOn(bridge.settings, 'save'), s = stage();
+    await mount();
+    await waitFor(() => expect(s.show).toHaveBeenCalled());
+    await click(screen.getByRole('radio', { name: '画面' }));
+    const light = () => screen.getByRole<HTMLInputElement>('slider', { name: '主光源强度' });
+    return {
+      look, save, light,
+      drag: (to: number) => {
+        fireEvent.pointerDown(light());
+        fireEvent.change(light(), { target: { value: String(to) } });
+        fireEvent.pointerUp(window);
+      },
+      only: () => click(screen.getByRole('switch', { name: '只给这支舞' })),
+      own: async () => (await bridge.dances.get()).looks.mmd_a,
+    };
+  }
+  const settle = () => act(() => new Promise((r) => setTimeout(r, 400)));
+
+  it('a slider that has not come to rest saves to what it was dragged in, before the panel goes over to the other or is reset', async () => {
+    const p = await lookPanel();
+    p.drag(140);
+    await p.only();
+    await settle();
+    expect(p.save.mock.calls).toEqual([[{ 'rnd.lightStrength': 1.4 }]]);
+    expect(await p.own()).toMatchObject({ 'rnd.lightStrength': 1.4 });
+    p.drag(80);
+    await p.only();
+    await settle();
+    expect(await p.own()).toBeUndefined();
+    expect(p.save).toHaveBeenCalledTimes(1);
+    expect(p.light().value).toBe('140');
+    await click(screen.getByRole('button', { name: '撤销' }));
+    await settle();
+    expect(await p.own()).toMatchObject({ 'rnd.lightStrength': 0.8 });
+    p.drag(120);
+    await click(screen.getByRole('button', { name: '恢复默认' }));
+    await settle();
+    expect(await p.own()).toMatchObject({ 'rnd.lightStrength': 1 });
+    expect(p.light().value).toBe('100');
+  });
+
+  it('a ball let go elsewhere, back where it was or cancelled leaves nothing of the drag on the stage', async () => {
+    const p = await lookPanel(), ball = screen.getByRole('slider', { name: '主光方向' });
+    const was = ball.getAttribute('aria-valuetext'), at = { clientX: 700, clientY: 400, pointerId: 1, button: 0 };
+    const tries = async () => {
+      fireEvent.pointerDown(ball, at);
+      await waitFor(() => expect(p.look.mock.lastCall![0]).not.toBeNull());
+    };
+    await tries();
+    fireEvent.pointerCancel(ball, at);
+    await waitFor(() => expect(p.look.mock.lastCall![0]).toBeNull());
+    expect([p.save.mock.calls, ball.getAttribute('aria-valuetext')]).toEqual([[], was]);
+    await tries();
+    fireEvent.pointerUp(ball, { ...at, clientX: 420 });
+    await waitFor(() => expect(p.save).toHaveBeenCalledTimes(1));
+    await settle();
+    expect(p.look.mock.lastCall![0]).toBeNull();
+  });
+
+  it('a save of the dance before that ends late leaves what the next one tries', async () => {
+    vi.spyOn(bridge.mmd, 'list').mockResolvedValue({ ok: true, entries: TWO });
+    const p = await lookPanel(), saved = deferred<Awaited<ReturnType<typeof bridge.settings.save>>>();
+    p.save.mockReturnValueOnce(saved.promise);
+    p.drag(140);
+    await act(async () => shelf.props.onPreview('mmd_b'));
+    await waitFor(() => expect(p.save).toHaveBeenCalledTimes(1));
+    fireEvent.pointerDown(p.light());
+    fireEvent.change(p.light(), { target: { value: '60' } });
+    await waitFor(() => expect(p.look.mock.lastCall![0]).toEqual({ 'rnd.lightStrength': 0.6 }));
+    await act(async () => saved.resolve({ restart: 'none', values: {}, notApplied: [] }));
+    await settle();
+    expect(p.look.mock.lastCall![0]).toEqual({ 'rnd.lightStrength': 0.6 });
+    fireEvent.pointerUp(window);
+  });
+
+  it('a lens that has not come to rest goes to the desktop only while the stage is still seen at it', async () => {
+    vi.spyOn(bridge.mmd, 'list').mockResolvedValue({ ok: true, entries: TWO.map((e) => ({ ...e, hasCamera: false })) });
+    let hear: (p: ActionProgress | null) => void = () => {};
+    vi.spyOn(bridge.avatar, 'onActionProgress').mockImplementation((cb) => {
+      const before = hear;
+      hear = (p) => (before(p), cb(p));
+      return () => {};
+    });
+    const control = vi.spyOn(bridge.avatar, 'controlAction').mockResolvedValue();
+    stage();
+    await mount();
+    const dances = (id: string) => act(async () => hear({ id, tS: 3, durationS: 12.5, paused: false, rate: 1, shiftS: 0, part: null }));
+    await dances('mmd_a');
+    await click(screen.getByRole('radio', { name: '镜头' }));
+    const lens = () => screen.getByRole<HTMLInputElement>('slider', { name: '视野' });
+    const drag = (to: number) => {
+      fireEvent.pointerDown(lens());
+      fireEvent.change(lens(), { target: { value: String(to) } });
+      fireEvent.pointerUp(window);
+    };
+    drag(45);
+    await settle();
+    expect(control.mock.calls).toEqual([[{ op: 'view', view: expect.objectContaining({ fov: 45 }) }]]);
+    drag(50);
+    await dances('mmd_b');
+    await settle();
+    expect(control).toHaveBeenCalledTimes(1);
+    expect(lens().value).toBe('30');
+  });
+
   it('a dance counted in for the desktop can be stopped, and one her renderer did not take says why', async () => {
     let tell: (s: DancesState) => void = () => {};
     vi.spyOn(bridge.dances, 'onChange').mockImplementation((cb) => ((tell = cb), cb({ ...EMPTY_DANCES, refused: { id: 'mmd_a', reason: 'missing' } }), () => {}));

@@ -72,7 +72,7 @@ export class PreviewController {
   /** The generated clip playing in place of the action, until the page shows another action or revision. */
   private generated: (GeneratedFiles & { character: string; take: number }) | null = null;
   private takes = 0;
-  /** Values the page's sliders are dragged to, not saved yet. */
+  /** Values the page's sliders are dragged to for what it shows, not saved yet. */
   private tried: DanceLook | null = null;
   /** Ends the wait for the dance the last load shows. */
   private making: AbortController | null = null;
@@ -101,6 +101,7 @@ export class PreviewController {
     this.request += 1;
     const expected = this.request;
     if ((this.shown !== null && !sameSelection(shown, this.shown)) || (this.generated && !existsSync(this.generated.meta))) this.generated = null;
+    if (this.shown?.action !== action || this.shown.stage !== stage) this.tried = null;
     this.shown = shown;
     const resized = this.placed !== null && (this.placed.w !== rect.w || this.placed.h !== rect.h);
     this.placed = rect;

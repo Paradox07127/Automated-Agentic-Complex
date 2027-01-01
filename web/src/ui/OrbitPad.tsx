@@ -19,7 +19,7 @@ export interface OrbitPadProps {
   x: OrbitAxis;
   y: OrbitAxis;
   onChange: (x: number, y: number) => void | Promise<unknown>;
-  /** Each pair on the way to the one a drag ends with. */
+  /** Each pair of a drag; the last is the one it ends with, or the one it began from when it is cancelled. */
   onDrag?: ((x: number, y: number) => void) | undefined;
 }
 
@@ -117,8 +117,14 @@ export function OrbitPad({ label, x, y, onChange, onDrag }: OrbitPadProps) {
   const up = (e: PointerEvent) => {
     if (!drag) return;
     const p = read(e);
+    to(p);
     setDrag(null);
     commit(p.x, p.y);
+  };
+  const cancel = () => {
+    if (!drag) return;
+    to(held ?? { x: x.value, y: y.value });
+    setDrag(null);
   };
 
   const key = (e: KeyboardEvent) => {
@@ -155,7 +161,7 @@ export function OrbitPad({ label, x, y, onChange, onDrag }: OrbitPadProps) {
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}
-        onPointerCancel={() => setDrag(null)}
+        onPointerCancel={cancel}
         onDoubleClick={() => commit(x.defaultValue, y.defaultValue)}
         onKeyDown={key}
       >

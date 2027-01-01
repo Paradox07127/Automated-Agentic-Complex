@@ -97,8 +97,12 @@ test('what the page drags shows at once over the look of the dance on its stage,
   c.lookChanged();
   c.tryLook(null);
   assert.deepEqual(strengths().slice(1), [['look', 1.5], ['look', 1.75]]);
+  c.tryLook({ 'rnd.lightStrength': 9 });
+  void c.show({ x: 0, y: 0, w: 300, h: 400 }, 'mmd_b', false, 0, true).catch(() => {});
+  await settle();
+  assert.deepEqual(strengths().at(-1), ['load', 0], 'another dance does not take it over');
   c.hide();
   c.tryLook({ 'rnd.lightStrength': 0.5 });
-  assert.equal(strengths().length, 3);
+  assert.equal(strengths().length, 5);
   session.disconnect();
 });

@@ -467,6 +467,13 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     camera.current.look(to);
     if (desk) controlDesk({ op: 'view', view: camera.current.view() });
   };
+  const keepFov = async (fov: number) => {
+    const view = camera.current.view();
+    // Another dance or view came on before the slider's rest was over.
+    if (stageSeen.shot === null || view.fov !== fov) return false;
+    if (desk) controlDesk({ op: 'view', view });
+    return true;
+  };
   const seeSide = (side: Side) => see({ turn: SIDES[side][0], tilt: SIDES[side][1], pan: [0, 0] });
   const seeOwn = () => {
     if (!picked || own === null) return camera.current.reset();
@@ -561,7 +568,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
               {panel === 'look' && native && <LookPanel key={picked?.id} native={native} model={settings} title={picked?.title ?? null} own={(picked && dances.state?.looks[picked.id]) ?? null} onOwn={(look) => putOwn(picked!.id, { look })} plain={plain} />}
               {panel === 'camera' && picked && (
                 <CameraPanel seen={stageSeen} own={own} saved={kept} editOff={editOff} onOwn={(on) => void option(picked.id, { useCamera: on })}
-                  onFov={(fov, settled) => (settled ? see({ fov }) : camera.current.look({ fov }))} onForget={() => void forgetView()} />
+                  onFov={(fov) => camera.current.look({ fov })} onFovRest={keepFov} onForget={() => void forgetView()} />
               )}
               <div className={styles.shelf} hidden={panel !== 'list'}>
               <Shelf

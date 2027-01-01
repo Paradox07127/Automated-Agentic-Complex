@@ -120,7 +120,7 @@ macOS 上主窗口的角色页的预览由桌面渲染器进程（`MacOS/Agentic
 
 跳到一半开关舞蹈自带的镜头时，`mmd.setMedia` 同时告诉桌面和预览：预览收到 `camera`；桌面在打开时收到 `camera`，关掉时收到 `view`，里面是存下的机位，没有存就是正面全身。渲染端用 0.8 秒从一个镜头过到另一个。
 
-按舞记的画面和机位在 `dances` 的存档里（`protocol/ui-bridge/dances.mts` 的 `looks`、`views`）。有自己画面的舞开始时，`src/main/renderer/dance-look.ts` 把它盖在存下的设置上发 `set_render`，跳完发回平常的。机位随 `play_action` 的 `view` 给渲染端，只用在跟着她走的镜头上；跳到一半改机位发 `control_action` 的 `view`；正用着自带镜头的舞不发，画面不动。预览里拖滑杆时，`avatar.preview.look` 把还没存的值盖上去，不写设置。
+按舞记的画面和机位在 `dances` 的存档里（`protocol/ui-bridge/dances.mts` 的 `looks`、`views`）。有自己画面的舞开始时，`src/main/renderer/dance-look.ts` 把它盖在存下的设置上发 `set_render`，跳完发回平常的。机位随 `play_action` 的 `view` 给渲染端，只用在跟着她走的镜头上；跳到一半改机位发 `control_action` 的 `view`；正用着自带镜头的舞不发，画面不动。预览里拖滑杆时，`avatar.preview.look` 把还没存的值盖上去，不写设置；页面换了一支舞就丢掉这些值。拍照面板里选的滤镜在面板开着时一直有效，不管哪支舞开始或结束。
 
 ## 平台 helper
 

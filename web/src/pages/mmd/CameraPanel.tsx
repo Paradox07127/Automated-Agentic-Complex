@@ -12,12 +12,14 @@ interface CameraPanelProps {
   saved: DanceView | undefined;
   editOff: string | null;
   onOwn: (on: boolean) => void;
-  onFov: (fov: number, settled: boolean) => void;
+  onFov: (fov: number) => void;
+  /** The slider rests at `fov`; resolves false when the stage is not seen at it any more. */
+  onFovRest: (fov: number) => Promise<boolean>;
   onForget: () => void;
 }
 
 /** What the dance is seen through, and the place kept for it. */
-export function CameraPanel({ seen, own, saved, editOff, onOwn, onFov, onForget }: CameraPanelProps) {
+export function CameraPanel({ seen, own, saved, editOff, onOwn, onFov, onFovRest, onForget }: CameraPanelProps) {
   const { t } = useTranslation(['mmd', 'common']);
   const through = seen.shot === null ? 'own' : saved && !seen.moved ? 'kept' : 'follow';
   const spot = saved && t('view.spotIs', { shot: t(`view.shots.${saved.shot}`), fov: Math.round(saved.fov) });
@@ -50,8 +52,8 @@ export function CameraPanel({ seen, own, saved, editOff, onOwn, onFov, onForget 
               unit="°"
               disabled={seen.shot === null}
               disabledReason={t('view.fovOwn')}
-              onDrag={(v) => onFov(v, false)}
-              onSettle={(v) => onFov(v, true)}
+              onDrag={onFov}
+              onSettle={onFovRest}
             />
           }
         />

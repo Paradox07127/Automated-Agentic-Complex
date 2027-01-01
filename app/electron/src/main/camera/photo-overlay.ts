@@ -46,6 +46,8 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
   private state: PhotoOverlayState | null = null;
   /** Her pose before this opening changed it; undefined while it has not. */
   private before: { pose?: string | null } = {};
+  /** The filter picked in this opening; null while she has her own. */
+  private filter: string | null = null;
   /** This opening's last picture. */
   private shot: string | null = null;
   /** The folder's window is open over this one, which waits. */
@@ -64,6 +66,7 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
     const win = this.window();
     const v = this.visible = screen.visibleFrame;
     this.before = {};
+    this.filter = null;
     this.state = { anchor: this.toPage(this.o.fromC3(visual))!, capture: this.o.link.capabilities.includes('capture'),
       poses: this.o.poses.list(), pose: this.o.poses.current(), filter: this.o.filter(), folder: this.o.folder() };
     this.shot = null;
@@ -71,6 +74,11 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
     this.unlink = this.o.link.on((e) => {
       if (e.kind === 'lost') this.end();
       else if (e.kind === 'message' && (e.message.type === 'pose_state' || e.message.type === 'actions')) this.push({ poses: this.o.poses.list(), pose: this.o.poses.current() });
+      // A dance with a look of its own begins or ends with that look's filter.
+      else if (e.kind === 'message' && e.message.type === 'action_played') {
+        if (this.filter !== null) this.setFilter(this.filter);
+        else if (this.state!.filter !== this.o.filter()) this.push({ filter: this.o.filter() });
+      }
     });
     this.show(win, v);
     return true;
@@ -125,6 +133,7 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
       'photo.filter': ([id]) => {
         opened();
         if (typeof id !== 'string') throw new BridgeFailure('invalid_args', 'filter');
+        this.filter = id;
         this.setFilter(id);
         this.push({ filter: id });
         return null;

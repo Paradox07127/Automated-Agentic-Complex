@@ -90,8 +90,12 @@ test('over C3: a picture goes into the chosen folder; her pose and filter last u
     await shoot('later', async () => { await o.call('photo.folder'); });
     assert.equal(saved.at(-1), join(pressed, 'Endfield-aster-20261120-101010-3.png'), 'the folder of the press');
 
-    // The dance with a filter of its own ended meanwhile.
+    // A dance with a filter of its own begins: the picked one stays.
     worn = 'warm';
+    a.got.length = 0;
+    a.send({ type: 'action_played', play_id: 'p', id: 'mmd_a', phase: 'started', reason: null });
+    assert.ok(await until(1, () => a.last('set_render')?.filter === 'cold'));
+    a.got.length = 0;
     await o.call('photo.close');
     assert.deepEqual(poses, ['pose', 'sit']);
     assert.ok(await until(1, () => a.last('set_render')?.filter === 'warm'));
