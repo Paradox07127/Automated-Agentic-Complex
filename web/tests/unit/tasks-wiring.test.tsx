@@ -838,4 +838,22 @@ describe('the user’s own coding sessions, with only 智能体会话 on', () =>
     expect(reads(`/coding-sessions/${S_D0C2}?before=48213`)).toBe(2);
     expect(screen.getByText('上传失败时自动重试三次，每次间隔翻倍')).toBeTruthy();
   });
+
+  it('a list read that failed as the session moved still brings its log, once 重试 reads the list', async () => {
+    let list: { status: number; body: unknown } = { status: 200, body: null };
+    const show = (state: string) => { list = { status: 200, body: { reading: 'on', sessions: [{ id: S_D0C2, agent: 'claude', title: '重试', folder: null, state, waiting_in: null, state_since: 1, last_activity_at: 1, can_jump: true, work_id: null }] } }; };
+    show('thinking');
+    const { calls, emit } = installBridge((_, p) => (p === '/coding-sessions' ? list : null));
+    const logs = () => calls.filter((c) => c.path === `/coding-sessions/${S_D0C2}`).length;
+    mountTasksPage(`&tab=sessions&sel=${S_D0C2}`);
+    await screen.findByRole('button', { name: /^经过/ });
+    const before = logs();
+    list = { status: 503, body: { error: 'busy' } };
+    act(() => emit('session', { kind: 'state' }));
+    const again = await screen.findByRole('button', { name: '重试' });
+    expect(logs()).toBe(before);
+    show('done');
+    fireEvent.click(again);
+    await waitFor(() => expect(logs()).toBe(before + 1));
+  });
 });

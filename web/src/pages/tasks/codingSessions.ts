@@ -1,9 +1,9 @@
 // 会话 tab data: the user's own Claude Code and Codex sessions (GET /coding-sessions), one's turn and log, and their list rows.
-import { useInfiniteQuery, useQuery, type Query, type QueryClient } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { get, seg } from '../../bridge/agentd';
 import type { CodingSessionResponse, CodingSessionsResponse } from '../../bridge/agentd-routes.generated';
 import { CODING_KEYS } from '../../data/accessReset';
-import { reread } from '../../data/queryClient';
 import { AGENT_NAME } from '../../domain';
 import i18next from '../../i18n';
 import type { IconName } from '../../ui';
@@ -12,7 +12,7 @@ import { dayText } from './timed';
 
 export type CodingSession = CodingSessionsResponse['sessions'][number];
 
-const CODING_LIST_KEY = [CODING_KEYS[0]] as const;
+export const CODING_LIST_KEY = [CODING_KEYS[0]] as const;
 const CODING_KEY = [CODING_KEYS[1]] as const;
 /** The id of a session of the user's own, listed or not. */
 export const isCodingId = (id: string | null | undefined) => /^(claude|codex):/.test(id ?? '');
@@ -20,9 +20,20 @@ export const isCodingId = (id: string | null | undefined) => /^(claude|codex):/.
 export const useCodingSessions = (enabled: boolean) =>
   useQuery({ queryKey: CODING_LIST_KEY, queryFn: () => get<CodingSessionsResponse>('/coding-sessions'), enabled, staleTime: Number.POSITIVE_INFINITY });
 
-/** The newest part of its log, then on request each part before. Nothing of it is kept once it is no longer shown. */
-export const useCodingSession = (id: string) =>
-  useInfiniteQuery({
+/** The newest part of its log, then on request each part before, read again when the list says that the session moved. Nothing of it is kept
+ *  once it is no longer shown. */
+export function useCodingSession({ id, state, last_activity_at }: CodingSession) {
+  const client = useQueryClient();
+  const at = `${state} ${last_activity_at}`;
+  const read = useRef(at);
+  useEffect(() => {
+    if (read.current === at) return;
+    read.current = at;
+    const queryKey = [...CODING_KEY, id];
+    // A read on its way may be of an earlier part, which a new read would drop.
+    void client.refetchQueries({ queryKey, type: 'active', fetchStatus: 'fetching' }, { cancelRefetch: false }).then(() => client.invalidateQueries({ queryKey }));
+  }, [client, id, at]);
+  return useInfiniteQuery({
     queryKey: [...CODING_KEY, id],
     queryFn: ({ pageParam }) => get<CodingSessionResponse>(`/coding-sessions/${seg(id)}${pageParam === null ? '' : `?before=${pageParam}`}`),
     initialPageParam: null as number | null,
@@ -30,17 +41,6 @@ export const useCodingSession = (id: string) =>
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 0,
   });
-
-/** The list, then the log of the open session if the list says that it moved: one that left the list is read no more. */
-export async function readCoding(client: QueryClient) {
-  const listed = () => new Map(client.getQueryData<CodingSessionsResponse>(CODING_LIST_KEY)?.sessions.map((s) => [s.id, `${s.state} ${s.last_activity_at}`]));
-  const was = listed();
-  await reread(client, { queryKey: CODING_LIST_KEY });
-  const now = listed();
-  const moved = { queryKey: CODING_KEY, predicate: ({ queryKey: [, id] }: Query) => now.has(id as string) && now.get(id as string) !== was.get(id as string) };
-  // A read on its way may be of an earlier part, which a new read would drop.
-  await client.refetchQueries({ ...moved, type: 'active', fetchStatus: 'fetching' }, { cancelRefetch: false });
-  await client.invalidateQueries(moved);
 }
 
 const GROUPS = [

@@ -104,7 +104,7 @@ const Steps = memo(function Steps({ steps, agent }: { steps: CodingSessionRespon
 
 export function SessionDetail({ s, desk, onJump }: { s: CodingSession; desk: TaskDesk; onJump: () => void }) {
   const { t } = useTranslation(['tasks', 'common']);
-  const q = useCodingSession(s.id);
+  const q = useCodingSession(s);
   const look = codingLook(s, desk.now);
   const asks = (s.waiting_in === 'desktop' && desk.view?.pending.filter((p) => p.kind === 'approval').filter((p) => p.display_session === s.id)) || [];
   const [ask] = asks;
