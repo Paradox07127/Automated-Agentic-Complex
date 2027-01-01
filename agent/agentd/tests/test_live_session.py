@@ -590,6 +590,15 @@ class StageTest(unittest.TestCase):
     """What the bar is told that she is at, and why a request ended."""
 
     def setUp(self):
+        # Windows' clock stands for 15 ms at a time: two stages of one kind would be told as one.
+        clock, now = time.time, [0.]
+
+        def ticking():
+            now[0] = max(clock(), now[0] + 1e-5)
+            return now[0]
+        patcher = patch("time.time", ticking)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.c = Collaboration(self)
 
     def told(self):
