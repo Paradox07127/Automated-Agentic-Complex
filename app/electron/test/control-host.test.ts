@@ -772,6 +772,20 @@ test('while she counts down to an act any move, over her own windows too, and a 
   }
 });
 
+test('a move during a countdown stops the act also when a busy computer tells of it after the countdown', async () => {
+  for (const data of SLIGHT) {
+    const h = await setup({ helper: { 'control.input': INPUT } });
+    try {
+      await h.ask('desktop_watch');
+      await h.ask('desktop_input', { step: { kind: 'move', x: 100, y: 100 }, hold: true });
+      for (const kinds of [['hold'], []]) h.host.feed({ id: null, event: 'annotations', data: JSON.stringify({ annotations: kinds.map(kind => ({ id: 'm1', kind })) }) });
+      h.host.event('input.activity', data);
+      assert.equal(h.asides.length, 1, JSON.stringify(data));
+      assert.equal((await h.ask('desktop_input', { step: CLICK })).error?.code, 'user_paused');
+    } finally { await h.host.stop(); }
+  }
+});
+
 test('a countdown that ran out, or that the user called off, leaves moves and a single Escape alone again', async () => {
   const ring = (kind: string | null) => ({ id: null, event: 'annotations', data: JSON.stringify({ annotations: kind === null ? [] : [{ id: 'm1', kind }] }) });
   for (const data of SLIGHT) for (const off of [false, true]) {
@@ -785,7 +799,10 @@ test('a countdown that ran out, or that the user called off, leaves moves and a 
         h.host.event('input.activity', data);
         assert.equal(h.asides.length, 1);
         assert.ok((await h.ask('desktop_watch', { aside: true })).result);
-      } else h.host.feed(ring(null));
+      } else {
+        h.host.feed(ring(null));
+        await h.advance(500);
+      }
       h.host.event('input.activity', data);
       assert.equal(h.asides.length, off ? 1 : 0, JSON.stringify([data, off]));
     } finally { await h.host.stop(); }

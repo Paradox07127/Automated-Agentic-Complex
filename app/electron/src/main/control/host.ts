@@ -73,6 +73,8 @@ const MENU_LAYER = 101;
 const ACT_SEND_MS = 4500;
 /** An `input.activity` from before her button went up can come this much after the answer to her input. */
 const LATE_DRAG_MS = 100;
+/** A move from during a countdown can be told this much after the news that the countdown is over. */
+const LATE_MOVE_MS = 500;
 /** The phases of `computerUse.active` while no task that acted is going on. */
 const WORKING_PHASES: readonly ComputerUsePhase[] = ['observing', 'executing', 'verifying'];
 /** agentd's `agent_run` phases after which the run does nothing more: `waiting_user` goes on as another run. */
@@ -102,8 +104,9 @@ interface Run {
    *  `desktop_watch` when it may go on. */
   live: boolean;
   /** She counts down to her next act, and tells the user that any move of the mouse stops it: no input of theirs is too slight.
-   *  `begins` until agentd shows the countdown's ring, `counts` until that is gone. */
-  holding: 'begins' | 'counts' | null;
+   *  `begins` until agentd shows the countdown's ring, `counts` until that is gone, then the time until which a move still
+   *  counts: the news of the ring can overtake that of an earlier move. */
+  holding: 'begins' | 'counts' | number | null;
   /** The user works since `since` and she waits until `until`, or for good once it is `taken`: nothing is read or acted on. */
   aside: { since: number; until: number; taken: boolean } | null;
   /** When the first of its acts in a row was refused because the user types in this app. */
@@ -235,7 +238,7 @@ export class ControlHost {
     const counting = e.event === 'annotations' ? [...this.runs.values()].filter((run) => run.holding !== null) : [];
     if (counting.length > 0) {
       const ring = (asObject(parseJson(e.data))!.annotations as { kind: string }[]).some((a) => a.kind === 'hold');
-      for (const run of counting) if (ring || run.holding === 'counts') run.holding = ring ? 'counts' : null;
+      for (const run of counting) if (ring || run.holding === 'counts') run.holding = ring ? 'counts' : this.ports.now() + LATE_MOVE_MS;
     }
     const ended = !this.closed && e.event === 'agent_run' ? asObject(parseJson(e.data)) : null;
     if (typeof ended?.run_id !== 'string' || !RUN_ENDS.includes(ended.phase)) return;
@@ -268,6 +271,7 @@ export class ControlHost {
       const theirs = this.pressed.size > 0 || this.acting === null && this.ports.now() >= this.ownDragUntil;
       const own = data.own === true, input: UserInput = data.kind === 'mouse_down' ? 'press'
         : data.kind === 'move' ? data.motion === 'drag' && theirs ? 'drag' : 'move' : data.kind as 'key' | 'scroll';
+      for (const run of this.runs.values()) if (typeof run.holding === 'number' && this.ports.now() >= run.holding) run.holding = null;
       const counting = [...this.runs.values()].some((run) => run.holding !== null);
       if (own && (input === 'key' || input === 'press')) this.ownInputs += 1;
       if (own && input === 'key') this.ownKeyQuietUntil = this.ports.now() + USER_QUIET_MS;
