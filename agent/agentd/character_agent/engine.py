@@ -9,7 +9,7 @@ from character_agent.harness.discovery import DiscoveryService, _runnable
 from character_agent.harness.pi_config import user_models_path
 from character_agent.harness.registry import HARNESSES, acp_agent, native_web
 from character_agent.services.kernel_login import KernelLogin
-from character_agent.services.providers import KEYED, connection
+from character_agent.services.providers import KEYED
 from character_agent.services.settings import RuntimeSettings, engine_defaults, engine_on
 from infra import paths, plugins
 from infra.platform import shell_quote
@@ -661,8 +661,8 @@ class Engine:
             if not (config["model"] or model):
                 raise ValueError("select_model")
             return value
-        if provider in KEYED:
-            return connection(provider, self.server.models.data, config['auth_source'])
+        if provider in KEYED and config["auth_source"] != "api_key":
+            raise ValueError("provider_profile_requires_api_key")
         if provider != "compatible":
             if config["auth_source"] == "local_no_auth":
                 raise ValueError("local_no_auth_requires_compatible")

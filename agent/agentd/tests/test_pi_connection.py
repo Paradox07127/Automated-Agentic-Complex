@@ -166,6 +166,18 @@ class SessionTests(PiConnectionCase):
         self.assertEqual((self.engine.account(config), list(today["by_channel"]), today["estimated_usd"]),
                          (("compatible", "pi_none"), ["pi_none"], 0))
 
+    def test_a_session_sends_no_key_saved_for_another_address_to_its_own(self):
+        for name, config in (("the service in use", self.config()), ("a service of its own", self.config(provider="xai", auth_source="api_key"))):
+            with self.subTest(name):
+                self.use("xai", api_key="first-key", model="m", base_url="https://one.example/v1")
+                session = self.engine._session_factory([], config)
+                self.addCleanup(session.close)
+                self.models.save({"provider": "xai", "api_key": "renewed-key"})
+                self.assertEqual(session.credential(), "renewed-key")
+                self.models.save({"provider": "xai", "api_key": "second-key", "base_url": "https://two.example/v1"})
+                with self.assertRaisesRegex(ValueError, "connection_changed"):
+                    session.credential()
+
     def test_a_provider_from_models_json_still_answers_with_the_key_saved_in_the_app(self):
         entry = {"name": "My relay", "baseUrl": "http://127.0.0.1:8000/v1", "api": "openai-completions",
                  "apiKey": "file-key", "models": [{"id": "fixture"}]}

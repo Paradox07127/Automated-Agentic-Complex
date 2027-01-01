@@ -50,7 +50,11 @@ def _pi_session(integration, config, common, definitions):
     credential = None
     if connection["auth_source"] not in ("none", "user_config"):
         # Read again for every query: a ChatGPT token expires while the pi session lives on.
-        credential = lambda: integration._credential(config)
+        def credential():
+            key, now = integration._credential(config), integration._pi_connection(config)  # in this order: a save changes both
+            if (now["provider"], now.get("base_url")) != (connection["provider"], connection.get("base_url")):
+                raise ValueError("connection_changed")
+            return key
         common["api_key"] = integration._credential(config, refresh=False)
     if common["native_tools"]:
         common["user_agent_dir"] = str(pi_config.user_agent_dir())
