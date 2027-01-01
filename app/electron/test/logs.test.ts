@@ -80,6 +80,22 @@ test('a renderer line that starts with a bracket after its time is an entry of i
     [['done error=none', [], 'info'], ['[gpu] device failed', ['  its detail'], 'err']]);
 });
 
+test('a line that names its Python level has that level, whatever its words say', () => {
+  const lines = [['INFO agentd: error counters cleared', 'info'], ['WARNING sessions.own: start failed, trying again', 'warn'], ['CRITICAL agentd: no room', 'err'],
+    ['DEBUG agentd: failed=3', 'dbg'], ['ERROR agentd: no answer', 'err'], ['listening failed', 'err'], ['last_error=none in 3 ms', 'info']] as const;
+  writeFileSync(join(dir, 'logs', 'agentd.log'), lines.map(([text]) => `2026-11-22T00:00:00.000Z pid=7 ${text}\n`).join(''));
+  assert.deepEqual(read({ sources: ['agentd'] }).lines.map((l) => [l.text, l.level]), lines);
+});
+
+test('a traceback holds the line of its exception, whatever the exception is called', () => {
+  for (const end of ["Exception: fail", 'KeyboardInterrupt', 'subprocess.TimeoutExpired: Command timed out', 'sqlite3.OperationalError: locked']) {
+    writeFileSync(join(dir, 'logs', 'agentd.log'), ['Traceback (most recent call last):', '  File "a.py", line 1', end, 'INFO agentd: up']
+      .map((l) => `2026-11-22T00:00:00.000Z pid=7 ${l}\n`).join(''));
+    assert.deepEqual(read({ sources: ['agentd'] }).lines.map((l) => [l.text, l.more, l.level]),
+      [['Traceback (most recent call last):', ['  File "a.py", line 1', end], 'err'], ['INFO agentd: up', [], 'info']]);
+  }
+});
+
 test('a normal refusal in the shell\'s log is a warning; a process that ended with an error or a failure is an error', () => {
   writeFileSync(join(dir, 'logs', 'companion.log'), ['QUICKINPUT web say attach refused(paused)', 'exit child=agentd status=1', 'exit child=agentd status=0',
     'host link: denied, failed', 'settings_save error=none', 'ended failed=none seconds=4', 'failed=none error=timeout',

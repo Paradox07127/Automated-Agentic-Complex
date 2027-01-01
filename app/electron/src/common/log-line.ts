@@ -31,22 +31,20 @@ export interface RawLine { off: number; text: string }
 const ISO = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})) (?:pid=\d+ )?(.*)$/;
 // NSLog: local time, then `Process[pid:tid] `.
 const NSLOG = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})\.(\d{3}) \S+\[\d+:[0-9a-fx]+\] (.*)$/;
-const EXCEPTION = /^[A-Za-z_][\w.]*(Error|Exception|Interrupt|Exit)\b/;
+/** The line of a traceback's exception: its class, then its message if it has one. */
+const EXCEPTION = /^[A-Za-z_][\w.]*(?::|$)/;
 const TURN = /\b(?:turn_id|trace_id)=([\w-]+)/;
 // Successful operations can report an explicit empty failure field. Ignore only that field
 // for classification: a different operation on the same line may still have failed.
 const NO_ERROR = /\b(?:error|failed)=none(?=\s|$)/gi;
 
-/** agentd.log is agentd's stdout and stderr: Python tracebacks and their exception lines, each perhaps prefixed with
- *  `<ISO time> pid=<n> `. */
-function isAgentdError(line: string): boolean {
-  const bare = line.replace(/^\S+ pid=\d+ /, '');
-  return bare.startsWith('Traceback') || /^[A-Za-z_][\w.]*(Error|Exception)\b/.test(bare);
-}
+/** The levels of Python's logging, which begin agentd's own lines. */
+const PYTHON_LEVELS: Record<string, LogLevel> = { DEBUG: 'dbg', INFO: 'info', WARNING: 'warn', ERROR: 'err', CRITICAL: 'err' };
 
 function childLevel(text: string): LogLevel {
-  if (/^DEBUG\b/.test(text)) return 'dbg';
-  if (isAgentdError(text) || /\b(failed|error)\b/i.test(text)) return 'err';
+  const named = PYTHON_LEVELS[/^[A-Z]+\b/.exec(text)?.[0] ?? ''];
+  if (named) return named;
+  if (/^(Traceback|[\w.]*(Error|Exception))\b/.test(text) || /\b(failed|error)\b/i.test(text)) return 'err';
   if (/\bwarn(ing)?\b|\bretry|timed out|backoff/i.test(text)) return 'warn';
   return 'info';
 }
