@@ -250,7 +250,7 @@ class PlaylistHost {
   get waits(): boolean { return this.cut !== null && !this.cut.sent; }
   get started(): number { return this.starts; }
   under(start: number): boolean { return this.starts === start; }
-  get counting(): boolean { return this.counted !== null; }
+  get counting(): { id: string; at: number } | null { return this.counted && { id: this.counted.id, at: this.counted.at }; }
 
   /** Counts `id` in and starts the queue with it, as the queue and the library are by then. What comes of it shows in the state. */
   async countIn(character: string, id: string, seconds: number, resume: boolean): Promise<void> {
@@ -316,12 +316,11 @@ class PlaylistHost {
   }
 
   /** `state`, by what the file last held where it cannot be read. */
-  private seen(): DancesState { return this.state(savedDances(configStore.peek(this.ctx.config.path) ?? {})); }
+  seen(): DancesState { return this.state(savedDances(configStore.peek(this.ctx.config.path) ?? {})); }
 
   tell(): void { this.events.send(this.seen()); }
 
   change(change: DancesChange): DancesState {
-    if (change.op === 'left') this.player.left = change.count;
     let saved: SavedDances, before: string[], queueChanged = false;
     configStore.update(this.ctx.config.path, (config) => {
       const { shelf, played } = savedDances(config);
@@ -333,6 +332,7 @@ class PlaylistHost {
       const { queue: items, from, loop, speed, countIn, favorites, lists, looks, views } = result;
       return { ...config, motion_playlist: { items, from, loop, speed, count_in: countIn }, dance_lists: { favorites, lists, played, looks, views } };
     });
+    if (change.op === 'left') this.player.left = change.count;
     if (change.op === 'speed') this.player.setSpeed(change.speed);
     if (change.op === 'look') this.ctx.danceLookChanged?.();
     if (change.op === 'view') this.viewChanged(change.id).catch((e: unknown) => this.ctx.log(`dances: the view of ${change.id} not changed: ${errorText(e)}`));
@@ -360,10 +360,23 @@ class PlaylistHost {
     if (!dance?.hasCamera || !dance.useCamera) seeFromKept(this.ctx, id);
   }
 
+  /** What she can play of the library, for a start: read again when it changed meanwhile. */
   async songs(character: string): Promise<Songs> {
+    const { library } = this, songs = await this.readSongs(character);
+    return library === this.library ? songs : this.songs(character);
+  }
+
+  async readSongs(character: string): Promise<Songs> {
     const { entries } = await this.ctx.dances!.list() as { entries: { id: string; trim: [number, number] | null; failed: Record<string, string> }[] };
     const body = this.ctx.avatar.dressed(character);
     return new Map(entries.filter((e) => e.failed[body] === undefined).map((e) => [e.id, trimOf(e.trim)]));
+  }
+
+  /** Also gives up a start that still loads the library. */
+  skip(by: -1 | 1): boolean {
+    const sent = this.player.skip(by);
+    if (sent) this.begin();
+    return sent;
   }
 
   /** The stage's play is being stopped, unless a newer one waits, which a stop gives up instead. */
@@ -405,9 +418,9 @@ export async function danceLibraryChanged(ctx: OpsContext): Promise<void> {
   host?.libraryChanged();
   if (!host || host.player.current === null || character === null) return;
   const ticket = host.started, read = ++host.reads;
-  const songs = await host.songs(character);
+  const songs = await host.readSongs(character);
   if (!host.under(ticket) || read !== host.reads || host.player.current === null) return;
-  host.player.edit(host.state(), undefined, songs);
+  host.player.edit(host.seen(), undefined, songs);
   host.tell();
 }
 
@@ -415,16 +428,13 @@ export async function danceLibraryChanged(ctx: OpsContext): Promise<void> {
 export const playlistSides = (ctx: OpsContext): DancesState['sides'] => playlistOf(ctx).player.sides;
 
 /** The dance counted in on the desktop, and when it begins. */
-export function countedIn(ctx: OpsContext): { id: string; at: number } | null {
-  const { startsAt, coming } = playlistOf(ctx).state();
-  return startsAt === null ? null : { id: coming!, at: startsAt };
-}
+export const countedIn = (ctx: OpsContext): { id: string; at: number } | null => playlistOf(ctx).counting;
 
 /** A stop while the queue's next dance is still being made ends the queue and the dance on stage: true then. */
 export function stopMaking(ctx: OpsContext): boolean {
   const host = playlistHosts.get(ctx.avatar);
   if (!host) return false;
-  const waited = host.counting || host.waits;
+  const waited = host.counting !== null || host.waits;
   host.begin();
   if (waited) return true;
   if (host.player.current === null || host.player.now !== null) {
@@ -466,9 +476,12 @@ async function playDances(ctx: OpsContext, o: DancesPlay): Promise<DancesPlayRes
 }
 
 async function openShow(ctx: OpsContext, host: PlaylistHost, ticket: number, o: DancesPlay): Promise<DancesPlayResult> {
-  if ('ids' in o && o.ids) host.change({ op: 'restore', shelf: { queue: o.ids, from: o.from ?? null } });
+  const replace = () => { if ('ids' in o && o.ids) host.change({ op: 'restore', shelf: { queue: o.ids, from: o.from ?? null } }); };
   const character = ctx.avatar.currentCharacter, notStarted = { ok: false, reason: 'not_started' } as const;
-  if (character === null || ctx.avatar.hello === null || !ctx.dances) return notStarted;
+  if (character === null || ctx.avatar.hello === null || !ctx.dances) {
+    replace();
+    return notStarted;
+  }
   let songs: Songs;
   try {
     songs = await host.songs(character);
@@ -479,6 +492,8 @@ async function openShow(ctx: OpsContext, host: PlaylistHost, ticket: number, o: 
   }
   host.follow();
   if (!host.under(ticket)) return notStarted;
+  // Before this, the dance on stage could go on into the new queue.
+  replace();
   const state = host.state(), resume = 'resume' in o;
   const start = resume ? state.resume : o.start;
   if (start === null) return { ok: false, reason: 'empty' };
@@ -499,7 +514,7 @@ export async function danceKey(ctx: OpsContext, what: 'toggle' | 'next' | 'previ
   needDance(ctx);
   const on = ctx.avatar.actionProgress;
   if (what === 'stop') return endDances(ctx);
-  if (what !== 'toggle') return void playlistOf(ctx).player.skip(what === 'next' ? 1 : -1);
+  if (what !== 'toggle') return void playlistOf(ctx).skip(what === 'next' ? 1 : -1);
   if (on && isDance(on.id)) return void await ctx.avatar.controlAction({ op: on.paused ? 'resume' : 'pause' });
   const host = playlistOf(ctx);
   if (host.counting || host.waits || host.player.current !== null || ctx.avatar.livePlays.some((p) => isDance(p.id))) return;
@@ -658,8 +673,8 @@ export function avatarOps(ctx: OpsContext): PageOps {
     'avatar.controlAction': ([value]) => {
       const control = stageControlArg(value);
       return bridged(async () => {
-        await link.controlAction(control);
-        if (control.op === 'seek') playlistHosts.get(link)?.player.sought();
+        const done = link.controlAction(control);
+        await (control.op === 'seek' ? playlistHosts.get(link)?.player.seek(done) ?? done : done);
         return null;
       });
     },
@@ -719,6 +734,7 @@ export function avatarOps(ctx: OpsContext): PageOps {
       const expected = characterArg(of);
       if (!isKey(start)) throw new BridgeFailure('invalid_args', 'start: a chain key of 1–128 bytes');
       const character = sameCharacter(expected, characterOrFail());
+      playlistHosts.get(link)?.begin();
       // motion_import/generated.py names the clip of the action `generated_…` `imported_generated_…`.
       if (start.startsWith('imported_') && await walked(start.slice('imported_'.length))) return null;
       await link.linked().catch(() => { throw new BridgeFailure('failed', i18n.t('appMain:shared.disconnected')); });
@@ -753,7 +769,7 @@ export function avatarOps(ctx: OpsContext): PageOps {
     'dances.skip': ([by]) => {
       if (by !== 1 && by !== -1) throw new BridgeFailure('invalid_args', '1 or -1');
       needDance(ctx);
-      return playlistOf(ctx).player.skip(by);
+      return playlistOf(ctx).skip(by);
     },
     'avatar.onStats': watch('avatar.onStats', statsSource),
   };

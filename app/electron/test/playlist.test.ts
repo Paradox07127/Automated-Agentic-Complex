@@ -53,12 +53,16 @@ function show(list: Saved) {
   const page = new PageSession((_, stream, _kind, e) => { if (stream === 'dances.onChange') states.push(JSON.parse(e!.data)); });
   const surfaces = { main: registry(ctx), stack: registry({ ...ctx, surface: 'stack' }) };
   const call = async (op: string, arg?: unknown, on: 'main' | 'stack' = 'main') => {
-    const args = op === 'avatar.playAction' ? [arg, 1] : arg === undefined ? [] : [arg];
+    return ask(op, op === 'avatar.playAction' ? [arg, 1] : arg === undefined ? [] : [arg], on);
+  };
+  const ask = async (op: string, args: unknown[], on: 'main' | 'stack' = 'main') => {
     const r = await handle(on, { mainFrame: true, origin: ORIGIN }, { op, args }, surfaces[on], page);
     return r.ok ? r.value : r.error;
   };
   return {
-    played, made, save, call, link, bars, states, stops, speeds, loops, from, held, controls, solo, dances, path: ctx.config.path,
+    played, made, save, call, link, bars, states, stops, speeds, loops, from, held, controls, solo, dances, agentd: ctx.agentd, path: ctx.config.path,
+    op: (op: string, ...args: unknown[]) => ask(op, args),
+    counted: () => countedIn(ctx),
     looked: () => looked,
     sides: () => playlistSides(ctx),
     changed: () => danceLibraryChanged(ctx),
@@ -1088,4 +1092,87 @@ test('the play key leaves a dance counted in, made or just sent alone, from the 
   s.link.livePlays = [];
   await s.toggle();
   assert.equal((await s.get()).coming, 'mmd_b');
+});
+
+test('a queue in the place of the one that plays comes with its first dance: the one on stage that ends first, or a library that cannot be read, keeps the old one', async () => {
+  const s = show({}), list = s.dances.list;
+  await s.call('dances.play');
+  s.hears('started');
+  const pending = Promise.withResolvers<Awaited<ReturnType<typeof list>>>();
+  s.dances.list = () => pending.promise;
+  const other = s.call('dances.play', { ids: ['mmd_d', 'mmd_e'], from: 'favorites', start: 'mmd_e' });
+  s.hears('completed');
+  assert.deepEqual(s.played, ['mmd_a', 'mmd_b']);
+  pending.resolve(await list());
+  assert.deepEqual(await other, { ok: true });
+  assert.deepEqual([s.played.at(-1), (await s.get()).queue], ['mmd_e', ['mmd_d', 'mmd_e']]);
+  s.hears('started');
+  s.dances.list = async () => { throw new Error('unreadable'); };
+  assert.deepEqual(await s.call('dances.play', { ids: ['mmd_a'], from: null }), { ok: false, reason: 'not_started' });
+  assert.deepEqual((await s.get()).queue, ['mmd_d', 'mmd_e']);
+});
+
+test('a skip or another action while the library loads for a start stays', async () => {
+  for (const [op, args, want] of [['dances.skip', [1], ['mmd_a', 'mmd_b']], ['avatar.playChain', ['si', 'chain'], ['mmd_a']],
+    // agentd walks her through this one.
+    ['avatar.playChain', ['si', 'imported_generated_w'], ['mmd_a']]] as const) {
+    const s = show({}), list = s.dances.list;
+    await s.call('dances.play');
+    s.hears('started');
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof list>>>();
+    s.dances.list = () => pending.promise;
+    Object.assign(s.link, { linked: async () => {}, hello: { capabilities: ['actions'] }, playChain: () => false });
+    s.agentd.json = async () => ({ status: 200, body: { motions: [{ id: 'w', travels: true, action: 'generated_w' }], accepted: true } });
+    const start = s.call('dances.play', { start: 'mmd_d' });
+    await s.op(op, ...args);
+    pending.resolve(await list());
+    assert.deepEqual(await start, { ok: false, reason: 'not_started' }, `${op} ${args}`);
+    assert.deepEqual(s.played, want, `${op} ${args}`);
+  }
+});
+
+test('a start reads the library again when a dance was removed while it loaded', async () => {
+  const s = show({}), list = s.dances.list, reads: (() => void)[] = [];
+  const have = async (ids: string[]) => ({ entries: ids.map((id) => ({ id, failed: {} })) });
+  s.dances.list = () => new Promise((done) => { reads.push(() => done(have(IDS))); });
+  const start = s.call('dances.play');
+  s.dances.list = () => have(['mmd_b']);
+  await s.changed();
+  reads[0]!();
+  assert.deepEqual(await start, { ok: true });
+  assert.deepEqual(s.played, ['mmd_b']);
+  s.dances.list = list;
+});
+
+test('a seek back from the end is no end of a dance, when her progress comes before or with its answer', async () => {
+  const s = show({ loop: 'one' });
+  await s.call('dances.change', { op: 'left', count: 1 });
+  await s.call('dances.play');
+  s.hears('started');
+  s.progress(9.8);
+  const { promise, resolve } = Promise.withResolvers<void>();
+  s.link.controlAction = () => promise;
+  const sought = s.call('avatar.controlAction', { op: 'seek', at: 0.2 });
+  s.progress(0.2);
+  s.progress(9.8);
+  resolve();
+  s.progress(0.2);
+  await sought;
+  s.progress(0.4);
+  assert.deepEqual([s.stops, (await s.get()).now], [[], 'mmd_a']);
+  s.progress(9.8);
+  s.link.controlAction = async () => { throw new Error('busy'); };
+  await s.call('avatar.controlAction', { op: 'seek', at: 5 });
+  s.progress(0.1);
+  assert.deepEqual(s.stops, ['play-1'], 'after a seek she refused, the end of the pass still counts');
+});
+
+test('a limit that could not be saved with the lists counts no dance, and the strip still hears that none is counted in', async () => {
+  const s = show({});
+  await s.call('dances.play');
+  writeFileSync(s.path, '{');
+  await s.call('dances.change', { op: 'left', count: 1 });
+  assert.equal(s.counted(), null);
+  s.hears('completed');
+  assert.deepEqual(s.played, ['mmd_a', 'mmd_b']);
 });

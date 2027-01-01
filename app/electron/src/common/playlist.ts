@@ -62,6 +62,8 @@ export class PlaylistPlayer {
   private gap = 0;
   private danced = new Set<string>();
   private shuffled: string | null = null;
+  /** Seeks she has yet to answer. */
+  private seeking = 0;
   /** Dances put next, the latest first, where the order of the queue does not say what comes next. */
   private priority: string[] = [];
   /** `DancesState.left` and `refused`. */
@@ -171,7 +173,7 @@ export class PlaylistPlayer {
     const p = this.play;
     if (!p?.repeating || p.playId !== playId) return;
     const { from, to } = p.trim ?? { from: 0, to: duration };
-    const wrapped = time < from + WRAP_S && p.time > to - WRAP_S && time < p.time;
+    const wrapped = this.seeking === 0 && time < from + WRAP_S && p.time > to - WRAP_S && time < p.time;
     p.time = time;
     if (!wrapped) return;
     const last = this.left === 1;
@@ -181,6 +183,17 @@ export class PlaylistPlayer {
   }
 
   sought(): void { if (this.play) this.play.time = 0; }
+
+  /** Until `done`, her answer to a seek, her progress can be of either side of it. */
+  async seek(done: Promise<void>): Promise<void> {
+    this.seeking += 1;
+    try {
+      await done;
+      this.sought();
+    } finally {
+      this.seeking -= 1;
+    }
+  }
 
   received({ play_id, phase, reason }: ActionPlayed): void {
     const p = this.play;
