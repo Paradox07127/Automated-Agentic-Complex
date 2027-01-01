@@ -88,6 +88,19 @@ class WorkToolTests(unittest.TestCase):
     def start(self, said='修一下这个项目的断线问题', **args):
         return self.tool('work_start', said, **{'title': '修断线', 'instruction': '修复断线，运行测试并汇报结果', **args})
 
+    def test_a_turn_stopped_while_the_folder_is_looked_for_hands_nothing_over(self):
+        turn = OrchestrationTurn(self.controller, '修一下', self.controller.settings.snapshot(), self.server.character, None, 'chat-run')
+        runs = [True]
+        turn.open(lambda: runs[0])
+
+        def found(part, value):
+            runs[0] = False
+            return {'cwd': str(self.project), 'matched': 'project'}
+        with patch('character_agent.services.work.WorkTurn._folder', found):
+            self.assertEqual(turn.call('work_start', {'title': '修断线', 'instruction': '修复断线', 'engine': 'codex', 'folder': 'Endfield'}),
+                             {'error': {'code': 'run_cancelled'}})
+        self.assertEqual((self.controller.jobs.store.list(limit=None), self.server.broker.pending()), ([], []))
+
     def manage(self, action, said='', **args):
         return self.tool('work_manage', said, action=action, **args)
 

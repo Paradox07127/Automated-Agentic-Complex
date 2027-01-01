@@ -131,6 +131,7 @@ class WorkTurn:
             mode = granted and granted['mode']
             if writes and mode == 'read_only': mode = None
             mask = server.egress.without_keys
+            if not self.current(): raise ValueError('run_cancelled')  # the folder took its time to find
             job = c.job_runner.hand_over(
                 mask(args['title']), engine=engine, folder=found['cwd'], instruction=mask(args['instruction']), user_request=self.text,
                 mode=mode, changes_files=writes, cwd_from={'source': 'agent', 'project': args.get('folder'), 'matched': found['matched']},

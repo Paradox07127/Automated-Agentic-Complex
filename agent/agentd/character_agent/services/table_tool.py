@@ -35,9 +35,11 @@ class CardTableTurn:
             dealt = {**(getattr(self.server, 'card_dealt', None) or {'game': GAMES[0], 'level': 'easy', 'players': 2}),
                      **{key: args[key] for key in ('game', 'level', 'players') if key in args}}
             return {'dealt': dealt} if play.begin(self.server, **dealt) else self._refused('character_hidden')
-        if self.server.card_table is None or self.server.card_table.game is None:
+        table = self.server.card_table
+        game = table and table.game  # the one they get up from: the user may begin another meanwhile
+        if game is None:
             return self._refused('no_game')
-        play.leave_table(self.server, 'leave')
+        play.leave_table(self.server, 'leave', game)
         return {'left': True}
 
     @staticmethod

@@ -4,6 +4,7 @@ import datetime
 from dataclasses import replace
 import json
 from pathlib import Path
+import sqlite3
 import sys
 import threading
 from types import SimpleNamespace as NS
@@ -463,6 +464,20 @@ class WorkLogL3Test(worklog_case.WorkLogCase):
         self.assertEqual(self.service.request("day", DAY)["state"], "running")  # the user's own try is not counted out
         self.assertTrue(wait_for(lambda: self.reports() == [("daily", DAY, "交了周报")]))
         self.assertEqual(self.service.reports()[1], [])
+
+    def test_a_report_that_cannot_be_stored_ends_as_failed_and_is_not_asked_for_every_second(self):
+        self.seen(T0, "写周报")
+        self.now = T0 + 24 * HOUR
+        self.service.deep = Client([reply("交了周报")] * 9)
+        with patch.object(self.log, "put_day", side_effect=sqlite3.OperationalError("database or disk is full")):
+            with self.assertRaises(sqlite3.OperationalError):
+                self.service.tick(self.now)
+            self.service.tick(self.now + 1)
+        self.assertEqual((len(self.service.deep.calls), self.told[-1][1]["state"]), (1, "failed"))
+        self.assertEqual([attempt["state"] for attempt in self.service.reports()[1]], ["failed"])
+        self.now += 10 * MIN
+        self.service.tick(self.now)
+        self.assertEqual(self.reports(), [("daily", DAY, "交了周报")])
 
     def test_a_report_with_a_longer_headline_than_asked_for_is_kept(self):
         self.seen(T0, "写周报")

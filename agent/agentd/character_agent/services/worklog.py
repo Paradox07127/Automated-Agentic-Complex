@@ -210,7 +210,8 @@ class WorkLogService:
             # After a restart: text past the coding log's TEXT_KEEP_S is blank, so a new digest would differ.
             stored = next((row for row in self.log.sessions_on(datetime.date.fromtimestamp(segment["start"]).isoformat())
                            if (row["kind"], row["session_key"], row["start"]) == key), None)
-            held = (stored["sources_sha256"], stored) if stored is not None else None
+            if stored is not None:
+                held = self.held[key] = (stored["sources_sha256"], stored)
         before = held[1] if held is not None and held[0] == sources else None
         if before is not None and not (before["state"] == "pending" or before["state"] == "failed"
                                        and before["attempts"] < ATTEMPTS and now - before["updated_at"] >= RETRY):
@@ -467,6 +468,10 @@ class WorkLogService:
                        "sources": list(dict.fromkeys(sources + built["sources"])), "requires": built["requires"]}
                 if self.log.put_day(period, date, row, model=model, generation=generation) is None:
                     code = "semantic_cancelled"
+        except Exception:
+            self.writing = None
+            self._settle(period, date, partial, "internal_error", automatic)
+            raise
         finally:
             self.writing = None
         if generation != self.log.generation:

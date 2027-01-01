@@ -190,8 +190,8 @@ class ResetLocalDataTest(unittest.TestCase):
         db.close()
         settings = RuntimeSettings(self.state, lambda *_: None)
         settings.save({**settings.kept(), "scope_id": "s"})
-        with patch("character_agent.services.settings.atomic_write_json", side_effect=OSError), self.assertRaises(OSError):
-            lifecycle.reset_local_data(self.state)
+        with patch("character_agent.services.settings.atomic_write_json", side_effect=OSError):
+            self.assertEqual(lifecycle.reset_local_data(self.state)[0], 500)
         self.assertEqual(self.count("agentd.sqlite", "timed"), 0)
 
     def test_settings_that_cannot_be_read_for_a_moment_are_told_and_left_as_they_are(self):

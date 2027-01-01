@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import support
 from api import play as play_api
+from character_agent.services.table_tool import CardTableTurn
 from daemon.agentd_server import AgentdServer
 from infra import plugins
 from play import blackjack as bj
@@ -55,6 +56,22 @@ class PlayRoutesTest(unittest.TestCase):
         timer.fn(*timer.args)
         self.assertEqual(left, [(200, {"game": None})])
         self.assertEqual(self.feed(), [("start", True), ("turn", True), ("act", True), ("leave", False)])
+
+    def test_her_leave_ends_the_game_it_was_said_at_and_not_one_dealt_meanwhile(self):
+        support.enable_plugins(self, "card_game")
+        start(self.server)
+        turn = CardTableTurn(SimpleNamespace(server=self.server))
+        turn.open(lambda: True)
+        leave = play_api.leave_table
+
+        def late(server, *args):  # the user deals again as she gets up
+            self.call("POST", "/play/landlord/start", {"level": "easy"})
+            return leave(server, *args)
+        with patch.object(play_api, "leave_table", late):
+            self.assertEqual(turn.call("card_table", {"action": "leave"}), {"left": True})
+        self.assertIsInstance(self.server.card_table.game, Landlord)
+        turn.call("card_table", {"action": "leave"})
+        self.assertIsNone(self.server.card_table.game)
 
     def test_nothing_is_drawn_while_the_opening_shows_the_decks(self):
         support.enable_plugins(self, "card_game")

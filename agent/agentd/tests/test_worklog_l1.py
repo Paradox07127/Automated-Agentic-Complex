@@ -3,6 +3,7 @@ import datetime
 from pathlib import Path
 import sys
 from types import SimpleNamespace
+from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from observation.blacklist import Blacklist
 import worklog_case
@@ -133,6 +134,8 @@ class WorkLogL1Test(worklog_case.WorkLogCase):
         self.service.tick(self.now)
         self.assertEqual(self.service.client.calls, [])
         self.assertEqual(self.rows(), before)
+        with patch.object(self.service.log, "sessions_on", side_effect=AssertionError("read again")):
+            self.service._sessions_tick(self.now + 1)
 
     def test_a_new_segment_whose_project_or_folder_the_lists_hide_is_never_sent_to_the_model(self):
         lists = Blacklist(Path(self.tmp.name) / "blacklist.json")

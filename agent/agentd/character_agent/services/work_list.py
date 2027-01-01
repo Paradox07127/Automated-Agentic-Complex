@@ -290,13 +290,13 @@ def ended_since(server, at):
     return [{**work, 'kind': row['kind'], 'run_id': row['runs'][-1]} for row, work in zip(ended, _items(server, ended))]
 
 
-def _opening(controller, work, run_id):
+def _opening(controller, work, run_id, started_at):
     """What the run said before its first tool: how it understood the work. None without a tool, as the words are then the result,
     and once the user added words to the run, which may correct it."""
     said = _read(controller.store, "SELECT text FROM character_run_items i WHERE run_id=? AND kind='assistant_text' AND status='completed' AND seq<"
                  "(SELECT MIN(seq) FROM character_run_items WHERE run_id=i.run_id AND kind='tool_call') ORDER BY seq", run_id)
     if _read(controller.server.memory, "SELECT 1 FROM personal_jobs,json_each(payload,'$.added') WHERE job_id=? AND json_extract(value,'$.at')>=?",
-             work['id'], controller.store.get(run_id)['started_at']): return None
+             work['id'], started_at): return None
     return '\n\n'.join(filter(None, (unmarked(text) for text, in said))) or None
 
 
@@ -304,13 +304,13 @@ def steps(controller, work):
     """What the page of a piece shows beyond its row; none of the plan or failure of a run whose words were taken back."""
     store = controller.store
     if work['kind'] in ('question', 'session'): return {'run_ids': work['runs'], 'opening': None, 'steps': [], 'failed': None}
-    runs = _read(store, 'SELECT run_id,state,result FROM character_runs WHERE run_id' + AMONG + ' ORDER BY rowid DESC', work['attempts'])
+    runs = _read(store, 'SELECT run_id,state,result,started_at FROM character_runs WHERE run_id' + AMONG + ' ORDER BY rowid DESC', work['attempts'])
     plan, opening, failed = [], None, None
     if runs and not store.continues_taken_back(runs[0]['run_id']):
         plan = _read(store, 'SELECT steps FROM character_run_items JOIN character_runs USING(run_id) WHERE run_id' + AMONG +
                      " AND kind='plan' AND steps IS NOT NULL ORDER BY character_runs.rowid DESC,updated_at DESC LIMIT 1", work['attempts'])
         if work['kind'] == 'job' and work['scope_id'] not in _revoked_scopes(controller.server):
-            opening = _opening(controller, work, runs[0]['run_id'])
+            opening = _opening(controller, work, runs[0]['run_id'], runs[0]['started_at'])
         result = json.loads(runs[0]['result'] or 'null')
         if runs[0]['state'] == 'failed' and result: failed = {'error': result.get('error'), 'failure': result.get('failure')}
     if work['kind'] == 'job' and work['state'] == 'failed' and work['run'] is None and work['result'].get('error'):

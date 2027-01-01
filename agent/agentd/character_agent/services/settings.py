@@ -72,7 +72,7 @@ def renewed(engine):
 
 def forget_scope(state_dir):
     """Takes the default folder out of the file and changes nothing else in it, engines of an older version included. False
-    when the file cannot be read now and may name one."""
+    when it may still name one: the file cannot be read or written now."""
     path = character_runtime(state_dir)
     try:
         data = read_json(path, {})
@@ -81,7 +81,10 @@ def forget_scope(state_dir):
     except ValueError:  # damaged: no start takes a folder from it
         return True
     if isinstance(data, dict) and data.get("scope_id"):
-        atomic_write_json(path, {**data, "scope_id": None}, ensure_ascii=False)
+        try:
+            atomic_write_json(path, {**data, "scope_id": None}, ensure_ascii=False)
+        except OSError:
+            return False
     return True
 
 

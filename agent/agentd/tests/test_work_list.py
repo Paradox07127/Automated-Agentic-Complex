@@ -332,6 +332,8 @@ class WorkItemTest(WorkListCase):
         opening = lambda: self.call('GET', f"/work/{job['job_id']}/steps", reply='work-steps.json')['opening']  # noqa: E731
         until(self, opening, HANG)
         self.assertEqual(opening(), '按本周日报写一段话，我猜是给组长看的。')
+        with patch.object(self.controller.store, 'get', return_value=None):
+            self.assertEqual(opening(), '按本周日报写一段话，我猜是给组长看的。', 'its run was deleted as the page was made')
         [scope] = self.server.memory.db.execute("SELECT json_extract(payload,'$.scope_id') FROM personal_jobs").fetchone()
         with patch('character_agent.services.work_list._revoked_scopes', return_value={scope}):
             self.assertIsNone(opening(), 'in a folder taken back')
