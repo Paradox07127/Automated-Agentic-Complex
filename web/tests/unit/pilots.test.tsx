@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
@@ -123,6 +123,7 @@ it('a read from before a removal does not bring the bot back', async () => {
 
 it('while she is hidden reads the bots once for editing and lets none of them drive', async () => {
   const { reads, hide } = await open({ hidden: true });
+  await act(async () => void fireEvent(window, new Event('visibilitychange')));
   const drive = screen.getAllByRole<HTMLButtonElement>('button', { name: '让它来' });
   expect(drive.map((b) => b.disabled || b.getAttribute('aria-disabled') === 'true')).toEqual([true, true]);
   vi.useFakeTimers();
@@ -132,6 +133,20 @@ it('while she is hidden reads the bots once for editing and lets none of them dr
   await hide(false);
   await waitFor(() => expect(reads()).toBe(2));
   expect(drive.map((b) => b.disabled || b.getAttribute('aria-disabled') === 'true')).toEqual([false, false]);
+});
+
+it('a page opened while she is hidden shows the program allowed since the last read', async () => {
+  let allowed: string[] = [];
+  const Page = () => {
+    const [on, setOn] = useState(true);
+    return <><button type="button" onClick={() => setOn(!on)}>turn the page</button>{on && <PilotRows />}</>;
+  };
+  const { hide } = await open({ page: <Page />, pilots: () => ({ ...of(ONE), allowed }) });
+  await click('button', 'turn the page');
+  allowed = ['my-agent'];
+  await hide(true);
+  await click('button', 'turn the page');
+  await screen.findByText('my-agent');
 });
 
 it.each([null, '请先切换到她'])('a topic of an Operator who is not on the desktop neither says a program answers there nor moves it (%s)', async (elsewhere) => {

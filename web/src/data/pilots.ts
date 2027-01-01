@@ -8,13 +8,13 @@ import { useRuntimeSnapshot } from './runtimeSnapshot';
 const POLL_MS = 2000;
 const KEY = ['pilots'];
 
-/** Who drives her and who may. Read while `on` and 外部智能体接入 is on. `hidden`: nobody can drive her, so the bots are read once, to edit them. */
+/** Who drives her and who may. Read while `on` and 外部智能体接入 is on. `hidden`: nobody can drive her, so a page reads the bots once, to edit them. */
 export function usePilots(on = true) {
   const qc = useQueryClient();
   const enabled = usePlugins().external_access && on;
   const hidden = useRuntimeSnapshot()?.visibility.hidden === true;
   const query = useQuery({
-    queryKey: KEY, queryFn: readPilots, refetchInterval: hidden ? false : POLL_MS, enabled: (q) => enabled && !(hidden && q.state.data !== undefined),
+    queryKey: KEY, queryFn: readPilots, enabled, refetchInterval: hidden ? false : POLL_MS, refetchOnWindowFocus: !hidden,
   });
   const put = async (now: PilotsResponse) => {
     // A read on its way holds the list from before `now`.
