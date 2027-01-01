@@ -72,20 +72,23 @@ def form(fields, clip=None):
 
 
 def read_clip(clip):
-    """(wave parameters, samples, RMS of its speech) of the 16-bit WAV bytes clip."""
+    """(wave parameters, samples, RMS of its speech) of the 16-bit WAV bytes clip; wave.Error for one shorter than 10 ms."""
     import numpy as np  # not at module level: it slows agentd's start
     with wave.open(io.BytesIO(clip)) as wav:
         if wav.getsampwidth() != 2:
             raise wave.Error("not 16-bit")
-        params, pcm = wav.getparams(), np.frombuffer(wav.readframes(wav.getnframes()), "<i2").astype(float)
+        params, data = wav.getparams(), wav.readframes(wav.getnframes())
+    pcm = np.frombuffer(data[:len(data) // 2 * 2], "<i2").astype(float)  # a file cut off may end in half a sample
     frame = params.framerate * params.nchannels // 100
+    if not 0 < frame <= len(pcm):
+        raise wave.Error("no sound")
     power = np.mean(pcm[:len(pcm) // frame * frame].reshape(-1, frame) ** 2, axis=1)
     return params, pcm, np.sqrt(np.mean(power[power >= np.percentile(power, 95) / 100]))  # frames within 20 dB
 
 
 def as_loud(clip):
     """The 16-bit WAV bytes clip with its speech at REFERENCE_DB, short of clipping: the model speaks as loud as its
-    reference. Without speech, or in another format, clip as it is."""
+    reference. Without speech, or in another format, clip as it is: the server tells what it cannot use."""
     try:
         params, pcm, level = read_clip(clip)
     except (wave.Error, EOFError):

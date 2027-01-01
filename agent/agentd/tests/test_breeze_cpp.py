@@ -423,6 +423,24 @@ class BreezeEngineTest(unittest.TestCase):
             wav.writeframes(bytes(48000))
         self.assertEqual(as_loud(out.getvalue()), out.getvalue())
 
+    def test_a_clip_that_holds_no_sound_or_is_cut_off_still_reaches_the_server(self):
+        def clip(rate, pcm):
+            out = io.BytesIO()
+            with wave.open(out, "wb") as wav:
+                wav.setparams((1, 2, rate, 0, "NONE", ""))
+                wav.writeframes(pcm)
+            return out.getvalue()
+        loud = square(0.5, 8000)
+        for name, wav in (("empty", clip(24000, b"")), ("5 ms", clip(24000, loud[:240])), ("50 Hz", clip(50, loud[:240])),
+                          ("cut off in a sample", clip(24000, loud)[:-1001])):
+            with self.subTest(name):
+                self.clip.write_bytes(wav)
+                server = BreezeServer(self, TOKEN)
+                engine = self.engine(server, self.resolver)
+                engine.processes.wait_free = engine.processes.status
+                engine._prepare(self.request, lambda: False, None)
+                self.assertTrue(self.speak(engine))
+
     def test_a_line_is_brought_slowly_to_one_loudness_without_a_step_or_a_wait(self):
         for peak, end in ((1500, 3), (3000, 2.77), (4125, 0), (9000, -3)):
             pcm = square(4, peak)
