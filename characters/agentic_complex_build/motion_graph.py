@@ -20,7 +20,6 @@ def read(path): return json.loads(path.read_text(encoding='utf-8-sig'))
 
 SCHEMA = 'endfield-motion-graph/v1'
 FILE = 'motion-graph.json'
-MAX_BYTES = 4 << 20  # of the written document
 # Values the native runtime hard-codes, and where.
 BLEND_CURVE = [[8.0, 0.25], [25.0, 0.6], [40.0, 0.9], [55.0, 0.9], [75.0, 1.2]]  # ActorPoseFamilies.blendCurve
 SEAT_BLEND_S = 0.25  # HostSeat blend
@@ -353,17 +352,13 @@ def pack_graph(character, root, links=None, previous=None, frames=None):
     # kinds only where there are several.
     out_edges = [{'from': frm, 'to': to, 'kind': e['kinds'][0], **({'kinds': e['kinds']} if len(e['kinds']) > 1 else {}), 'blend_s': e['blend_s'],
                   'gap': measured_gap(frm, to), 'runtime_gap_cm': r1(runtime_gap(frm, to))} for (frm, to), e in edges.items()]
-    result = dict(
+    return dict(
         schema=SCHEMA, character=character, crossfade_s=crossfade,
         clips=out_clips, edges=out_edges, chains=chains,
         # Aligned key-bone points in cm to 2 decimals: at 1, rounding alone moves a re-measured gap by up to 0.17 cm.
         poses={n: dict(start=[[round(float(x) * 100, 2) for x in p] for p in a[1]], end=[[round(float(x) * 100, 2) for x in p] for p in b[1]])
                for n, (a, b) in pose_ends.items()},
     )
-    size = len(text(result).encode())
-    if size > MAX_BYTES:
-        raise ValueError(f'motion_graph_too_large:{size}')
-    return result
 
 
 def text(document):

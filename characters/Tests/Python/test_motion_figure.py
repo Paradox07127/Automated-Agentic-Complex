@@ -40,6 +40,20 @@ class MotionFigureTests(unittest.TestCase):
         self.assertGreater(max(at[-1] for kind, *at in drawn if kind == 'arm'), head[1])
         self.assertIsNone(rig.telling(['broken']))
 
+    def test_clips_that_cannot_be_read_leave_the_figure_to_the_one_after_them(self):
+        rig = Rig.__new__(Rig)
+        rig.stand, asked = STAND, []
+
+        def sample(name):
+            asked.append(name)
+            if name.startswith('broken'):
+                raise ValueError('unknown_key_payload')
+            return np.repeat(WAVE[None], FRAMES, 0)
+        rig.sample = sample
+        broken, waves = [f'broken{i}' for i in range(motion_figure.CLIPS)], [f'wave{i}' for i in range(motion_figure.CLIPS+1)]
+        self.assertIsNotNone(rig.telling([*broken, *waves]))
+        self.assertEqual(asked, [*broken, *waves[:-1]])
+
     def test_a_motion_whose_clip_is_missing_is_named_in_the_log_and_the_others_have_their_figure(self):
         rig = Rig.__new__(Rig)
         rig.stand = STAND

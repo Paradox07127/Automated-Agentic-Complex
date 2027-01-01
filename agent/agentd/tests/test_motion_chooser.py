@@ -897,6 +897,14 @@ class MotionSettingsTest(unittest.TestCase):
                                         "reactions": reactions}), [])
         self.assertEqual([r["clip"] for r in reactions["click"]], ["brief", "tap"])
 
+    def test_a_chain_the_user_changed_lasts_as_long_as_it_plays(self):
+        add_clips(self.pack, {"sway": (1.0, True, "stand", "stand", {"hold_seconds": 1, "next": "nod"})})
+        edit(self.pack, "animation/pose-families.json", lambda d: d["clips"].update(sway=d["clips"]["nod"]))
+        chooser = MotionChooser(self.pack, links={"shrug": {"next": "sway"}, "sway": {"hold_seconds": 5}})
+        length = chooser.pack.durations["idle_shrug"]
+        self.assertEqual(length, chooser.pack.lengths["shrug"] + 5 + chooser.pack.lengths["nod"])
+        self.assertEqual(length, chooser.action_chain("idle_shrug", length)[1])
+
     def test_a_switched_off_action_s_clips_are_never_chosen(self):
         self.assertIn("nod", self.clips(Show(MotionChooser(self.pack))))
         chooser = MotionChooser(self.pack)

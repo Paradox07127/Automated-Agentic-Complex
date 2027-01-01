@@ -49,10 +49,10 @@ def nearest(end, bases):
     """(family, cm) of one (stance, pose) end against {family: (stance, pose)}; with no base of its stance, the
     nearest base of any stance gives the distance and the family is 'other'."""
     stance, pose = end
-    same = {f: round(gap_cm(pose, b), 1) for f, (s, b) in bases.items() if s == stance}
-    gaps = same or {f: round(gap_cm(pose, b), 1) for f, (_, b) in bases.items()}
+    same = {f: gap_cm(pose, b) for f, (s, b) in bases.items() if s == stance}
+    gaps = same or {f: gap_cm(pose, b) for f, (_, b) in bases.items()}
     family = min(gaps, key=gaps.get)
-    return (family if same and gaps[family] <= MATCH_CM else OTHER), gaps[family]
+    return (family if same and gaps[family] <= MATCH_CM else OTHER), round(gaps[family], 1)
 
 
 def families(rig_document, clips, bases, hub, bridges, references, humanoid=None):

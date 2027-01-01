@@ -259,8 +259,8 @@ class Pack:
                         if r["id"] not in SETTING_ROWS]
         self.missing = {r["id"] for r in self.actions if r.get("unavailable_reason") is not None
                         or not self.rules.keys() >= {*(r.get("clips") or ()), *(r.get("required_clips") or ())}}
-        # The seconds of each action whose chain the user changed: one cycle of each clip.
-        self.durations = {r["id"]: sum(self.lengths[c] for c in chain) for r in self.actions
+        # The seconds of each action whose chain the user changed: one cycle of each clip, or the hold it has.
+        self.durations = {r["id"]: sum(self.goes_on_at(c) or self.lengths[c] for c in chain) for r in self.actions
                           if len(r.get("clips") or ()) == 1 and r["clips"][0] in self.lengths
                           and not self.links.keys().isdisjoint(chain := self.held_chain(r["clips"][0]))}
         graph = graph or table("animation/motion-graph.json")

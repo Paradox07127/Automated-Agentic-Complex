@@ -88,8 +88,8 @@ class Rig:
 
     def telling(self, clips):
         """The pose of clips farthest from standing, one she stays near rather than passes; None when no clip can be read."""
-        best = None
-        for name in clips[:CLIPS]:
+        best, read = None, 0
+        for name in clips:
             try:
                 places = self.sample(name)
             except ValueError:  # a clip of keys that this sampler does not read
@@ -97,6 +97,7 @@ class Rig:
             except FileNotFoundError as error:
                 LOG.warning('no figure from the clip %s: %s', name, error)
                 continue
+            read += 1
             limbs = (places-places[:, [0]]).reshape(FRAMES, -1)
             far = np.linalg.norm(limbs-(self.stand-self.stand[0]).ravel(), axis=1)
             passing = np.linalg.norm(limbs[:, None]-limbs[None], axis=2).mean(1)
@@ -105,6 +106,8 @@ class Rig:
             frame = int(np.argmax(score))
             if best is None or score[frame] > best[0]:
                 best = score[frame], places[frame]
+            if read == CLIPS:
+                break
         return None if best is None else best[1]
 
 
