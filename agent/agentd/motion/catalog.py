@@ -32,6 +32,7 @@ def prompt_key(prompt):
 
 
 def playable(package_root):
+    """[(row, seconds)] of the actions she may name; raises when one of the two lists is there and does not read."""
     animation = package_root / "animation"
     try:
         actions = json.loads((animation / "actions.json").read_text(encoding="utf-8"))["actions"]
@@ -42,7 +43,7 @@ def playable(package_root):
     found = []
     for action in actions:
         # The plain seat is a posture command. Its enter, loop and exit belong to the seat executor.
-        if action.get("unavailable_reason"):
+        if action.get("unavailable_reason") or "id" not in action:
             continue
         if action.get("command") == "seat" and action.get("pose") == "sit" and action.get("duration"):
             found.append(({**action, "gestures": ["sit"]}, action["duration"]))

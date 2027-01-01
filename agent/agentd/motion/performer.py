@@ -240,7 +240,15 @@ class Performer:
             return []
         with self._lock:
             if self._playable[0] != package.key:
-                self._playable = package.key, catalog.playable(package.root)
+                try:
+                    found = catalog.playable(package.root)
+                except OSError as error:  # perhaps in use for a moment: read again at the next ask
+                    LOG.warning("motion list not opened: %s", type(error).__name__)
+                    return []
+                except (ValueError, LookupError, TypeError, AttributeError) as error:
+                    LOG.warning("motion list unreadable: %s", type(error).__name__)
+                    found = []
+                self._playable = package.key, found
             rows, now = self._playable[1], self.durations()
         return [({**row, "name": titles.get(row["id"], row.get("name"))}, now.get(row["id"], length))
                 for row, length in rows if row["id"] not in off]

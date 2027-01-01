@@ -17,6 +17,7 @@ ROWS = [
     {"id": "wave", "name": "Wave", "section": "talk", "clips": ["a"], "gestures": ["wave"]},
     {"id": "wave_long", "name": "Wave", "section": "talk", "clips": ["b"]},
     {"id": "nod", "name": "Nod", "section": "react", "clips": ["b"], "gestures": ["nod"]},
+    {"name": "No id", "section": "talk", "clips": ["a"]},
     {"id": "lost", "name": "Lost", "section": "idle", "clips": ["a", "missing"]},
     {"id": "dance", "name": "Dance", "section": "idle", "clips": ["long"]},
     {"id": "ready", "name": "备战", "section": "idle", "clips": ["b"]},
@@ -63,6 +64,25 @@ class MotionNamesTest(integration.IntegrationFixture):
         for ident in ("wave", "wave_long", "ready"):
             self.server.motion.gesture([(ident, 3)], 0, "trace-1")
         self.assertEqual(self.offered, ["wave", "wave_long", "ready"])
+
+    def test_a_motion_list_that_does_not_read_leaves_her_without_motions_to_name(self):
+        motion = self.server.motion
+        for name, key in (("actions.json", "actions"), ("clip-catalog.json", "clips")):
+            path = self.root / "pkg" / "animation" / name
+            whole = path.read_text(encoding="utf-8")
+            for text in ("{", "{}", "[]", "null", *(json.dumps({key: rows}) for rows in (None, ["wave"], [{"id": "x", "name": "a", "section": "talk", "clips": 1}]))):
+                with self.subTest(file=name, text=text), self.assertLogs("motion.performer", "WARNING") as logs:
+                    path.write_text(text, encoding="utf-8")
+                    motion._playable = None, []
+                    self.assertEqual((motion.phrases(), motion.actions()), ([], []))
+                    self.assertEqual(len(logs.output), 1, "told once")
+            path.write_text(whole, encoding="utf-8")
+
+    def test_a_motion_list_that_cannot_be_opened_for_a_moment_is_read_again(self):
+        motion = self.server.motion
+        with patch("motion.catalog.Path.read_text", side_effect=PermissionError(13, "in use")), self.assertLogs("motion.performer", "WARNING"):
+            self.assertEqual(motion.phrases(), [])
+        self.assertIn("ready", [row["id"] for row in motion.actions()])
 
     def test_a_plain_sit_marker_uses_the_seat_instead_of_a_seated_gesture(self):
         sent = []
