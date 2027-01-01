@@ -208,8 +208,9 @@ class Pack:
         roles = bindings.get("roles") or {}
         # The pick-up's start and end clips; None: the drag.lift and drag.land pools.
         self.lift = (roles["lift_start"], roles["lift_end"]) if "lift_start" in roles and "lift_end" in roles else None
-        # The clip a lift lands with, cutting the lift's list; None: that list plays on.
-        self.land = roles.get("land_start")
+        # The clip a lift lands with, cutting the lift's list; None: that list plays on. Into a heavy one the renderer mixes the lighter
+        # by the height she fell.
+        self.land = roles.get("land_heavy") or roles.get("land_start")
         self.families = PoseFamilies(table("animation/pose-families.json"))
         self.normal = self.families.bases[self.families.hub]
         # The stance most of her speaking gestures begin and end in.

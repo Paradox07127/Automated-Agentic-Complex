@@ -18,7 +18,7 @@ For Operator-specific performances, share semantic torso, head, arm and leg slot
 
 ### Falling and landing
 
-A drop after a drag and leaving a window top share one set of clips. The Operator pack names them in `roles` of `animation/motion-bindings.json`: `lift_start` is the loop while she hangs and falls, `land_start` is the landing; `lift_end` must be given with `lift_start` and closes the drop when there is no `land_start`. The landing starts in the frame she touches the ground, without waiting for the loop to end, and blends in over its own time. An Operator without a landing goes straight back to idle. Neither clip is a candidate for idle motion or conversation gestures.
+A drop after a drag and leaving a window top share one set of clips. The Operator pack names them in `roles` of `animation/motion-bindings.json`: `lift_start` is the loop while she hangs and falls, `land_start` is the landing; `lift_end` must be given with `lift_start` and closes the drop when there is no `land_start`. With `land_heavy` (a heavy landing) and, if you have one, `land_block` (the heaviest) she lands by the height she fell: the higher, the deeper she crouches and the longer she takes to stand up, with these clips mixed for the heights between; the speed of a throw downward counts as height. The landing starts in the frame she touches the ground, without waiting for the loop to end, and blends in over its own time. An Operator without a landing goes straight back to idle. Neither clip is a candidate for idle motion or conversation gestures.
 
 ### Giving Operators distinct window interactions
 

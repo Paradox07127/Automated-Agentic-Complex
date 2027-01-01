@@ -18,7 +18,7 @@ App 用 `agent/agentd/motion_tool.py import` 把 BVH、glTF/GLB、VRMA、FBX 动
 
 ### 下落和落地
 
-拖起松手和离开窗顶共用一套动作。角色包在 `animation/motion-bindings.json` 的 `roles` 里指定：`lift_start` 是悬空和下落时的循环，`land_start` 是落地动作；`lift_end` 必须和 `lift_start` 一起填，没有 `land_start` 时由它收尾。触地那一帧就开始落地动作，不等循环播完，过渡用落地动作自己的时长。没有落地动作的角色触地后直接回到待机。下落和落地不进待机和对话手势的候选。
+拖起松手和离开窗顶共用一套动作。角色包在 `animation/motion-bindings.json` 的 `roles` 里指定：`lift_start` 是悬空和下落时的循环，`land_start` 是落地动作；`lift_end` 必须和 `lift_start` 一起填，没有 `land_start` 时由它收尾。再填上 `land_heavy`（重落地）和可选的 `land_block`（最重的一档），她会按落下的高度落地：越高蹲得越深，起身越慢，中间的高度在这几段之间混合；向下甩出去的速度也算进高度。触地那一帧就开始落地动作，不等循环播完，过渡用落地动作自己的时长。没有落地动作的角色触地后直接回到待机。下落和落地不进待机和对话手势的候选。
 
 ### 给同一个窗沿动作做出角色差异
 

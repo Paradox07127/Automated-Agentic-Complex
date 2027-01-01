@@ -13,12 +13,12 @@ The Operator stands on the bottom edge of the screen and usually walks around by
 
 Hold her body with the left mouse button, drag, and let go.
 
-- While you carry her, she hangs in the air. When you let go, she drops to the bottom edge of the screen and lands with her knees bent. If you let go over the top edge of a window, she sits there.
+- While you carry her, she hangs in the air. When you let go, she drops to the bottom edge of the screen and lands with her knees bent. The higher she falls from, the deeper she crouches and the longer she takes to stand up. If you let go over the top edge of a window, she sits there.
 - With several screens, just drag her across.
 - Her place is saved for each Operator on each screen, and she is still there after a restart.
 - When you unplug a display, change the resolution, or the Dock (on Windows, the taskbar) hides, she moves to stand on the new bottom edge.
 
-Pressing on the top of her head counts as a [head pat](touch.en.md). To drag her by the head, hold for half a second before you move.
+Pressing on the top of her head counts as a [head pat](touch.en.md). To drag her by the head, hold for half a second before you move. Pressing on her hand, hair or the edge of her clothes [pulls her](touch.en.md); her hand or clothes pulled far enough lift her too.
 
 ## Make her stay still
 
