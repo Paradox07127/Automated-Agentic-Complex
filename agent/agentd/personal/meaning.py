@@ -69,15 +69,15 @@ class Encoder:
 @functools.cache
 def encoder():
     """None without the model's files, or when they cannot be read."""
-    folder = next((folder for folder in FOLDERS if (folder / VECTORS).is_file()), None)
-    if folder is None:
-        LOG.warning("no %s in %s: she finds memories by their words only", VECTORS, " or ".join(map(str, FOLDERS)))
-        return None
     try:
-        return Encoder(folder)
+        # Asking for a file raises too, in a folder that may not be read.
+        folder = next((folder for folder in FOLDERS if (folder / VECTORS).is_file()), None)
+        if folder is not None:
+            return Encoder(folder)
+        LOG.warning("no %s in %s: she finds memories by their words only", VECTORS, " or ".join(map(str, FOLDERS)))
     except (OSError, ValueError):
-        LOG.warning("%s cannot be read: she finds memories by their words only", folder, exc_info=True)
-        return None
+        LOG.warning("%s cannot be read: she finds memories by their words only", WORDS, exc_info=True)
+    return None
 
 
 @functools.lru_cache(maxsize=KEPT_TEXTS)

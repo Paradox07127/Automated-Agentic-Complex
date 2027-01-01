@@ -315,10 +315,11 @@ class KnowledgeTests(unittest.TestCase):
                 self.assertEqual(found and found["text"].strip(), title)
 
     def test_without_model_files_that_read_memories_are_found_by_their_words(self):
-        fact, locked = self.fact("不吃香菜的人"), self.root / "locked"
+        fact, locked, closed = self.fact("不吃香菜的人"), self.root / "locked", self.root / "closed"
+        closed.mkdir(0)
         (locked / meaning.WORDS).mkdir(parents=True)  # a file that is there and refuses to open, on every system
         (locked / meaning.VECTORS).touch()
-        for folder in (self.root / "none", locked):
+        for folder in (self.root / "none", locked, closed):
             with self.subTest(folder.name):
                 self.use_model(folder)
                 with self.assertLogs(meaning.LOG, "WARNING") as logged:
