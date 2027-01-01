@@ -28,6 +28,7 @@ class LandStackTest(LandCase):
         self.assertEqual(self.git(self.main, 'log', '-1', '--format=%s', moved), 'moved 1')
         self.assertIn(f'LANDED {moved[:12]}..{second["head"][:12]}', out)
         self.assertEqual(self.git(self.main, 'rev-parse', 'refs/endfield/green'), second['head'])
+        self.assertEqual(self.git(self.wt, 'rev-parse', 'HEAD'), second['head'])
 
     def test_a_request_that_conflicts_with_an_earlier_one_in_the_stack_gets_exit_2_after_it_lands(self):
         self.write(self.wt, 'shared.txt', 'work side\n')
