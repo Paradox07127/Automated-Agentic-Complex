@@ -15,12 +15,13 @@ import support  # noqa: F401
 
 from character import director  # noqa: E402
 from character.behavior import Behavior  # noqa: E402
-from character.guide import Guide  # noqa: E402
+from character.guide import LINGER, Guide  # noqa: E402
 from character.interactions import PRESETS  # noqa: E402
 from character.mood import Mood, Temper  # noqa: E402
 from character.routine import Routine  # noqa: E402
 from live.commands import Command  # noqa: E402
 from live.reactor import Reactor  # noqa: E402
+from live_support import Timers  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
 from observation import spatial  # noqa: E402
 from test_guide import FakeClient, FakeTimer, observed  # noqa: E402
@@ -532,6 +533,36 @@ class ThinkingTest(DirectedCase):
         self.assertEqual(self.thinks(1), (["doze_start"], []))
         self.assertEqual(self.thinks(.3), ([], []))
         self.assertEqual(self.thinks(1, activities=False), ([], []))
+
+
+class InkTest(DirectedCase):
+    def test_her_drawing_motion_closes_a_while_after_her_explanation_and_the_strokes_stay(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        pack = acting_pack(root)
+        edit(pack, "animation/intent-motion-map.json", lambda d: d.update(ink_clip="doze_start"))
+        self.connect("demo", {"perform": True})
+        self.wear(MotionChooser(pack))
+        self.spatial._enter = False  # no entrance
+        self.directed()
+        frame, drawn, time = GuideUnitTest.shared(), [], Timers()
+        self.scene({"display_id": 1, "y_down": True, "body": {"x": 560, "y": 200, "w": 60, "h": 160}, "windows": [
+            {"window_id": 101, "generation": 1, "display_id": 1, "order": 0, "edges": [], "frame": {"x": 500, "y": 100, "w": 400, "h": 300}}]})
+        guide = Guide(lambda event, data: drawn.append(data["annotations"]), timer=time)
+        guide.on_change(self.spatial.director.guided)
+        reactor = Reactor(lambda: None, guide, lambda *_: None, "en", None, lambda: 0, False, None, lambda: False, None)
+        self.run_clock(3)
+        reactor.draw(Command("note", ("a", 600, 200, 80, 40, "June")), frame)
+        reactor.ended("answer")
+        for _ in range(4):
+            self.step(1)
+        [ink] = [m for m in self.performs() if m["clip"]["id"] == "doze_start"]
+        self.assertEqual(self.cancels(), [])
+        time.go(LINGER + 1)
+        self.step(1)
+        self.assertEqual(([c for c in self.cancels() if c[0] == ink["behavior_id"]], [a["kind"] for a in drawn[-1]]),
+                         ([(ink["behavior_id"], "exit", "request_end")], ["note"]))
+        self.assertValid()
 
 
 class WindowTopTest(DirectedCase):

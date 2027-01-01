@@ -5,9 +5,9 @@ import time
 import unittest
 from unittest.mock import Mock, patch
 
-from live_support import Collaboration, ProviderError, Talk, Voice, until
+from live_support import Collaboration, ProviderError, Talk, Timers, Voice, until
 from brain.markers import EMOTIONS
-from character.guide import MARKS
+from character.guide import LINGER, MARKS
 from infra import plugins
 from live.intent import no_view
 from live.session import IDLE_SECONDS
@@ -377,6 +377,85 @@ class LookTest(Companion):
         c.say("桌面", held('["say","好。"]\n'))
         until(lambda: c.turn and c.turn.doing)
         self.assertEqual(self.told()[-1], ("think", 0))
+
+
+class LetGoTest(Companion):
+    """What she wrote or drew for the user to read stays up; her look, and with it her pose and her unit, does not."""
+
+    BOX, NOTE = '["box","a",100,50,40,20]\n', '["note","b",200,50,100,40,"六月最多"]\n'
+    told = LookTest.told
+
+    def setUp(self, voiced=True):
+        super().setUp()
+        self.time, self.relay, self.speaking, self.looks = Timers(), Voice() if voiced else None, True, []
+        if voiced:
+            self.relay.busy = lambda: self.speaking
+        self.c = Collaboration(self, self.relay, timer=self.time)
+        self.c.guide.on_change(self.looks.append)
+
+    def explained(self, *lines):
+        """An explanation with these lines is over, and the user hears its sentence."""
+        self.c.say("哪个月花得最多", "".join(lines) or self.BOX + self.NOTE + '["done","六月最多。","answer"]\n')
+        self.c.over()
+        self.c.live.reached("s1")
+
+    def up(self):
+        return [a["kind"] for a in self.shown(self.c)]
+
+    def test_her_look_ends_a_while_after_her_last_word_and_all_she_drew_stays(self):
+        self.explained()
+        self.time.go(30)
+        self.assertEqual(self.told()[-1], ("live", 200), "she speaks")
+        self.speaking = False
+        self.time.go(LINGER - .1)
+        self.assertEqual(self.told()[-1], ("live", 200), "the user may still look where she points")
+        self.time.go(1)
+        self.assertEqual((self.told()[-1], self.up()), (None, ["box", "note"]))
+
+    def test_without_a_voice_her_look_lasts_longer_after_a_longer_text(self):
+        for text, lasts in (("好。", LINGER + .3), ("六月花得最多，" * 10, LINGER + 10)):
+            with self.subTest(text):
+                self.setUp(voiced=False)
+                self.explained(self.NOTE, f'["say","{text}"]\n')
+                self.time.go(lasts - .2)
+                self.assertEqual(self.told()[-1], ("live", 400))
+                self.time.go(5)
+                self.assertEqual((self.told()[-1], self.up()), (None, ["note"]))
+
+    def test_the_next_request_has_her_eyes_at_once_and_keeps_them(self):
+        self.explained(self.NOTE, '["done","六月最多。","answer"]\n')
+        self.speaking = False
+        self.time.go(LINGER / 2)
+        self.c.say("框出七月", held(self.BOX, '["say","七月在这里。"]\n'))
+        until(lambda: self.c.turn and self.c.turn.doing)
+        self.assertEqual((self.told()[-1], self.up()), (("think", 0), ["note"]))
+        until(lambda: len(self.relay.clauses) == 2)
+        self.c.live.reached("s2")
+        self.time.go(60)
+        self.assertEqual(self.told()[-1], ("live", 200))
+
+    def test_she_looks_at_the_window_as_soon_as_the_user_speaks_again(self):
+        self.explained()
+        self.draft(self.c, "draft_begin")
+        self.time.go(60)
+        self.assertEqual(self.told()[-1], ("look", 0))
+
+    def test_closing_one_of_her_notes_neither_ends_nor_prolongs_her_look(self):
+        other = '["note","c",200,150,100,40,"比平均多四成"]\n'
+        self.explained(other, self.NOTE, '["done","六月最多。","answer"]\n')
+        self.speaking = False
+        self.time.go(LINGER / 2)
+        self.c.guide.gone(self.shown(self.c)[0]["id"], "user")
+        self.assertEqual(self.told()[-1], ("live", 400))
+        self.time.go(LINGER / 2 + .5)
+        self.assertIsNone(self.told()[-1])
+
+    def test_after_a_question_about_a_place_she_looks_at_the_user_again(self):
+        self.explained(self.BOX, '["done","是这一行吗？","ask"]\n')
+        self.assertEqual(self.told()[-1], ("live", 200))
+        self.speaking = False
+        self.time.go(LINGER + 1)
+        self.assertEqual((self.told()[-1], self.up()), (("user", None), ["box"]))
 
 
 class FeelingTest(Companion):

@@ -13,7 +13,8 @@ RELEASE_WAIT = 2.0  # seconds a release of the session may take, and a read wait
 MIN_LINES = 3
 PLACES = 6
 DRAW_MS = 350
-LINGER = 6.0  # seconds all stays up after the turn ends, the last place shown since, or her arrival at it
+LINGER = 6.0  # seconds all stays up after the turn ends, the last place shown since, or her arrival at it; let_go_after waits as long
+SPEECH_POLL = 0.5  # seconds between two looks at whether she still speaks
 ON_WAY_HOLD = 15.0  # seconds from setting out a place she has not got to stays up at most
 # seconds: a step may wait WAIT_MAX for the user, then LINGER
 UNSETTLED_HOLD = WAIT_MAX + LINGER
@@ -48,6 +49,7 @@ class Guide:
         self._listeners = []
         self._pointed_mark = None
         self._glance_owner = None
+        self._ending = None  # of the latest let_go_after
         self._target, self._changes = None, 0
         self._told = 0
         self._telling = threading.Lock()  # one teller at a time, so no older place is told after a newer one
@@ -202,6 +204,37 @@ class Guide:
                 self._forget_removed_mark()
             self._tell()
         self._after(2.6 if pressing else 1.65, expire)
+
+    def let_go(self):
+        """She points at her mark no more; it stays up."""
+        with self._lock:
+            self._ending = None
+            if self._pointed_mark is not None:
+                self._change(None)
+        self._tell()
+
+    def let_go_after(self, owner, speaking, read, glance=None):
+        """let_go once speaking() is over, and read and LINGER seconds after it, unless let_go comes first. glance: the place owner glances
+        at from then on."""
+        with self._lock:
+            ending = self._ending = object()
+
+        def wait():
+            if self._ending is not ending:
+                return
+            if speaking():
+                self._after(SPEECH_POLL, wait)
+            else:
+                self._after(read + LINGER, end)
+
+        def end():
+            with self._lock:
+                if self._ending is not ending or self._pointed_mark is None:
+                    return
+                self._change(glance)
+                self._glance_owner = owner if glance else None
+            self._tell()
+        wait()
 
     def _after(self, seconds, callback):
         timer = self._timer_factory(seconds, callback)

@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import sys
+import threading
 import time
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -20,6 +21,26 @@ SCREEN = {"x": 0, "y": 0, "width": 1600, "height": 900}  # points; a picture is 
 def until(true, seconds=3):
     assert (found := support.wait_for(true, seconds, .003)), "it did not come to that"
     return found
+
+
+class Timers:
+    """threading.Timer for a Guide: what is due goes off as go() lets time pass."""
+
+    def __init__(self):
+        self.now, self.due = 0, []
+
+    def __call__(self, seconds, callback):
+        at = self.now + seconds
+        return SimpleNamespace(start=lambda: self.due.append((at, callback)), cancel=lambda: None)
+
+    def go(self, seconds):
+        end = self.now + seconds
+        while due := [timer for timer in self.due if timer[0] <= end]:
+            first = min(due, key=lambda timer: timer[0])
+            self.due.remove(first)
+            self.now = first[0]
+            first[1]()
+        self.now = end
 
 
 class Talk:
@@ -144,7 +165,7 @@ class Desktop:
 
 
 class Collaboration:
-    def __init__(self, case, relay=None, **options):
+    def __init__(self, case, relay=None, timer=threading.Timer, **options):
         """relay: a Voice that speaks what she says; None shows it only."""
         self.talk, self.desktop, self.events, self.lines, self.trace = Talk(), Desktop(), [], [], []
         self.controller = SimpleNamespace(tools=SimpleNamespace(desktop=self.desktop), jobs=None,
@@ -156,7 +177,7 @@ class Collaboration:
             change.start()
             case.addCleanup(change.stop)
         options = {"controller": lambda: self.controller, **options}
-        self.guide = Guide(self._publish)
+        self.guide = Guide(self._publish, timer=timer)
         self.live = LiveSessions(self.guide, self._publish,
                                  lambda: self.hidden, lambda: ("claude", "model", "", self.chat), lambda: "zh", lambda: relay,
                                  trace=lambda kind, ident, status="ok", attrs=None: self.trace.append((status, attrs)), **options)

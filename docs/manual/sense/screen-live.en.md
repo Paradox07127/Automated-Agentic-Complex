@@ -39,7 +39,7 @@ From then on, right-click her and choose “Features › Collaborate” to start
 | Open an app or website | “Open Calculator”, “Open github.com” |
 | Mark up the screen | “Draw a line under the total and put a to-check note next to it” |
 
-When she translates, explains a table or a passage, or tells you where to do something, she writes the main points in the free space beside it on the screen and says one sentence. Move the pointer onto the text and click ✕ to close it. Other answers are only spoken and shown in the collaboration bar. She judges herself where to write and can be wrong.
+When she translates, explains a table or a passage, or tells you where to do something, she writes the main points in the free space beside it on the screen and says one sentence. What she wrote or drew stays there for you to read; a few seconds after her last word she looks away from it and goes on with her day. Move the pointer onto the text and click ✕ to close it. Other answers are only spoken and shown in the collaboration bar. She judges herself where to write and can be wrong.
 
 You can keep talking while she works. Starting to speak cuts her voice, and the work goes on. Ask a question and she answers it, then goes on with what she was doing. Say “Not that one, the one on the left” and she drops the remaining steps and follows your correction. Say “Never mind, do … instead” and she does the new thing.
 

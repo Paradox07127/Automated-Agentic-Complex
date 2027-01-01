@@ -11,10 +11,12 @@ from live.geometry import contains, projection
 from live.guidance import localized
 from live.provider import Mark
 from voice.clauses import MIN_CLAUSE, ClauseSplitter
+from voice.pacing import sounding
 from voice.speech import SpeechRelay
 from voice.voice_provider import ENGINE_INFO
 
 LOG = logging.getLogger(__name__)
+USER = {"window_id": None, "target": None, "gesture": "user"}
 
 
 class Reactor:
@@ -32,6 +34,7 @@ class Reactor:
         self._relay = self._utterance = self._splitter = self._shown = None
         self._fed = 0
         self._said = ""
+        self._read = 0  # seconds the last line of this request would take to say, when it was only shown
         self._journal = self._first_clause = None
         self._spoken = None
         self._pending = {}
@@ -48,14 +51,25 @@ class Reactor:
     def ended(self, result):
         self.result = result
         if result == "ask":
-            self._face_user()
+            self._guide.glance(self, USER)
+
+        def speaking():
+            relay = self._voice()
+            return relay is not None and relay.busy()
+        self._guide.let_go_after(self, speaking, self._read, USER if result == "ask" else None)
 
     def bind(self, journal):
+        """journal: of a new request, None when one is cut."""
+        if journal:
+            self._guide.let_go()
+            self._read = 0
         self._journal, self._first_clause = journal, None
         self._at = None
         self._drawn.clear()
 
     def listen(self, frame, current):
+        if frame:
+            self._guide.let_go()
         self._face(frame, "look")
         relay = self._voice()
         if not isinstance(relay, SpeechRelay) or not ENGINE_INFO[relay.engine.provider].local:
@@ -102,14 +116,11 @@ class Reactor:
         if stage == "reconnect":
             return
         if stage == "user":
-            self._face_user()
+            self._guide.glance(self, USER)
         elif self._at:
             self._guide.glance(self, {"window_id": None, "target": None, "rect": self._at, "gesture": "look"})
         else:
             self._face(frame, "think" if stage in ("think", "search") else "look")
-
-    def _face_user(self):
-        self._guide.glance(self, {"window_id": None, "target": None, "gesture": "user"})
 
     def _face(self, frame, gesture):
         """She looks at the whole window in front, where there is one."""
@@ -172,6 +183,7 @@ class Reactor:
             self._draw_pending()
         if self._utterance is not None:
             self._relay.end_utterance(self._utterance)
+        self._read = sounding(self._said) if self._utterance is None else 0
         self._send("" if cut else self._shown.close(), True, cut)
         self._line = self._relay = self._utterance = self._splitter = self._shown = None
         self._fed = 0
