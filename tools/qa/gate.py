@@ -39,6 +39,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 HERE = Path(__file__).resolve().parent
@@ -74,6 +75,8 @@ JOBS = 6
 PLACES = 1 if os.name == 'nt' else min(6, os.cpu_count())
 CASE_LINES = 8
 RUNNING = set()
+# Held while a program starts, and for good once kill_running has run: a worker starts nothing after it.
+STARTING = threading.RLock()
 
 
 @dataclasses.dataclass
@@ -150,9 +153,13 @@ def parse_xctest_sum(suite, output, code, modules):
     return dict(lines=lines, tests=n, failures=f, skipped=s)
 
 
+RAN = re.compile(r'(?m)^Ran ([0-9]+) tests?')
+
+
 def parse_unittest_modules(suite, output, code, modules):
-    ran = sum(sum(_numbers(r'(?m)^Ran ([0-9]+) tests?', text)) for _, _, text in modules)
-    bad = [name for name, rc, _ in modules if rc != 0]
+    ran = sum(sum(map(int, RAN.findall(text))) for _, _, text in modules)
+    # Without the line, something ended the process before the tests did, whatever its exit code.
+    bad = [name for name, rc, text in modules if rc != 0 or not RAN.search(text)]
     summaries = '\n'.join(line for _, _, text in modules for line in text.splitlines()
                           if line.startswith(('OK (', 'FAILED (')))
     lines = [suite['line'].format(tests=ran, modules=len(modules))]
@@ -196,10 +203,10 @@ def parse_host_link(suite, output, code, modules):
 def parse_remote(suite, output, code, modules):
     try:
         done = {s['id']: s for s in json.loads(output.splitlines()[-1])['suites']}[suite['id']]
+        return dict(lines=done['lines'], tests=done['tests'], failures=done['failures'], skipped=done['skipped'],
+                    ok=done['status'] == 'PASS')
     except (IndexError, ValueError, KeyError, TypeError):
         return dict(lines=output.splitlines()[-20:] + [f'{suite["id"]}: FAIL no result from the Windows host'], ok=False)
-    return dict(lines=done['lines'], tests=done['tests'], failures=done['failures'], skipped=done['skipped'],
-                ok=done['status'] == 'PASS')
 
 
 PARSERS = dict(exit=parse_exit, tail1=parse_tail1, last_passfail=parse_last_passfail,
@@ -335,12 +342,18 @@ def delegated(suite):
 
 
 def run_command(argv, cwd, env, log, timeout):
-    """(exit code, output); a timeout sends SIGABRT first, so that faulthandler logs each thread's stack, and returns 124."""
+    """(exit code, output); a timeout sends SIGABRT first, so that faulthandler logs each thread's stack, and returns 124.
+    A program that cannot start returns 127."""
     log.parent.mkdir(parents=True, exist_ok=True)
     with open(log, 'wb') as stream:
-        process = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=stream,
-                                   stderr=subprocess.STDOUT, start_new_session=True)
-        RUNNING.add(process.pid)
+        try:
+            with STARTING:
+                process = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=stream,
+                                           stderr=subprocess.STDOUT, start_new_session=True)
+                RUNNING.add(process.pid)
+        except OSError as error:
+            stream.write(f'gate: {error}\n'.encode())
+            return 127, f'gate: {error}\n'
         try:
             code = process.wait(timeout)
         except subprocess.TimeoutExpired:
@@ -349,10 +362,10 @@ def run_command(argv, cwd, env, log, timeout):
             if os.name == 'nt':
                 subprocess.run(['taskkill', '/T', '/F', '/PID', str(process.pid)], capture_output=True)
             else:
-                os.killpg(process.pid, signal.SIGABRT)
-                with contextlib.suppress(subprocess.TimeoutExpired):
-                    process.wait(5)
                 with contextlib.suppress(ProcessLookupError, PermissionError):
+                    os.killpg(process.pid, signal.SIGABRT)
+                    with contextlib.suppress(subprocess.TimeoutExpired):
+                        process.wait(5)
                     os.killpg(process.pid, signal.SIGKILL)
             process.wait()
             code = 124
@@ -363,6 +376,7 @@ def run_command(argv, cwd, env, log, timeout):
 
 def kill_running():
     """Kills the suites running now, each in a session a signal to gate.py's group does not reach."""
+    STARTING.acquire()
     for pid in list(RUNNING):
         if os.name == 'nt':
             subprocess.run(['taskkill', '/T', '/F', '/PID', str(pid)], capture_output=True)
@@ -377,7 +391,7 @@ def stopped(signum, _frame):
 
 
 def on_stop(handler):
-    for name in ('SIGTERM', 'SIGHUP'):
+    for name in ('SIGTERM', 'SIGINT', 'SIGHUP'):
         if hasattr(signal, name):
             signal.signal(getattr(signal, name), handler)
 
@@ -536,7 +550,7 @@ def fresh_swift_build(suite, cwd):
 
 def run_one(suite, ctx, passed):
     """passed: {module: summary} of a run on the same inputs; those modules count as run."""
-    start = time.time()
+    start = time.monotonic()
     logs = Path(ctx['logs'])
     env = dict(suite_environ(), AGENTD_PYTHON=ctx['agentd_python'])
     env.update({key: fill(value, ctx) for key, value in suite.get('env', {}).items()})
@@ -569,7 +583,7 @@ def run_one(suite, ctx, passed):
             durations = {**last, **durations}
         partial.write_text(json.dumps(durations, indent=1) + '\n', encoding='utf-8')
         os.replace(partial, stored)
-        code, output, log = max([rc for _, rc, _ in modules], default=0), '', f'{suite["id"]}/'
+        code, output, log = next((rc for _, rc, _ in modules if rc), 0), '', f'{suite["id"]}/'
     else:
         log = f'{suite["id"]}.log'
         cwd = Path(ctx['repo']) / fill(suite.get('cwd', '.'), ctx)
@@ -580,10 +594,10 @@ def run_one(suite, ctx, passed):
         result.lines.append(f'{suite["id"]}: FAIL timed out after {timeout} s')
         result.status = 'FAIL'
     if modules and result.status == 'FAIL' and not suite.get('partial_modules'):
-        summaries = {name: '\n'.join(re.findall(r'(?m)^(?:Ran \d+ tests?|OK\b).*', text)) for name, rc, text in modules if rc == 0}
+        summaries = {name: '\n'.join(re.findall(r'(?m)^(?:Ran \d+ tests?|OK\b).*', text)) for name, rc, text in modules if rc == 0 and RAN.search(text)}
         # A skip over max_skipped is what failed the suite, so that module runs again.
         result.modules = {name: text for name, text in summaries.items() if 'max_skipped' not in suite or 'skipped=' not in text}
-    result.seconds, result.log = round(time.time() - start, 1), log
+    result.seconds, result.log = round(time.monotonic() - start, 1), log
     return result
 
 
@@ -902,7 +916,7 @@ def store_results(results, keys, folder, origin, store):
 def main(argv=None):
     on_stop(stopped)
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--profile')
+    parser.add_argument('--profile', required=True)
     parser.add_argument('--checkout', type=Path, default=RUNNER_ROOT)
     parser.add_argument('--logs', type=Path)
     parser.add_argument('--only')
@@ -914,7 +928,7 @@ def main(argv=None):
     repo = args.checkout.resolve()
     # The plan and the cache keys read the sources the run tests, so they wait for the lock with it.
     with checkout_lock(repo, args.profile):
-        doc = load_suites()
+        doc, suites_sha256 = load_suites(), sha256(*suites_files())
         if args.profile not in profiles(doc):
             parser.error(f'--profile must be one of {", ".join(profiles(doc))}')
         named = set(args.only.split(',')) if args.only else set()
@@ -928,10 +942,10 @@ def main(argv=None):
                     parser.error(f'--changed: git {" ".join(git_args)} failed: {done.stderr.strip()}')
                 return done.stdout
 
-            changed_files = sorted({path for output in (listing('diff', '--name-only', '--no-renames', f'{args.changed}...HEAD'),
-                                                        listing('diff', '--name-only', '--no-renames', 'HEAD'),
-                                                        listing('ls-files', '--others', '--exclude-standard'))
-                                    for path in output.splitlines() if path})
+            changed_files = sorted({path for output in (listing('diff', '--name-only', '-z', '--no-renames', f'{args.changed}...HEAD'),
+                                                        listing('diff', '--name-only', '-z', '--no-renames', 'HEAD'),
+                                                        listing('ls-files', '-z', '--others', '--exclude-standard'))
+                                    for path in output.split('\0') if path})
             only, full = select(doc, changed_files, args.profile, reworded(repo, args.changed, changed_files)) \
                 if changed_files else (set(), None)
             selection = dict(base=args.changed, changed=changed_files[:200], full=full)
@@ -1019,7 +1033,7 @@ def main(argv=None):
             source=dict(algorithm='endfield-release-source/v1', fingerprint=f0, files=len(files), changed_during_run=f1 != f0),
             shipping_sources_clean=guard['shipping_sources_clean'], dirty_shipping=guard['dirty_shipping'],
             dirty_other=sorted(changed - set(guard['dirty_shipping']))[:50],
-            suites_sha256=sha256(*suites_files()),
+            suites_sha256=suites_sha256,
             runner_sha256=gate_receipt.runner_digest(RUNNER_ROOT, repo),
             host=dict(tools, macos=platform.mac_ver()[0]),
             logs_kept=keep or not passed, suites=[dataclasses.asdict(dataclasses.replace(r, modules=None)) for r in results],

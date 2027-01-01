@@ -166,28 +166,34 @@ class StubTree(unittest.TestCase):
         self.assertIn('--changed: git diff', result.stderr)
         self.assertNotIn('GATE PASS', result.stdout)
 
-    def test_sigterm_kills_the_running_suite_and_exits_143(self):
-        pid_file = Path(self.tmp.name, 'slow.pid')
-        doc = dict(SUITES, suites=dict(SUITES['suites'], slow=shell('slow', f'echo $$ > {pid_file}; while :; do sleep 0.05; done', tiers=['slow'])))
-        write(self.root / 'tools/qa/suites.json', json.dumps(doc, indent=1))
-        env = dict(os.environ, AGENTD_PYTHON=sys.executable, AAC_LOCK_DIR=str(Path(self.tmp.name, 'locks')))
-        run = subprocess.Popen([sys.executable, '-I', str(self.root / 'tools/qa/gate.py'), '--checkout', str(self.root),
-                                '--logs', str(self.logs), '--profile', 'slow'], stdout=subprocess.DEVNULL,
-                               stderr=subprocess.DEVNULL, env=env)
-        self.addCleanup(lambda: (run.kill(), run.wait()))
-        deadline = time.monotonic() + 60
-        while not (pid_file.is_file() and pid_file.read_text(encoding='utf-8').strip()):
-            self.assertLess(time.monotonic(), deadline)
-            time.sleep(0.05)
-        suite = int(pid_file.read_text(encoding='utf-8'))
-        self.addCleanup(lambda: subprocess.run(['kill', '-KILL', f'-{suite}'], stderr=subprocess.DEVNULL))
-        run.send_signal(signal.SIGTERM)
-        code = run.wait(30)
-        deadline = time.monotonic() + 10
-        while subprocess.run(['kill', '-0', str(suite)], stderr=subprocess.DEVNULL).returncode == 0:
-            self.assertLess(time.monotonic(), deadline, 'the suite outlived gate.py')
-            time.sleep(0.05)
-        self.assertEqual(code, 143)
+    def test_a_stopped_run_leaves_no_suite_behind(self):
+        # One module at a time: the second would start while the stopped run stores what passed.
+        slow = dict(run=['bash', '-c', 'echo $$ >> "$PIDS"; while :; do sleep 0.05; done', '{module}'], tiers=['slow'],
+                    modules={'dirs': ['agent/agentd/tests'], 'patterns': ['test_*.py']}, jobs=1, parse='unittest_modules',
+                    line='SLOW: {tests} {modules}')
+        write(self.root / 'tools/qa/suites.json', json.dumps(dict(SUITES, suites=dict(SUITES['suites'], slow=slow)), indent=1))
+        for number in (signal.SIGTERM, signal.SIGINT):
+            with self.subTest(number.name):
+                pids = Path(self.tmp.name, f'{number.name}.pids')
+                env = dict(os.environ, AGENTD_PYTHON=sys.executable, AAC_LOCK_DIR=str(Path(self.tmp.name, 'locks')), PIDS=str(pids))
+                run = subprocess.Popen([sys.executable, '-I', str(self.root / 'tools/qa/gate.py'), '--checkout', str(self.root),
+                                        '--logs', str(self.logs), '--profile', 'slow'], stdout=subprocess.DEVNULL,
+                                       stderr=subprocess.DEVNULL, env=env)
+                self.addCleanup(lambda run=run: (run.kill(), run.wait()))
+                deadline = time.monotonic() + 60
+                while not (pids.is_file() and pids.read_text(encoding='utf-8').strip()):
+                    self.assertLess(time.monotonic(), deadline)
+                    time.sleep(0.05)
+                run.send_signal(number)
+                try:
+                    code = run.wait(30)
+                    time.sleep(0.5)
+                    alive = lambda pid: subprocess.run(['kill', '-0', pid], stderr=subprocess.DEVNULL).returncode == 0
+                    self.assertEqual([pid for pid in pids.read_text(encoding='utf-8').split() if alive(pid)], [])
+                finally:
+                    for pid in pids.read_text(encoding='utf-8').split():
+                        subprocess.run(['kill', '-KILL', f'-{pid}'], stderr=subprocess.DEVNULL)
+                self.assertEqual(code, 128 + number)
 
 
 class CheckoutLock(unittest.TestCase):
@@ -370,9 +376,34 @@ class Remote(unittest.TestCase):
         self.assertEqual(gate.evaluate(dict(self.SUITE, parse='remote'), line, 0).status, 'PASS')
         result = gate.evaluate(dict(self.SUITE, parse='remote'), 'ssh: connect to host buildhost: timed out', 69)
         self.assertEqual((result.status, result.lines[-1]), ('FAIL', 'p-win: FAIL no result from the Windows host'))
+        cut = json.dumps({'suites': [{'id': 'p-win', 'status': 'PASS'}]})
+        self.assertEqual(gate.evaluate(dict(self.SUITE, parse='remote'), cut, 0).status, 'FAIL')
 
 
-class SuiteTimeout(unittest.TestCase):
+class SuiteRun(unittest.TestCase):
+    def suite(self, root, script):
+        write(root / 'mods/test_a.py', script)
+        write(root / 'mods/test_b.py', unit_module(1))
+        return {'id': 'mods', 'run': [sys.executable, '-m', 'unittest', '{module}'], 'parse': 'unittest_modules',
+                'modules': {'dirs': ['mods'], 'patterns': ['test_*.py']}, 'line': 'MODS: {tests} {modules}'}
+
+    def test_a_module_that_ends_before_its_summary_fails_and_runs_again(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            result = gate.run_suite(self.suite(root, 'import os\nos._exit(0)\n'),
+                                    {'repo': str(root), 'logs': str(root / 'logs'), 'agentd_python': sys.executable})
+        self.assertEqual((result.status, result.lines), ('FAIL', ['MODS: 1 2', 'failing: test_a.py']))
+        self.assertEqual(list(result.modules), ['test_b.py'])
+
+    def test_a_program_that_cannot_start_fails_its_suite_and_the_others_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            suites = [dict(id='gone', run=['no-such-program'], parse='build', line={'fail': 'GONE fail'}),
+                      shell('fine', 'true', id='fine')]
+            results, _ = gate.run_suites(suites, {'repo': str(root), 'logs': str(root / 'logs'), 'agentd_python': 'x'})
+        self.assertEqual({sid: result.status for sid, result in results.items()}, {'gone': 'FAIL', 'fine': 'PASS'})
+        self.assertIn('no-such-program', results['gone'].lines[0])
+
     def test_a_module_that_hangs_far_past_its_last_time_is_killed_and_fails(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gate, 'MODULE_FLOOR', 1):
             root = Path(tmp).resolve()
