@@ -824,6 +824,7 @@ class Library:
         """Put back what the last change, which has the id change when given, started from: packages, overlays and
         import records. Returns the catalog snapshot and the change."""
         with self._locked(), self._undone():
+            self._prune_locked(lambda line: None)  # settles what a stopped publication left
             before, state = self.snapshot(), self.last_change()
             need(state is not None and change in (None, state["id"]), "nothing_to_undo")
             self._settle_undo()
@@ -1226,6 +1227,7 @@ class Library:
         moves to another character. forget: her outfit and motion imports go too. undo: as install's."""
         with self._locked():
             self._settle_undo()
+            self._prune_locked(lambda line: None)  # settles what a stopped publication left
             before = self.snapshot()
             entries = before['characters']
             target = next((entry for entry in entries if entry['id'] == character), None)

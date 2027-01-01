@@ -128,8 +128,8 @@ def _tell_motions(server, package, rows, lacks, both, gone, added):
     scenes = {pool["key"]: {k: pool[k] for k in ("key", "kind", "posture", "group")} for pool in page["pools"]}
     motion = lambda clip: dict(clip=clip, name=names.get(clip, clip),  # noqa: E731
                                play=[c for c in pack.held_chain(clip) if c not in pack.fixed_clips] or [clip])
-    lost = {}  # the name of a motion she no longer has -> whether the user had it off
-    def lose(clip, off): lost[name] = lost.get(name := rows["clip", "", clip][0], True) and off
+    lost = {}  # the clip of a motion she no longer has -> whether the user had it off
+    def lose(clip, off): lost[clip] = lost.get(clip, True) and off
     for key, changed in edits["lists"].items():
         if lacks("scene", "", key): gone.append(dict(kind="scene", scene=rows["scene", "", key][0]))
         for clip, mine in changed.items():
@@ -149,13 +149,16 @@ def _tell_motions(server, package, rows, lacks, both, gone, added):
             both.append(dict(kind="link", fields=theirs, **motion(clip)))
     for clip in edits["blend"]:
         if lacks("clip", "", clip): lose(clip, False)
-    switched = {}  # the same of the motions with a switch, which counts over the triggers that draw them
+    switched = {}  # the same by their switches, which count over the triggers that draw them
     for start, on in edits["switches"].items():
         clips = edits["clips"].get(start, [start])
         if all(lacks("clip", "", clip) for clip in clips):
-            name = rows["clip", "", clips[0]][0]
-            switched[name] = switched.get(name, True) and not on
-    gone += [dict(kind="motion", name=name, off=off) for name, off in {**lost, **switched}.items()]
+            for clip in (clips[0], *(c for c in clips[1:] if c in lost)): switched[clip] = switched.get(clip, True) and not on
+    named = {}
+    for clip, off in {**lost, **switched}.items():
+        name = rows["clip", "", clip][0]
+        named[name] = named.get(name, True) and off
+    gone += [dict(kind="motion", name=name, off=off) for name, off in named.items()]
 
 
 def _lines(value):

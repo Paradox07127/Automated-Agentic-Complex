@@ -170,6 +170,10 @@ class UpdateCardTest(BindingCase):
                                                                     "clips": {"react_cheer": ["cheer"], "talk_point": ["point"]}})
         told = pack_changes.told(self.server, self.library.package("aster"), "1.0.0", {("clip", "", clip): ("Cheer", None) for clip in ("cheer", "point")})
         self.assertEqual(told["gone"], [dict(kind="motion", name="Cheer", off=False)])
+        write_json(self.server.motion_edits.folder / "aster.json", {"lists": {"click.single": {"cheer": 3}}, "switches": {"talk_point": False},
+                                                                    "clips": {"talk_point": ["point"]}})
+        told = pack_changes.told(self.server, self.library.package("aster"), "1.0.0", {("clip", "", clip): ("Cheer", None) for clip in ("cheer", "point")})
+        self.assertEqual(told["gone"], [dict(kind="motion", name="Cheer", off=False)], "one the user arranged has no switch of its own")
 
     def test_a_trigger_the_user_s_links_leave_without_motions_hides_no_other_line(self):
         rows = {("pool", "mood.low", "nod"): (None, 1), ("pool", "click.single", "tap"): (1, 3)}

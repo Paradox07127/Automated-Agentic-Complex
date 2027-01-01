@@ -238,6 +238,7 @@ class CharacterUpdateTests(unittest.TestCase):
 
     def test_an_outfit_imported_again_has_a_folder_whenever_it_stops(self):
         self.assertTrue(self.run_tool("import", "--source", self.mod("rain", b"old"))["ok"])
+        fixture(self.root / "other", "other"); self.library.install(pack(self.root / "other"), undo=NEW)
         kept, revision, moved = outfit_tool.source_dir(self.library, "fixture", "mod_rain"), self.library.snapshot()["revision"], os.replace
         again = lambda: self.run_tool("import", "--appearance", "mod_rain", "--source", self.root / "下载/new")  # noqa: E731
         self.mod("new", b"new")
@@ -254,6 +255,11 @@ class CharacterUpdateTests(unittest.TestCase):
             raise OSError(errno.ENOSPC, "full")
         with mock.patch.object(Library, "publish", killed): self.assertFalse(again()["ok"])
         self.assertEqual(held(), (b"old", revision))
+        for name, change in dict(undo=lambda left: left.undo(), removal=lambda left: left.remove("other")).items():
+            with self.subTest(name):
+                shutil.copytree(self.root / "killed/main", self.root / name / "main")
+                left = Library(self.root / name / "main"); change(left)
+                self.assertEqual((outfit_tool.source_dir(left, "fixture", "mod_rain") / "cloth.dds").read_bytes(), b"old")
         left = Library(self.root / "killed/main")
         left._prune_locked(self.fail)
         self.assertEqual((outfit_tool.source_dir(left, "fixture", "mod_rain") / "cloth.dds").read_bytes(), b"old")
