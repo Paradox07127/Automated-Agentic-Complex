@@ -130,7 +130,7 @@ def presses(scene, section, start):
         if not e.key.startswith('$'):continue
         try:lists[e.key] = [float(v) for v in e.value.split(',')]
         except ValueError:return [{}]
-    runs = [efmi_mod.target(e.value) for e in section.entries if e.key == 'run']
+    runs = [efmi_mod.resource_name(e.value) for e in section.entries if e.key == 'run']
     def press(state):
         now = dict(start, **state)
         for k, values in lists.items():
@@ -160,7 +160,7 @@ def icons(mod):
     for section in mod.sections:
         icon = None
         for e in section.entries:
-            if efmi_mod.SLOT.fullmatch(e.key):icon = images.get(efmi_mod.target(e.value))
+            if efmi_mod.SLOT.fullmatch(e.key):icon = images.get(efmi_mod.resource_name(e.value))
             elif e.key.startswith('$') and icon and efmi_mod.VARIABLE.search(e.value):
                 for v in efmi_mod.VARIABLE.findall(e.value.lower()):out.setdefault(v, icon)
                 icon = None
@@ -214,7 +214,7 @@ def menu_pictures(mod, options):
     drawn = {}
     for s in mod.sections:
         for e in s.entries:
-            if (m := re.fullmatch(r'ps-t(\d+)', e.key)) and int(m.group(1)) >= efmi_mod.TEMPLATE_REGISTERS and (f := images.get(efmi_mod.target(e.value))):
+            if (m := re.fullmatch(r'ps-t(\d+)', e.key)) and int(m.group(1)) >= efmi_mod.TEMPLATE_REGISTERS and (f := images.get(efmi_mod.resource_name(e.value))):
                 drawn.setdefault(chain(e.conditions), set()).add(f)
     out = {}
     for variable, (where, _) in options.items():
@@ -297,7 +297,7 @@ def key_lists(mod):
         name = todo.pop()
         if name in out or name not in by_name:continue
         out.add(name)
-        todo += [efmi_mod.target(e.value) for e in by_name[name].entries if efmi_mod.phase_key(e.key) == 'run']
+        todo += [efmi_mod.resource_name(e.value) for e in by_name[name].entries if efmi_mod.phase_key(e.key) == 'run']
     return out
 
 
@@ -305,10 +305,10 @@ def this_files(mod, values):
     resources = {s.name.lower(): f if (f := s.get('filename')) in mod.files else None for s in mod.sections if s.get('filename')}
     out = {}
     for o in mod.overrides:
-        lines = [e for e in o.lines if e.key == 'this' and efmi_mod.target(e.value) in resources]
+        lines = [e for e in o.lines if e.key == 'this' and efmi_mod.resource_name(e.value) in resources]
         if not lines or not o.keys.get('this'):continue
         live = [e for e in lines if efmi_mod.active(e, values)]
-        out[o.section] = (resources.get(efmi_mod.target(o.keys['this'])), resources[efmi_mod.target(live[-1].value)] if live else None)
+        out[o.section] = (resources.get(efmi_mod.resource_name(o.keys['this'])), resources[efmi_mod.resource_name(live[-1].value)] if live else None)
     return out
 
 
@@ -563,7 +563,7 @@ def value_names(mod, setting, bound):
         for e in section.entries:
             tests = [t for earlier, test in e.conditions for t in (*earlier, test) if t]
             if (e.key == 'this' or efmi_mod.SLOT.fullmatch(e.key)) and any(variables & set(efmi_mod.VARIABLE.findall(t.lower())) for t in tests):
-                switched.add(efmi_mod.target(e.value))
+                switched.add(efmi_mod.resource_name(e.value))
     out = {}
     for v, files in bound.items():
         ends = set()

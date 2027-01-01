@@ -289,7 +289,7 @@ def checked_path(root, filename):
     step = root
     for part in Path(filename).parts:
         # By listing, not exists(): a case-insensitive volume would accept the ini's spelling and keep it.
-        if part not in ('.', '..') and step.is_dir() and not step.is_symlink() and part not in (names := {p.name for p in step.iterdir()}):
+        if part not in ('.', '..') and step.is_dir() and not step.is_symlink() and part not in (names := set(os.listdir(step))):
             match = [n for n in names if n.casefold() == part.casefold()]
             if len(match) == 1:part = match[0]
         step = step/part
@@ -297,11 +297,6 @@ def checked_path(root, filename):
     resolved = step.resolve()
     if not resolved.is_relative_to(root):raise ValueError('unsafe_path')
     return resolved
-
-
-def target(value):
-    value = value.strip()
-    return (value[4:] if value.lower().startswith('ref ') else value).strip().lower()
 
 
 def reach(entries, by_name, seen):
@@ -314,11 +309,13 @@ def spliced(entries, by_name, seen, looped, outer, count):
     for e in entries:
         out.append(e); count[0] += 1
         if count[0] > MAX_STEPS:raise ValueError('mod_too_large')
-        name = target(e.value)
+        name = resource_name(e.value)
         if (e.key in ('run', 'pre run', 'post run') or e.value.lower().startswith('ref ')) and name.startswith('commandlist') and name in by_name:
             key = (name, outer+e.conditions)
-            if name in seen or key in looped or len(seen) >= MAX_DEPTH:
+            if name in seen or key in looped:
                 stopped = True; continue
+            # `seen` holds the section the lists start in too.
+            if len(seen) > MAX_DEPTH:continue
             lines, cut = spliced(by_name[name].entries, by_name, seen | {name}, looped, key[1], count)
             if cut:looped.add(key); stopped = True
             out += [Entry(c.key, c.value, e.conditions+c.conditions, e.blocks+c.blocks) for c in lines]
@@ -367,7 +364,7 @@ def filter_keys(sections):
     out = {}
     for s in sections:
         if not s.name.lower().startswith('filter') or (dhash := hex_value(s.get('match_dhash'))) is None:continue
-        try:confidence = min(max(float(s.get('match_confidence') or 0.75), 0.0), 1.0)
+        try:confidence = max(min(1.0, float(s.get('match_confidence') or 0.75)), 0.0)
         except ValueError:confidence = 0.75
         out[s.name.lower()] = f'filter:{dhash:016x}:{plain_format(s.get("match_format") or "")}:{int((1-confidence)*64)}'
     return out
@@ -420,7 +417,6 @@ def truth(value):
     return None if value is None else value != 0
 
 
-@functools.lru_cache(maxsize=None)
 def tokens(text):
     """The (group, text) tokens of an ini expression, or None when part of it is no expression."""
     out, i, text = [], 0, text.strip()
@@ -440,7 +436,7 @@ def apply(op, a, b):
     return float(OPERATORS[op](a, b))
 
 
-@functools.lru_cache(maxsize=None)
+@functools.lru_cache(1 << 14)
 def compiled(text):
     """tokens(text) as a function of (lookup, unsure): its value, `unsure` told of each slot whose format is unknown; None for no expression."""
     found, at = tokens(text), 0
@@ -485,7 +481,7 @@ def compiled(text):
             return value
         return chained if rest else first
     try:whole = level(0) if found else None
-    except (ValueError, IndexError):return None
+    except (ValueError, IndexError, RecursionError):return None
     return whole if found and at == len(found) else None
 
 
@@ -495,7 +491,7 @@ def calculate(text, lookup):
     return (None, False) if value is None else (value(lookup, unsure), bool(unsure))
 
 
-class Overrun(Exception):
+class Overrun(ValueError):
     pass
 
 
@@ -562,8 +558,7 @@ class Scene:
             if (found := json_layout(self.mod.layouts[name])) is not None:return found
             if 'layout_invalid:'+name not in self.mod.warnings:self.mod.warnings.append('layout_invalid:'+name)
             return []
-        # The stride family's elements; vb3 carries positions like vb0.
-        return list(STRIDE_LAYOUTS.get(('vb0' if slot == 'vb3' else slot, stride), []))
+        return list(STRIDE_LAYOUTS.get((slot, stride), []))
 
     def origin(self, name, cid, copies, depth=0):
         """The file buffer section an RW buffer starts from: the one copied into its pool slot, or what its writer reads as cs-t0."""
@@ -593,7 +588,7 @@ class Scene:
         bound, formats = run.drawn or run.streams(())
         cid = override.source_id
         streams = [self.stream(slot, name, formats, cid, run.copies) for slot, name in sorted(bound.items()) if slot != 'ib' and name and name != 'null']
-        named = [target(e.value) for e in override.lines if phase_key(e.key) == 'run' and target(e.value) in self.kinds]
+        named = [resource_name(e.value) for e in override.lines if phase_key(e.key) == 'run' and resource_name(e.value) in self.kinds]
         shaders = list(dict.fromkeys(named+run.ran))
         rw = list(dict.fromkeys(n for e in override.lines if STREAM.fullmatch(phase_key(e.key)) and phase_key(e.key) != 'ib'
                                 and self.rw(n := resource_name(e.value).split('[')[0])))
@@ -608,7 +603,7 @@ def json_layout(entry):
     if not isinstance(entry, dict) or not isinstance(entry.get('semantics'), list):return None
     out, offset = [], 0
     for s in entry['semantics']:
-        if not isinstance(s, dict) or not isinstance(s.get('stride'), int) or not isinstance(s.get('name'), str) or not isinstance(s.get('format'), str):
+        if not isinstance(s, dict) or not isinstance(s.get('stride'), int) or s['stride'] < 0 or not isinstance(s.get('name'), str) or not isinstance(s.get('format'), str):
             return None
         out.append((s['name'].upper()+str(s.get('index', 0)), plain_format(s['format']), offset)); offset += s['stride']
     return out
@@ -618,7 +613,7 @@ def shader_kind(section, geometry):
     """geometry, pixel_effect (a pixel shader alone), 2d_panel (a non-indexed draw), compute or state (render state only)."""
     def stage(key):return (section.get(key) or '').strip().lower() not in ('', 'null')
     if stage('cs'):
-        writes = {resource_name(e.value) for e in section.entries if re.fullmatch(r'cs-u\d+', e.key)}
+        writes = {resource_name(e.value).split('[')[0] for e in section.entries if re.fullmatch(r'cs-u\d+', e.key)}
         return 'geometry' if writes & geometry else 'compute'
     if section.get('draw') is not None and not any(e.key.startswith('drawindexed') for e in section.entries):return '2d_panel'
     if any(stage(k) for k in ('vs', 'gs', 'hs', 'ds')):return 'geometry'
@@ -674,7 +669,7 @@ class Run:
             # A slot holding one of the mod's textures has that texture's format; an unbound one is -2 (RESOURCE_NOT_FOUND).
             return -2.0 if bound[0][0] is None else self.scene.dxgi(bound[0][0])
         self.pass_dependent = True
-        if self.slot_formats is None:return None
+        if bound or self.slot_formats is None:return None
         if name[:-len('->format')] not in self.slot_formats:return -2.0
         found = self.slot_formats[name[:-len('->format')]]
         return None if found is None else float(found)
@@ -686,7 +681,7 @@ class Run:
     @staticmethod
     def forked(into, key, value, fork):
         """Under an open slot-format test what was set before stays for when the test fails."""
-        into[key] = (*(into.get(key, ()) if fork else ()), (value, fork))
+        into[key] = (*(row for row in into.get(key, ()) if fork and row[1] != fork), (value, fork))
 
     def streams(self, fork):
         """(stream slot -> the last buffer bound under no other slot-format test than those of `fork`, else the last bound;
@@ -729,9 +724,9 @@ class Run:
 
     def line(self, key, value, conditions, fork, depth):
         self.steps += 1
-        if self.steps > MAX_STEPS:raise Overrun
+        if self.steps > MAX_STEPS:raise Overrun('mod_too_large')
         if key == 'run' or value.lower().startswith('ref commandlist'):self.reached = True
-        if key == 'run':self.call(target(value), conditions, fork, depth)
+        if key == 'run':self.call(resource_name(value), conditions, fork, depth)
         elif key == 'handling':self.skipped |= value.strip().lower() == 'skip'
         elif is_draw(key, value):self.draw(key, value, conditions, fork)
         elif STREAM.fullmatch(key):self.forked(self.bound, key, self.buffer(value), fork)
@@ -749,7 +744,7 @@ class Run:
                 if words[-1].startswith('$\\rabbitfx\\'):self.values[words[-1]] = None
                 else:self.values.pop(words[-1], None)
             else:self.values[words[-1]] = number
-        elif key.startswith('commandlist'):self.lists[key] = None if value.strip().lower() == 'null' else target(value)
+        elif key.startswith('commandlist'):self.lists[key] = None if value.strip().lower() == 'null' else resource_name(value)
         elif key.startswith('resource'):
             name = resource_name(value)
             self.saved[key] = self.slots.get(name, ORIGINAL) if SLOT.fullmatch(name) else self.saved.get(name, name)
@@ -782,15 +777,16 @@ class Run:
             cid, sid = self.own('$component_id'), self.own('$shapekey_id')
             if cid is not None and sid is not None:
                 self.shape_keys.setdefault((self.variables.get('$component_id'), int(cid)), {})[int(sid)] = self.own('$shapekey_value')
+        if depth >= MAX_DEPTH:return
         # Variants such as Component_DrawInstances_NoDecomposition call back alike.
         for callback in next((v for k, v in CALLBACKS.items() if name.startswith(k)), ()):
             if not self.lists.get(callback):continue
             kept = dict(self.slots), dict(self.hashes)
-            self.call(self.lists[callback], conditions, fork, depth)
+            self.call(self.lists[callback], conditions, fork, depth+1)
             # Component_Instance_DrawCustom restores every slot after the custom draw; NoDecomposition calls it bare.
             if callback == DRAW_CUSTOM and not name.endswith('_nodecomposition'):self.slots, self.hashes = kept
         section = self.scene.by_name.get(name)
-        if section is None or depth >= MAX_DEPTH:return
+        if section is None:return
         kind = self.scene.kinds.get(name)
         if kind is not None:self.ran.append(name)
         if kind in UNRUN:
@@ -848,6 +844,7 @@ class Run:
 
     def draw(self, key, value, conditions, fork):
         args = [a.strip() for a in value.split(',')]+['', '', '']
+        if key == 'drawindexedinstanced' and args[1] and calculate(args[1], self.lookup)[0] == 0:return
         count, first = (None, None) if key == 'draw' else \
             (calculate(a, self.lookup)[0] if a else None for a in (args[0], args[1 if key == 'drawindexed' else 2]))
         base = args[2 if key == 'drawindexed' else 3] if key != 'draw' else ''
@@ -872,12 +869,10 @@ def startup(scene, values=()):
     sections = scene.mod.sections
     present = [s for s in sections if s.name.lower() == 'present']
     def each(found):
-        try:
-            for s in found:run.section(s, (), (), 0)
-        except Overrun:pass
+        for s in found:run.section(s, (), (), 0)
     each([s for s in sections if s.name.lower() == 'constants'])
     run.values = with_values(run.values, dict(values))
-    each([s for s in sections if any(phase_key(e.key) == 'run' and target(e.value) == REGISTER for e in s.entries)]+present)
+    each([s for s in sections if any(phase_key(e.key) == 'run' and resource_name(e.value) == REGISTER for e in s.entries)]+present)
     run.values = with_values(run.values, {'$object_detected': 1.0})
     each(present)
     return run
@@ -907,8 +902,7 @@ def components(mod, values=None, slot_formats=None, cb_sizes=None, cids=None):
         run = Run(scene, first.values, slot_formats, o, cb_sizes)
         # A pool slot [Constants] copied a component's buffer into, such as EFMI's shape keyed positions, starts from that buffer.
         run.copies = dict(first.copies)
-        try:run.section(scene.by_name[o.section.lower()], (), (), 0)
-        except Overrun:pass
+        run.section(scene.by_name[o.section.lower()], (), (), 0)
         keys = scene.by_name[o.section.lower()].variables.get('$component_id'), o.source_id
         out[cid] = scene.component(o, run, {**first.shape_keys.get(keys, {}), **run.shape_keys.get(keys, {})})
     return out
@@ -917,8 +911,7 @@ def components(mod, values=None, slot_formats=None, cb_sizes=None, cids=None):
 def handled(mod, override, values):
     """(whether the override hides the game's own draw, whether it runs a command list) where the variables have `values`."""
     run = Run(mod.scene, values, override=override)
-    try:run.section(mod.scene.by_name[override.section.lower()], (), (), 0)
-    except Overrun:pass
+    run.section(mod.scene.by_name[override.section.lower()], (), (), 0)
     return run.skipped, run.reached
 
 
@@ -1005,7 +998,7 @@ def load_mod(root):
     textures, name = [], None
     constants, skeleton, overrides, slots, external = {}, {}, [], [], []
     pools = {TEMPLATE_POOL+'offsets': 'offsets', TEMPLATE_POOL+'counts': 'counts'}
-    pools.update({target(e.value): e.key[len(POOL_INPUT):] for s in sections for e in s.entries if e.key in (POOL_INPUT+'offsets', POOL_INPUT+'counts')})
+    pools.update({resource_name(e.value): e.key[len(POOL_INPUT):] for s in sections for e in s.entries if e.key in (POOL_INPUT+'offsets', POOL_INPUT+'counts')})
     for s in sections:
         lower = s.name.lower()
         if lower == 'resourcemodname':name = (s.get('data') or '').strip('"')
@@ -1026,8 +1019,8 @@ def load_mod(root):
                 if index is not None:
                     offset, count = skeleton.get(index, (None, None))
                     skeleton[index] = (int(e.value), count) if pools[match.group(1)] == 'offsets' else (offset, int(e.value))
-            if e.key.startswith('resource\\') and target(e.value) in resources and resources[target(e.value)].lower().endswith('.dds'):
-                external.append((e.key, resources[target(e.value)]))
+            if e.key.startswith('resource\\') and resource_name(e.value) in resources and resources[resource_name(e.value)].lower().endswith('.dds'):
+                external.append((e.key, resources[resource_name(e.value)]))
         # The runtime skips a texture override whose hash it cannot read.
         if not lower.startswith('textureoverride') or (number := hex_value(s.get('hash'))) is None:continue
         lines = reach(s.entries, by_name, {lower})
@@ -1037,11 +1030,11 @@ def load_mod(root):
         count = own.get('match_index_count')
         override = Override(s.name, '%08x' % (number & 0xffffffff), cid, int(count) if count and count.isdigit() else None, own, lines)
         overrides.append(override)
-        if own.get('this') and target(own['this']) in resources:textures.append((override.hash, resources[target(own['this'])]))
-        slots += [(slot, resources[target(e.value)]) for e in lines
-                  if (slot := slot_key(e.key, filters)) and target(e.value) in resources]
+        if own.get('this') and resource_name(own['this']) in resources:textures.append((override.hash, resources[resource_name(own['this'])]))
+        slots += [(slot, resources[resource_name(e.value)]) for e in lines
+                  if (slot := slot_key(e.key, filters)) and resource_name(e.value) in resources]
     layouts = {}
-    if (root/'Meshes').is_dir() and (path := checked_path(root, 'Meshes/Components.buf')).is_file() and path.stat().st_size <= MAX_FILE_BYTES:
+    if (path := checked_path(root, 'Meshes/Components.buf')).is_file() and path.stat().st_size <= MAX_FILE_BYTES:
         try:layouts = json.loads(path.read_bytes())
         except ValueError:layouts = None
     # A section that draws or binds buffers without an id gets the next one no other section or skeleton row has.
@@ -1070,9 +1063,10 @@ def load_mod(root):
     patches, texts = {}, {}
     for s in sections:
         if s.name.lower().startswith('shaderregex'):
-            patches.setdefault(owner[s.name.lower()].name, set()).update(
+            ini = owner[s.name.lower()].relative_to(root).as_posix()
+            patches.setdefault(ini, set()).update(
                 int(n) for e in s.entries for n in re.findall(r'\bt(\d+)\b', e.key+' '+e.value))
-            texts[owner[s.name.lower()].name] = texts.get(owner[s.name.lower()].name, '')+'\n'.join(e.key+' '+e.value for e in s.entries)+'\n'
+            texts[ini] = texts.get(ini, '')+'\n'.join(e.key+' '+e.value for e in s.entries)+'\n'
     cutouts = {name: c for name, text in texts.items() if (c := cutout(text))}
     states, masks = {}, {}
     for s in (s for s in sections if s.name.lower().startswith('customshader')):
@@ -1086,7 +1080,7 @@ def load_mod(root):
     def drawn(name):
         owners = {s.name.lower() for s in sections if s.get('filename') == name}
         return any(not ((r := re.fullmatch(r'ps-t(\d+)', e.key)) and int(r.group(1)) >= TEMPLATE_REGISTERS)
-                   for s in sections for e in s.entries if target(e.value) in owners)
+                   for s in sections for e in s.entries if resource_name(e.value) in owners)
     warnings = ['shader_patch_ignored:'+name for name in patches] + ['file_missing:'+name for name in missing if drawn(name)]
     if not isinstance(layouts, dict):layouts = None; warnings.append('layout_invalid:Components.buf')
     mod = EfmiMod(root=root, sections=sections, name=name, textures=textures, files=files, merged_skeleton=merged, overrides=overrides,
@@ -1140,12 +1134,13 @@ def read_dds(path, color_space=None):
     if not found or found[0] is None:raise ValueError('unsupported_texture_format')
     height, width = struct.unpack_from('<2I', raw, 12)
     [mip_count] = struct.unpack_from('<I', raw, 28)
-    fmt, data = variant(found[0], color_space), raw[found[2]:]
+    fmt = variant(found[0], color_space)
     if not width or not height or mip_count > max(width, height).bit_length():raise ValueError('texture_size')
     mips, offset = [], 0
     for level in range(max(1, mip_count)):
         w, h = max(1, width >> level), max(1, height >> level)
         size = mip_size(fmt, w, h)
         mips.append(dict(level=level, width=w, height=h, offset=offset, size=size)); offset += size
+    data = raw[found[2]:found[2]+offset]
     if offset != len(data):raise ValueError('texture_size')
     return TextureBlob(data, width, height, fmt, mips)

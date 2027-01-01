@@ -264,6 +264,55 @@ endif
         with self.assertRaisesRegex(ValueError, '^mod_too_large$'):self.mod(component('run = CommandList0')+twice)
         loop = self.mod(component('run = CommandListL')+'\n[CommandListL]\ndrawindexed = 30, 0, 0\nrun = CommandListL\n', name='loop')
         self.assertEqual(set(self.spans(loop.components)), {(0, 30)})
+        # So does a list that is its own callback, and one that runs itself more than once is refused as its steps run out.
+        custom = 'CommandList\\EFMIv1\\Callback_Component_DrawCustom = ref CommandList\\EFMIv1\\Component_DrawInstances\n'
+        self.mod(component(custom+'run = CommandList\\EFMIv1\\Component_DrawInstances'), name='callback').components
+        with mock.patch.object(efmi_mod, 'MAX_STEPS', 2000), self.assertRaisesRegex(ValueError, '^mod_too_large$'):
+            efmi_mod.components(self.mod(component('run = CommandListL')+'\n[CommandListL]\nrun = CommandListL\nrun = CommandListL\n', name='fork'))
+
+    def test_a_list_cut_off_by_the_depth_limit_is_read_where_a_shorter_way_reaches_it(self):
+        text, files = resources('A')
+        n = efmi_mod.MAX_DEPTH
+        chain = ''.join(f'\n[CommandList{i}]\n'+(f'run = CommandList{i+1}\n' if i < n-1 else 'ps-t0 = ResourceA\n') for i in range(n))
+        # The chain holds as many lists as an evaluation runs.
+        self.assertEqual(self.mod('[TextureOverride_Component0]\nhash = 1111aaaa\nrun = CommandList0\n'+chain+text, files).slot_textures, [('ps-t0', files[0])])
+        again = component('run = CommandList0\nrun = CommandList5')+chain+text
+        self.assertEqual(self.mod(again, files, 'again').slot_textures, [('ps-t0', files[0])])
+
+    def test_a_slot_with_open_candidates_has_no_known_format(self):
+        text, files = resources('A')
+        mod = self.mod(component('if ps-t1->format == 1\nps-t0 = ResourceA\nendif\nif ps-t0->format == 71\ndrawindexed = 3, 0, 0\nelse\ndrawindexed = 6, 0, 0\nendif')+text, files)
+        formats = {'ps-t0': 71, 'ps-t1': None}
+        self.assertEqual(self.spans(efmi_mod.components(mod, slot_formats=formats)), [(0, 3), (0, 6)])
+
+    def test_a_draw_of_no_instances_draws_nothing(self):
+        mod = self.mod(component('global $n = 0\ndrawindexedinstanced = 3, $n, 0, 0, 0\ndrawindexedinstanced = 3, 1, 3, 0, 0\ndrawindexedinstanced = 3, INSTANCE_COUNT, 6, 0, FIRST_INSTANCE'))
+        self.assertEqual(self.spans(mod.components), [(3, 3), (6, 3)])
+
+    def test_a_copied_resource_counts_as_the_resource(self):
+        text, files = resources('A')
+        self.assertEqual(self.mod(component('ps-t0 = copy ResourceA\ndrawindexed = 3, 0, 0')+text, files).slot_textures, [('ps-t0', files[0])])
+
+    def test_a_shader_writing_one_buffer_of_a_pool_is_told_by_the_streams_that_draw_it(self):
+        mod = self.mod(component('vb0 = ResourcePool[1]\ndrawindexed = 3, 0, 0')+'\n[ResourcePool]\n[CustomShaderMove]\ncs = move.hlsl\ncs-u0 = ResourcePool[0]\ndispatch = 1, 1, 1\n')
+        self.assertEqual(mod.custom_shaders, {'CustomShaderMove': 'geometry'})
+
+    def test_two_patches_in_inis_of_one_name_stay_two(self):
+        patch = '\n[ShaderRegexCut.Pattern]\ntext = t{}\n'
+        mod = self.mod('', extra=[('a/part.ini', patch.format(20)), ('b/part.ini', patch.format(21))], name='patches')
+        self.assertEqual(mod.shader_patches, {'a/part.ini': {20}, 'b/part.ini': {21}})
+
+    def test_bytes_after_the_last_mip_of_a_dds_are_not_read(self):
+        path = self.root/'padded.dds'
+        path.write_bytes(dds()+bytes(5))
+        self.assertEqual(len(efmi_mod.read_dds(path).data), 16)
+        path.write_bytes(dds()[:-1])
+        with self.assertRaisesRegex(ValueError, 'texture_size'):efmi_mod.read_dds(path)
+
+    def test_an_element_that_reads_before_the_one_ahead_of_it_is_no_layout(self):
+        entry = lambda stride: dict(semantics=[dict(name='POSITION', format='R32G32B32_FLOAT', stride=stride), dict(name='NORMAL', format='R32G32B32_FLOAT', stride=12)])
+        self.assertEqual(efmi_mod.json_layout(entry(12))[1][2], 12)
+        self.assertIsNone(efmi_mod.json_layout(entry(-12)))
 
 
 if __name__ == '__main__':
