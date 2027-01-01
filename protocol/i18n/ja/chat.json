@@ -202,7 +202,6 @@
     "activateFailed": "トピックを切り替えられませんでした",
     "kernelReady": "AIエンジンの準備ができました",
     "mainKernelNotReady": "再チェック：AIエンジンはまだ準備できていません",
-    "kernelNotReady": "再チェック：AIエンジンはまだ準備できていません",
     "copiedMessage": "メッセージをコピーしました",
     "copyMessageFailed": "メッセージをコピーできませんでした",
     "voiceFailed": "音声入力を開始できませんでした。原因不明です。診断情報をコピーして報告できます",

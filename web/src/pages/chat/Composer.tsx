@@ -78,7 +78,7 @@ export interface ComposerProps {
   /** Why that kernel is not ready, as agentd's runtime error code. */
   kernelError?: string | null;
   /** Text of a message that failed to send; kept for 「重新发送」. */
-  failed: { text: string; reason: string; code?: string; options?: SendOptions } | null;
+  failed: { text: string; reason: string; code?: string } | null;
   sending: boolean;
   /** Whether her engine opens files (opensFiles). */
   canAttach: boolean;

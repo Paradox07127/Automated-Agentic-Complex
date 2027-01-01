@@ -72,7 +72,7 @@ export interface ChatDeps {
   /** A function gets the topic the user picked, null while none is. */
   select: (id: string | null | ((picked: string | null) => string | null)) => void;
   editTitle: (id: string) => void;
-  addReply: (r: Omit<LiveReply, 'text' | 'items' | 'final' | 'error' | 'cancelled'>) => void;
+  addReply: (r: Omit<LiveReply, 'text' | 'final' | 'error' | 'cancelled'>) => void;
   /** Puts the 202's fields on the entry added under a local id; `null` takes it back out. */
   settleReply: (id: string, r: Partial<LiveReply> | null) => void;
   /** `runtime(true)`: 重新检测, the rescanning read. */
@@ -187,9 +187,13 @@ export function createChatActions(d: ChatDeps) {
       }),
 
     async recheck() {
-      const r = await d.reload.runtime(true).catch(() => undefined);
-      if (r?.wire.routes.chat.ready) toast(i18next.t('chat:actions.kernelReady'), { severity: 'success' });
-      else toast(i18next.t(r ? 'chat:actions.mainKernelNotReady' : 'chat:actions.kernelNotReady'), { severity: 'warning' });
+      try {
+        const r = await d.reload.runtime(true);
+        if (r?.wire.routes.chat.ready) toast(i18next.t('chat:actions.kernelReady'), { severity: 'success' });
+        else toast(i18next.t('chat:actions.mainKernelNotReady'), { severity: 'warning' });
+      } catch (e) {
+        toast(reasonOf(e), { severity: 'warning' });
+      }
     },
   };
 }

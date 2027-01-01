@@ -63,7 +63,7 @@ function keysOf(messages: Message[]): string[] {
     const base = m.kind === 'ai' && m.turn_id ? `ai:${m.turn_id}` : `${m.kind}:${'at' in m ? m.at : ''}:${'text' in m ? m.text : ''}`;
     const n = seen.get(base) ?? 0;
     seen.set(base, n + 1);
-    return n === 0 ? base : `${base}#${n}`;
+    return `${n}#${base}`;
   });
 }
 

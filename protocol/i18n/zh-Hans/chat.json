@@ -202,7 +202,6 @@
     "activateFailed": "未能切换话题",
     "kernelReady": "AI 引擎已就绪",
     "mainKernelNotReady": "重新检测：AI 引擎仍未就绪",
-    "kernelNotReady": "重新检测：AI 引擎仍未就绪",
     "copiedMessage": "已复制消息",
     "copyMessageFailed": "未能复制消息",
     "voiceFailed": "未能启动语音输入，原因未知。可复制诊断信息反馈",

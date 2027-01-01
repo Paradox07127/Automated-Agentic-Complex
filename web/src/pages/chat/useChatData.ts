@@ -33,7 +33,7 @@ import { MODELS_QUERY } from '../settings/api';
 import { providerName } from '../settings/groups/EngineState';
 
 interface ConvIndex {
-  /** Not archived, pinned first then newest; the active row carries the top-level `busy`. */
+  /** Not archived, pinned first then newest. */
   conversations: Conversation[];
   archived: Conversation[];
   /** agentd is running a turn or a line somewhere (control_panel `_busy`). */
@@ -48,7 +48,7 @@ export function useConversations(character: string | null) {
       const body = await get<ConversationsResponse>(`/conversations?character=${encodeURIComponent(character ?? '')}`);
       const rows = body.conversations.map(fromConversation);
       return {
-        conversations: rows.filter((c) => !c.archived).map((c) => (c.active ? { ...c, busy: body.busy } : c)),
+        conversations: rows.filter((c) => !c.archived),
         archived: rows.filter((c) => c.archived),
         busy: body.busy,
       };
@@ -246,17 +246,19 @@ export type ChatCharacter = Pick<CharacterEntry, 'id' | 'name' | 'head' | 'gende
 
 export type Stickers = NonNullable<CharacterEntry['stickers']>;
 
+const chatRoster = (list: CharacterEntry[]) => ({
+  list: list as ChatCharacter[],
+  shown: list.find((c) => c.active)?.id ?? null,
+  names: Object.fromEntries(list.map((c) => [c.id, c.name])),
+  stickers: Object.fromEntries(list.map((c) => [c.id, c.stickers ?? {}])),
+});
+
 /** The shell's characters, one tab each; `shown` is the one the shell runs (replies by another are signed with theirs). The character page reads the same entry, so an import shows up here. */
 export function useCharacters() {
   return useQuery({
     queryKey: ROSTER_KEY,
     queryFn: readRoster,
-    select: (list) => ({
-      list: list as ChatCharacter[],
-      shown: list.find((c) => c.active)?.id ?? null,
-      names: Object.fromEntries(list.map((c) => [c.id, c.name])),
-      stickers: Object.fromEntries(list.map((c) => [c.id, c.stickers ?? {}])),
-    }),
+    select: chatRoster,
   });
 }
 
@@ -330,8 +332,8 @@ export function usePresent() {
   );
   return useQuery({
     queryKey: ['chat-present'],
-    queryFn: async () => (await get<{ character: string }>('/state')).character,
-    staleTime: 5_000,
+    queryFn: async () => (await get<{ character: string | null }>('/state')).character,
+    refetchOnMount: 'always',
   });
 }
 

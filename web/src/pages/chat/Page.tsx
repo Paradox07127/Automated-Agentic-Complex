@@ -61,7 +61,7 @@ export function ChatPage() {
   const present = presentQ.data ?? null;
   const [pickedChar, setPickedChar] = useState<string | null>(null);
   const charList = chars.data?.list ?? [];
-  const character = pickedChar ?? present ?? chars.data?.shown ?? charList[0]?.id ?? null;
+  const character = charList.find((c) => c.id === pickedChar)?.id ?? present ?? chars.data?.shown ?? charList[0]?.id ?? null;
   const who = charList.find((c) => c.id === character);
   const queueOff = character != null && present != null && character !== present ? t('page.notCurrent', { ta: pronounOf(who?.gender) }) : null;
   const convs = useConversations(character);
@@ -187,7 +187,7 @@ export function ChatPage() {
     const said = !history && saidByUser(turn) ? turn.user_text : undefined;
     const later = history ? [] : wire.slice(at + 1);
     const again = replies.find((r) => r.retryOf === turnId && !r.cancelled && !r.error);
-    const answered = again?.final || later.some((w) => w.user_text === said && w.state !== 'failed' && w.state !== 'cancelled');
+    const answered = again?.final || later.some((w) => w.user_text === said && w.emote === turn.emote && w.state !== 'failed' && w.state !== 'cancelled');
     const retry = () => {
       // A double press can arrive before the new line is drawn.
       if (!said || posting.current.has(turnId)) return;
