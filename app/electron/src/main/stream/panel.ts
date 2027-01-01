@@ -13,7 +13,7 @@ import { asideLocation, panelLocation } from './entry.ts';
 import { sourceWindowId } from './frames.ts';
 import { isolated } from './media.ts';
 import type { SharedVoicePress } from '../../common/push-to-talk.ts';
-import type { BarAct, BarFields, BarView } from '../../../../../protocol/ui-bridge/collaboration.mts';
+import type { BarAct, BarFields } from '../../../../../protocol/ui-bridge/collaboration.mts';
 import type { CollaborationState, PressPhase } from '../../../../../protocol/ui-bridge/desktop.mts';
 
 /** The clear room the window keeps round its card, for the card's shadow and the ✕ on its edge (CollabBar.module.css). */
@@ -46,7 +46,6 @@ export class CollaborationPanel {
   private bar: Bar | null = null;
   /** The page draws. */
   private ready = false;
-  private view: BarView | null = null;
   private standby = false;
   private restart: AbortController | null = null;
   private speaking = false;
@@ -243,7 +242,7 @@ export class CollaborationPanel {
     this.restart?.abort();
     this.restart = null;
     this.bar?.close();
-    this.bar = this.win = this.handoff = this.view = this.placed = null;
+    this.bar = this.win = this.handoff = this.placed = null;
     this.standby = this.ready = this.held = this.through = false;
     this.solid = [];
     this.home = null;
@@ -266,10 +265,7 @@ export class CollaborationPanel {
     const input = (fields: Record<string, unknown>) => this.o.client.json('POST', '/live/input', { ...fields, session_id: id });
     const bar = this.bar = new Bar({
       input,
-      show: view => {
-        this.view = view;
-        if (this.ready && current()) win.webContents.send(PANEL_STATE, view);
-      },
+      show: view => { if (this.ready && current()) win.webContents.send(PANEL_STATE, view); },
       yieldFocus: async () => {
         // Non-activating panels can deliver blur after submission. Set the focus barrier first.
         if (win.isFocused()) {
@@ -282,22 +278,22 @@ export class CollaborationPanel {
       restart: () => this.o.restart((this.restart ??= new AbortController()).signal),
       end: () => end(),
       after: (ms, fn) => afterSeconds(ms / 1000, fn), now: Date.now,
-      dictation: this.o.dictation, listensOn: this.o.listensOn, mayListen: this.o.mayListen, check: this.o.check, log: this.o.log,
+      dictation: this.o.dictation, listensOn: this.o.listensOn, check: this.o.check, log: this.o.log,
+      // Not before the page shows that the microphone is open and can close it.
+      mayListen: since => this.ready && this.o.mayListen(since),
     }, scope, unsent);
     const end = () => {
       if (this.win !== win) return;
       const { standby } = this;
       this.show(null);
       if (standby) return;
+      this.o.withdraw('stopped', id);
       void (async () => {
-        // An end agentd did not take leaves sharing on with no bar: ask once more, then stop it here.
         for (let attempt = 0; attempt < 2; attempt++) {
           const r = await input({ phase: 'end' }).catch(() => null);
-          if (this.win) return;
-          if (r?.status === 200) return this.o.withdraw('stopped', id);
+          if (this.win || r?.status === 200) return;
           this.o.log('end ' + (r ? 'status=' + r.status : 'connection failed'));
         }
-        this.o.withdraw('panel_end_failed', id);
       })();
     };
     win.setAlwaysOnTop(true, 'floating');
@@ -310,7 +306,7 @@ export class CollaborationPanel {
       if (!current()) return;
       if (act === 'ready') {
         this.ready = true;
-        win.webContents.send(PANEL_STATE, this.view);
+        bar.draw();
         this.reach();
         win.showInactive();
         this.poll ??= setInterval(() => this.reach(), POLL_MS);
@@ -329,7 +325,6 @@ export class CollaborationPanel {
       } else if (act !== 'mic' || d.press === 'down') bar.act(act, d);
     });
     if (this.speaking) bar.speaks(true);
-    bar.draw();
     void win.loadURL(`${ORIGIN}/stack.html#/collab?lang=${i18n.language}`).catch(end);
   }
 }

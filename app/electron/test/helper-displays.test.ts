@@ -9,7 +9,7 @@ const side = { id: 3, bounds: { x: 1512, y: 0, width: 1920, height: 1080 }, poin
 
 function fixture() {
   const h = { starts: [] as Record<string, unknown>[], active: false, pushed: [] as [string, VideoPicture | null][],
-    sources: async () => {}, draw: async () => {}, start: async () => {},
+    sources: async () => {}, draw: async () => {}, start: async () => {}, deafStops: 0,
     answer: { ok: true, result: {} } as { ok: boolean; result?: object; error?: { code: string } } };
   const displays = new HelperDisplays({
     page: {
@@ -22,6 +22,7 @@ function fixture() {
     },
     helper: { async request(op, params) {
       if (op === 'desktop.start') { h.starts.push(params!); h.active = h.answer.ok; await h.start(); }
+      if (op === 'desktop.stop' && h.deafStops-- > 0) return { ok: false, error: { code: 'helper_timeout' } } as never;
       if (op === 'desktop.stop') h.active = false;
       return h.answer as never;
     } },
@@ -100,6 +101,19 @@ test('stopping sharing releases the desktop even if the remaining motion source 
   await assert.rejects(displays.sources([], 30, null, 'window:42'), /no_frames/);
   video(1, []);
   assert.deepEqual([h.active, h.pushed.length], [false, 1]);
+});
+
+test('a stop the helper gave up on is asked again until the capture has ended, before the next share', async () => {
+  const { displays, h, video } = fixture();
+  const opening = displays.sources(['display:1'], 30, 1, null);
+  await settle();
+  video(1, []);
+  await opening;
+  h.deafStops = 1;
+  displays.stopDesktop();
+  await settle();
+  assert.equal(h.active, false);
+  displays.dispose();
 });
 
 test('a media page that opens after disposal cannot restart desktop capture', async () => {

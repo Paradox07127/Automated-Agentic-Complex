@@ -102,12 +102,11 @@ export class LiveStream {
 
   /** The session can arrive over the feed before or after the start request returns. */
   starting(scope: CollaborationState['scope'] | null, panel?: AbortSignal) {
-    if (!scope && this.ports.paused()) this.withdraw('stopped');
+    if (!scope) this.withdraw('stopped');
     const opening = this.opening = { scope, panel, id: scope ? undefined : null };
     return (result: AgentdReply | null) => {
       const current = this.opening;
       if (current !== opening) return;
-      if (!scope) return this.withdraw('stopped');
       current.id = result?.status === 200 && typeof result.body?.session_id === 'string' ? result.body.session_id : null;
       const waiting = current.waiting;
       current.waiting = undefined;
@@ -163,12 +162,13 @@ export class LiveStream {
     void this.input('aside', { token: run });
   }
 
-  /** Stops sharing here and asks agentd to end if needed. */
+  /** Stops sharing here at once. It asks agentd to end too, but for a stop by the user, which the caller tells it of. */
   withdraw(cause: string, id = this.sessionId) {
     if (!id || id !== this.sessionId || this.failed) return;
     if (cause === 'stopped') {
       // Ignore the old grant on replay until the user starts another session.
       this.opening ??= { scope: null, id: null };
+      this.logEnded(cause);
       return this.state({ ended: 'stopped' });
     }
     const error = cause === 'permission_denied' || cause === 'capture_failed' ? cause : undefined;

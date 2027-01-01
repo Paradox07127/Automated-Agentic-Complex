@@ -594,25 +594,18 @@ test('late frame acceptance cannot restore a view of the display before or a rev
   stream.agentd(false);
 });
 
-test('an acknowledged stop closes the share before the feed catches up', async () => {
-  const { h, stream, ports } = await streaming();
-  const enter = collaborationEntry({ client: ports.agentd, starting: stream.starting.bind(stream) } as Parameters<typeof collaborationEntry>[0]);
-  await enter('stop');
+test('a stop closes the share before agentd answers, and an agentd that did not take it is asked to end, not shown again', async () => {
+  const { h, stream } = await streaming();
+  const enter = collaborationEntry({ client: { json: () => new Promise(() => {}) }, starting: stream.starting.bind(stream) } as unknown as Parameters<typeof collaborationEntry>[0]);
+  void enter('stop');
   assert.equal(h.shares[0].stopped, true, 'capture still open after Stop');
+  assert.deepEqual([stream.status().on, stream.status().phase], [false, 'stopped']);
+  h.live(ON);
   stream.sampled(sample(640));
   await h.push(frame(640));
   assert.equal(h.shares.length, 1);
   assert.deepEqual(h.frames, []);
-  stream.agentd(false);
-});
-
-test('an end the bar could not deliver stops the desktop share here and asks agentd to end once more', async () => {
-  const { h, stream } = await streaming({ state: { ...ON, receiving: true, scope: 'display' } });
-  stream.withdraw('panel_end_failed');
-  await settle(5);
-  assert.equal(h.shares[0].stopped, true);
-  assert.deepEqual(h.inputs.at(-1), { session_id: 'session', phase: 'end' });
-  assert.equal(stream.status().receiving, false);
+  assert.deepEqual(h.inputs, [{ session_id: 'session', phase: 'end' }]);
   stream.agentd(false);
 });
 
@@ -656,7 +649,7 @@ test('a restart cancelled from the old bar never opens a capture, and its late e
     if (order === 'feed first') h.live(next);
     allowed({ status: 200, body: next });
     if (order !== 'feed first') h.live(next);
-    stream.withdraw('panel_end_failed', 'session');
+    stream.withdraw('stopped', 'session');
     assert.deepEqual([panels.at(-1), h.shares.at(-1)?.stopped, stream.status().on], ['next', false, true]);
     stream.agentd(false);
   }

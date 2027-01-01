@@ -99,9 +99,14 @@ async function run(c: Command): Promise<unknown> {
     case 'show': {
       if (c.standby) return panel.show(null, 'window', true);
       await i18n.changeLanguage(c.language ?? 'zh-Hans');
+      const takes = () => helper.filter(method => method === 'mic.start').length, before = takes();
       panel.show('session', 'window');
       const ready = () => (panel as unknown as { ready: boolean }).ready;
-      for (let i = 0; i < 400 && !ready(); i++) await new Promise(resolve => setTimeout(resolve, 25));
+      for (let i = 0; i < 400 && !ready(); i++) {
+        await new Promise(resolve => setImmediate(resolve));
+        if (!ready() && takes() > before) throw new Error('the microphone opened before the bar shows');
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
       return ready();
     }
     case 'notice': panel.notice(c.code, c.request); return null;

@@ -278,7 +278,7 @@ test('Esc twice in the bar stops her step while she acts and ends the collaborat
   assert.ok(await until(3, async () => await status() === '再按 Esc 结束'), await status());
   await esc();
   assert.ok(await until(3, async () => (await since()).includes('withdraw:stopped')));
-  assert.deepEqual(await since(), ['end', 'withdraw:stopped']);
+  assert.deepEqual(await since(), ['withdraw:stopped', 'end']);
 });
 
 test('a draft agentd takes after collaboration paused opens no microphone; one asked for after it resumes does', options, async () => {
@@ -351,7 +351,7 @@ test('a text and an approval queued before a pause never reach agentd, not even 
   }
 });
 
-test('ending stops the local share after acknowledgement or one retry, leaving a newer bar alone', options, async () => {
+test('ending stops the local share at once, then tells agentd, a second time when it did not take it', options, async () => {
   const ends = async (from: number) => (await phases()).slice(from).filter(p => p === 'end' || p.startsWith('withdraw'));
   // End destroys the page: click after this script has answered.
   const end = () => page(`setTimeout(() => document.querySelector('#end').click(), 0)`);
@@ -359,9 +359,9 @@ test('ending stops the local share after acknowledgement or one retry, leaving a
   await panel.send({ op: 'answer', phase: 'end', status: 503 });
   let before = (await phases()).length;
   await end();
-  assert.ok(await until(3, async () => (await ends(before)).includes('withdraw:panel_end_failed')), String(await ends(before)));
+  assert.ok(await until(3, async () => (await ends(before)).length === 3), String(await ends(before)));
   await sleep(200);
-  assert.deepEqual(await ends(before), ['end', 'end', 'withdraw:panel_end_failed']);
+  assert.deepEqual(await ends(before), ['withdraw:stopped', 'end', 'end']);
   await open();
   before = (await phases()).length;
   await panel.send({ op: 'hold', phase: 'end' });
@@ -369,13 +369,8 @@ test('ending stops the local share after acknowledgement or one retry, leaving a
   assert.ok(await until(3, async () => (await ends(before)).includes('end')));
   await open();
   await panel.send({ op: 'release', phase: 'end' });
-  assert.deepEqual(await ends(before), ['end'], 'the previous bar cannot withdraw the new one');
+  assert.deepEqual(await ends(before), ['withdraw:stopped', 'end'], 'the previous bar asks no more once a new one is open');
   await panel.send({ op: 'answer', phase: 'end', status: 200 });
-  await open();
-  before = (await phases()).length;
-  await end();
-  assert.ok(await until(3, async () => (await ends(before)).includes('withdraw:stopped')));
-  assert.deepEqual(await ends(before), ['end', 'withdraw:stopped']);
 });
 
 test('the bar\'s page reaches the shell by its two calls and nothing else, and no network', options, async () => {

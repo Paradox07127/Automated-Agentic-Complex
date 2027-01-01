@@ -168,6 +168,14 @@ export class HelperDisplays implements MediaReader {
     this.wanted.first?.reject(new Error('capture_failed'));
     this.wanted = null;
     this.feeds.clear();
-    this.stopping = this.p.helper.request('desktop.stop').catch(() => {});
+    this.stopping = this.stop();
+  }
+
+  /** A stop that waited too long behind slow starts is cancelled and leaves the capture running; a helper that answers none is restarted. */
+  private async stop() {
+    for (;;) {
+      const r = await this.p.helper.request('desktop.stop');
+      if (r.ok || r.error.code !== 'helper_timeout') return;
+    }
   }
 }
