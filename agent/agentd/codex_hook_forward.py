@@ -145,16 +145,17 @@ def main(argv=None, stdin=None, stdout=None):
     parser.add_argument("--endpoint", choices=("/hook/claude",))
     parser.add_argument("--timeout", type=float, default=3.0,
                         help="HTTP wait; keep below the hook's timeout in the Claude settings")
-    args = parser.parse_args(argv)
     stdin = stdin or sys.stdin.buffer
     stdout = stdout or sys.stdout.buffer
     try:
+        args = parser.parse_args(argv)
         raw = stdin.read()
         with open(args.token_file, encoding="utf-8") as stream:
             token = stream.read().strip()
         stdout.write(forward(with_origin(raw, started), args.url, token, args.timeout))
         stdout.flush()
-    except Exception:  # any failure leaves the agent as without the hook
+    # Any failure leaves the agent as without the hook. argparse exits with 2, which Claude Code takes as a refusal.
+    except (Exception, SystemExit):
         pass
     return 0
 

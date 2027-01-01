@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 from pathlib import Path
 import socket
@@ -39,6 +41,13 @@ class FailOpenTest(unittest.TestCase):
         elapsed = time.monotonic() - start
         self.assertEqual((done.returncode, done.stdout, done.stderr), (0, b"", b""))
         self.assertLess(elapsed, 1.0)
+
+    def test_a_hook_written_for_an_older_agentd_does_not_stop_the_agent(self):
+        for old in (("--endpoint", "/hook/codex"), ("--observe",)):
+            out = io.BytesIO()
+            with self.subTest(old), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(codex_hook_forward.main(["--token-file", str(self.token), *old], io.BytesIO(self.PAYLOAD), out), 0)
+                self.assertEqual(out.getvalue(), b"")
 
     def test_agentd_is_never_reached_through_a_proxy_of_the_environment(self):
         proxied = environment_proxy(self)  # the hook's payload holds what the user asked the agent
