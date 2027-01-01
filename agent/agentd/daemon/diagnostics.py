@@ -61,7 +61,7 @@ class DiagnosticsMixin:
 
     def diag_state(self, block=None):
         """Every block, or only the one named `block`; KeyError when there is none of that name."""
-        observation, scene = cache(self._diag_observation), cache(self.activity)
+        observation = cache(self._diag_observation)
         readers = {"hooks": self._diag_hooks, "turn": self._diag_turn, "mouth_voice": self._diag_voice, "gate": self._diag_gate,
                    "observation": lambda: observation()[0],
                    "body": lambda: {"activity": self.registry.activity, "mood": self.registry.mood},
@@ -71,7 +71,7 @@ class DiagnosticsMixin:
                                                       "stale": s["effective_state"] == "stale"}
                                                      for s in self.registry.snapshot()["sessions"] if not self._session_hidden(s)]},
                    "budget": self._diag_budget, "connections": self._diag_connections,
-                   "context": lambda: self._diag_context(scene(), observation()[1]), "behavior": self._diag_behavior,
+                   "context": lambda: self._diag_context(self.activity(), observation()[1]), "behavior": self._diag_behavior,
                    "interaction": self.interaction.describe,
                    "rituals": self._diag_rituals, "stages": self.stage_times.diag}
         blocks = {name: readers[name]() for name in (readers if block is None else (block,))}
@@ -172,7 +172,9 @@ class DiagnosticsMixin:
                 return cached[1]
             try:
                 value = approval_hooks.approval_installed(install_hooks.load(path), url)
-            except (install_hooks.Refused, OSError):
+            except OSError:
+                return None
+            except install_hooks.Refused:
                 value = None
             self._hook_installed[path] = (key, value)
             return value

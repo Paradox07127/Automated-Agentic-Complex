@@ -5,6 +5,7 @@ from pathlib import Path
 import socket
 import sqlite3
 import ssl
+import tempfile
 import threading
 import time
 import unittest
@@ -159,6 +160,21 @@ class UnhandledTest(unittest.TestCase):
         self.errors.flush(everything=True)
         self.assertEqual([(r["errors"][0]["at"], r["count"]) for r in records(self.lines)],
                          [(["a.py:1:0"], 1), (["b.py:2:0"], 1), (["a.py:1:0"], 1)])
+
+    def test_two_ends_of_a_process_are_two_records(self):
+        for given in ({"exit": "code 1"}, {"exit": "signal SIGSEGV"}, {"exit": "signal SIGSEGV", "cause": "gpu_lost"}, {"exit": "code 1"}):
+            self.errors.record("process_exit", "the helper ended", **given)
+        self.errors.flush(everything=True)
+        self.assertEqual([(r["exit"], r.get("cause"), r["count"]) for r in records(self.lines)],
+                         [("code 1", None, 1), ("signal SIGSEGV", None, 1), ("signal SIGSEGV", "gpu_lost", 1), ("code 1", None, 1)])
+
+
+class AppenderTest(unittest.TestCase):
+    def test_a_file_name_that_is_no_text_is_still_recorded(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "errors.jsonl"
+            ErrorLog(appender(path)).record("file_unreadable", "cannot read a\udcff.txt")
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["message"], "cannot read a\udcff.txt")
 
 
 class FailureCodeTest(unittest.TestCase):

@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from daemon.agentd_server import AgentdServer
@@ -35,6 +36,11 @@ class HookDisconnectTest(unittest.TestCase):
 
     def request(self, body):
         return support.request(self, 'POST', '/integrations/hooks/disconnect', body, 'ui-secret')
+
+    def test_settings_that_did_not_read_once_are_read_again(self):
+        with patch("daemon.diagnostics.install_hooks.load", side_effect=PermissionError):
+            self.assertIsNone(self.server._diag_hooks()['claude']['installed'])
+        self.assertTrue(self.server._diag_hooks()['claude']['installed'])
 
     def test_claude_loses_the_approval_hook_and_keeps_the_rest_without_a_copy(self):
         path = self.server.hook_files['claude']

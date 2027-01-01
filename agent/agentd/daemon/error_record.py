@@ -72,7 +72,7 @@ def appender(path):
             path.parent.mkdir(parents=True, exist_ok=True)
             fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
             try:
-                os.write(fd, line.encode("utf-8"))
+                os.write(fd, line.encode("utf-8", "backslashreplace"))
             finally:
                 os.close(fd)
         except OSError:
@@ -111,7 +111,7 @@ class ErrorLog:
             self._line(record, at, 1)
             return
         with self.lock:
-            key = (component, code, record["message"], stage, json.dumps(record.get("errors")))
+            key = (component, code, record["message"], stage, exit, record.get("cause"), json.dumps(record.get("errors")))
             held = self.open.get(key)
             if held is not None:
                 held.update(repeats=held["repeats"] + 1, last=record, last_at=at)
