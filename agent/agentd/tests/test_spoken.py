@@ -1,4 +1,5 @@
 from pathlib import Path
+import random
 import sys
 import unittest
 
@@ -62,6 +63,61 @@ class SpokenTest(unittest.TestCase):
             "My iPhone 6s is old.", "You have a pair of 8s.", "I - I don't know.", "a V8 engine", "I love the sound of a V8.", "Ford V8, Chevy V8.",
             "Tonight it drops to the low 20s.", "Highs in the upper 80s, lows in the low 60s.", "There are 100s of options, in 1000s of files.", "Two Xbox 360s, please.", "A squad of F-16s flew by.",
             "She got all 10s from the judges.", "1s and 0s", "Boeing 747s", "I rolled 6s.", "In 90s films, for 80s music.")))
+
+    def test_a_price_keeps_its_amount_and_its_currency(self):
+        self.said(spoken_english, (
+            ("$1–$2.50 each, $1.50-$2.50.", "1 dollar to 2 dollars and 50 cents each, 1 dollar and 50 cents to 2 dollars and 50 cents."),
+            ("$10-€20, 10 - $15, $500–$1k, $10-20% off", "10 dollars to 20 euros, 10 - 15 dollars, 500 dollars to 1 thousand dollars, 10 dollars-20% off"),
+            ("$1.01, £0.01, ★☆☆☆☆", "1 dollar and 1 cent, 1 penny, 1 star")))
+        self.said(spoken_breeze, (
+            ("$10-€20，$500-$1k，¥10,000-20,000", "10美元到20欧元，500美元到1千美元，一万到二万元"),
+            ("$10,000B，$ 12,000，$1.234567M，$1,234,567.89M", "十万亿美元，一万二千美元，123点四五六七万美元，一万二千三百四十五亿六千七百八十九万美元")))
+        self.said(spoken_zh, (("$10,000B，$10-€20，$1.234567M", "十万亿美元，10美元到20欧元，123点四五六七万美元"),))
+
+    def test_a_sum_keeps_its_signs_and_a_quantity_its_unit(self):
+        self.said(spoken_english, (
+            ("3 - 5 + 2 = 0, (10-3)*2=14, 5*2=10", "3 minus 5 plus 2 equals 0, (10 minus 3) times 2 equals 14, 5 times 2 equals 10"),
+            ("1GB = 2-3 hours, use n = 10-20 samples. We get 10-20+ a day, or 10-20 + a bonus. 7 = (10-3)", "1 gigabyte equals 2 to 3 hours, use n equals 10 to 20 samples. We get 10 to 20+ a day, or 10 to 20 plus a bonus. 7 equals (10 minus 3)"),
+            ("20 m/s, 10-20 MB/s, 5 req/s", "20 meters per second, 10 to 20 megabytes per second, 5 req/s")))
+        self.said(spoken_breeze, (
+            ("3 - 5 + 2 = 0，3-5+x=0，2*-3=-6，1-1/3=2/3", "3减5加2等于0，3减5加x等于0，2乘负3等于负6，1减3分之1等于3分之2"),
+            ("500ml = 2-3 杯，$1 = 7-8 元，5km = 30-40 分钟，比分 = 2-1，第1,3-5页", "500毫升等于2到3 杯，1美元等于7到8 元，5公里等于30到40 分钟，比分等于2-1，第1,3到5页"),
+            ("2.50+3.14=5.64，5*2=10", "2点五零加3点一四等于5点六四，5乘2等于10"),
+            ("5m-8ms，10-20 MB/s，500-1,000 步", "5米到8毫秒，10到20 MB每秒，500到1000 步")))
+
+    def test_the_words_beside_a_number_say_what_it_is(self):
+        self.said(spoken_english, (
+            ("0:00:00 remaining, now 11:45:30 PM, on 2026-12-31 0:00:00", "0 seconds remaining, now 11:45:30 PM, on December 31, 2026 0:00:00"),
+            ("The timer on the iPhone 6s is running.",) * 2, ("The timeout is now 20s, delay: 5s", "The timeout is now 20 seconds, delay: 5 seconds"), ("The delay on the iPhone 6s is 20s-30s.", "The delay on the iPhone 6s is 20 to 30 seconds."),
+            ("The timer shows 45s. The delay should be 5s. Increase the timeout by 10s.", "The timer shows 45 seconds. The delay should be 5 seconds. Increase the timeout by 10 seconds."),
+            ("Get v2026.12.31, build 2026.12.31.", "Get version 2026 point 12 point 31, build 2026 point 12 point 31.")))
+        self.said(spoken_breeze, (
+            ("16:10 的屏幕，比例是 16:10，16:10 出发", "16比10 的屏幕，比例是 16比10，16点10分 出发"),
+            ("15:20 的屏幕截图，22:30 的屏幕，16:10 的屏幕截图，22:30 显示器还亮着", "15点20分 的屏幕截图，22点半 的屏幕，16点10分 的屏幕截图，22点半 显示器还亮着"),
+            ("倒计时50:50，还剩 3:30，晚上 11:45:30", "倒计时50分50秒，还剩 3分30秒，晚上 11点45分30秒"),
+            ("60s 的倒计时，60s 的歌", "60秒 的倒计时，60年代 的歌"), ("v2026.12.31，版本 2026.12.31，版本是 2026.12.31",) * 2,
+            ("版本是 2026-12-31 发布的", "版本是 2026年12月31日 发布的"), ("99*3 = 300-3 = 297", "99乘3等于300减3等于297"),
+            ("今天是 9/11。4/10 截止，完成 4/10", "今天是 9月11日。4月10日 截止，完成 10分之4"),
+            ("音量改到 1/2，还有 1/3 之前没看完", "音量改到 2分之1，还有 3分之1 之前没看完")))
+        self.said(spoken_zh, (("60s 的倒计时", "60秒 的倒计时"),))
+
+    def test_a_symbol_in_brackets_is_no_face(self):
+        self.said(spoken_english, (("Press (+) to add, (-->) to go on, (*) to star, (✓) to confirm.",) * 2, ("Nice (>.<) one (=_=)", "Nice, one"), ("Good night (♥)", "Good night")))
+        self.said(spoken_breeze, (("按下（＋）按钮，（▶️）播放，（×）关闭", "按下（＋）按钮，（▶）播放，（×）关闭"), ("点（✕）关闭", "点（✕）关闭"), ("好呀(^^)走吧(→_→)", "好呀，走吧"),
+                                  ("晚安(♥)", "晚安"), ("太好了（✨）", "太好了"), ("呜(><)不要(--)啦", "呜，不要，啦"), ("好害羞(>//<)", "好害羞"), ("真的(?!)", "真的")))
+
+    def test_no_mix_of_numbers_and_signs_raises(self):
+        pieces = [*"0123456789,.:/-–~+=*×() $¥€£%kKMBws的", "00", "1,000", "12:30", "MB/s", "km/h", "ms", "℃", "万", "million", "到", "还剩", "截止", " PM", "v", "(^_^)", "★☆"]
+        dice = random.Random(0)
+        for _ in range(20000):
+            written = "".join(dice.choices(pieces, k=dice.randint(1, 14)))
+            for voice in (spoken_breeze, spoken_english, spoken_zh):
+                try:
+                    voice(written)
+                except Exception as error:
+                    self.fail(f"{voice.__name__}({written!r}): {error!r}")
+        for voice in (spoken_breeze, spoken_english, spoken_zh):
+            voice("$" + "9" * 5000 + " 1" + ",000" * 2000 + " $1" + ",000" * 2000 + "B")
 
     def test_breeze_gets_a_spelling_it_says_right(self):
         self.said(broken, (("把 JSON 发到 macOS", "把 J S O N 发到 Mac OS"), ("MySQL 和 PostgreSQL", "My S Q L 和 PostgreSQL"), ("改一下环境变量", "改一下环境 变量"),
