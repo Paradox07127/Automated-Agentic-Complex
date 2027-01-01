@@ -33,7 +33,7 @@ export function ViewCube({ turn, tilt, aim, spin, spinEnd, className }: ViewCube
   const dragged = useRef(false);
   const [turning, setTurning] = useState(false);
   const down = (e: ReactPointerEvent) => {
-    if (drag.current || e.button !== 0) return;
+    if (drag.current?.on || e.button !== 0) return;
     drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, on: false };
     dragged.current = false;
   };
@@ -43,6 +43,11 @@ export function ViewCube({ turn, tilt, aim, spin, spinEnd, className }: ViewCube
     const dx = e.clientX - d.x;
     const dy = e.clientY - d.y;
     if (!d.on) {
+      // Not captured yet, so a release outside the cube is not heard here.
+      if (e.buttons === 0) {
+        drag.current = null;
+        return;
+      }
       if (Math.hypot(dx, dy) < DRAG_SLOP) return;
       d.on = true;
       dragged.current = true;

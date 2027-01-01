@@ -102,7 +102,6 @@ export function Operator(p: OperatorProps) {
   const { t } = useTranslation(['character', 'common']);
   const actions = p.actions ?? NO_ACTIONS;
   const groups = useMemo(() => groupMotions(actions), [actions]);
-  const figures = useFigures(p.current);
   const rows = useMemo(() => groups.flatMap((g) => g.rows), [groups]);
   const [sel, setSel] = useState(p.motionRow ?? '');
   const [landed, setLanded] = useState(p.motionRow);
@@ -140,6 +139,7 @@ export function Operator(p: OperatorProps) {
   const ch = p.roster.find((c) => c.id === p.current);
   const canRender = ch?.renderEnabled !== false;
   const pane = p.pane ?? 'motion';
+  const figures = useFigures(pane === 'motion' ? p.current : '');
   const [lookTab, setLookTab] = useState<LookTab>('look');
   const [facial, setFacial] = useState<{ character: string; id: string | null }>({ character: p.current, id: null });
   const playingFacial = facial.character === p.current ? facial.id : null;

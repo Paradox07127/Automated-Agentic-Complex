@@ -32,7 +32,7 @@ export function useLyricsClock({ offsetS, rate, at }: LyricsClock, show: (t: num
       const wait = show(read() + offsetS);
       if (at.paused || wait === Infinity) return;
       if (wait === 0) frame = requestAnimationFrame(tick);
-      else timer = setTimeout(tick, (wait * 1000) / rate);
+      else timer = setTimeout(tick, Math.min((wait * 1000) / rate, 2 ** 31 - 1));
     };
     tick();
     return () => {

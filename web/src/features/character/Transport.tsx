@@ -17,22 +17,22 @@ export const FINE_S = 1;
 export function useActionTransport(toast: Toast, still?: { readonly current: boolean }) {
   const { t } = useTranslation(['features', 'common']);
   const [progress, setProgress] = useState<ActionProgress | null>(null);
-  const [seek, setSeek] = useState<{ at: number; taken: boolean } | null>(null);
+  const [seek, setSeek] = useState<{ id: string | undefined; at: number; taken: boolean } | null>(null);
   useEffect(
     () =>
       getBridge().avatar.onActionProgress((p) => {
         setProgress((was) => (still?.current && p && was?.id === p.id && was.durationS === p.durationS && was.paused === p.paused ? was : p));
-        setSeek((s) => (s?.taken || p === null ? null : s));
+        setSeek((s) => (s?.taken || p?.id !== s?.id ? null : s));
       }),
     [],
   );
   const control = (c: PlayControl) => {
-    const at = c.op === 'seek' ? c.at : null;
-    if (at !== null) setSeek({ at, taken: false });
+    const aim = c.op === 'seek' ? { id: progress?.id, at: c.at, taken: false } : null;
+    if (aim) setSeek(aim);
     void getBridge().avatar.controlAction(c).then(
-      () => setSeek((s) => (s && s.at === at ? { ...s, taken: true } : s)),
+      () => setSeek((s) => (s && s === aim ? { ...s, taken: true } : s)),
       (e: unknown) => {
-        setSeek(null);
+        setSeek((s) => (s === aim ? null : s));
         if (bridgeFailure(e).code !== 'not_playing') toast(t(`character.transport.failed.${c.op}`, { reason: shellReason(e) }), { severity: 'danger' });
       },
     );
@@ -50,35 +50,41 @@ export function PlayKey({ paused, onToggle, disabled, title }: { paused: boolean
   );
 }
 
-/** A bar over `total` seconds, or over `view` of them: a press or drag and the arrow keys seek, the space key toggles; `now` null turns it off. */
-export function useSeekBar(now: number | null, total: number, seek: (at: number) => void, toggle: () => void, view?: () => { from: number; span: number }) {
+/** A bar over `total` seconds of `id`, or over `view` of them: a press or drag and the arrow keys seek, the space key toggles; `now` null turns it off. */
+export function useSeekBar(id: string | undefined, now: number | null, total: number, seek: (at: number) => void, toggle: () => void, view?: () => { from: number; span: number }) {
   const [drag, setDrag] = useState<number | null>(null);
-  // The pointer is down on the bar; read by events that come before the next render.
-  const held = useRef(false);
+  // The pointer that is down on the bar; read by events that come before the next render.
+  const held = useRef<number | null>(null);
+  const letGo = () => {
+    held.current = null;
+    setDrag(null);
+  };
+  useEffect(letGo, [id]);
   const at = (e: PointerEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect(), { from, span } = view?.() ?? { from: 0, span: total };
     return r.width > 0 ? from + clamp((e.clientX - r.left) / r.width, 0, 1) * span : 0;
   };
   const bar: HTMLAttributes<HTMLDivElement> = {
     onPointerDown: (e) => {
-      if (now === null || e.button !== 0) return;
+      if (now === null || e.button !== 0 || held.current !== null) return;
       e.currentTarget.setPointerCapture(e.pointerId);
       e.currentTarget.focus();
-      held.current = true;
+      held.current = e.pointerId;
       setDrag(at(e));
     },
     onPointerMove: (e) => {
-      if (held.current) setDrag(at(e));
+      if (held.current === e.pointerId) setDrag(at(e));
     },
     onPointerUp: (e) => {
-      if (!held.current) return;
-      held.current = false;
-      setDrag(null);
+      if (held.current !== e.pointerId) return;
+      letGo();
       seek(at(e));
     },
-    onPointerCancel: () => {
-      held.current = false;
-      setDrag(null);
+    onPointerCancel: (e) => {
+      if (held.current === e.pointerId) letGo();
+    },
+    onLostPointerCapture: (e) => {
+      if (held.current === e.pointerId) letGo();
     },
     onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => {
       if (now === null) return;
@@ -107,7 +113,7 @@ export function Transport({ progress, onControl, seeking, previous, next }: Tran
   useEffect(() => getBridge().avatar.onActionProgress(setOwn), []);
   const now = !seeking && own?.id === progress.id ? own.tS : progress.tS;
   const toggle = () => onControl({ op: paused ? 'resume' : 'pause' });
-  const { t, dragging, bar } = useSeekBar(now, total, (at) => onControl({ op: 'seek', at }), toggle);
+  const { t, dragging, bar } = useSeekBar(progress.id, now, total, (at) => onControl({ op: 'seek', at }), toggle);
   return (
     <div role="group" aria-label={tr('character.transport.label')} className={styles.tr} data-transport="" data-paused={paused || undefined}>
       {previous}

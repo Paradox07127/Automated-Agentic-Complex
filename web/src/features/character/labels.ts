@@ -29,7 +29,7 @@ export const rawReason = (reason: string, detail: string | undefined, text: stri
 };
 
 const MOTION_WARNING: Record<string, string> = labelTable(
-  ['expressions_not_applied', 'vmd_tail', 'bone_moves_ignored', 'fingers_rest', 'other'] as const,
+  ['expressions_not_applied', 'bone_moves_ignored', 'fingers_rest', 'other'] as const,
   (id) => i18next.t(`features:character.motionWarning.${id}`),
 );
 const MOTION_WARNING_AS: Record<string, string> = { scale_ignored: 'bone_moves_ignored', translation_ignored: 'bone_moves_ignored' };
@@ -44,7 +44,7 @@ export const motionWarnings = (warnings: readonly string[]): string[] => [
   })),
 ];
 
-const MOTION_FORMAT: Record<string, string> = { vmd: 'VMD', bvh: 'BVH', gltf: 'glTF', vrma: 'VRMA', fbx: 'FBX' };
+const MOTION_FORMAT: Record<string, string> = { bvh: 'BVH', gltf: 'glTF', vrma: 'VRMA', fbx: 'FBX' };
 
 export const motionFormatLabel = (format: string): string =>
   format === 'generated' ? i18next.t('features:character.generatedFormat') : MOTION_FORMAT[format] ?? format.toUpperCase();

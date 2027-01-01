@@ -125,7 +125,7 @@ export function Deck({ entry, ...p }: DeckProps) {
   // No position yet: the playhead stays at the start.
   const track = useRef<HTMLDivElement>(null);
   const zoom = useRef<TimeView>({ from: 0, span: total });
-  const { t, dragging, bar } = useSeekBar(now && now.t, total, seek, toggle, () => zoom.current);
+  const { t, dragging, bar } = useSeekBar(id, now && now.t, total, seek, toggle, () => zoom.current);
   const { view, zoomed, toggle: toggleZoom, follow } = useTimeView(track, id, total, t);
   zoom.current = view;
   const share = (at: number) => (at - view.from) / view.span;

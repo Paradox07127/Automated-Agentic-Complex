@@ -173,8 +173,7 @@
       "expressions_not_applied": "部分表情与角色的脸不对应，未应用",
       "bone_moves_ignored": "动作中骨骼的缩放或位移未应用",
       "fingers_rest": "动作不含手指动作，手指保持自然姿势",
-      "other": "动作中有一项内容未能按原样导入",
-      "vmd_tail": "文件末尾有损坏或多余的数据，已忽略，动作不受影响"
+      "other": "动作中有一项内容未能按原样导入"
     },
     "motionImport": {
       "too_many_actions": "动作库已满（192 条），请先删除不用的动作再导入",

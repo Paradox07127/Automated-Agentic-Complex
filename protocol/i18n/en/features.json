@@ -175,8 +175,7 @@
       "expressions_not_applied": "Some expressions in the motion do not match the Operator’s face and were left out",
       "bone_moves_ignored": "Bone scaling or shifts in the motion were not applied",
       "fingers_rest": "The motion has no finger movement; the fingers keep a natural pose",
-      "other": "One part of the motion could not be imported as it was",
-      "vmd_tail": "The end of the file is damaged or holds extra data; it was left out and the motion is not affected"
+      "other": "One part of the motion could not be imported as it was"
     },
     "motionImport": {
       "too_many_actions": "The motion library is full (192); delete motions you don’t use, then import again",
