@@ -137,7 +137,7 @@ test('without a working input watch nothing is acted on', async () => {
 });
 
 test('the user\'s own input stops the next act, and agentd hears of it at once, before any act and for a step that is none', async () => {
-  for (const data of [{ kind: 'key' }, { kind: 'mouse_down' }, { kind: 'scroll' }, { kind: 'move', motion: 'continuous' }, { kind: 'move', motion: 'drag' }]) {
+  for (const data of [{ kind: 'key' }, { kind: 'mouse_down' }, { kind: 'scroll' }, { kind: 'move', motion: 'drag' }]) {
     const s = await shell();
     await s.collaborate('one');
     s.touch({ ...data, own: true });

@@ -24,6 +24,9 @@ import { windowsFolders } from '../platform/index.ts';
 
 const PIPES = '\\\\.\\pipe\\';
 
+/** An input of the user as a collaboration tells them apart: `move` is the mouse with no button of theirs held. */
+type UserInput = 'move' | 'drag' | 'press' | 'scroll' | 'key';
+
 export interface ControlPorts {
   /** `signal`'s abort sends C12 `cancel` for the request in flight; `watcher`: HelperSupervisor.request's. */
   helper: HelperPort;
@@ -31,7 +34,7 @@ export interface ControlPorts {
   endpoint: string;
   sharedCrop?(target: ControlTarget): Promise<string | null>;
   /** The user's own input came in on the collaboration's request `run`: it waits, or ends, until `desktop_watch` answers. */
-  aside?(run: string): void;
+  aside?(run: string, input: UserInput): void;
   /** `typing`: a step that needs the keyboard alone begins. */
   input?(phase: 'sending' | 'typing' | 'sent' | 'refused'): void;
   /** config.json's `screen_reading` and `computer_use` plug-ins now; both off while config.json fails to load. */
@@ -68,6 +71,8 @@ const NO_WINDOW = 0;
 const MENU_LAYER = 101;
 /** Past this since the act came in, agentd's 5 s wait may have ended without it: it is not sent. */
 const ACT_SEND_MS = 4500;
+/** An `input.activity` from before her button went up can come this much after the answer to her input. */
+const LATE_DRAG_MS = 100;
 /** The phases of `computerUse.active` while no task that acted is going on. */
 const WORKING_PHASES: readonly ComputerUsePhase[] = ['observing', 'executing', 'verifying'];
 /** agentd's `agent_run` phases after which the run does nothing more: `waiting_user` goes on as another run. */
@@ -93,7 +98,8 @@ interface Run {
   intervened: boolean;
   /** The windows it acted in, until its release or cancel, a Stop, or the end of the helper or agentd. */
   readonly windows: Set<number>;
-  /** It is a collaboration's request: it steps aside for the user's input and asks with `desktop_watch` when it may go on. */
+  /** It is a collaboration's request: it steps aside for the user's input, a plain move only while `holding`, and asks with
+   *  `desktop_watch` when it may go on. */
   live: boolean;
   /** She counts down to her next act, and tells the user that any move of the mouse stops it: no input of theirs is too slight.
    *  `begins` until agentd shows the countdown's ring, `counts` until that is gone. */
@@ -140,6 +146,14 @@ export class ControlHost {
   private inputRevision = 0;
   /** Unix milliseconds until new snapshots may be acted on. */
   private quietUntil = -Infinity;
+  /** `inputRevision` and `quietUntil` as of the last input that counts for a collaboration, which plain moves do not. */
+  private liveRevision = 0;
+  private liveQuietUntil = -Infinity;
+  /** The mouse buttons the user holds, of the presses seen. While her own synthetic button is down the system calls their plain
+   *  moves drags too. */
+  private readonly pressed = new Set<unknown>();
+  /** Unix milliseconds until a drag without a press seen may still come from her own button. */
+  private ownDragUntil = -Infinity;
   /** Unix milliseconds until a typed act may go after the user's keys in this app's own windows. */
   private ownKeyQuietUntil = -Infinity;
   /** Counts the user's keys and presses in this app's own windows. */
@@ -195,6 +209,7 @@ export class ControlHost {
   private forget(): void {
     // The supervisor would ask the next helper for the watch with no run left to give it up; a read there asks again.
     if (this.needsWatch()) void this.watchInput(false);
+    this.pressed.clear();
     this.writer = null;
     for (const run of this.runs.values()) {
       run.watched = run.acted = false;
@@ -241,18 +256,23 @@ export class ControlHost {
   }
 
   /** A helper event: `control.request` is answered, `input.activity` is the user taking over unless it went to this app's
-   *  own windows (`own`), where only a key counts: it holds the typed acts (`afterOwnTyping`). */
+   *  own windows (`own`), where only a key counts, which holds the typed acts (`afterOwnTyping`), and a move during a countdown. */
   event(name: string, data: Record<string, unknown>): void {
     if (this.closed) return;
     if (name === 'input.activity') {
-      if (data.kind === 'mouse_up') return;
-      if (data.own === true && (data.kind === 'key' || data.kind === 'mouse_down')) this.ownInputs += 1;
-      if (data.own !== true) {
-        // Escape twice is a stop.
-        this.userWorks(data.key === 'escape' || data.motion === 'nudge' && this.acting === null);
-        this.userIntervened(data.motion === 'nudge');
+      if (data.kind === 'mouse_up') {
+        this.pressed.delete(data.button);
+        return;
       }
-      else if (data.kind === 'key') this.ownKeyQuietUntil = this.ports.now() + USER_QUIET_MS;
+      if (data.kind === 'mouse_down') this.pressed.add(data.button);
+      const theirs = this.pressed.size > 0 || this.acting === null && this.ports.now() >= this.ownDragUntil;
+      const own = data.own === true, input: UserInput = data.kind === 'mouse_down' ? 'press'
+        : data.kind === 'move' ? data.motion === 'drag' && theirs ? 'drag' : 'move' : data.kind as 'key' | 'scroll';
+      const counting = [...this.runs.values()].some((run) => run.holding !== null);
+      if (own && (input === 'key' || input === 'press')) this.ownInputs += 1;
+      if (own && input === 'key') this.ownKeyQuietUntil = this.ports.now() + USER_QUIET_MS;
+      if (!own || data.kind === 'move' && counting) this.userWorks(input, data.key === 'escape');
+      if (!own) this.userIntervened(data.motion === 'nudge', input === 'move' && !counting);
     } else if (name === 'control.request' && Number.isInteger(data.conn)) void this.serve(data.conn as number, data.request);
   }
 
@@ -277,12 +297,13 @@ export class ControlHost {
 
   /** The user's own key, click or scroll: any act after needs a fresh observation and `USER_QUIET_MS` without input. While a
    *  run acts, the act at hand also stops and the observations end, and every other acting run's next act is
-   *  `user_paused`. */
-  private userIntervened(slight: boolean): void {
-    const nudge = slight && !this.acting;
+   *  `user_paused`. `plain`: a move that changes nothing for a collaboration. */
+  private userIntervened(slight: boolean, plain: boolean): void {
+    const nudge = slight && !this.acting, spared = (run: Run) => plain && run.live;
     this.inputRevision += 1;
     this.quietUntil = this.ports.now() + USER_QUIET_MS;
-    const acted = [...this.runs.values()].filter((run) => run.acted);
+    if (!plain) [this.liveRevision, this.liveQuietUntil] = [this.inputRevision, this.quietUntil];
+    const acted = [...this.runs.values()].filter((run) => run.acted && !spared(run));
     if (acted.length === 0) return;
     for (const run of acted) {
       if (this.acting?.run === run || run.intervened || (nudge && this.writer === run)) continue;
@@ -290,17 +311,17 @@ export class ControlHost {
       this.ports.log(`computer control: user input marks the next act run=${run.id}`);
     }
     if (nudge) return;
-    if (this.acting) this.ports.log(`computer control: user input stops the act at hand run=${this.acting.run.id}`);
-    void this.interruptAll(new ControlError('user_paused', 'userTookInput'), i18n.t('appCommon:computerControl.messages.intervened'));
+    if (this.acting && !spared(this.acting.run)) this.ports.log(`computer control: user input stops the act at hand run=${this.acting.run.id}`);
+    void this.interruptAll(new ControlError('user_paused', 'userTookInput'), i18n.t('appCommon:computerControl.messages.intervened'), spared);
   }
 
-  /** The user's own input: each collaboration request waits after it. A slight one, a nudge or a single Escape, only prolongs a
-   *  wait or ends a countdown. */
-  private userWorks(slight: boolean): void {
+  /** The user's own input: each collaboration request waits after it. A plain move only ends a countdown; a single Escape, as
+   *  twice is a stop, ends one too or prolongs a wait. */
+  private userWorks(input: UserInput, escape: boolean): void {
     for (const run of this.runs.values()) {
-      if (!run.live || slight && run.aside === null && run.holding === null) continue;
+      if (!run.live || run.holding === null && (input === 'move' || escape && run.aside === null)) continue;
       run.holding = null;
-      if (this.stepAside(run)) this.ports.aside?.(run.id);
+      if (this.stepAside(run)) this.ports.aside?.(run.id, input);
     }
   }
 
@@ -325,7 +346,7 @@ export class ControlHost {
       this.allowed('act', run);
       if (!this.inputMonitorAvailable) throw new ControlError('input_monitor_unavailable', 'inputMonitor');
       if (run.aside?.taken === true) throw new ControlError('user_paused', 'userTookInput');
-      const left = Math.max(this.quietUntil, run.aside?.until ?? 0) - this.ports.now();
+      const left = Math.max(this.liveQuietUntil, run.aside?.until ?? 0) - this.ports.now();
       if (left <= 0) break;
       await this.ports.sleep(left, signal);
     }
@@ -670,7 +691,8 @@ export class ControlHost {
         throw e;
       }
     }
-    if (this.inputRevision !== input || this.ports.now() < this.quietUntil) {
+    const [revision, quietUntil] = run.live ? [this.liveRevision, this.liveQuietUntil] : [this.inputRevision, this.quietUntil];
+    if (revision > input || this.ports.now() < quietUntil) {
       run.intervened = false;
       this.ports.log(`computer control: user input pauses this act run=${run.id}`);
       throw new ControlError('user_paused', 'userTookInput');
@@ -795,6 +817,7 @@ export class ControlHost {
       return { input_at: r.ok ? r.result.at : null, menu, snapped: r.ok ? r.result.snapped : null, ...(user && { user_acted: true }) };
     } finally {
       this.acting = null;
+      this.ownDragUntil = this.ports.now() + LATE_DRAG_MS;
     }
   }
 
@@ -889,12 +912,13 @@ export class ControlHost {
     run.cancel = new AbortController();
   }
 
-  /** Aborts the act at the helper with `why` at once; then, after the request in flight, drops the observations. */
-  private interruptAll(why: ControlError, message: string): Promise<void> {
-    this.writer = null;
-    this.acting?.abort.abort(why);
+  /** Aborts the act at the helper with `why` at once; then, after the request in flight, drops the observations. What is a
+   *  `spared` run's stays. */
+  private interruptAll(why: ControlError, message: string, spared: (run: Run) => boolean = () => false): Promise<void> {
+    if (this.writer && !spared(this.writer)) this.writer = null;
+    if (this.acting && !spared(this.acting.run)) this.acting.abort.abort(why);
     return this.enqueue(() => {
-      this.dropObservations();
+      this.dropObservations((o) => !spared(o.run));
       this.publish('paused', message);
     });
   }
@@ -949,6 +973,7 @@ export class ControlHost {
 
   private async askInput(on: boolean): Promise<void> {
     this.inputMonitorAvailable = false;
+    if (!on) this.pressed.clear();
     for (const o of this.observed.values()) o.input = null;
     const ask = ++this.inputAsk;
     const r = await this.ports.helper.request('input.watch', { enabled: on }, undefined, 'control');

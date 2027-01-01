@@ -94,7 +94,7 @@ async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boo
         return typeof a === 'function' ? a(params, signal) : a;
       },
     },
-    endpoint, input: phase => inputs.push(phase), aside: run => asides.push(run),
+    endpoint, input: phase => inputs.push(phase), aside: (_run, input) => asides.push(input),
     enabled: () => state.plugins,
     blacklist: () => state.blacklist,
     ownPids: () => [OWN],
@@ -672,11 +672,14 @@ test('Stop between two acts refuses every run that began before it, also one tha
 });
 
 test('a collaboration request waits 400 ms after the user\'s mouse or keys, and is the user\'s after 20 s in a row', async () => {
-  for (const data of [{ kind: 'move', motion: 'continuous' }, { kind: 'move', motion: 'drag' }, { kind: 'key' }, { kind: 'scroll' }]) {
+  for (const [data, input] of [[{ kind: 'mouse_down', button: 'left' }, 'press'], [{ kind: 'move', motion: 'drag' }, 'drag'],
+    [{ kind: 'key' }, 'key'], [{ kind: 'scroll' }, 'scroll']] as const) {
     const h = await setup();
     try {
       assert.deepEqual((await h.ask('desktop_watch')).result, {});
+      // The drag's press came before the watch.
       h.host.event('input.activity', { ...data });
+      assert.deepEqual(h.asides, [input]);
       assert.equal((await h.ask('desktop_observe', TARGET)).error?.code, 'user_paused');
       const from = h.clock;
       assert.deepEqual((await h.ask('desktop_watch', { aside: true })).result, {});
@@ -700,7 +703,7 @@ test('a collaboration request waits 400 ms after the user\'s mouse or keys, and 
   }
 });
 
-test('a pointer move long after a refused typed act is an aside of its own, not the end of one', async () => {
+test('a press long after a refused typed act is an aside of its own, not the end of one', async () => {
   const h = await setup();
   try {
     await h.ask('desktop_watch');
@@ -712,7 +715,7 @@ test('a pointer move long after a refused typed act is an aside of its own, not 
     h.hooks.onSleep = () => {};
     assert.deepEqual((await h.ask('desktop_watch', { aside: true })).result, {});
     await h.advance(21_000);
-    h.host.event('input.activity', { kind: 'move', motion: 'continuous' });
+    h.host.event('input.activity', { kind: 'mouse_down' });
     assert.deepEqual((await h.ask('desktop_watch', { aside: true })).result, {});
   } finally { await h.host.stop(); }
 });
@@ -736,11 +739,11 @@ test('the input watch ends with the last run, also after a helper crash and by a
   }
 });
 
-test('Escape alone and a nudge begin no aside, and a Stop ends the wait for the user at once', async () => {
+test('Escape alone begins no aside, and a Stop ends the wait for the user at once', async () => {
   const h = await setup();
   try {
     await h.ask('desktop_watch');
-    for (const data of [{ kind: 'key', key: 'escape' }, { kind: 'move', motion: 'nudge' }]) h.host.event('input.activity', data);
+    h.host.event('input.activity', { kind: 'key', key: 'escape' });
     assert.ok(await h.observe());
     h.host.event('input.activity', { kind: 'key' });
     h.hooks.onSleep = () => void h.host.stopControl();
@@ -748,8 +751,12 @@ test('Escape alone and a nudge begin no aside, and a Stop ends the wait for the 
   } finally { await h.host.stop(); }
 });
 
-test('while she counts down to an act the slightest move and a single Escape are the user\'s, and with her next step no more', async () => {
-  for (const data of [{ kind: 'key', key: 'escape' }, { kind: 'move', motion: 'nudge' }]) {
+/** What stops a collaboration only while she counts down. */
+const SLIGHT = [{ kind: 'key', key: 'escape' }, { kind: 'move' }, { kind: 'move', motion: 'nudge' }, { kind: 'move', motion: 'continuous' },
+  { kind: 'move', motion: 'nudge', own: true }, { kind: 'move', motion: 'continuous', own: true }];
+
+test('while she counts down to an act any move, over her own windows too, and a single Escape are the user\'s, and with her next step no more', async () => {
+  for (const data of SLIGHT) {
     const h = await setup({ helper: { 'control.input': INPUT } });
     try {
       await h.ask('desktop_watch');
@@ -765,9 +772,9 @@ test('while she counts down to an act the slightest move and a single Escape are
   }
 });
 
-test('a countdown that ran out, or that the user called off, leaves the slightest move and a single Escape alone again', async () => {
+test('a countdown that ran out, or that the user called off, leaves moves and a single Escape alone again', async () => {
   const ring = (kind: string | null) => ({ id: null, event: 'annotations', data: JSON.stringify({ annotations: kind === null ? [] : [{ id: 'm1', kind }] }) });
-  for (const data of [{ kind: 'key', key: 'escape' }, { kind: 'move', motion: 'nudge' }]) for (const off of [false, true]) {
+  for (const data of SLIGHT) for (const off of [false, true]) {
     const h = await setup({ helper: { 'control.input': INPUT } });
     try {
       await h.ask('desktop_watch');
@@ -987,6 +994,69 @@ test('the user\'s input during a desktop_input stops it at the helper and is tol
       }
     } finally { await h.host.stop(); }
   }
+});
+
+test('the user moves the mouse while a collaboration\'s input is at hand: it runs to its end, and only a button they hold makes it a drag', async () => {
+  for (const pressed of [false, true]) {
+    const h = await setup();
+    try {
+      await h.ask('desktop_watch');
+      // A press and its release before, in her own window.
+      for (const kind of ['mouse_down', 'mouse_up']) h.host.event('input.activity', { kind, button: 'left', own: true });
+      if (pressed) h.host.event('input.activity', { kind: 'mouse_down', button: 'left', own: true });
+      h.helper['control.input'] = (_p, s) => new Promise((resolve) => {
+        s!.addEventListener('abort', () => resolve(err('cancelled')));
+        // While her own button is down the system calls every move a drag.
+        for (const motion of ['nudge', 'continuous', undefined, 'drag']) h.host.event('input.activity', { kind: 'move', motion });
+        resolve(ok({ at: 5, snapped: null }));
+      });
+      const r = await h.ask('desktop_input', { step: { kind: 'drag', points: [[1, 1], [500, 500]] } });
+      assert.deepEqual([r.result?.user_acted, h.asides], pressed ? [true, ['drag']] : [undefined, []]);
+      // One from before her button went up can come after the answer.
+      if (!pressed) h.host.event('input.activity', { kind: 'move', motion: 'drag' });
+      const next = await h.ask('desktop_input', { step: CLICK });
+      assert.equal(next.error?.code, pressed ? 'user_paused' : undefined);
+      await h.advance(100);
+      h.host.event('input.activity', { kind: 'move', motion: 'drag' });
+      assert.deepEqual(h.asides, ['drag']);
+    } finally { await h.host.stop(); }
+  }
+});
+
+test('a mouse that goes on moving does not prolong a collaboration\'s wait for the user, a key does', async () => {
+  for (const [data, waited] of [[{ kind: 'move', motion: 'continuous' }, 400], [{ kind: 'key' }, 2400]] as const) {
+    for (const aside of [false, true]) {
+      const h = await setup();
+      try {
+        if (aside) await h.ask('desktop_watch');
+        h.host.event('input.activity', { kind: 'scroll' });
+        const from = h.clock;
+        let left = 5;
+        h.hooks.onSleep = () => { if (left-- > 0) h.host.event('input.activity', data); };
+        assert.deepEqual((await h.ask('desktop_watch', aside ? { aside } : {})).result, {});
+        assert.equal(h.clock - from, waited, JSON.stringify([data, aside]));
+      } finally { await h.host.stop(); }
+    }
+  }
+});
+
+test('a move pauses another run\'s act and leaves the input and the look of the collaboration beside it', async () => {
+  const h = await setup(), other = { session_id: 's2' };
+  try {
+    assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe(TARGET, other), ...PRESS }, other)).result);
+    await h.ask('desktop_watch');
+    const live = await h.observe(), chat = await h.observe(TARGET, other);
+    h.host.event('input.activity', { kind: 'move', motion: 'continuous' });
+    assert.equal((await h.ask('desktop_act', { snapshot_id: chat, ...PRESS }, other)).error?.code, 'user_paused');
+    assert.ok((await h.ask('desktop_act', { snapshot_id: live, ...PRESS })).result);
+    h.helper['control.input'] = (_p, signal) => {
+      h.host.event('input.activity', { kind: 'move', motion: 'continuous' });
+      return signal!.aborted ? err('cancelled') : INPUT;
+    };
+    assert.equal((await h.ask('desktop_input', { step: CLICK })).result?.input_at, 12.5);
+    // The desktop is still the collaboration's.
+    assert.equal((await h.ask('desktop_act', { snapshot_id: chat, ...PRESS }, other)).error?.code, 'desktop_busy');
+  } finally { await h.host.stop(); }
 });
 
 test('the user\'s own input between two acts: the next act is user_paused once, even on the snapshot an act returned, then they go on', async () => {
