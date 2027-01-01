@@ -142,7 +142,9 @@
     },
     "intent": {
       "greet": "Saying hello",
-      "acknowledge": "Nodding along"
+      "acknowledge": "Nodding along",
+      "explain": "Explaining",
+      "offer": "Offering help"
     }
   },
   "path": {
@@ -526,7 +528,9 @@
       },
       "intent": {
         "greet": "When the Operator says hello",
-        "acknowledge": "When the Operator agrees with you"
+        "acknowledge": "When the Operator agrees with you",
+        "explain": "When the Operator explains something",
+        "offer": "When the Operator offers to help"
       },
       "talk": "When the Operator speaks and feels “{{feeling}}”",
       "plain": "When the Operator speaks as usual",

@@ -141,7 +141,9 @@
     },
     "intent": {
       "greet": "あいさつの言葉",
-      "acknowledge": "うなずき"
+      "acknowledge": "うなずき",
+      "explain": "説明",
+      "offer": "手伝いの申し出"
     }
   },
   "path": {
@@ -518,7 +520,9 @@
       },
       "intent": {
         "greet": "オペレーターがあいさつするとき",
-        "acknowledge": "オペレーターが返事をするとき"
+        "acknowledge": "オペレーターが返事をするとき",
+        "explain": "オペレーターが何かを説明するとき",
+        "offer": "オペレーターが手伝いを申し出るとき"
       },
       "talk": "「{{feeling}}」の気持ちで話すとき",
       "plain": "ふつうに話すとき",

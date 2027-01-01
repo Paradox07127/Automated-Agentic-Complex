@@ -5,6 +5,8 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import { MOTION_GRAPH } from '../../src/mock/motionGraph';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { CharacterPage } from '../../src/pages/character/Page';
+import { sceneLine, sceneName } from '../../src/pages/character/graph/layout';
+import type { Pool } from '../../src/pages/character/graph/pools';
 import { setNavRouter } from '../../src/shell/nav';
 import { FIDGET, IDLE, PAT, PONDER, PONDER_END, PONDER_LOOP, THINK, WAVE, click, mountScenes, nodes } from './graphPage';
 import { isDisabled, whyOff } from './dom';
@@ -156,6 +158,76 @@ it('sends a motion to the stage once she stands there, and only once though the 
   expect(within(card(THINK)).getByRole('button', { name: '停下' })).toBeTruthy();
 });
 
+it('keeps the way to stop a motion for as long as the shell still plays it after the stage was out of view', async () => {
+  const shows = vi.mocked(bridge.avatar.preview.show);
+  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  const look = async (rect: DOMRect) => {
+    at = rect;
+    document.dispatchEvent(new Event('scroll'));
+    await pass(50);
+  };
+  const stops = () => within(card(THINK)).queryByRole('button', { name: '停下' }) !== null;
+  const length = MOTION_GRAPH.clips.find((c) => c.name === THINK)!.length_s * 1000;
+  const inView = at;
+  // From before the page opens: a frame it asked the real clock for would hold back every later look at the stage.
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    await mountScenes();
+    await open('思考中');
+    vi.setTimerTickMode('manual');
+    await look(inView);
+    await click(within(card(THINK)).getByRole('button', { name: /^试一下/ }));
+    await pass(0.4 * length);
+    await look(new DOMRect());
+    await pass(0.4 * length);
+    await look(inView);
+    await pass(0.3 * length);
+    expect(stops()).toBe(true);
+    await pass(0.4 * length);
+    expect(stops()).toBe(false);
+    const { request = 0 } = shows.mock.lastCall![0];
+    await click(within(card(THINK)).getByRole('button', { name: /^试一下/ }));
+    await pass(0.4 * length);
+    await look(new DOMRect());
+    await pass(length);
+    expect(stops()).toBe(false);
+    await look(inView);
+    expect(shows.mock.lastCall![0].request).toBe(request + 1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('ends a motion under way once her character is being switched, and does not start it after', async () => {
+  const view = await mountScenes();
+  await open('思考中');
+  await click(screen.getByRole('button', { name: '放一个动作' }));
+  await click(offer(WAVE).getAllByRole('button')[0]!);
+  await waitFor(() => expect(played).toHaveBeenCalledTimes(1));
+  await view.now({ switching: true });
+  await click(offer(PAT).getAllByRole('button')[0]!);
+  await view.now({});
+  await act(() => new Promise((r) => setTimeout(r, 50)));
+  expect(played).toHaveBeenCalledTimes(1);
+});
+
+it('names which part each motion is where several have one name', async () => {
+  const wave = MOTION_GRAPH.clips.find((c) => c.name === WAVE)!;
+  const pat = MOTION_GRAPH.clips.find((c) => c.name === PAT)!;
+  Object.assign(wave, { part: 'start' });
+  Object.assign(pat, { part: 'end', title: '挥手' });
+  try {
+    await mountScenes();
+    await open('思考中');
+    await click(screen.getByRole('button', { name: '放一个动作' }));
+    const names = [WAVE, PAT].map((clip) => offer(clip).getByText(/^挥手/).textContent);
+    expect(new Set(names).size).toBe(2);
+  } finally {
+    Object.assign(wave, { part: undefined });
+    Object.assign(pat, { part: undefined, title: PAT });
+  }
+});
+
 it('plays nothing in the place of a motion taken out before it came to the stage, and stops one taken out while it plays', async () => {
   const shows = vi.mocked(bridge.avatar.preview.show);
   const look = (rect: DOMRect) => act(async () => {
@@ -277,4 +349,9 @@ it('shows what she does in an activity without a way to change it', async () => 
   await click(within(within(list()).getByRole('group', { name: '你在工作' })).getAllByRole('button')[1]!);
   expect(cards()).toEqual([PONDER]);
   expect(screen.queryByRole('button', { name: '放一个动作' })).toBeNull();
+});
+
+it('names in words when she gestures on a model built from a file', () => {
+  const pool = (kind: 'speech' | 'intent', key: string) => ({ ...MOTION_GRAPH.pools.find((p) => p.key === 'click.head')!, kind, key }) as Pool;
+  for (const p of [pool('speech', 'speech.gesture'), pool('intent', 'intent.explain'), pool('intent', 'intent.offer')]) expect(sceneName(p) + sceneLine(p)).not.toMatch(/gesture|explain|offer/);
 });

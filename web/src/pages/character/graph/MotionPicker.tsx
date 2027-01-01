@@ -5,7 +5,7 @@ import { MotionFigure } from '../../../features/character/MotionFigure';
 import { Btn, Empty, IconBtn, SearchField, Select } from '../../../ui';
 import { DarkRow } from '../../../ui/game';
 import { useNear } from '../../../ui/useNear';
-import { clipTitle } from './graph';
+import { clipName } from './graph';
 import { MAX_ENTRIES, type EditorCtx } from './GraphInspector';
 import { sceneName } from './layout';
 import { refusal, type Pool } from './pools';
@@ -42,7 +42,7 @@ export function MotionPicker({ c, pool, swap, figureOf, tried, onTry, onTake, on
       Object.keys(c.g.chains).flatMap((chain) => {
         const clip = c.ix.clips.get(chain);
         if (!clip || clip.fixed) return [];
-        const name = clipTitle(c.ix, chain);
+        const name = clipName(c.ix, chain);
         const is = { all: true, game: false, imported: false, generated: false, [clip.origin ?? 'game']: true, prop: clip.prop, seated: clip.stance?.start === 'sit' };
         return [{ chain, name, note: clip.note, is, text: [name, clip.note, ...clip.tags].join('\n').toLowerCase(), why: refusal(c.g, c.ix, pool, chain) }];
       }),
@@ -59,7 +59,7 @@ export function MotionPicker({ c, pool, swap, figureOf, tried, onTry, onTake, on
     <section className={styles.main} aria-label={t('scene.put')} data-motion-picker="">
       <header className={styles.head}>
         <div>
-          <h2>{swap === null ? t('scene.putInto', { name: sceneName(pool) }) : t('scene.swapOut', { name: clipTitle(c.ix, swap) })}</h2>
+          <h2>{swap === null ? t('scene.putInto', { name: sceneName(pool) }) : t('scene.swapOut', { name: clipName(c.ix, swap) })}</h2>
         </div>
         <IconBtn icon="close" label={t('scene.closePick')} onClick={onClose} />
       </header>

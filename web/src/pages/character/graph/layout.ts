@@ -111,9 +111,10 @@ const ACTIVITY: Record<string, string> = labelTable(['relax', 'sleep', 'yawn', '
 );
 const MOOD: Record<string, string> = labelTable(['mood.low', 'mood.lively'] as const, (id) => i18next.t(`motions:pool.${id}`));
 const FEELING: Record<string, string> = labelTable([...EMOTIONS, 'calm'] as const, (id) => i18next.t(`character:breeze.emotion.${id}`));
-/** What a pool of her gestures as she speaks, `talk.<feeling>`, is for. */
-const talkName = (key: string) => (key === 'talk.explain' ? i18next.t('character:breeze.plain') : (FEELING[key.slice(5)] ?? ACTIVITY[key.slice(5)] ?? key));
-const INTENT: Record<string, string> = labelTable(['intent.greet', 'intent.acknowledge'] as const, (id) => i18next.t(`motions:pool.${id}`));
+/** What a pool of her gestures as she speaks is for: `talk.<feeling>`, or `speech.gesture` where the pack has one for all. */
+const talkName = (key: string) => (key === 'talk.explain' || key === 'speech.gesture' ? i18next.t('character:breeze.plain') : (FEELING[key.slice(5)] ?? ACTIVITY[key.slice(5)] ?? key));
+const INTENTS = ['intent.greet', 'intent.acknowledge', 'intent.explain', 'intent.offer'] as const;
+const INTENT: Record<string, string> = labelTable(INTENTS, (id) => i18next.t(`motions:pool.${id}`));
 const KIND: Record<string, string> = labelTable(['intent', 'speech'] as const, (id) => i18next.t(`motions:pool.kind.${id}`));
 const TIER: Record<string, string> = labelTable(['idle.t1', 'idle.t2', 'idle.t3'] as const, (id) => i18next.t(`motions:graph.tier.${id.slice(6) as '1'}`));
 const TIER_OF: Record<string, string> = labelTable(['sit', 'floor', 'lie', 'boss'] as const, (id) => i18next.t(`motions:graph.tierOf.${id}`));
@@ -132,8 +133,8 @@ export const triggerName = (p: Pool): string => (KIND[p.kind] ? `${KIND[p.kind]}
 
 const MOMENT: Record<string, string> = labelTable(EVENTS, (id) => i18next.t(`motions:scene.when.${id}`));
 const MOMENT_MOOD: Record<string, string> = labelTable(['mood.low', 'mood.lively'] as const, (id) => i18next.t(`motions:scene.when.${id}`));
-const MOMENT_INTENT: Record<string, string> = labelTable(['intent.greet', 'intent.acknowledge'] as const, (id) => i18next.t(`motions:scene.when.${id}`));
-const MOMENT_TALK: Record<string, string> = labelTable(['explain', 'think'] as const, (id) => i18next.t(`motions:scene.when.${id === 'explain' ? 'plain' : id}`));
+const MOMENT_INTENT: Record<string, string> = labelTable(INTENTS, (id) => i18next.t(`motions:scene.when.${id}`));
+const MOMENT_TALK: Record<string, string> = labelTable(['speech.gesture', 'talk.explain', 'talk.think'] as const, (id) => i18next.t(`motions:scene.when.${id === 'talk.think' ? 'think' : 'plain'}`));
 
 /** When she does a motion of `p`, as its occasion tells the user; for an occasion that cannot be changed, that. */
 export function sceneLine(p: Pool): string {
@@ -143,7 +144,7 @@ export function sceneLine(p: Pool): string {
     p.kind === 'tier'
       ? i18next.t('motions:scene.when.idle', { range: rangeText(p.after_s ?? [0, 0]) })
       : p.kind === 'speech'
-        ? (MOMENT_TALK[base.slice(5)] ?? i18next.t('motions:scene.when.talk', { feeling: talkName(base) }))
+        ? (MOMENT_TALK[base] ?? i18next.t('motions:scene.when.talk', { feeling: talkName(base) }))
         : (MOMENT[base] ?? MOMENT_MOOD[base] ?? MOMENT_INTENT[base] ?? sceneName(p));
   return i18next.t('motions:scene.line', { when });
 }

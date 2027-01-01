@@ -141,7 +141,9 @@
     },
     "intent": {
       "greet": "打招呼",
-      "acknowledge": "点头答应"
+      "acknowledge": "点头答应",
+      "explain": "讲解",
+      "offer": "提出帮忙"
     }
   },
   "path": {
@@ -518,7 +520,9 @@
       },
       "intent": {
         "greet": "{{ta}}说话时跟你打招呼",
-        "acknowledge": "{{ta}}说话时答应你"
+        "acknowledge": "{{ta}}说话时答应你",
+        "explain": "{{ta}}跟你讲解事情时",
+        "offer": "{{ta}}提出帮忙时"
       },
       "talk": "{{ta}}带着「{{feeling}}」的心情说话时",
       "plain": "{{ta}}平常说话时",

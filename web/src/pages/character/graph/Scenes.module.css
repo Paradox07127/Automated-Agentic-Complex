@@ -394,9 +394,9 @@
 /* Start, loop, end: each as long as it takes, and never narrower than its words. */
 .parts {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--ef-sp-2);
   width: 100%;
-  overflow: hidden;
 }
 
 .parts > span {

@@ -10,7 +10,7 @@ export function StageCell({ cell, live, label, tag }: { cell: (el: HTMLDivElemen
   return (
     <div ref={cell} className={styles.pv} data-preview-stage="" data-preview-layer="">
       {label && <span className={styles.pvLabel}>{label}</span>}
-      {tag && <span className={styles.pvTag}>{tag}</span>}
+      {tag && <span className={styles.pvTag} title={tag}>{tag}</span>}
       {live.progress != null && (
         <span className={styles.pvLoad}>
           <LoadBar fraction={live.progress} />

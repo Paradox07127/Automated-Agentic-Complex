@@ -1,7 +1,7 @@
 import { Fragment, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DarkRow } from '../../../ui/game';
-import { clipTitle } from './graph';
+import { clipName } from './graph';
 import type { EditorCtx } from './GraphInspector';
 import { sceneName } from './layout';
 import type { Pool } from './pools';
@@ -28,7 +28,7 @@ export function SceneList({ c, scenes, query = '', selected, why, onPick }: Scen
     () =>
       scenes.flatMap((pool): { pool: Pool; chain: string | null }[] => {
         if (q === '' || sceneName(pool).toLowerCase().includes(q)) return [{ pool, chain: null }];
-        const hit = c.entriesOf(pool).find((e) => clipTitle(c.ix, e.clip).toLowerCase().includes(q));
+        const hit = c.entriesOf(pool).find((e) => clipName(c.ix, e.clip).toLowerCase().includes(q));
         return hit ? [{ pool, chain: hit.clip }] : [];
       }),
     [scenes, q, c.over, c.ix],
@@ -50,7 +50,7 @@ export function SceneList({ c, scenes, query = '', selected, why, onPick }: Scen
                   compact
                   noLead
                   title={<span title={sceneName(pool)}>{sceneName(pool)}</span>}
-                  sub={no ?? (chain && clipTitle(c.ix, chain))}
+                  sub={no ?? (chain && clipName(c.ix, chain))}
                   selected={pool.key === selected}
                   onPress={no === null ? () => onPick(pool, chain) : undefined}
                   end={

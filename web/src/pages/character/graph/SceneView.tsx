@@ -8,7 +8,7 @@ import { useMaxWidth } from '../../../ui/useMedia';
 import { Btn, Empty, IconBtn, SearchField, Select, Skel } from '../../../ui';
 import { Menu, type MenuItem } from '../../../ui/Menu';
 import { go } from '../Side';
-import { clipTitle } from './graph';
+import { clipName } from './graph';
 import { MAX_ENTRIES, Mark, Often, Share, type EditorCtx } from './GraphInspector';
 import { sceneLine, sceneName } from './layout';
 import { MotionPicker } from './MotionPicker';
@@ -102,7 +102,7 @@ export function SceneView({ c, onChain, esc, reading, pick, onPick, onWire }: Sc
     main = (
       <section className={styles.main} aria-label={t('scene.put')} data-scene-ask="">
         <header className={styles.head}>
-          <div>{asked !== null && <h2>{t('scene.where', { name: clipTitle(c.ix, asked) })}</h2>}</div>
+          <div>{asked !== null && <h2>{t('scene.where', { name: clipName(c.ix, asked) })}</h2>}</div>
           <IconBtn icon="close" label={t('scene.closePick')} onClick={closePick} />
         </header>
         <div className={styles.scroll}>
@@ -260,7 +260,7 @@ interface CardProps {
 function Card({ c, pool, clip, figure, selected, playing, onSelect, onPlay, onSwap, onTakeOut, onWire, under }: CardProps) {
   const { t } = useTranslation('motions');
   const meta = c.ix.clips.get(clip);
-  const name = clipTitle(c.ix, clip);
+  const name = clipName(c.ix, clip);
   const action = c.actionOf(clip);
   const on = c.chainOn(clip);
   const own = meta?.origin === 'imported' || meta?.origin === 'generated' ? t(`graph.origin.${meta.origin}`) : '';
