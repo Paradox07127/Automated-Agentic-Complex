@@ -43,8 +43,8 @@ export interface GameWheelProps {
   label: string;
   level?: string;
   /** `index` 是格的位置，从 0 起 */
-  onRun: (id: string, index: number) => void;
-  /** 第一层之下：中心、Esc、Backspace 回上一层；没有时它们关轮盘 */
+  onRun: (index: number) => void;
+  /** 第一层之下：中心、Esc、Backspace 回上一层；没有时中心和 Esc 关轮盘，Backspace 不动作 */
   onBack?: () => void;
   onClose: () => void;
 }
@@ -115,10 +115,10 @@ export function GameWheel({ items, center, origin, press, label, level, onRun, o
   // `opener`: the slot whose rest opened this level, which neither picks nor rests again until the pointer leaves it;
   // `opening`: that rest has just asked for a level, so the level that follows is the press's own; `level`: the one drawn.
   const live = useRef({
-    sel, settled: !moved, aimed: !moved, left: false, released: false, rest: null as Sel, restId: null as string | null, opener: null as Sel,
+    settled: !moved, aimed: !moved, left: false, released: false, rest: null as Sel, restId: null as string | null, opener: null as Sel,
     opening: false, level, resting: undefined as ReturnType<typeof setTimeout> | undefined, origin, items, onRun, onBack, onClose,
   });
-  live.current = { ...live.current, sel, items, onRun, onBack, onClose, origin };
+  live.current = { ...live.current, items, onRun, onBack, onClose, origin };
   /** The forwarded press still on the slot it moved onto, whose item is no longer the one it found there. */
   const turned = (s: Sel) => typeof s === 'number' && s === live.current.rest && itemKey(live.current.items[s]) !== live.current.restId;
   const back = () => {
@@ -130,7 +130,7 @@ export function GameWheel({ items, center, origin, press, label, level, onRun, o
     const it = live.current.items[i];
     if (!it) return;
     if (it.off) setSel(i);
-    else live.current.onRun(it.id, i);
+    else live.current.onRun(i);
   };
 
   useLayoutEffect(() => {

@@ -182,11 +182,6 @@
   line-height: var(--ef-lh-caption);
 }
 
-/* Feature off (the game's locked cell): a small padlock for the icon, the name in secondary ink. */
-.tab[data-dormant]:not([aria-selected='true']) .name {
-  color: color-mix(in srgb, var(--ef-kit-ttab-ink) 80%, var(--gt-light));
-}
-
 .tab[aria-selected='true'] {
   background: transparent;
   color: var(--ef-kit-ttab-on-ink);

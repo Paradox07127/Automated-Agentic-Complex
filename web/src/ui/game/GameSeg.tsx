@@ -37,7 +37,7 @@ export function GameSeg({ options, value, size: asked, width: askedWidth, tone, 
     last.current = sel;
   }
   const tabStop = sel >= 0 && enabled.includes(sel) ? sel : (enabled[0] ?? sel);
-  // Two options play toggleToLeft / toggleToRight (the knob's nudge and the labels' fade) on each flip.
+  // Two options play toggleToLeft / toggleToRight on each flip; only the labels' fade shows here, the white block slides by its own transition.
   useToggleClip(track, options.length === 2 ? sel <= 0 : true);
 
   const pick = (i: number) => {

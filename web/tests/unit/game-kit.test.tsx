@@ -106,7 +106,7 @@ it('GameWheel: one press runs one command, on its release', () => {
   expect(onRun).not.toHaveBeenCalled();
   send(UP_2);
   send({ ...UP_2, x: 0, y: 178 });
-  expect(onRun.mock.calls).toEqual([['s2', 2]]);
+  expect(onRun.mock.calls).toEqual([[2]]);
 });
 
 it('GameWheel: resting on a slot opens its level once; that slot, or a level that came by itself, runs nothing on release', () => {
@@ -151,7 +151,7 @@ it('GameWheel: a held key runs its command once', () => {
   for (const repeat of [false, true, true]) fireEvent.keyDown(menu, { key: '3', repeat });
   fireEvent.keyDown(menu, { key: 'ArrowRight' });
   for (const repeat of [false, true, true]) fireEvent.keyDown(menu, { key: 'Enter', repeat });
-  expect(onRun.mock.calls).toEqual([['s2', 2], ['s0', 0]]);
+  expect(onRun.mock.calls).toEqual([[2], [0]]);
 });
 
 it('GameWheel: a click on a slot runs it, and one past the wheel only closes it', () => {
@@ -160,7 +160,7 @@ it('GameWheel: a click on a slot runs it, and one past the wheel only closes it'
   expect(onClose).toHaveBeenCalledTimes(1);
   expect(onRun).not.toHaveBeenCalled();
   fireEvent.pointerDown(window, { button: 0, clientX: 178, clientY: 0 });
-  expect(onRun).toHaveBeenCalledWith('s2', 2);
+  expect(onRun).toHaveBeenCalledWith(2);
 });
 
 it('a press on 说话 that is cancelled or lost is no release, and a right press begins nothing', () => {

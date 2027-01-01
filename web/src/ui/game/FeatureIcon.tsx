@@ -17,7 +17,7 @@ export interface FeatureIconProps {
 }
 
 export function FeatureIcon({ name, src, size, tile, framed, state }: FeatureIconProps) {
-  const icon = src ? <span className={styles.icon} data-src="" style={{ width: size, height: size, '--kg-img': `url("${src}")` } as CSSProperties} /> : <Icon name={name} size={size} />;
+  const icon = src ? <span className={styles.icon} style={{ width: size, height: size, '--kg-img': `url("${src}")` } as CSSProperties} /> : <Icon name={name} size={size} />;
   return (
     <span className={tile ? styles.tile : styles.bare} style={tile ? { width: tile, height: tile } : undefined} data-stub="FeatureIcon" data-framed={framed || undefined} data-state={state} aria-hidden="true">
       {icon}

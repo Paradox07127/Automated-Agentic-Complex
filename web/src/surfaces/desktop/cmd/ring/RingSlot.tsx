@@ -199,7 +199,7 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
           press={press}
           label={t('ring.label')}
           level={level ?? undefined}
-          onRun={(_, i) => run(items[i]!)}
+          onRun={(i) => run(items[i]!)}
           onBack={level === null ? undefined : () => setLevel(level === 'poses' || level === 'dances' ? 'actions' : null)}
           onClose={close}
         />

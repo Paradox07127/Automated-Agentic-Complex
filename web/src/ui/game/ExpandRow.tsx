@@ -10,15 +10,13 @@ export interface ExpandRowProps {
   end?: ReactNode;
   open?: boolean;
   onToggle?: (open: boolean) => void;
-  onActivate?: () => void;
-  tone?: 'fail' | 'run';
-  selected?: boolean;
+  tone?: 'fail' | undefined;
 }
 
 /** Set by GameTable: its rows lay their cells on the table's columns. */
 export const InTable = createContext(false);
 
-export function ExpandRow({ children, body, end, open = false, onToggle, onActivate, tone, selected }: ExpandRowProps) {
+export function ExpandRow({ children, body, end, open = false, onToggle, tone }: ExpandRowProps) {
   const bodyId = useId();
   const table = useContext(InTable);
   const expandable = body != null;
@@ -30,7 +28,6 @@ export function ExpandRow({ children, body, end, open = false, onToggle, onActiv
     const next = e.key === 'Enter' || e.key === ' ' ? !open : e.key === 'ArrowRight' ? true : e.key === 'ArrowLeft' ? false : null;
     if (next == null) return;
     e.preventDefault();
-    onActivate?.();
     set(next);
   };
   const content = (
@@ -40,14 +37,14 @@ export function ExpandRow({ children, body, end, open = false, onToggle, onActiv
     </>
   );
   return (
-    <div className={styles.item} data-stub="ExpandRow" data-tone={tone} data-selected={selected || undefined} data-open={(expandable && open) || undefined}>
+    <div className={styles.item} data-stub="ExpandRow" data-tone={tone} data-open={(expandable && open) || undefined}>
       <div className={styles.line}>
         {expandable ? (
-          <div role="button" tabIndex={0} className={styles.row} aria-expanded={open} aria-controls={open ? bodyId : undefined} onClick={() => { onActivate?.(); set(!open); }} onKeyDown={onKeyDown}>
+          <div role="button" tabIndex={0} className={styles.row} aria-expanded={open} aria-controls={open ? bodyId : undefined} onClick={() => set(!open)} onKeyDown={onKeyDown}>
             {content}
           </div>
         ) : (
-          <div className={styles.row} onClick={onActivate}>
+          <div className={styles.row}>
             {content}
           </div>
         )}

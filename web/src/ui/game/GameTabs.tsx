@@ -10,7 +10,6 @@ export interface GameTab {
   id: string;
   label: string;
   icon: IconName;
-  dormant?: string | undefined;
 }
 
 /** 面板内的文字页签（游戏 CharInfo 档案页） */
@@ -152,12 +151,9 @@ export function GameTabs({ tabs, value: current, label, onChange }: GameTabsProp
                 role="tab"
                 className={styles.tab}
                 aria-selected={on}
-                aria-description={t.dormant}
-                title={t.dormant}
                 tabIndex={i === index ? 0 : -1}
                 hidden={!shown(i)}
                 data-tab={t.id}
-                data-dormant={t.dormant ? '' : undefined}
                 onClick={() => t.id !== current && onChange(t.id)}
               >
                 <i className={styles.hatch} aria-hidden="true" />
@@ -165,7 +161,7 @@ export function GameTabs({ tabs, value: current, label, onChange }: GameTabsProp
                   <span className={styles.plate} data-g={on ? 'slc' : undefined} data-leaving={on ? undefined : ''} aria-hidden="true" />
                 )}
                 <span className={styles.ic} data-g={on ? 'slcIcon' : undefined}>
-                  {t.dormant ? <Icon name="lock" size={14} /> : <Icon name={t.icon} size={20} />}
+                  <Icon name={t.icon} size={20} />
                 </span>
                 <span className={styles.name} data-g={on ? 'slcName' : undefined}>
                   {t.label}
@@ -185,8 +181,7 @@ export function GameTabs({ tabs, value: current, label, onChange }: GameTabsProp
             items={away.map((t) => ({
               kind: 'item',
               label: t.label,
-              icon: t.dormant ? 'lock' : t.icon,
-              ...(t.dormant ? { off: t.dormant } : {}),
+              icon: t.icon,
               onSelect: () => {
                 onChange(t.id);
                 // The picked tab is hidden until the bar is refitted around it.

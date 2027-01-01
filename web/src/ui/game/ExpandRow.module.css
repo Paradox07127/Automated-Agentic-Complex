@@ -60,29 +60,6 @@
   box-shadow: inset 3px 0 0 var(--ef-danger-g-power-none);
 }
 
-.item[data-tone='run'] > .line {
-  box-shadow: inset 3px 0 0 var(--ef-mission-accent);
-}
-
-.item[data-selected] > .line {
-  background: color-mix(in srgb, var(--ef-text-1) 8%, transparent);
-  box-shadow:
-    inset 3px 0 0 var(--ef-accent),
-    inset 0 0 0 1px color-mix(in srgb, var(--ef-text-1) 18%, transparent);
-}
-
-:global([data-theme='light']) .item[data-selected] > .line {
-  box-shadow:
-    inset 3px 0 0 var(--ef-accent-text),
-    inset 0 0 0 1px color-mix(in srgb, var(--ef-text-1) 18%, transparent);
-}
-
-.item[data-selected][data-tone='fail'] > .line {
-  box-shadow:
-    inset 3px 0 0 var(--ef-danger-g-power-none),
-    inset 0 0 0 1px color-mix(in srgb, var(--ef-accent) 55%, transparent);
-}
-
 /* Fold's arrow drawn as a corner: points right shut, down open. */
 .chev {
   justify-self: center;

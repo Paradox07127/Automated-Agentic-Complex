@@ -1,4 +1,4 @@
-/* Small game marks: micro Latin labels, diamonds, the barcode at a row's end. Colours follow the text colour unless named. */
+/* Small game marks: micro Latin labels, diamonds. Colours follow the text colour unless named. */
 
 /* 9 px is the floor the style guard allows for aria-hidden decorative Latin; the game draws these at 6–8 px. */
 .micro {
@@ -58,21 +58,6 @@
 
 .diamond[data-tone='yellow'] {
   background: var(--ef-accent);
-}
-
-.barcode {
-  display: inline-flex;
-  flex: none;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 3px;
-  pointer-events: none;
-}
-
-.bars {
-  display: block;
-  fill: currentColor;
-  opacity: 0.2;
 }
 
 /* With the game's sprites the orange diamond is a picture (its shadow becomes an orange glow), as wide as the drawn diamond and
