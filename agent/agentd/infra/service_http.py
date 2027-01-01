@@ -1,10 +1,9 @@
 from functools import cache
 import http.client
 import urllib.error
-from urllib.parse import urlsplit
 import urllib.request
 
-from infra.urls import is_loopback
+from infra.urls import is_loopback, same_origin
 
 
 class ServiceError(Exception):
@@ -13,16 +12,10 @@ class ServiceError(Exception):
         self.reason = reason
 
 
-def _origin(url):
-    parts = urlsplit(url)
-    port = parts.port if parts.port is not None else (443 if parts.scheme == "https" else 80)
-    return parts.scheme, parts.hostname, port
-
-
 class _Redirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
-        if _origin(req.full_url) != _origin(newurl):
+        if not same_origin(req.full_url, newurl):
             redirected.remove_header("Authorization")
         return redirected
 

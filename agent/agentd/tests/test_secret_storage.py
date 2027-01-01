@@ -136,3 +136,7 @@ class CredentialStorageTest(unittest.TestCase):
                     with setting_secret(self.store, "key-old", "key-", b"dummy-private-new"):
                         raise error
                 self.assertEqual(self.store._values, {"key-old": b"dummy-private-old"})
+        with patch.object(self.store, "delete", side_effect=ModelError("secret_store_unavailable")), \
+                self.assertLogs("infra.secrets", "WARNING"), self.assertRaises(TypeError):
+            with setting_secret(self.store, "key-old", "key-", b"dummy-private-new"):
+                raise TypeError("bad field")

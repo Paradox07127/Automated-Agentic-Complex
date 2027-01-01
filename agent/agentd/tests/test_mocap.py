@@ -232,6 +232,17 @@ class MocapRoutesTests(unittest.TestCase):
         with patch.object(MocapRetarget, "step_live", side_effect=ValueError):
             self.assertEqual(self._poses({"region": [0, 0, 1, 1]}, pose), (["retarget_failed"], 1))
 
+    def test_an_answer_no_service_gives_ends_the_stream_by_that_name(self):
+        for answer in ({"region": [0, 0, 10 ** 400, 1]}, {"error": "broken"}):
+            with self.subTest(answer):
+                self.assertEqual(self._poses(answer)[0], ["invalid_response"])
+
+    def test_a_token_no_header_can_carry_is_refused(self):
+        for token in ("密钥", "a\nb"):
+            self.assertEqual(self.settings.update({"token": token}), (400, {"error": "invalid_token"}))
+        self.assertEqual(self.settings.update({"token": " key \n"})[0], 200)
+        self.assertEqual((self.settings.token(), self.settings.update({"token": ""})[1]["token_set"]), ("key", False))
+
     def test_she_is_herself_again_soon_after_the_poses_stop_coming(self):
         now, seen, told = [100.0], [], []
         pose = {"detected_person": True, "detected_face": False, "new_person": True, "dt": 0.04}

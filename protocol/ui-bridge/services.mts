@@ -12,7 +12,7 @@ export function urlProblem(url: string): 'scheme' | 'invalid' | 'parts' | null {
   if (!/^https?:/i.test(url) || url !== url.trim()) return 'scheme';
   const u = URL.parse(url);
   if (!u || u.port === '0') return 'invalid';
-  return u.username || u.password || u.search || u.hash ? 'parts' : null;
+  return /^https?:[\\/]*[^\\/?#]*@/i.test(url) || u.search || u.hash ? 'parts' : null;  // URL.parse drops a bare @
 }
 
 /** agentd's on_local_network: whether `u` names this machine or one a public DNS name or address does not reach. */

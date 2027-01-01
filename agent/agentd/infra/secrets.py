@@ -36,15 +36,13 @@ def setting_secret(store, previous, prefix, value):
     ref = prefix + uuid.uuid4().hex if value else None
     if ref:
         store.put(ref, value)
+    unused = ref
     try:
         yield ref
-    except BaseException:
-        if ref:
-            store.delete(ref)
-        raise
-    # After the commit the setting already names ref: a failed delete leaves only an unreferenced entry.
-    if previous:
-        try:
-            store.delete(previous)
-        except (ModelError, OSError) as error:
-            LOG.warning("secrets: an unused credential stayed in the store: %s", type(error).__name__)
+        unused = previous  # the setting names ref from here on
+    finally:
+        if unused:
+            try:
+                store.delete(unused)
+            except (ModelError, OSError) as error:
+                LOG.warning("secrets: an unused credential stayed in the store: %s", type(error).__name__)

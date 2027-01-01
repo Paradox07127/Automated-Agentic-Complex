@@ -27,6 +27,14 @@ class SecretPathTests(unittest.TestCase):
             with self.assertRaises(TokenError):
                 read_token(path)
 
+    @needs_modes
+    def test_a_folder_that_cannot_be_made_is_not_called_somebody_elses(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            closed = Path(tmp) / "closed"
+            closed.mkdir(0o500)
+            with self.assertRaisesRegex(TokenError, "Permission denied"):
+                ensure_state_dir(closed / "state")
+
     def refused(self, path):
         for action in (lambda: read_token(path), lambda: write_secret(path, "replaced")):
             with self.assertRaises((OSError, TokenError)):

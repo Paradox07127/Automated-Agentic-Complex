@@ -31,7 +31,8 @@ class TokenSettings:
     @staticmethod
     def _bad_token(body):
         token = body.get("token")
-        return "token" in body and (not isinstance(token, str) or len(token) > MAX_TOKEN)
+        return "token" in body and (not isinstance(token, str) or len(token) > MAX_TOKEN
+                                    or not (token.strip().isascii() and token.strip().isprintable()))
 
     def _said(self):
         """What the pages show of the token: whether one is in use, and whether one is kept for another address."""

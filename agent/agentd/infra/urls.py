@@ -15,7 +15,7 @@ def same_origin(a, b):
     """Whether a and b, "" or None for no address, name the same scheme, host and port. A malformed one names none."""
     try:
         parts = [urlsplit(url or "") for url in (a, b)]
-        return len({(p.scheme, p.hostname, p.port or {"http": 80, "https": 443}.get(p.scheme)) for p in parts}) == 1
+        return len({(p.scheme, p.hostname or p.path, {"http": 80, "https": 443}.get(p.scheme) if p.port is None else p.port) for p in parts}) == 1
     except ValueError:
         return False
 
@@ -40,7 +40,7 @@ def api_url_problem(url):
         port = parts.port
     except ValueError:
         return "malformed"
-    if parts.scheme not in ("http", "https") or not parts.hostname or parts.username or parts.password \
+    if parts.scheme not in ("http", "https") or not parts.hostname or "@" in parts.netloc \
             or parts.query or parts.fragment or port == 0 or re.search(r"\s", url):
         return "malformed"
     if parts.scheme == "http" and not on_local_network(url):

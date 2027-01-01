@@ -12,8 +12,8 @@ class TokenError(OSError):
 def ensure_state_dir(path):
     try:
         make_private_dir(path)
-    except PermissionError:
-        raise TokenError(f"{path} must be owned by the current user") from None
+    except PermissionError as error:
+        raise TokenError(f"{path}: {error.strerror}") from None
 
 
 def secret_fd(path, flags):
