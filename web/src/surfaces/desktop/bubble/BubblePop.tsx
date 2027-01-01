@@ -60,7 +60,8 @@ export function BubblePop({ root, waitMs }: { root: RefObject<Element | null>; w
     let undo = () => {};
     const t = setTimeout(() => {
       const card = root.current?.querySelector<HTMLElement>('[data-talk="bubble"]'), edge = card?.querySelector<SVGGeometryElement>('[data-timer]');
-      const canvas = ref.current, ink = canvas?.getContext('2d');
+      // `willReadFrequently` has the CPU draw it: a canvas of the GPU's takes its process another 150 MB for the burst.
+      const canvas = ref.current, ink = canvas?.getContext('2d', { willReadFrequently: true });
       if (!card || !edge || !canvas || !ink) return;
       const w = card.offsetWidth, h = card.offsetHeight, reach = Math.hypot(w, h), px = window.devicePixelRatio;
       canvas.width = (w + 2 * PAD) * px;

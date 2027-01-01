@@ -11,6 +11,11 @@
   transform-style: preserve-3d;
 }
 
+/* As Slab's on a desktop panel. */
+:global([data-surface-root]) .char {
+  transform-style: flat;
+}
+
 /* Placed on a stage (the watch face): absolute at its box. */
 .char[data-placed] {
   position: absolute;

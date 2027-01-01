@@ -107,6 +107,16 @@
   transition: transform var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 
+/* A desktop panel has no perspective, so the lift cannot show there, and every repaint inside a 3D scene takes the GPU process another
+   150 MB for a second. */
+:global([data-surface-root]) :is(.slab, .content) {
+  transform-style: flat;
+}
+
+:global([data-surface-root]) .slab :is(.plate, .top, .content) {
+  transform: none;
+}
+
 /* The light theme has a light ground: the plate is a grey film with a darker rim, the face's rim white. */
 :global([data-theme='light']) .slab[data-tone='light'] {
   --plate: color-mix(in srgb, #000 18%, transparent);

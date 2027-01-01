@@ -6,6 +6,11 @@
   transform-style: preserve-3d;
 }
 
+/* As Slab's on a desktop panel. */
+:global([data-surface-root]) .bannerNode {
+  transform-style: flat;
+}
+
 /* Placed on a stage (the watch face): absolute at its box. */
 .bannerNode[data-placed] {
   position: absolute;

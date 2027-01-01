@@ -1,14 +1,14 @@
-/* The close key inside its number plate, forward of the face with the clock strip. */
+/* The close key inside its number plate. */
 .closeNode {
   position: relative;
   display: inline-block;
   pointer-events: auto;
-  transform: translateZ(60px);
 }
 
-/* Placed on a stage (the watch face): absolute at its box. */
+/* Placed on a stage (the watch face): absolute at its box, forward of the face with the clock strip. */
 .closeNode[data-placed] {
   position: absolute;
+  transform: translateZ(60px);
 }
 
 .close {

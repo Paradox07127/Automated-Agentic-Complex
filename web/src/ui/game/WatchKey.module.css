@@ -37,6 +37,11 @@
   transform-style: preserve-3d;
 }
 
+/* As Slab's on a desktop panel. */
+:global([data-surface-root]) :is(.slot, .key) {
+  transform-style: flat;
+}
+
 /* Highlighted (keyboard_btn): the face brightens and the plate closes in by half. */
 .key:not(:disabled):is(:hover, :focus-visible) [data-tone] {
   --lit: brightness(1.14);
