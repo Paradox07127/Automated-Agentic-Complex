@@ -14,7 +14,8 @@ class FakeNote {
     return this;
   }
   show() {}
-  close() {}
+  closed = 0;
+  close() { this.closed += 1; }
   emit(event: string, detail: unknown = {}, error = '') {
     for (const l of this.listeners.get(event) ?? []) l(detail, error);
   }
@@ -26,16 +27,21 @@ class Harness {
   paths = new Map<string, string>();
   path = (id: string): string | null => this.paths.get(id) ?? null;
   /** Whether the system's notification setting reads as allowed. */
-  granted = true;
+  granted: boolean | null = true;
+  /** Whether the system shows a note at once, without the test's `emit`. */
+  shows = true;
   /** The inbox reads asked of agentd. */
   reads: unknown[] = [];
   recent = new Inbox({ json: async (_method, _path, body) => { this.reads.push(body); return { status: 200, body: { session_id: null } }; } }, () => {});
   notifier = new SystemNotifier({
     supported: () => true,
-    granted: async () => this.granted,
+    granted: async () => {
+      if (this.granted === null) throw new Error('helper gone');
+      return this.granted;
+    },
     create: (content) => {
       const n = new FakeNote(content);
-      n.show = () => n.emit('show');
+      n.show = () => { if (this.shows) n.emit('show'); };
       this.notes.push(n);
       return n;
     },
@@ -66,4 +72,34 @@ test('a notification the system would not show is reported unposted, so agentd k
   const h = new Harness();
   h.granted = false;
   assert.equal(await h.notifier.post(note()), false);
+});
+
+test('a notification taken back or closed before it showed is answered, and agentd keeps no card for it', async () => {
+  const h = new Harness();
+  h.shows = false;
+  const withdrawn = h.notifier.post(note({ id: 'announce-1' })), closed = h.notifier.post(note({ id: 'announce-2' })), failed = h.notifier.post(note({ id: 'announce-3' }));
+  h.notifier.withdraw(['announce-1']);
+  h.notes[1]!.emit('close');
+  h.notes[2]!.emit('failed');
+  assert.deepEqual(await Promise.all([withdrawn, closed, failed]), [true, true, false]);
+});
+
+test('one posted again takes the place of the one before, whose late events leave it', async () => {
+  const h = new Harness();
+  await h.notifier.post(note());
+  await h.notifier.post(note());
+  const [first, second] = h.notes;
+  first!.emit('close');
+  h.notifier.withdraw(['announce-1']);
+  assert.deepEqual([first!.closed, second!.closed], [1, 1]);
+});
+
+test('a permission that cannot be read counts as not given, also when the system refuses the notification first', async () => {
+  const h = new Harness();
+  h.granted = null;
+  h.shows = false;
+  const posted = h.notifier.post(note());
+  await new Promise(setImmediate);
+  h.notes[0]!.emit('failed');
+  assert.equal(await posted, false);
 });

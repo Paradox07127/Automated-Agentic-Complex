@@ -20,8 +20,8 @@ interface NotifierPorts {
 
 export class SystemNotifier {
   private readonly ports: NotifierPorts;
-  /** Electron takes a notification away once its object is collected. */
-  private readonly held = new Map<string, ShownNote>();
+  /** Electron takes a notification away once its object is collected. `settle`: whether it showed, for the post that waits. */
+  private readonly held = new Map<string, { shown: ShownNote; settle: (showed: boolean) => void }>();
 
   constructor(ports: NotifierPorts) {
     this.ports = ports;
@@ -29,29 +29,34 @@ export class SystemNotifier {
 
   async post(note: SystemNote): Promise<boolean> {
     if (!this.ports.supported()) return false;
-    const granted = this.ports.granted();
+    const granted = this.ports.granted().catch(() => false);
     const shown = this.ports.create(noteContent(note));
-    this.held.set(note.id, shown);
+    this.withdraw([note.id]);
+    const { promise: showed, resolve: settle } = Promise.withResolvers<boolean>(), entry = { shown, settle };
+    this.held.set(note.id, entry);
+    const end = (taken: boolean) => {
+      // A later one may have its id.
+      if (this.held.get(note.id) === entry) this.held.delete(note.id);
+      settle(taken);
+    };
     shown.on('click', () => {
-      this.held.delete(note.id);
+      end(true);
       if (!openAnnouncement(this.ports.recent, this.ports.openMain, note.id)) this.ports.openMain(clickRoute(note, this.ports.notificationPath(note.id)));
     });
-    shown.on('close', () => { this.held.delete(note.id); });
-    const showed = await new Promise<boolean>((resolve) => {
-      shown.on('show', () => resolve(true));
-      shown.on('failed', () => {
-        this.held.delete(note.id);
-        resolve(false);
-      });
-      shown.show();
-    });
-    return showed && await granted;
+    shown.on('show', () => settle(true));
+    shown.on('close', () => end(true));
+    shown.on('failed', () => end(false));
+    shown.show();
+    return await showed && await granted;
   }
 
+  /** Takes them away; a post still waiting counts as taken, since nobody wants it any more. */
   withdraw(ids: string[]): void {
     for (const id of ids) {
-      this.held.get(id)?.close();
+      const entry = this.held.get(id);
       this.held.delete(id);
+      entry?.shown.close();
+      entry?.settle(true);
     }
   }
 }
