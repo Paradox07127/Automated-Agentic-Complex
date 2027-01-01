@@ -11,14 +11,21 @@ export interface PlayFrom {
   paused: boolean;
 }
 
+/** A place a restart cut a dance at, and what the user had set for that play alone: its speed, and the part it repeats. */
+interface CutPlay extends PlayFrom {
+  rate: number;
+  part: [number, number] | null;
+}
+
 interface PlaylistPorts {
-  /** Without `from` it begins where what she dances of it does. */
+  /** Without `from` it begins where what she dances of it does. Null when it is not sent. */
   send(id: string, speed: number, loop: boolean, from?: PlayFrom): string | null;
   stop(playId: string): void;
   ahead(id: string): void;
   /** A play the user picked after the play `playId` waits to follow it. */
   yields(playId: string): boolean;
-  started(id: string): void;
+  /** `part`: the one it repeated before a restart. */
+  started(id: string, part: [number, number] | null): void;
   /** What the pages are told of the queue is another now. */
   changed(): void;
 }
@@ -31,6 +38,10 @@ interface Play {
   started: boolean;
   repeating: boolean;
   time: number;
+  /** Where it was sent from, or is to go on from; null for its start. */
+  from: CutPlay | null;
+  /** Kept for her next renderer, which does not have it yet. */
+  held: boolean;
 }
 
 /** Seconds from either end within which a repeat's wrap is seen: progress comes every 0.25 s, at double speed at most. */
@@ -62,6 +73,7 @@ export class PlaylistPlayer {
   }
 
   get current(): string | null { return this.play?.id ?? null; }
+  get playId(): string | null { return this.play?.playId ?? null; }
   get now(): string | null { return this.play?.started ? this.play.id : null; }
   get resume(): string | null { return this.play ? null : this.stoppedAt; }
   /** The dance after the place of one taken out during its play, leaving out `moved`; null at the end. */
@@ -80,12 +92,23 @@ export class PlaylistPlayer {
     return first === undefined ? { ok: false, reason: 'empty' } : this.begin(shelf, songs, first, resume);
   }
 
-  /** Goes on with `id`, which a restart cut, and then the queue, which may not have it any more. */
-  goOn(shelf: DanceShelf, songs: Songs, id: string, from: PlayFrom): boolean { return this.begin(shelf, songs, id, true, from).ok; }
+  /** Her renderer ends for a restart: the play waits for the next one with its place in the queue, which can change meanwhile. Without
+   *  `from`, where she was in it, it goes on from where it was sent from. */
+  hold(from: CutPlay | null): void {
+    const p = this.play!;
+    this.play = { ...p, started: false, held: true, from: from ?? p.from };
+  }
 
-  private begin({ queue, speed, loop }: DanceShelf, songs: Songs, first: string, resume: boolean, from?: PlayFrom): DancesPlayResult {
+  /** Sends the play held, `songs` being what she can play now. */
+  goOn(shelf: DanceShelf, songs: Songs): void {
+    const { id, from } = this.play!;
+    this.lost.clear();
+    this.edit(shelf, undefined, songs);
+    this.send(id, false, from);
+  }
+
+  private begin({ queue, speed, loop }: DanceShelf, songs: Songs, first: string, resume: boolean): DancesPlayResult {
     const items = queue.filter((id) => songs.has(id));
-    if (!items.includes(first)) this.gap = this.place(first, items);
     this.songs = songs;
     this.lost.clear();
     this.items = items;
@@ -95,7 +118,7 @@ export class PlaylistPlayer {
       this.priority = [];
     }
     this.loop = loop;
-    return this.send(first, true, from) ? { ok: true } : { ok: false, reason: 'not_started' };
+    return this.send(first) ? { ok: true } : { ok: false, reason: 'not_started' };
   }
 
   /** `undone`: the queue is as it was before, and of the dances put next only those still right after this one stay so. */
@@ -164,7 +187,7 @@ export class PlaylistPlayer {
     if (!p || p.playId !== play_id) return;
     if (phase === 'started') {
       p.started = true;
-      this.ports.started(p.id);
+      this.ports.started(p.id, p.from?.part ?? null);
       const next = this.after;
       if (next && next !== p.id) this.ports.ahead(next);
     } else if (phase === 'completed') this.advance();
@@ -234,11 +257,13 @@ export class PlaylistPlayer {
   }
 
   get sides(): { previous: boolean; next: boolean } {
+    if (this.play?.held) return { previous: false, next: false };
     const previous = this.beside(-1), next = this.beside(1);
     return { previous: previous !== null && previous !== this.current, next: next !== null && next !== this.current };
   }
 
   skip(by: -1 | 1): boolean {
+    if (this.play?.held) return false;
     const to = this.beside(by);
     return to !== null && to !== this.current && this.send(to, by === 1);
   }
@@ -264,15 +289,16 @@ export class PlaylistPlayer {
     }
   }
 
-  private send(id: string, onward = true, from?: PlayFrom): boolean {
+  private send(id: string, onward = true, from: CutPlay | null = null): boolean {
     const repeating = this.loop === 'one';
     // Sending gives up a play that still waits: its answer is no end of the show.
     this.play = null;
     this.refused = null;
-    const playId = this.ports.send(id, this.speed, repeating, from);
-    this.play = playId === null ? null : { id, playId, trim: this.songs.get(id) ?? null, repeating, started: false, time: 0 };
+    const playId = this.ports.send(id, from?.rate ?? this.speed, repeating, from ?? undefined);
+    this.play = playId === null ? null : { id, playId, trim: this.songs.get(id) ?? null, repeating, started: false, time: from?.at ?? 0, from, held: false };
     this.stoppedAt = playId === null ? id : null;
     if (playId === null) {
+      this.refused = { id, reason: 'not_started' };
       this.ports.changed();
       return false;
     }

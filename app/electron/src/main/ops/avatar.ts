@@ -86,9 +86,13 @@ class PlaylistHost {
   private starts = 0;
   /** The dance counted in before it is sent, and the ones put next meanwhile. */
   private counted: { id: string; at: number; next: string[]; over: (go: boolean) => void } | null = null;
-  /** The dance that a restart of the renderer cut, `alone` when it is not the queue's: it goes on once she is back, `sent` then. It stays
-   *  until she says where she is in it, for another restart before that. */
-  private cut: { on: ActionProgress; alone: boolean; left: number | null; sent: boolean; over: NodeJS.Timeout } | null = null;
+  /** Her renderer was asked to end for a restart; `at`: where she is in the user's dance on stage. */
+  private ending: { at: ActionProgress | null } | null = null;
+  /** What goes on once she is back after a restart: `alone`, a dance that is not the queue's, else the play the player holds. `alone`
+   *  stays after it is `sent` until she says where she is in it, for another restart before that. */
+  private cut: { alone: ActionProgress | null; sent: boolean; over: NodeJS.Timeout } | null = null;
+  /** The play on stage that the user stopped last: her progress of it goes on until her answer. */
+  private stopped: string | null = null;
   /** `DancesState.library`. */
   private library = 0;
   /** Reads of the changed library: the latest counts. */
@@ -99,27 +103,43 @@ class PlaylistHost {
     const link = ctx.avatar;
     this.character = link.currentCharacter;
     const player = this.player = new PlaylistPlayer({
-      send: (id, speed, loop, from) => link.playListed(this.character!, id, speed, loop, from),
+      send: (id, speed, loop, from) => {
+        try {
+          return link.playListed(this.character!, id, speed, loop, from);
+        } catch (e) {
+          // Its files are read at once, and can be gone.
+          this.ctx.log(`dances: ${id} not sent: ${errorText(e)}`);
+          slip(e);
+          return null;
+        }
+      },
       stop: (playId) => link.stopAction(playId),
       yields: (playId) => link.playWaits(playId),
       ahead: (id) => void ctx.dances!.ahead(link.dressed(this.character!), id),
-      started: (id) => this.played(id),
+      started: (id, part) => {
+        this.played(id);
+        if (part) this.repeat(part);
+      },
       changed: () => this.changed(),
     });
     link.on((e) => {
-      if (e.kind === 'restarting') this.keep();
-      // A renderer that ends on its own in the dance sent again could do so each time.
-      if (this.cut && (e.kind === 'hidden' || (e.kind === 'lost' && this.cut.sent))) this.begin();
-      if (e.kind === 'lost' || e.kind === 'character') this.follow(e.kind === 'lost');
-      // The end of a dance of the queue tells the pages itself.
-      if (e.kind === 'lost' && this.cut?.alone) this.changed();
+      if (e.kind === 'restarting') {
+        this.cut?.over.refresh();
+        if (link.hello !== null) this.ending = { at: this.ofUser(link.actionProgress) };
+      }
+      if (e.kind === 'hidden') {
+        this.ending = null;
+        if (this.cut) this.begin();
+      }
+      if (e.kind === 'lost') this.lost();
+      if (e.kind === 'character') this.follow();
       if (e.kind === 'character' && this.cut) {
         if (e.event.kind === 'failed') this.begin();
         else if (!this.cut.sent) void this.goOn();
       }
-      if (e.kind === 'actionProgress' && e.progress && this.cut) {
-        if (e.progress.playId === this.cut.on.playId) this.cut.on = e.progress;
-        else this.begin();
+      if (e.kind === 'actionProgress' && e.progress) {
+        if (this.ending) this.ending.at = this.ofUser(e.progress);
+        else if (this.cut) this.begin();
       }
       if (e.kind === 'actionProgress' && e.progress) {
         // The end of a part the user repeats is none of the dance.
@@ -130,10 +150,11 @@ class PlaylistHost {
       this.follow();
       const played = e.message as ActionPlayed;
       player.received(played);
-      if (!this.cut?.sent || played.id !== this.cut.on.id) return;
+      if (played.phase !== 'started' && this.ending?.at?.playId === played.play_id) this.ending.at = null;
+      const alone = this.cut?.sent ? this.cut.alone : null;
+      if (played.id !== alone?.id) return;
       if (played.phase !== 'started') return void this.begin();
-      const { part } = this.cut.on;
-      if (part) link.controlAction({ op: 'loop', part }).catch(this.failed('loop'));
+      if (alone.part) this.repeat(alone.part);
     });
   }
 
@@ -144,6 +165,7 @@ class PlaylistHost {
     this.giveUp();
     if (cut) {
       clearTimeout(cut.over);
+      if (!cut.sent) this.player.end();
       this.changed();
     }
     return this.starts;
@@ -156,34 +178,54 @@ class PlaylistHost {
     counted?.over(false);
   }
 
-  private keep(): void {
-    const { player } = this, on = this.ctx.avatar.actionProgress;
-    // Another program hears that its dance ended here: sent again, no stop of that program would reach it.
-    const dance = on && isDance(on.id) && !this.ctx.programDance?.(on.playId) ? { on, alone: on.id !== player.now, left: player.left } : this.cut;
-    if (dance === null) return;
-    clearTimeout(this.cut?.over);
-    this.cut = { ...dance, sent: false, over: setTimeout(() => this.begin(), RESTART_MS) };
+  /** `p` when it is of a dance the user has her do. Another program hears that its dance ended with the restart: sent again, no stop of
+   *  that program would reach it. */
+  private ofUser(p: ActionProgress | null): ActionProgress | null { return p && isDance(p.id) && !this.ctx.programDance?.(p.playId) ? p : null; }
+
+  private lost(): void {
+    const { ending, cut } = this;
+    this.ending = null;
+    this.giveUp();
+    this.character = this.ctx.avatar.currentCharacter;
+    if (ending) this.keep(ending.at);
+    // A renderer that ends on its own in the dance sent again could do so each time.
+    else if (cut?.sent) this.begin();
+    if (!this.waits) this.player.end();
   }
+
+  private keep(at: ActionProgress | null): void {
+    const { player, cut } = this;
+    if (player.playId === this.stopped) player.end();
+    let alone: ActionProgress | null = null;
+    if (player.current !== null) player.hold(at?.playId === player.playId ? { at: at.t, paused: at.paused, rate: at.rate, part: at.part } : null);
+    else {
+      alone = at?.playId === this.stopped ? null : at ?? cut?.alone ?? null;
+      if (alone === null) return;
+    }
+    clearTimeout(cut?.over);
+    this.cut = { alone, sent: false, over: setTimeout(() => this.begin(), RESTART_MS) };
+    this.changed();
+  }
+
+  private repeat(part: [number, number]): void { this.ctx.avatar.controlAction({ op: 'loop', part }).catch(this.failed('loop')); }
 
   private failed(what: string) { return (e: unknown): void => this.ctx.log(`dances: ${what} after a restart: ${errorText(e)}`); }
 
   private async goOn(): Promise<void> {
-    const cut = this.cut!, { on: { id, t: at, paused, rate }, alone, left } = cut, character = this.character!, { player } = this;
+    const cut = this.cut!, { alone } = cut, character = this.character!, { player } = this;
     const songs = await this.songs(character).catch(this.failed('library'));
     if (this.cut !== cut || cut.sent) return;
-    if (!songs?.has(id)) return void this.begin();
-    cut.sent = true;
+    if (!songs?.has(alone?.id ?? player.current!)) return void this.begin();
     if (alone) {
-      return void this.ctx.avatar.playAction(character, id, rate, false, { at, paused }).catch((e: unknown) => {
+      cut.sent = true;
+      return void this.ctx.avatar.playAction(character, alone.id, alone.rate, false, { at: alone.t, paused: alone.paused }).catch((e: unknown) => {
         this.failed('play')(e);
         if (this.cut === cut) this.begin();
       });
     }
-    const state = this.seen();
-    if (!player.goOn({ ...state, speed: rate }, songs, id, { at, paused })) return void this.begin();
-    player.setSpeed(state.speed);
-    player.left = left;
-    this.changed();
+    clearTimeout(cut.over);
+    this.cut = null;
+    player.goOn(this.seen(), songs);
   }
 
   /** A dance that a restart cut waits for her to come back. */
@@ -226,18 +268,17 @@ class PlaylistHost {
     this.tell();
   }
 
-  follow(lost = false): void {
+  follow(): void {
     const current = this.ctx.avatar.currentCharacter;
-    if (!lost && current === this.character) return;
-    if (lost) this.giveUp();
-    else this.begin();
+    if (current === this.character) return;
+    this.begin();
     this.character = current;
     this.player.end();
   }
 
   state({ shelf, played } = savedDances(configStore.readStrict(this.ctx.config.path))): DancesState {
     const { now, resume, current, left, sides, refused } = this.player;
-    const waiting = this.counted?.id ?? this.cut?.on.id ?? null;
+    const waiting = this.counted?.id ?? this.cut?.alone?.id ?? null;
     return { ...shelf, played, now, resume: this.cut === null && resume && shelf.queue.includes(resume) ? resume : null, coming: now === null ? waiting ?? current : null,
       startsAt: this.counted?.at ?? null, left, sides, refused, library: this.library };
   }
@@ -306,8 +347,15 @@ class PlaylistHost {
     return new Map(entries.filter((e) => e.failed[body] === undefined).map((e) => [e.id, trimOf(e.trim)]));
   }
 
+  /** The stage's play is being stopped, unless a newer one waits, which a stop gives up instead. */
+  stopping(): void {
+    const { livePlays } = this.ctx.avatar;
+    if (livePlays.length === 1) this.stopped = livePlays[0]!.playId;
+  }
+
   stop(): void {
     this.begin();
+    this.stopped = this.ctx.avatar.livePlays[0]?.playId ?? null;
     this.player.stop();
   }
 }
@@ -360,7 +408,10 @@ export function stopMaking(ctx: OpsContext): boolean {
   const waited = host.counting || host.waits;
   host.begin();
   if (waited) return true;
-  if (host.player.current === null || host.player.now !== null) return false;
+  if (host.player.current === null || host.player.now !== null) {
+    host.stopping();
+    return false;
+  }
   endDances(ctx);
   return true;
 }

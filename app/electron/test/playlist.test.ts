@@ -75,16 +75,19 @@ function show(list: Saved) {
       for (let i = 0; i < 40; i += 1) await Promise.resolve();
       return receipts.at(-1);
     },
-    /** Her renderer is asked to end for a restart `t` seconds into the dance, and dances on until it has. */
-    restarts: (t: number, more: { playId?: string; id?: string; paused?: boolean; rate?: number; part?: [number, number] | null } = {}) => {
+    /** Her renderer is asked to end for a restart `t` seconds into the dance, and dances on until it has; `last`: what it says before. */
+    restarts: (t: number, more: { playId?: string; id?: string; paused?: boolean; rate?: number; part?: [number, number] | null } = {}, last = () => {}) => {
       const on = (at: number) => ({ playId: `play-${played.length}`, id: played.at(-1)!, t: at, duration: 100, paused: false, rate: 1, shift: 0, part: null, ...more });
       link.actionProgress = on(t);
       hear({ kind: 'restarting' });
       hear({ kind: 'actionProgress', progress: on(t + 0.5) });
+      last();
       link.actionProgress = null;
       hear({ kind: 'actionProgress', progress: null });
       hear({ kind: 'lost', reason: 'EOF' });
     },
+    /** What her renderer says of a play of no queue. */
+    hearsOf: (play_id: string, id: string, phase: string) => hear({ kind: 'message', message: { type: 'action_played', play_id, id, phase } }),
     /** Another restart before she has said where she is in the dance. */
     restartsAgain: () => {
       hear({ kind: 'restarting' });
@@ -672,6 +675,85 @@ test('it does not go on once the user stopped it or another dance was asked for 
   s.lost();
   await s.comes();
   assert.deepEqual(s.played, ['mmd_b'], 'a renderer that crashed in it could do so again');
+});
+
+for (const loop of ['off', 'single', 'one', 'shuffle'] as const)
+  test(`while she restarts the queue and its timer change around the dance that goes on: ${loop}`, async () => {
+    const s = show({ loop });
+    await s.call('dances.play', { start: 'mmd_b' });
+    s.hears('started');
+    await s.call('dances.change', { op: 'left', count: 5 });
+    s.restarts(41);
+    await s.call('dances.change', { op: 'next', ids: ['mmd_e'] });
+    await s.call('dances.change', { op: 'left', count: 2 });
+    assert.equal(await s.call('dances.skip', 1), false);
+    const { queue, left, coming } = await s.get();
+    assert.deepEqual([queue, left, coming], [['mmd_a', 'mmd_b', 'mmd_e', 'mmd_c', 'mmd_d'], 2, 'mmd_b']);
+    await s.comes();
+    s.hears('started');
+    s.hears('completed');
+    s.hears('started');
+    assert.deepEqual([s.played, (await s.get()).left], [['mmd_b', 'mmd_b', 'mmd_e'], 1]);
+    s.hears('completed');
+    assert.equal(s.played.length, 3);
+  });
+
+test('a dance the user stopped, or that was over, before the restart does not go on', async () => {
+  const s = show({});
+  await s.call('dances.play', { start: 'mmd_b' });
+  s.hears('started');
+  s.link.livePlays = [{ playId: 'play-1', id: 'mmd_b' }];
+  await s.call('avatar.stopAction');
+  s.restarts(21);
+  assert.deepEqual([(await s.get()).coming, await s.resume()], [null, 'mmd_b']);
+  await s.comes();
+  assert.deepEqual(s.played, ['mmd_b']);
+  for (const way of ['dances.stop', 'avatar.stopAction', 'completed'] as const) {
+    const alone = show({});
+    await alone.call('avatar.playAction', 'mmd_d');
+    alone.link.livePlays = [{ playId: 'solo-1', id: 'mmd_d' }];
+    if (way !== 'completed') await alone.call(way);
+    alone.restarts(21, { playId: 'solo-1', id: 'mmd_d' }, () => { if (way === 'completed') alone.hearsOf('solo-1', 'mmd_d', way); });
+    await alone.comes();
+    assert.equal(alone.solo.length, 1, way);
+  }
+});
+
+test('a restart while the next dance is made goes on with that one, from its start', async () => {
+  const s = show({});
+  await s.call('dances.play', { start: 'mmd_b' });
+  s.hears('started');
+  await s.call('dances.skip', 1);
+  s.restarts(41, { playId: 'play-1', id: 'mmd_b' });
+  assert.equal((await s.get()).coming, 'mmd_c');
+  await s.comes();
+  s.hears('started');
+  s.hears('completed');
+  assert.deepEqual([s.played, s.from, s.solo], [['mmd_b', 'mmd_c', 'mmd_c', 'mmd_d'], [0, 0, 0, 0], []]);
+});
+
+test('a repeated dance that goes on just before its end is over as it wraps', async () => {
+  const s = show({ loop: 'one' });
+  await s.call('dances.play');
+  s.hears('started');
+  await s.call('dances.change', { op: 'left', count: 1 });
+  s.restarts(9.49);
+  await s.comes();
+  s.hears('started');
+  s.progress(0.03);
+  assert.deepEqual([s.stops, (await s.get()).now], [['play-2'], null]);
+});
+
+test('a dance whose files are gone once she is back ends the queue, which says so', async () => {
+  const s = show({});
+  await s.call('dances.onChange', 1);
+  await s.call('dances.play', { start: 'mmd_b' });
+  s.hears('started');
+  s.restarts(41);
+  s.link.playListed = () => { throw new Error('ENOENT'); };
+  await s.comes();
+  const { coming, resume, refused } = s.states.at(-1)!;
+  assert.deepEqual([coming, resume, refused], [null, 'mmd_b', { id: 'mmd_b', reason: 'not_started' }]);
 });
 
 test('the queue leaves the stage to a dance the user picked on its own that is still being made', async () => {
