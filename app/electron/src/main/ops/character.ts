@@ -733,7 +733,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     const made = inspected = { task: randomUUID(), files, packages, rebuild: kept && { id: rebuild as string, name: kept.name } };
     if (packages.length > 0) checked = { token: made.task, candidates: packages };
     // It ends with the page document that asked for it.
-    page.subscribe(generation, 'character.import', 0, { subscribe: () => () => letGo(made.task) });
+    const { task: token } = made;
+    page.subscribe(generation, 'character.import', 0, { subscribe: () => () => letGo(token) });
     return inspectionReply(made);
   }
 
@@ -823,7 +824,9 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           async () => ({ source: file.path, bgm: (request.music === true && file.bgm) || null, takes: takes ?? null }), character as string, conversion));
       }
       // The dance page's mmd.scan takes the files together, as those of a drop.
-      case 'dance': return { ok: true, drop: handDroppedDance(ctx, known.map((f) => f.path)) };
+      case 'dance':
+        needDance(ctx);
+        return { ok: true, drop: handDroppedDance(ctx, known.map((f) => f.path)) };
       case 'outfit': return importOutfit(ctx, async () => file.path, character as string);
       case 'model': {
         const name = rebuild?.name ?? motionTitle(request.name), base = request.base === '' ? '' : motionID(request.base);
@@ -1410,6 +1413,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
           const scan = scannedMmd(await run(ctx, 'dance_tool', ['scan', '--source', paths[0]!, ...paths.slice(1).flatMap((p) => ['--extra', p]),
             '--unpack-to', dir], undefined, quitting.signal));
           if (serial !== scans) throw fail('cancelled');
+          needDance(ctx);
           pending = { token, dir, scan };
           const folder = paths.length === 1 && statSync(paths[0]!, { throwIfNoEntry: false })?.isDirectory() ? motionTitle(letters(basename(paths[0]!)).slice(0, NAME_MAX).join('')) : null;
           return { ok: true as const, token, scan, folder };
@@ -1570,12 +1574,16 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
     'mmd.rename': ([value, title]) => {
       const id = danceArg(value, 'mmd.rename'), name = motionTitle(title);
       if (name === null) throw new BridgeFailure('bad_args', 'mmd.rename');
-      return replying(async () => ({ ok: true as const, title: (await dances().change('rename', id, [`--title=${name}`])).title as string }));
+      return replying(async () => {
+        needDance(ctx);
+        return { ok: true as const, title: (await dances().change('rename', id, [`--title=${name}`])).title as string };
+      });
     },
     /** `mmd.restore` brings it back for some days. */
     'mmd.remove': ([value]) => {
       const id = danceArg(value, 'mmd.remove');
       return replying(async () => {
+        needDance(ctx);
         await dances().change('remove', id);
         return { ok: true as const };
       });
@@ -1583,6 +1591,7 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker(ct
     'mmd.restore': ([value]) => {
       const id = danceArg(value, 'mmd.restore');
       return replying(async () => {
+        needDance(ctx);
         await dances().change('restore', id);
         return { ok: true as const };
       });

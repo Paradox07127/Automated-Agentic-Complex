@@ -438,6 +438,21 @@ over('舞蹈 turned off while a dance panel is open runs no tool on what was pic
   assert.deepEqual([f.ran('scan').length, f.tools.length, f.switcher.held, readdirSync(SCANS(f))], [5, 5, false, []]);
 });
 
+over('舞蹈 turned off while a dance tool reads files keeps no scan, and no dance is changed or handed to its page after', async (f) => {
+  f.tool = (script, args) => {
+    writeFileSync(join(f.dir, 'config.json'), '{"plugins":{"dance":false}}');
+    return args[0] === 'inspect' ? done({ kind: 'dance' }) : danceTool()(script, args);
+  };
+  assert.equal((await scan(f)).reason, 'plugin_off');
+  assert.deepEqual(readdirSync(SCANS(f)), []);
+  const { task } = await f.import({ step: 'inspect', drop: handDroppedImport(f.ctx, ['/dance.zip']) });
+  assert.equal((await f.import({ step: 'start', task, indices: [0], as: 'dance' })).reason, 'plugin_off');
+  f.tools.length = 0;
+  for (const [op, ...args] of [['mmd.rename', 'mmd_1', 'b'], ['mmd.remove', 'mmd_1'], ['mmd.restore', 'mmd_1']] as const)
+    assert.equal((await f.call(op, ...args) as Imported).reason, 'plugin_off', op);
+  assert.deepEqual(f.tools, []);
+});
+
 over('her character can be switched while a file panel is open; what is picked then is not put on the one she became', async (f) => {
   const held: boolean[] = [];
   const pick = () => f.call('character.outfitFolder', 'si', 'mod_1') as Promise<Imported & { error?: string }>;
