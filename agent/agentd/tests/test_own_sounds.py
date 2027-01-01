@@ -34,6 +34,7 @@ class OwnSoundsTest(test_server.FeedServerCase):
         self.package = package = SimpleNamespace(key="aster", components={"voice": {"sounds": {"file": "sounds.json"}}}, resolve=lambda ref: root / ref["file"])
         self.own = self.server.own_sounds = OwnSounds(self.server.registry.epoch, lambda: package)
         self.own.relay.lines, self.own.relay.current_generation = self.server.speech_lines, lambda: self.server.turn_generation
+        self.own.relay.clock = lambda: 0.0  # a recording lasts until played() or a stop, not its third of a second
         self.server.mood.temper = lambda: SimpleNamespace(reactions={"pat": "happy"})
         self.server.characters.load_card = lambda cid: {}
 
