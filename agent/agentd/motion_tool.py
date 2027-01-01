@@ -124,7 +124,7 @@ def room(package):
 def precheck(package, source, take=0):
     runtime, _ = pack_folder(package)
     try: fmt = motion_import(".formats").detect(source)
-    except ValueError as error: fail("unsupported_format", error)
+    except ValueError as error: source_failure(error)
     try: motion_import(".pipeline").probe_file(source, fmt, take)
     except ValueError as error: source_failure(error)
     if fmt == "generated": return fmt

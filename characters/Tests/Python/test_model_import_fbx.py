@@ -94,6 +94,9 @@ class Fbx(unittest.TestCase):
         take = motion.load(path); self.assertEqual((take.takes, len(take.xyz)), (1, 31)); np.testing.assert_allclose(take.xyz[-1, :, 0]-take.xyz[0, :, 0], moved, atol=1e-6)
         still = 'AnimationStack: 790, "AnimStack::Still", "" {\n}\nAnimationLayer: 791, "AnimLayer::", "" {\n}\n'; layer = [(791, 790)]
         path.write_bytes(changed(objects=still+objects, links=layer+links, edit=edit)); self.assertEqual([(t['index'], t['name']) for t in motion.probe(path)['takes']], [(1, 'Hop')])
+        path.write_bytes(changed(objects=objects.replace(str(second), str(361*second)), links=links, edit=edit))
+        for read in (motion.probe, motion.load):
+            with self.subTest(read), self.assertRaisesRegex(ValueError, '^too_long$'):read(path)
         path.write_bytes(changed(objects=still, links=layer, edit=edit))
         with self.assertRaisesRegex(ValueError, '^no_animation$'):motion.probe(path)
         path.write_bytes(changed(edit=edit))

@@ -41,6 +41,7 @@
 #define MAX_OUTPUT ((size_t)1024 * 1024 * 1024)
 #define MAX_SAMPLES 4000000.0 /* frames x nodes, as the glTF importer */
 #define END_TOLERANCE 1e-3 /* frames, as take.END_TOLERANCE */
+#define MAX_SECONDS 360 /* of a take, as take.MAX_SECONDS */
 
 typedef struct {
 	char *data;
@@ -743,7 +744,7 @@ static void sample(const char *path, const char *out_path, long take, double fps
 		number_of[i] = (int)count;
 		kept[count++] = node;
 	}
-	if (!(span < MAX_SAMPLES)) fail("too_long", "");
+	if (!(span <= MAX_SECONDS * fps)) fail("too_long", "");
 	frames = span > 0 ? (size_t)ceil(span) + 1 : 1;
 	if ((double)frames * (double)(count ? count : 1) > MAX_SAMPLES) fail("too_long", "");
 

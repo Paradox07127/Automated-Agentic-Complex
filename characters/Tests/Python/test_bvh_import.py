@@ -7,6 +7,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 CHARACTERS=Path(__file__).resolve().parents[2]
@@ -103,6 +104,12 @@ class BvhTests(unittest.TestCase):
             still=head+'MOTION\nFrames: %d\nFrame Time: 0.1\n'%frames+'\n'.join(motion.splitlines()[2:2+frames])
             with self.subTest(frames=frames),self.assertRaisesRegex(ValueError,'^no_animation$'):bvh.probe(self.write(still))
 
+    def test_a_take_over_the_limit_is_refused_when_it_is_picked_and_before_its_poses_are_made(self):
+        def lasting(seconds):return self.write(cmu_bvh_text().replace('%.10f'%(1/30),'%.10f'%(seconds/2)))
+        self.assertEqual(len(resample(bvh.load(lasting(360))).xyz),10801)
+        with self.assertRaisesRegex(ValueError,'^too_long$'):bvh.probe(lasting(361))
+        with mock.patch.object(bvh,'fk',side_effect=AssertionError),self.assertRaisesRegex(ValueError,'^too_long$'):bvh.load(lasting(361))
+
     def test_resampling_keeps_the_last_source_pose(self):
         """A take whose length is no multiple of 1/30 s ends on its own last pose, and a 2-frame take stays animated."""
         from agentic_complex_build.motion_import.bake import import_take
@@ -181,7 +188,11 @@ class GltfDataTests(unittest.TestCase):
         source,_=gltf.open_take(self.write(doc(1)),0)
         self.assertEqual(len(gltf.sample(source,0)['times']),31)
         self.assertEqual(gltf.probe(self.write(doc(1)))['takes'][0]['frames'],31)
-        with self.assertRaisesRegex(ValueError,'^too_long$'):gltf.load(self.write(doc(400)))
+        for read in (gltf.probe,gltf.load):
+            with self.subTest(read),self.assertRaisesRegex(ValueError,'^too_long$'):read(self.write(doc(400)))
+        # As float32 these keys are 360.00001 s apart.
+        full=self.document(dict(bufferView=1,componentType=5121),bytes([1,1,1,2,3,4]),[(0,6)],(.1,360.1));source,_=gltf.open_take(self.write(full),0)
+        self.assertEqual(len(gltf.sample(source,0)['times']),10801)
 
     def test_morph_weights_of_a_small_file_do_not_fill_the_memory(self):
         """One accessor without data may declare as many weights as it likes."""

@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from .humanoid_map import on_canonical
-from .take import MotionTake, bad_source
+from .take import MotionTake, bad_source, too_long
 
 MAX_JOINTS = 512
 MAX_BYTES = 64 * 1024**2
@@ -104,7 +104,9 @@ def _neutral(joints):
 def _read(path, take):
     if take != 0: raise bad_source('take')
     if Path(path).stat().st_size > MAX_BYTES: raise bad_source('file_size')
-    return parse(Path(path).read_text(encoding='utf-8-sig', errors='replace'))
+    joints, frame_time, motion = parse(Path(path).read_text(encoding='utf-8-sig', errors='replace'))
+    if too_long((len(motion) - 1) * frame_time): raise ValueError('too_long')
+    return joints, frame_time, motion
 
 
 def probe(path, take=0):

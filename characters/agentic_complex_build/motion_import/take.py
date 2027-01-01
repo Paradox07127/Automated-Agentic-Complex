@@ -64,7 +64,7 @@ class MotionTake:
         arrays = [self.neutral, self.xyz, self.R, self.frame_rate, *(e.weights for e in self.expressions)]
         if not all(np.isfinite(a).all() for a in arrays): raise ValueError('nonfinite_take')
         if F < 2: raise ValueError('no_animation')
-        if self.duration_s > MAX_SECONDS: raise ValueError('too_long')
+        if too_long(self.duration_s): raise ValueError('too_long')
 
     def skeleton(self):
         return {'names': list(CANONICAL), 'parents': list(CANONICAL_PARENTS), 'neutral_joints': np.asarray(self.neutral, float).tolist()}
@@ -79,10 +79,17 @@ def frame_count(duration_s, fps=FPS):
     return math.ceil(duration_s * fps - END_TOLERANCE) + 1
 
 
-def moving(takes):
-    """A probe's takes that an import accepts: of two frames and more."""
+def too_long(duration_s):
+    """Whether a take has more output frames than MAX_SECONDS."""
+    return duration_s * FPS > MAX_SECONDS * FPS + END_TOLERANCE
+
+
+def importable(takes):
+    """A probe's takes that an import accepts: of two frames and more, and within the limit."""
     takes = [take for take in takes if take['frames'] > 1]
     if not takes: raise ValueError('no_animation')
+    takes = [take for take in takes if not too_long(take['duration_s'])]
+    if not takes: raise ValueError('too_long')
     return takes
 
 

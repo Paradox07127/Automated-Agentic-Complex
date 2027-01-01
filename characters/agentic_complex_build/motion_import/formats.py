@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import struct
 
-from .take import FORMATS
+from .take import FORMATS, bad_source
 
 SUFFIXES = {'.vmd': 'vmd', '.bvh': 'bvh', '.glb': 'gltf', '.gltf': 'gltf', '.vrma': 'vrma', '.fbx': 'fbx', '.zip': 'zip'}
 JSON_LIMIT = 256 * 1024**2
@@ -35,8 +35,9 @@ def _json(path):
 
 
 def detect(path):
-    with Path(path).open('rb') as file:
-        head = file.read(64 * 1024)
+    try:
+        with Path(path).open('rb') as file: head = file.read(64 * 1024)
+    except FileNotFoundError as e: raise bad_source(Path(path).name) from e
     if head.startswith(b'Vocaloid Motion Data'): return 'vmd'
     if head.startswith(b'EFGEN001'): return 'generated'
     if head[:4] == b'glTF':

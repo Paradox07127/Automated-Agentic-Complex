@@ -416,7 +416,7 @@ class VmdImportTests(unittest.TestCase):
             text=json.dumps(doc).encode();text+=b' '*(-len(text)%4);file=self.root/(path+'.vrma')
             file.write_bytes(struct.pack('<4s4I',b'glTF',2,28+len(text)+len(blob),len(text),0x4E4F534A)+text+struct.pack('<2I',len(blob),0x4E4942)+blob)
             with self.subTest(path):
-                take=vrma.load(file);self.assertEqual((list(take.warnings),len(take.xyz)),([warning],31))
+                take=vrma.load(file);self.assertEqual((list(take.warnings),len(take.xyz),vrma.probe(file)['takes'][0]['frames']),([warning],31,31))
     def testAnArkitNameWithItsSideAsALetterIsTheOneWithTheWord(self):
         from agentic_complex_build.mmd import morph
         slots=morph.expression_slots()

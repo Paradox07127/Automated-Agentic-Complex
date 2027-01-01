@@ -12,7 +12,7 @@ import numpy as np
 
 from ..mmd import rotation
 from .humanoid_map import on_canonical
-from .take import FPS, MAX_SECONDS, Expression, MotionTake, bad_source, frame_count, is_int, moving
+from .take import FPS, Expression, MotionTake, bad_source, frame_count, importable, is_int, too_long
 
 MAX_BYTES = 256 * 1024**2
 MAX_SAMPLES = 4_000_000  # frames x nodes
@@ -66,6 +66,7 @@ def _buffer(base, buffer, index, bin, remaining):
     try:
         if path.stat().st_size > remaining: raise bad_source('file_size')
         return path.read_bytes()
+    except PermissionError: raise  # the tool tells it from a damaged file
     except OSError as e: raise bad_source(name) from e
 
 
@@ -168,11 +169,13 @@ def _span(channels, read):
 
 
 def animations(source):
+    """The takes of a probe."""
     doc = source['json']; read = Accessors(source).read; out = []
     for index, animation in enumerate(doc.get('animations', [])):
         start, end = _span(list(_channels(doc, animation)), read)
-        out.append({'index': index, 'name': animation.get('name') or 'animation %d' % index, 'duration_s': end - start})
-    return out
+        out.append({'index': index, 'name': animation.get('name') or 'animation %d' % index, 'duration_s': end - start,
+                    'frames': frame_count(end - start), 'frame_rate': float(FPS)})
+    return importable(out)
 
 
 def _unit(q):
@@ -225,7 +228,7 @@ def sample(source, anim_index, fps=FPS):
     """Every node's TRS at fps from the animation's first key to its last; unanimated channels hold the node default."""
     doc = source['json']; read = Accessors(source).read; nodes = doc.get('nodes', [])
     channels = list(_channels(doc, doc['animations'][anim_index])); start, end = _span(channels, read)
-    if end - start > MAX_SECONDS: raise ValueError('too_long')
+    if too_long(end - start): raise ValueError('too_long')
     F = frame_count(end - start, fps)
     if F * max(len(nodes), 1) > MAX_SAMPLES: raise bad_source('too_many_samples')
     times = start + np.arange(F) / fps; times[-1] = end
@@ -324,7 +327,4 @@ def load(path, take=0):
 
 
 def probe(path, take=0):
-    source, _ = open_take(path, take); takes = animations(source)
-    for entry in takes:
-        entry.update(frames=frame_count(entry['duration_s']), frame_rate=float(FPS))
-    return {'takes': moving(takes)}
+    return {'takes': animations(open_take(path, take)[0])}

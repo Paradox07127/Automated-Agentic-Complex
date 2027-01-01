@@ -1,5 +1,6 @@
 """The user's imported motions through motion_tool; motion_fixture builds the motion package other tests import into."""
 import contextlib
+import errno
 import importlib.util
 import io
 import json
@@ -108,6 +109,20 @@ class MotionToolTests(unittest.TestCase):
         import motion_tool
         done = tool_call(motion_tool, command, "--library", library.root, "--character", "fixture", *args)
         return done.returncode, done.stderr
+
+    @needs_numpy
+    def test_a_file_that_is_gone_is_a_bad_source_and_one_it_may_not_read_is_named_as_such(self):
+        library, _ = self.installed()
+        for name in ("moved.bvh", "moved.gltf"):
+            code, told = self.main(library, "import", "--source", self.root / name)
+            told = json.loads(told.splitlines()[-1]); self.assertEqual((code, told["reason"], told["detail"]), (2, "bad_source", "bad_source: " + name))
+        source = self.root / "walk.gltf"
+        source.write_text(json.dumps(dict(buffers=[dict(uri="walk.bin", byteLength=4)], animations=[{}])), encoding="utf-8"); (self.root / "walk.bin").write_bytes(bytes(4))
+        with mock.patch.object(Path, "read_bytes", autospec=True, side_effect=lambda path, read=Path.read_bytes: self.denied(path) if path.name == "walk.bin" else read(path)):
+            code, told = self.main(library, "import", "--source", source)
+        self.assertEqual((code, json.loads(told.splitlines()[-1])["reason"]), (2, "file_access_denied"))
+
+    def denied(self, path): raise PermissionError(errno.EACCES, "Permission denied", str(path))
 
     def newer(self, **options):
         """The package file of fixture's version 9.0.0."""

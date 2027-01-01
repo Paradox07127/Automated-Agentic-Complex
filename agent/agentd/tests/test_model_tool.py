@@ -274,10 +274,10 @@ class ModelToolTests(unittest.TestCase):
             code, told = self.run_tool("inspect", zip_said_utf8(self.root / "a.zip", files), "--library", self.library.root, "--scratch", self.scratch)
             self.assertEqual((code, told["kind"], told.get("member")), (0, kind, member))
 
-    def test_a_motion_of_a_single_frame_is_not_offered(self):
+    def test_a_motion_an_import_refuses_for_its_length_is_not_offered(self):
         import base64, struct
         self.base(); path = self.root / "moves.gltf"
-        for lengths, offered in (((0, 1, 2), [1, 2]), ((0, 1), [1]), ((1, 0), None), ((0, 0), None)):
+        for lengths, offered in (((0, 1, 2), [1, 2]), ((0, 1, 400), [1]), ((1, 0), None), ((0, 0), None)):
             keys = b"".join(struct.pack("<2f", 0, length) for length in lengths); channel = dict(sampler=0, target=dict(node=0, path="rotation"))
             path.write_text(json.dumps(dict(nodes=[{}], buffers=[dict(uri="data:;base64," + base64.b64encode(keys).decode(), byteLength=len(keys))],
                                             bufferViews=[dict(buffer=0, byteLength=len(keys))],
