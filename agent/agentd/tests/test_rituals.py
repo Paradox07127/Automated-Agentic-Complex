@@ -15,7 +15,7 @@ from brain.egress import EgressPolicy
 from daemon.start_behavior import start_thoughts
 from infra.store import open_store
 from personal.memory import Memory
-from personal.rituals import Rituals
+from personal.rituals import Rituals, month_day
 
 BIRTHDAY = "管理员的生日是 10 月 22 日"
 
@@ -42,6 +42,13 @@ class RitualsTest(unittest.TestCase):
             with self.subTest(hour=hour, minute=minute):
                 self.now = at(hour, minute)
                 self.assertEqual(self.due(), due)
+
+    def test_a_birthday_is_the_first_day_its_text_names_in_whichever_way_it_is_written(self):
+        for text, day in (("birthday: January 8, not 02/14", (1, 8)), ("May 5 (noted 2026-07-08)", (5, 5)),
+                          ("10/22, 农历 9 月 13 日", (10, 22)), ("10/22/1995", (10, 22)), ("born 22/10/1995", (10, 22)),
+                          ("1995-10-22", (10, 22)), ("22 October", (10, 22)), ("the 30/40 one", None)):
+            with self.subTest(text=text):
+                self.assertEqual(month_day(text), day)
 
     def test_quiet_birthday_is_not_wished(self):
         self.memory.set_quiet(self.memory.add(BIRTHDAY, "confirmed_by_user", kind="birthday"), True)

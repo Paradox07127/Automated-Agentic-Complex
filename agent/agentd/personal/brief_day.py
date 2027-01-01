@@ -32,13 +32,14 @@ def _motion_names(server):
     except ValueError:
         return {}
     names, titles = {}, server.characters.motion_titles(server.character)
-    path = root / 'animation' / 'actions.json'
-    if path.is_file():
-        for action in json.loads(path.read_text(encoding='utf-8'))['actions']:
+    try:
+        for action in json.loads((root / 'animation' / 'actions.json').read_text(encoding='utf-8'))['actions']:
             name = titles.get(action['id'], action.get('name'))
             if name:
                 for key in (action['id'], *(action.get('clips') or [])):
                     names.setdefault(key, name)
+    except (OSError, ValueError, TypeError, KeyError):  # the day is told with the clips' ids
+        pass
     return names
 
 

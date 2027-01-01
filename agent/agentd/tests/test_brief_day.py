@@ -123,6 +123,16 @@ class BriefDayTest(unittest.TestCase):
             self.db.execute('INSERT INTO desk_log (kind, at) VALUES (?, ?)', (kind, self.clock(9)))
         self.assertEqual(self.brief()['her']['touch'], {'pat': 1, 'pinch': 0, 'drag': 0, 'splash': 0})
 
+    def test_a_package_whose_action_list_cannot_be_read_leaves_the_day_with_the_clips_ids(self):
+        root = self.tmp_root / 'package'
+        (root / 'animation').mkdir(parents=True)
+        self.server.characters.body = lambda _: SimpleNamespace(root=root)
+        for broken in ('{"actions":', '[]', '{"actions": null}', '{"actions": [{"name": "x"}]}',
+                       '{"actions": [{"id": "a", "name": "n", "clips": 3}]}'):
+            with self.subTest(broken=broken):
+                (root / 'animation' / 'actions.json').write_text(broken, encoding='utf-8')
+                self.assertEqual(self.brief()['her']['touch']['pat'], 0)
+
     def test_with_the_daily_brief_off_the_day_still_shows_what_is_stored(self):
         self.server.memory.clock = lambda: self.clock(9)
         self.server.memory.add('喜欢乌龙茶', 'asserted_by_user')

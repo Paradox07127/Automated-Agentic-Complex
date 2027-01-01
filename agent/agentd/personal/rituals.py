@@ -60,10 +60,11 @@ def pick_line(card, event, language, previous):
 
 def month_day(text):
     """(month, day) of the first date in `text`, None without one."""
-    found = [(int(m[1]), int(m[2])) for pattern in BIRTHDAY for m in pattern.finditer(text)]
-    found += [(_MONTHS[m[1].lower()], int(m[2])) for m in _EN_MONTH_DAY.finditer(text)]
-    found += [(_MONTHS[m[2].lower()], int(m[1])) for m in _EN_DAY_MONTH.finditer(text)]
-    return next(((month, day) for month, day in found
+    found = [(m.start(), int(m[1]), int(m[2])) for pattern in BIRTHDAY for m in pattern.finditer(text)]
+    found += [(at, day, month) for at, month, day in found if month > 12]  # 22/10
+    found += [(m.start(), _MONTHS[m[1].lower()], int(m[2])) for m in _EN_MONTH_DAY.finditer(text)]
+    found += [(m.start(), _MONTHS[m[2].lower()], int(m[1])) for m in _EN_DAY_MONTH.finditer(text)]
+    return next(((month, day) for _, month, day in sorted(found)
                  if 1 <= month <= 12 and 1 <= day <= calendar.monthrange(2000, month)[1]), None)
 
 
