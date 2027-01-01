@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { gameClips, type GameClip } from '../../design/gameClips.generated';
 import { useTranslation } from 'react-i18next';
-import { useBlocker, useNavigate, useRouterState } from '@tanstack/react-router';
+import { useBlocker, useNavigate, useRouter, useRouterState } from '@tanstack/react-router';
 import { appNow } from '../../bridge/clock';
 import { useHotkeyLabels } from '../../shell/hotkeys';
 import { useDeskConversations } from '../../data/conversations';
@@ -74,8 +74,13 @@ export function TasksPage() {
   const [path] = useState(useRouterState({ select: (s) => s.location.pathname }));
   const search = useRouterState({ select: (s) => (s.location.pathname === path ? s.location.searchStr : '') });
   const params = useMemo(() => parseTasksParams(search), [search]);
-  const put = (next: { tab?: TasksTab | undefined; sel?: string | undefined }) =>
+  const router = useRouter();
+  const show = (next: { tab?: TasksTab | undefined; sel?: string | undefined }) =>
     void navigate({ to: path, search: (prev: Record<string, unknown>) => ({ ...prev, ...next }), replace: true });
+  const put = (next: Parameters<typeof show>[0]) => {
+    // A decision's answer can come after the page is left.
+    if (router.state.location.pathname === path) show(next);
+  };
 
   const root = useRef<HTMLDivElement>(null);
   useKeepFocus(root);
@@ -96,7 +101,7 @@ export function TasksPage() {
   const who = (chars.data?.shown && chars.data.names[chars.data.shown]) || t('common:nav.operator');
   // What the detail shows, known only after the desk's rows are read; the feed asks for it per event.
   const shown = useRef<string | null>(null);
-  const desk = useTaskDesk(() => shown.current, (id, keepNote) => {
+  const desk = useTaskDesk(() => shown.current, () => latest.current.tab, (id, keepNote) => {
     // 会话 keeps its session open when an approval of it is decided; 定时 lists nothing that is decided.
     if (latest.current.tab === 'sessions' || latest.current.tab === 'sched') return;
     if (!keepNote) setNote(false);
@@ -238,11 +243,11 @@ export function TasksPage() {
     next();
   }) : next());
   // Leaving the selection drops the editor and any open note; `then` runs once it has been left.
-  const goTo = (next: Parameters<typeof put>[0], then?: () => void) =>
+  const goTo = (next: Parameters<typeof show>[0], then?: () => void) =>
     guard(() => {
       setDraft(null);
       setNote(false);
-      put(next);
+      show(next);
       then?.();
     });
   const addScope = async () => {
@@ -340,7 +345,7 @@ export function TasksPage() {
       {t(agentOn ? 'page.newSchedule' : 'page.newReminder')}
     </Btn>
   ) : tab === 'sessions' || !agentOn ? null : (
-    <Btn variant="ghost" size="lg" go kbd={keys.hk_new} onClick={() => (agentOn ? openTaskChat() : openChatDraft(''))}>
+    <Btn variant="ghost" size="lg" go kbd={keys.hk_new} onClick={() => openTaskChat()}>
       {t('common:actions.assignTask')}
     </Btn>
   );

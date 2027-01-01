@@ -15,7 +15,7 @@ const NO_PENDING: PendingBase = { approvals: [], questions: [] };
 const REST_GAP_MS = 30_000;
 
 /** `selected` reads the task the page shows; its run's live events refresh its steps. `select` moves the page's selection. */
-export function useTaskDesk(selected: () => string | null, select: (id: string | null, keepNote?: boolean) => void) {
+export function useTaskDesk(selected: () => string | null, tab: () => string, select: (id: string | null, keepNote?: boolean) => void) {
   const list = useTasksList();
   const pend = usePending();
   const queryClient = useQueryClient();
@@ -80,6 +80,7 @@ export function useTaskDesk(selected: () => string | null, select: (id: string |
         setLocal,
         order,
         selected,
+        tab,
         select,
         reload,
       })

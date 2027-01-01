@@ -20,6 +20,7 @@ export interface ActionDeps {
   order: string[];
   /** What the detail shows now. */
   selected: () => string | null;
+  tab: () => string;
   /** After a decision the row that took its task's place, after a word the work that has it now. */
   select: (id: string | null, keepNote?: boolean) => void;
   /** Reads the snapshot and the open detail again. */
@@ -79,12 +80,15 @@ const NOT_SENT = labelTable(
 export type Verdict = 'allow' | 'allow_session' | 'deny';
 
 export function createTasksActions(d: ActionDeps) {
+  const place = () => ({ tab: d.tab(), sel: d.selected() });
   /** Selects the row that takes the place of `itemId`'s own; an item inside a listed task leaves that task selected, or the next
-   *  message typed there would go to another one. `from` was shown when the decision was sent: another one opened since stays. */
-  const leave = (itemId: string, from: string | null) => {
-    if (d.selected() !== null && d.selected() !== from) return;
+   *  message typed there would go to another one. `from` was there when the decision was sent: another tab or item opened since stays. */
+  const leave = (itemId: string, from: ReturnType<typeof place>) => {
+    const now = place();
+    // Nothing selected on the same tab: the decided row has left the list.
+    if (now.sel === null ? now.tab !== from.tab : now.sel !== from.sel) return;
     const next = (!d.order.includes(itemId) && d.view.tasks.find((t) => d.order.includes(t.id) && pendingOf(d.view, t).some((p) => p.id === itemId))?.id) || nextAfter(d.order, itemId);
-    d.select(next, next === d.selected());
+    d.select(next, next === now.sel);
   };
   const resolve = (p: PendingItem) => d.setLocal((l) => ({ ...l, resolved: { ...l.resolved, [versionOf(p)]: true } }));
   const fail = (e: unknown, own?: Readonly<Record<string, string>>) => {
@@ -106,7 +110,7 @@ export function createTasksActions(d: ActionDeps) {
   };
 
   const approve = async (a: Approval, decision: Verdict, mode?: string, reason?: string) => {
-    const from = d.selected();
+    const from = place();
     try {
       await sendDecision(a, decision, mode, reason);
     } catch (e) {
@@ -121,7 +125,7 @@ export function createTasksActions(d: ActionDeps) {
   };
 
   const answer = async (q: Question, answers: Record<string, string[]>) => {
-    const from = d.selected();
+    const from = place();
     try {
       await sendAnswer(q, answers);
     } catch (e) {
@@ -139,7 +143,7 @@ export function createTasksActions(d: ActionDeps) {
     answer,
     approve,
     cancelQuestion: async (q: Question) => {
-      const from = d.selected();
+      const from = place();
       try {
         await post(`/agent/interactions/${seg(q.id)}/dismiss`, interactionDismiss(q));
       } catch (e) {

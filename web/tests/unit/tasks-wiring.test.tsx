@@ -35,7 +35,8 @@ const older = (n: number) => {
   const t6 = pick(WIRE_WORK, T6);
   return { ...t6, id: n.toString(16).padStart(32, '0'), run_id: null, title: `旧任务 ${n}`, created_at: t6.created_at - 3600 * n, ended_at: t6.ended_at! - 3600 * n };
 };
-const sel = (router: ReturnType<typeof mountTasksPage>['router']) => (router.state.location.search as { sel?: string }).sel;
+type Router = ReturnType<typeof mountTasksPage>['router'];
+const sel = (router: Router) => (router.state.location.search as { sel?: string }).sel;
 const toasts = () => [...document.querySelectorAll('[data-stub="Toast"]')].map((t) => t.textContent);
 
 describe('stopping a task', () => {
@@ -375,20 +376,60 @@ describe('approvals and questions', () => {
       fireEvent.click(screen.getByRole('button', { name: /^确认批准/ }));
     }, /^已批准/],
     ['question', Q1, '/agent/interactions/', async (): Promise<void> => void fireEvent.click(await screen.findByRole('button', { name: '取消请求' })), /已取消/],
-  ] as const)('one decided (%s) while another task is opened leaves that task open', async (_, id, path, decide, said) => {
+  ] as const)('one decided (%s) leaves the user where they went meanwhile', async (_, id, path, decide, said) => {
     let release = () => {};
-    const held = new Promise<never>((done) => (release = () => done(null as never)));
     const [q] = WIRE_INTERACTIONS;
-    const { writes } = installBridge((m, p) => (m === 'POST' && p.startsWith(path) ? held
+    const open = WIRE_WORK.filter((w) => w.ended_at === null);
+    const { writes } = installBridge((m, p) => (isList(m, p) ? listed(open) : m === 'POST' && p.startsWith(path) ? new Promise((done) => (release = () => done({ status: 200, body: {} })))
       : m === 'GET' && p === '/agent/interactions' ? { status: 200, body: { requests: [{ ...q, run_id: 'run-gone', data: { ...q!.data, job_id: null } }] } } : null));
-    const { router } = mountTasksPage(`&sel=${id}`);
-    await decide();
-    await waitFor(() => expect(writes()).toHaveLength(1));
-    fireEvent.click(row(T2)!);
-    await waitFor(() => expect(sel(router)).toBe(T2));
+    const tab = () => screen.getByRole('tab', { selected: true }).textContent;
+    for (const [go, arrived] of [
+      [() => fireEvent.click(row(T2)!), (r: Router) => expect(sel(r)).toBe(T2)],
+      // Nothing ended: nothing is selected there.
+      [() => fireEvent.click(screen.getByRole('tab', { name: /^历史/ })), () => expect(tab()).toMatch(/^历史/)],
+    ] as [() => void, (r: Router) => void][]) {
+      const before = writes().length;
+      const { router } = mountTasksPage(`&sel=${id}`);
+      await decide();
+      await waitFor(() => expect(writes()).toHaveLength(before + 1));
+      go();
+      await waitFor(() => arrived(router));
+      await settled();
+      release();
+      await waitFor(() => expect(toasts().at(-1)).toMatch(said));
+      await settled();
+      arrived(router);
+      cleanup();
+    }
+  });
+
+  it('a decision whose row leaves the list before its answer comes still opens the next row', async () => {
+    let release = () => {};
+    let decided = false;
+    const { emit } = installBridge((m, p) => (m === 'GET' && p === '/approvals' && decided ? { status: 200, body: { approvals: [] } }
+      : m === 'POST' && p.startsWith('/approvals/') ? new Promise((done) => (release = () => done({ status: 200, body: {} }))) : null));
+    const { router } = mountTasksPage(`&sel=${A1}`);
+    fireEvent.click(await screen.findByRole('button', { name: /^拒绝/ }));
+    await settled();
+    decided = true;
+    act(() => emit('approval'));
+    await waitFor(() => expect(row(A1)).toBeNull());
     release();
-    await waitFor(() => expect(toasts().at(-1)).toMatch(said));
-    expect(sel(router)).toBe(T2);
+    await waitFor(() => expect(row(sel(router)!)).not.toBeNull());
+  });
+
+  it('a decision heard after the page is left does not open the page again', async () => {
+    let release = () => {};
+    const { writes } = installBridge((m, p) => (isList(m, p) ? listed([]) : m === 'GET' && p === '/agent/interactions' ? { status: 200, body: { requests: [] } }
+      : m === 'POST' && p.startsWith('/approvals/') ? new Promise((done) => (release = () => done({ status: 200, body: {} }))) : null));
+    const { router } = mountTasksPage();
+    fireEvent.click((await screen.findAllByRole('button', { name: /^拒绝/ }))[0]!);
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    await act(() => router.navigate({ to: '/' }));
+    release();
+    await waitFor(() => expect(toasts().at(-1)).toMatch(/^已拒绝/));
+    await settled();
+    expect(router.state.location.pathname).toBe('/');
   });
 
   it('Enter in the rename dialog of a session saves its new name', async () => {
@@ -517,15 +558,16 @@ describe('the list follows agentd', () => {
     await waitFor(() => expect(screen.queryByText('关台灯')).toBeNull());
   });
 
-  it('a running task that fails while another is shown says so; 查看 opens it', async () => {
+  it('a running task that fails while another is shown says so; 查看 opens it, also from another page', async () => {
     let state = 'running';
     const { emit } = installBridge((m, p) => (isList(m, p) ? listed(WIRE_WORK.map((w) => (w.id === T3 ? { ...w, state, ended_at: state === 'failed' ? NOW / 1000 : null } : w))) : null));
-    mountTasksPage(`&tab=run&sel=${T2}`);
+    const { router } = mountTasksPage(`&tab=run&sel=${T2}`);
     await waitFor(() => expect(row(T3)).not.toBeNull());
     expect(screen.queryByText(NOTICE)).toBeNull();
     state = 'failed';
     act(() => emit('work'));
     const notice = await screen.findByText(NOTICE);
+    await act(() => router.navigate({ to: '/' }));
     fireEvent.click(within(notice.closest<HTMLElement>('[role="alert"]')!).getByRole('button', { name: '查看' }));
     await waitFor(() => expect(row(T3)?.getAttribute('aria-pressed')).toBe('true'));
     expect(screen.getByRole('tab', { name: '历史记录' }).getAttribute('aria-selected')).toBe('true');
