@@ -187,6 +187,63 @@ describe('what may leave with a line', () => {
     expect(onSend).toHaveBeenCalledWith('看看这个', { look: false });
     expect(await screen.findByText(/无法附带文件/)).toBeTruthy();
   });
+
+  it('a double click on 移除 takes out one file, not the next one too', async () => {
+    const release = pickFrom([Promise.resolve(FILE), Promise.resolve({ handle: 'h-2', displayName: '说明.md' })]);
+    render(composer({ topicId: 'double' }));
+    attach();
+    await screen.findByText(FILE.displayName);
+    attach();
+    const next = await screen.findByText('说明.md');
+    fireEvent.click(screen.getByRole('button', { name: `移除 ${FILE.displayName}` }), { detail: 1 });
+    // The next file moves under the pointer.
+    fireEvent.click(screen.getByRole('button', { name: '移除 说明.md' }), { detail: 2 });
+    expect(next.isConnected).toBe(true);
+    expect(release.mock.calls).toEqual([[FILE.handle]]);
+  });
+
+  it('a pasted picture the shell refuses does not hold back the file pasted with it', async () => {
+    const base = createFakeBridge({ surface: 'main', still: true });
+    window.agenticComplex = { ...base, files: { ...base.files, adoptPasted: () => Promise.reject({ code: 'declined' }), adoptDropped: async () => [{ ...FILE, size: 1 }] } };
+    render(composer({ topicId: 'paste' }));
+    const files = [new File(['x'], '图.png', { type: 'image/png' }), new File(['x'], FILE.displayName)];
+    fireEvent.paste(box(), { clipboardData: { files, getData: () => '' } });
+    expect(await screen.findByText(FILE.displayName)).toBeTruthy();
+    expect(screen.getByText(/1 个文件未能附加/)).toBeTruthy();
+  });
+});
+
+describe('what belongs to one topic', () => {
+  it('why its line did not go shows under that topic alone', () => {
+    const { rerender } = render(composer({ topicId: 'note-a' }));
+    type('长'.repeat(8001));
+    send();
+    rerender(composer({ topicId: 'note-b' }));
+    expect(screen.queryByText(/8000/)).toBeNull();
+    rerender(composer({ topicId: 'note-a' }));
+    expect(screen.getByText(/8000/)).toBeTruthy();
+  });
+
+  it('the emote board closes when another topic comes on, and says so when a line is still on its way', () => {
+    const emotes = [{ id: 'hi', name: { 'zh-Hans': '打招呼', en: 'Hi', ja: '挨拶' }, icon: 'hi.webp', sounds: [], intent: 'hi', emotion: 'joy' }];
+    const onSend = vi.fn(async () => 'sent' as const);
+    const board = (over: Partial<ComposerProps>) => composer({ emotes, onSend, ...over });
+    const open = () => {
+      fireEvent.click(screen.getByRole('button', { name: '附加' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: '战术表情' }));
+    };
+    const picture = () => screen.queryByRole('menuitem', { name: '打招呼' });
+    const { rerender } = render(board({ topicId: 'emote-a' }));
+    open();
+    expect(picture()).toBeTruthy();
+    rerender(board({ topicId: 'emote-b' }));
+    expect(picture()).toBeNull();
+    open();
+    rerender(board({ topicId: 'emote-b', sending: true }));
+    fireEvent.click(picture()!);
+    expect(onSend).not.toHaveBeenCalled();
+    expect(screen.getByText(/执行结束后可发送/)).toBeTruthy();
+  });
 });
 
 describe('语音输入', () => {

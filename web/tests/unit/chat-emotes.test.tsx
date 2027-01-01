@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { MockResponse, MockRoute } from '../../src/mock';
 import { C1_TURNS } from '../../src/mock/fixtures/chatDemo';
 import { C1 } from '../../src/mock/fixtures/ids';
-import { box, chatBridge, live, mountChat, type } from './chatPage';
+import { box, chatBridge, live, mountChat, press, tab, type } from './chatPage';
 
 const answer = { sounds: ['laugh_01'], intent: 'celebrate', emotion: 'happy' };
 const EMOTES = ['一', '二', '三', '四', '五', '六', '七'].map((name, i) => ({ id: `e${i + 1}`, name: { 'zh-Hans': name, en: `E${i + 1}`, ja: name }, ...answer, icon: `icons/e${i + 1}.png` }));
@@ -41,6 +41,18 @@ it('a picked emote goes out at once with what she answers it with, shows as its 
   expect(box(thread).value).toBe('写到一半');
   expect(screen.queryByRole('menu')).toBeNull();
   expect(document.activeElement).toBe(plus(thread));
+});
+
+it('can be picked again once the card that asks to switch to her is cancelled', async () => {
+  chatBridge();
+  const thread = await mountChat();
+  fireEvent.click(tab('佩丽卡'));
+  await within(thread).findByText('不急。看完告诉我一声就行。');
+  type(thread, '汇总一下');
+  press(thread);
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '取消' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(await open(thread)).toBeTruthy();
 });
 
 it('the arrow keys walk the rows, and Esc gives the focus back', async () => {

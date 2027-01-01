@@ -126,12 +126,15 @@ const pending = new Set<{ topic: string; sending: boolean }>();
 function begin(topic: string, sending = false) {
   const job = { topic, sending };
   pending.add(job);
+  if (sending) inputChanged();
   return job;
 }
 /** Keys whose draft went on to another key: a character's no-topic-yet key to the topic her first line opened. */
 const moved = new Map<string, string>();
 const at = (k: string) => moved.get(k) ?? k;
 const kept = (k: string) => drafts.get(at(k)) ?? EMPTY;
+/** A line typed under `k` is on its way. */
+const leaves = (k: string) => [...pending].some((job) => job.sending && at(job.topic) === at(k));
 function update(k: string, change: (cur: Draft) => Draft) {
   const d = change(kept(k));
   if (d.input.text === '' && d.files.length === 0 && !d.look && !d.scope) drafts.delete(at(k));
@@ -243,9 +246,10 @@ export function Composer(p: ComposerProps) {
   const noAttach = pilot !== null ? t('pilot.textOnly', { name: pilot }) : t('composer.noAttach', { reason: offReason('personal_agent') });
   const key = p.topicId;
   const d = useSyncExternalStore(watchInput, () => kept(key));
+  const leaving = useSyncExternalStore(watchInput, () => leaves(key));
   const { text } = d.input;
-  const [note, setNote] = useState<string | null>(null);
-  const [picking, setPicking] = useState(false);
+  const [note, setNote] = useState<{ topic: string; text: string } | null>(null);
+  const [picking, setPicking] = useState<string | null>(null);
   const plusKey = useRef<HTMLSpanElement>(null);
   const { canAttach } = p;
   const noModel = NO_MODEL.has(p.modelError ?? p.kernel?.reason ?? '');
@@ -262,7 +266,7 @@ export function Composer(p: ComposerProps) {
   const warmedAt = useRef(-Infinity);
   const shown = useRuntimeSnapshot()?.visibility.hidden === false;
   const onScreen = (k: string) => field.current != null && at(k) === at(now.current);
-  const tell = (k: string, text: string | null) => onScreen(k) && setNote(text);
+  const tell = (k: string, text: string | null) => onScreen(k) && setNote(text === null ? null : { topic: k, text });
   const mic = useDictation((words) => {
     if (field.current && onScreen(key)) typeInto(field.current, words);
     else update(key, (cur) => ({ ...cur, input: { text: append(cur.input.text, words) } }));
@@ -316,12 +320,12 @@ export function Composer(p: ComposerProps) {
   }
   const look = d.look && !p.lookOff;
   const said = text.trim();
-  const waits = () => p.sending || p.busy || [...pending].some((job) => job.sending && at(job.topic) === at(key));
+  const waits = () => p.sending || p.busy || leaves(key);
   const send = async () => {
     // The words still to come go with this line: Enter ends the take, and again sends them.
     if (mic.live.current) return mic.end();
     if (said === '' || waits()) return;
-    if ([...said].length > MAX_MESSAGE) return setNote(t('composer.tooLong', { max: MAX_MESSAGE }));
+    if ([...said].length > MAX_MESSAGE) return void tell(key, t('composer.tooLong', { max: MAX_MESSAGE }));
     // A kept scope goes in place of files; files picked since wait in the tray for the next line. Where her engine opens no files
     // agentd takes neither, so the line goes without them and they wait too.
     const withheld = !canAttach && (d.files.length > 0 || d.scope != null);
@@ -340,11 +344,12 @@ export function Composer(p: ComposerProps) {
       if (typeof result === 'object') return update(key, (cur) => ({ ...cur, scope: from.scope ?? { id: result.scope_id, names: from.files.map((f) => f.displayName) }, files: unsent(cur, from) }));
       update(key, (cur) => (result === 'sent' ? without(cur, from) : { ...cur, files: unsent(cur, from) }));
       if (result === 'sent' && onScreen(key)) {
-        setNote(withheld ? noAttach : waiting > 0 ? t('composer.filesWait', { count: waiting }) : null);
+        tell(key, withheld ? noAttach : waiting > 0 ? t('composer.filesWait', { count: waiting }) : null);
         if (quoted && quoteNow.current === quoted) p.onClearQuote?.();
       }
     } finally {
       pending.delete(job);
+      inputChanged();
     }
   };
   const take = (pick: ReturnType<typeof begin>, got: PickedHandle[], left: number, reason: string | null) => {
@@ -376,7 +381,7 @@ export function Composer(p: ComposerProps) {
   };
   /** Pasted images go as bytes (they have no path), every other file through the shell's drop handles. */
   const adopt = async (files: File[], pasted: boolean) => {
-    if (!canAttach) return setNote(noAttach);
+    if (!canAttach) return void tell(key, noAttach);
     const pick = begin(key);
     const f = getBridge().files;
     const asked = files.slice(0, MAX_SCOPE_FILES - kept(key).files.length);
@@ -385,11 +390,13 @@ export function Composer(p: ComposerProps) {
     const rest = asked.filter((x) => !images.includes(x));
     const got: DroppedHandle[] = [];
     let why: string | null = null;
-    try {
-      if (fit.length > 0 && f.adoptPasted) got.push(...(await f.adoptPasted(await Promise.all(fit.map(async (x) => ({ type: x.type, data: await x.arrayBuffer() }))))));
-      if (rest.length > 0 && f.adoptDropped) got.push(...(await f.adoptDropped(rest)));
-    } catch (e) {
-      why = reasonOf(e);
+    const reads = await Promise.allSettled([
+      (async () => (fit.length > 0 && (await f.adoptPasted?.(await Promise.all(fit.map(async (x) => ({ type: x.type, data: await x.arrayBuffer() })))))) || [])(),
+      (async () => (rest.length > 0 && (await f.adoptDropped?.(rest))) || [])(),
+    ]);
+    for (const r of reads) {
+      if (r.status === 'fulfilled') got.push(...r.value);
+      else why ??= reasonOf(r.reason);
     }
     const left = files.length - got.length;
     const reason = why ?? (files.length > asked.length ? t('composer.maxFilesShort', { max: MAX_SCOPE_FILES }) : images.length > fit.length ? t('composer.imageTooBig', { max: MAX_IMAGE_BYTES / 1024 / 1024 }) : null);
@@ -398,7 +405,7 @@ export function Composer(p: ComposerProps) {
   const plus: MenuItem[] = [
     { kind: 'item', label: t('composer.addFile'), disabled: !canAttach || d.files.length >= MAX_SCOPE_FILES, reason: canAttach ? t('composer.maxFiles', { max: MAX_SCOPE_FILES }) : noAttach, onSelect: () => void addFile() },
     { kind: 'item', label: t('composer.attachLook'), checked: look, disabled: p.lookOff != null, reason: p.lookOff ?? undefined, onSelect: () => edit({ look: !d.look }) },
-    ...(p.emotes?.length ? [{ kind: 'item' as const, label: t('composer.emotes'), disabled: p.busy, reason: t('composer.waitOperator'), onSelect: () => setPicking(true) }] : []),
+    ...(p.emotes?.length ? [{ kind: 'item' as const, label: t('composer.emotes'), disabled: p.sending || p.busy || leaving, reason: t('composer.waitOperator'), onSelect: () => setPicking(key) }] : []),
   ];
   const scopeNames = d.scope ? new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(d.scope.names) : '';
   const tray: TrayItem[] = [
@@ -415,13 +422,13 @@ export function Composer(p: ComposerProps) {
           },
         }]
       : []),
-    ...d.files.map((f, i) => ({
+    ...d.files.map((f) => ({
       key: f.handle,
       name: f.displayName,
       icon: IMAGE.test(f.displayName) ? ('g-image' as const) : ('file' as const),
       removeLabel: t('composer.removeFile', { name: f.displayName }),
       onRemove: () => {
-        edit({ files: d.files.filter((_, j) => j !== i) });
+        update(key, (cur) => ({ ...cur, files: cur.files.filter((x) => x.handle !== f.handle) }));
         void getBridge().files.release?.(f.handle);
       },
     })),
@@ -435,7 +442,7 @@ export function Composer(p: ComposerProps) {
   };
   const body = (
     <div className={styles.root}>
-      {pilot !== null && !p.history && <PilotStrip name={pilot} elsewhere={p.elsewhere ?? null} />}
+      {pilot !== null && <PilotStrip key={pilot} name={pilot} elsewhere={p.elsewhere ?? null} />}
       {p.kernel && !noModel && (
         <div className={styles.kernel} role="alert">
           <span className={styles.flagMark} aria-hidden="true">
@@ -465,7 +472,7 @@ export function Composer(p: ComposerProps) {
         </div>
       )}
       {p.notice && <p className={styles.notice}>{p.notice}</p>}
-      {note && <p className={styles.notice}>{note}</p>}
+      {note && at(note.topic) === at(key) && <p className={styles.notice}>{note.text}</p>}
       {p.quote && (
         <div className={styles.quote}>
           <Icon name="g-quote" size={14} />
@@ -500,7 +507,7 @@ export function Composer(p: ComposerProps) {
         <span ref={plusKey} className={styles.round}>
           <Menu label={t('composer.attach')} icon="plus" align="right" items={plus} />
         </span>
-        {picking && <EmoteBoard emotes={p.emotes!} root={plusKey} onClose={() => setPicking(false)} onPick={(emote, name) => void (waits() || p.onSend(name, { look: false, emote: emote.id }))} />}
+        {picking === key && <EmoteBoard emotes={p.emotes!} root={plusKey} onClose={() => setPicking(null)} onPick={(emote, name) => void (waits() ? tell(key, t('composer.waitOperator')) : p.onSend(name, { look: false, emote: emote.id }))} />}
       </div>
     </div>
   );

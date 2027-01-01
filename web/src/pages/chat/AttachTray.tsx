@@ -26,7 +26,7 @@ export function AttachTray({ items }: { items: TrayItem[] }) {
             </span>
           )}
           <b title={it.name}>{it.name}</b>
-          <IconBtn icon="close" size="sm" label={it.removeLabel} onClick={it.onRemove} />
+          <IconBtn icon="close" size="sm" label={it.removeLabel} onClick={(e) => e.detail < 2 && it.onRemove()} />
         </div>
       ))}
     </div>
