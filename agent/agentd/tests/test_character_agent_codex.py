@@ -15,7 +15,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from support import HANG, PICTURE, exists, program, serve_in_thread, until
+from support import HANG, PICTURE, exists, program, serve_in_thread, until, wait_for
 from character_agent.harness import codex_prefix, codex_runner, model_list
 from character_agent.harness.stdio import RunnerFailure, on_loop
 from character_agent.harness.cli_transports import CodexConfig, ManagedCodexSession
@@ -271,8 +271,10 @@ class RestrictedStartTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(list(session.stream('Hello.', system_prompt='Synthetic rule. ' * 400))[-1]['success'])
 
     def left(self):
-        """What the sessions that ended left running or on the disk."""
-        return [pid for file in self.log.iterdir() if exists(pid := int(file.read_text(encoding='utf-8')))] + list(self.jobs.iterdir())
+        """What the sessions that ended left running or on the disk. Windows ends a killed job's processes after the kill returned."""
+        pids = [int(file.read_text(encoding='utf-8')) for file in self.log.iterdir()]
+        wait_for(lambda: not any(map(exists, pids)))
+        return [pid for pid in pids if exists(pid)] + list(self.jobs.iterdir())
 
     def test_keeping_the_instructions_holds_up_neither_the_next_session_nor_a_quit(self):
         self.addCleanup(join_reapers)
