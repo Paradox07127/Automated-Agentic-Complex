@@ -3,7 +3,7 @@ import unittest
 import support  # noqa: F401  (builds the dev library's package files)
 
 from brain.characters import Repository
-from brain.markers import CHAT, FELT, MarkerStream, unfelt, unmarked
+from brain.markers import CHAT, FELT, MarkerStream, sticker_in, unfelt, unmarked
 from brain.parser import parse_command as parse
 from brain.persona import catchphrases_in, render_persona
 from character.mood import EVENTS
@@ -58,6 +58,22 @@ class MarkerStreamTest(unittest.TestCase):
                   r"\mathcal{L}[f](s) = 1" "\n$$\n")
         for chunks in ([answer + "看[这里](url)。"], list(answer + "看[这里](url)。")):
             self.assertEqual(run(chunks), (answer + "看这里。", []))
+
+    def test_a_marker_or_link_in_inline_code_or_a_formula_is_text_and_a_dollar_amount_is_no_formula(self):
+        literal = "写 `[motion:wave]`，``[emotion:happy] ``，$[motion:wave]$，\\[\n[intent:greet]\n\\] 和 `a[0](b)`。"
+        cases = ((literal + "\n好[motion:nods|2]的", literal + "\n好的", 1), ("It is $5. [Docs](url)", "It is $5. Docs", 0),
+                 ("$5. [Docs](url) and $6. [More](url)。", "$5. Docs and $6. More。", 0), ("It is $5 [motion:nods|2]", "It is $5 ", 1),
+                 ("I bought $AAPL! [motion:jumps|2]", "I bought $AAPL! ", 1), ("$x$ [Docs](url)", "$x$ Docs", 0), ("`[felt:praise|1]`[motion:nods|2]", "``", 1))
+        for answer, words, motions in cases:
+            for size in (1, 2, 5, len(answer)):
+                with self.subTest(answer=answer, size=size):
+                    stream = MarkerStream()
+                    shown = [stream.feed(answer[at:at + size])[0] for at in range(0, len(answer), size)]
+                    self.assertEqual(len(stream.motions), motions, "one found at the answer's end is not done")
+                    self.assertEqual("".join(shown) + stream.close()[0], words)
+        self.assertEqual(unmarked(cases[0][0]), cases[0][1])
+        self.assertEqual(unmarked("It is $5 [motion:nods|2]"), "It is $5")
+        self.assertEqual((sticker_in("写 `[sticker:wave]`"), sticker_in("$TSLA [sticker:wave]")), (None, "wave"))
 
     def test_whitelisted_emotion_is_lifted_out_and_an_unknown_one_dropped(self):
         stream = MarkerStream()

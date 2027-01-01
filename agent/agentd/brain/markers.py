@@ -153,11 +153,15 @@ _DISPLAYED = rf"(?![$]|[ \t]*(?:{_STOP}|[）」』]|{_HAN}[^{{}}$\\\n^=]*{_STOP}
 FORMULA = re.compile(
     rf"{_DOLLARS}{_DISPLAYED}(?=[^$]*[A-Za-z0-9\\^_=]){_IN_DISPLAY}+?\$\$(?!\$)"
     rf"|{_BRACKET}\[{_IN_BRACKETS}+?\\\]|{_BRACKET}\({_IN_BRACKETS}+?\\\)"
-    rf"|{_DOLLAR}(?![\s$]){_NO_MONEY}{_NO_PROSE}{_IN_DOLLARS}+(?<!\s)\$(?!(?!(?:st|nd|rd|th|s)(?![A-Za-z0-9_]))[A-Za-z0-9_])")
-FORMULA_PART = re.compile(  # a text a formula may still complete; $…$ waits for what follows it
-    rf"{_DOLLARS}(?:{_DISPLAYED}{_IN_DISPLAY}*[\\$]?)?|{_BRACKET}(?:[(\[]{_IN_BRACKETS}*\\?)?"
-    rf"|{_DOLLAR}(?:(?![\s$]){_NO_MONEY}{_NO_PROSE}{_IN_DOLLARS}*(?:\\|\$[snrt]?[tdh]?)?)?")
-_OPEN_FORMULA = re.compile(rf"`[^`\n]+`|{FORMULA.pattern}|((?:{FORMULA_PART.pattern})\Z)")
+    rf"|{_DOLLAR}(?![\s$]){_NO_MONEY}{_NO_PROSE}{_IN_DOLLARS}+(?<!\s)\$(?!(?!(?i:st|nd|rd|th|s)(?![A-Za-z0-9_]))[A-Za-z0-9_])")
+FORMULA_PART = re.compile(  # a text a formula may still complete; $…$ and $$…$$ wait for what follows them
+    rf"(?<![$\\])\$|{_DOLLARS}(?:{_DISPLAYED}{_IN_DISPLAY}*(?:\\|\${{1,2}})?)?|{_BRACKET}(?:[(\[]{_IN_BRACKETS}*\\?)?"
+    rf"|{_DOLLAR}(?:(?![\s$]){_NO_MONEY}{_NO_PROSE}{_IN_DOLLARS}*(?:\\|\$(?i:[snrt]?[tdh]?))?)?")
+_FORMULAS = re.compile(rf"`[^`\n]+`|({FORMULA.pattern})|(?:{FORMULA_PART.pattern})\Z")  # group 1: None for one still open
+# "$5 [motion:…]" is an amount, "$AAPL [motion:…]" a share: taken for a formula's start, the
+# marker would wait for its end and be lost with the reply's.
+_AMOUNT = re.compile(r"\$(?:[0-9]|[A-Z]{2,}(?![A-Za-z0-9_^\\$]))")
+_MARKED_OR_LITERAL = re.compile(rf"(`[^`\n]+`|(?!{_AMOUNT.pattern})(?:{FORMULA.pattern}))|{_MARKED.pattern}")
 
 
 def _target_end(after):
@@ -176,11 +180,6 @@ def _target_end(after):
     return -1
 
 
-def _in_formula(text):
-    """Whether what follows text may be in a formula that text leaves open."""
-    return any(found[1] for found in _OPEN_FORMULA.finditer(text))
-
-
 def _code_after(code, edge):
     """The code (its fence, a backtick or "") the text is in after a run of backticks or a line end; inline code ends with its line."""
     if edge == "\n":
@@ -196,6 +195,7 @@ def sticker_in(text):
         return None
     markers = MarkerStream()
     markers.feed(text)
+    markers.close()
     return next((name for _, name in markers.found["sticker"]), None)
 
 
@@ -216,7 +216,7 @@ def unmarked(text):
         if at % 2:
             code = _code_after(code, part)
         elif not code:
-            parts[at] = _MARKED.sub("", part)
+            parts[at] = _MARKED_OR_LITERAL.sub(lambda found: found[1] or "", part)
     if not code:
         parts[-1] = _HALF.sub("", parts[-1])
     return unsounded("".join(parts)).strip()
@@ -269,14 +269,14 @@ class MarkerStream:
     def motions(self):
         return [parts for _, parts in self.found["motion"]]
 
-    def feed(self, chunk):
+    def feed(self, chunk, final=False):
         lifted = [(self.found[name], len(self.found[name])) for name in ("intent", "emotion")]
-        text = self._feed(chunk)
+        text = self._feed(chunk, final)
         self._returned += len(text)
         self._paragraph = (self._paragraph + text).rpartition("\n\n")[2]
         return (text, *([value for _, value in found[seen:]] for found, seen in lifted))
 
-    def _feed(self, chunk):
+    def _feed(self, chunk, final):
         data, self._pending = self._pending + chunk, ""
         text = []
         while data:
@@ -313,20 +313,23 @@ class MarkerStream:
                 self._pending = data
                 break
             match = _INNER.match(inner)
-            if match is None:
-                after = data[end + 1:]
-                close = _target_end(after) if after.startswith("(") else -1
-                linkable = not self._code and data[:end + 1] not in SOUNDS and not _in_formula("".join((self._paragraph, *text, "[")))
-                if linkable and (not after or after.startswith("(") and close < 0 and len(after) <= MAX_LINK_TARGET
-                                 and not any(c.isspace() for c in after)):
-                    self._pending = data
-                    break
-                if linkable and close > 1 and not any(c.isspace() for c in after[1:close]) \
-                        and after[:close + 1] not in SOUNDS:
-                    text.append(inner)
-                    data = after[close + 1:]
-                    continue
+            after = data[end + 1:]
+            close = _target_end(after) if match is None and after.startswith("(") else -1
+            link = close > 1 and not any(c.isspace() for c in after[1:close]) and after[:close + 1] not in SOUNDS
+            begun = not after or after.startswith("(") and close < 0 and len(after) <= MAX_LINK_TARGET and not any(c.isspace() for c in after)
+            if match is None and (data[:end + 1] in SOUNDS or not (link or begun)):
+                literal = True
+            else:
+                literal = False if head else self._literal("".join(text), data, end + 1, match is not None, final)
+            if literal is None or not literal and match is None and not link:
+                self._pending = data
+                break
+            if literal:
                 text.append(data[:end + 1])
+            elif match is None:
+                text.append(inner)
+                data = after[close + 1:]
+                continue
             else:
                 kind = KINDS[match[1]]
                 if (value := None if head and self._code else kind.read(match[2])) is None:
@@ -338,18 +341,31 @@ class MarkerStream:
             data = data[end + 1:]
         return "".join(text)
 
+    def _literal(self, before, data, end, marker, final):
+        """Whether the bracket data[:end], after the text before, is in inline code or a formula; None: what follows decides it."""
+        if self._code:
+            edge = _CODE_EDGE.search(data, end)
+            return edge[0] != "\n" if edge else False if final else None
+        whole = self._paragraph + before + data
+        at = len(whole) - len(data)
+        found = next((found for found in _FORMULAS.finditer(whole) if found.start() < at < found.end()), None)
+        if found is None or marker and _AMOUNT.match(found[0]):
+            return False
+        return None if found.end() == len(whole) and not final else found[1] is not None
+
     def _refuse(self, kind, reason):
         self.dropped.append({"kind": kind, "reason": reason})
         if kind == "felt":
             self.felt = self.felt or CHAT
 
     def close(self):
-        text, self._pending = self._pending, ""
-        if head := _FELT_HEAD.match(text):
+        text, intents, emotions = self.feed("", final=True)
+        rest, self._pending = self._pending, ""
+        if head := _FELT_HEAD.match(rest):
             self._refuse("felt", "cut_off")
-            return text[head.end():], [], []
-        cut = _CUT.match(text)
-        kind = cut.group(1) if cut else next((k for k in KINDS if len(text) > 1 and f"[{k}:".startswith(text)), None)
+            return text + rest[head.end():], intents, emotions
+        cut = _CUT.match(rest)
+        kind = cut.group(1) if cut else next((k for k in KINDS if len(rest) > 1 and f"[{k}:".startswith(rest)), None)
         if kind:
             self._refuse(kind, "cut_off")
-        return ("" if kind else text), [], []
+        return text + ("" if kind else rest), intents, emotions
