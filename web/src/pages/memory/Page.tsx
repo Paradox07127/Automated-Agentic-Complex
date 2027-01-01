@@ -86,7 +86,6 @@ export function MemoryPage() {
     const reread = (...keys: QueryKey[]) => keys.forEach((queryKey) => void qc.invalidateQueries({ queryKey }));
     const rereadAll = () => reread(['memory'], EPISODES_KEY);
     return getBridge().feed.subscribe((e) => {
-      if (e.event === 'reset') rereadAll();
       if (e.event !== 'memory') return;
       const { action, fact_id: id } = JSON.parse(e.data) as { action: string; fact_id?: string };
       // A usage-cap refusal changes no rows, only 上次整理.

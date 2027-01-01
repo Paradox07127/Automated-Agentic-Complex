@@ -15,6 +15,7 @@ type Request = (method: string, path: string, body?: unknown) => Promise<Reply>;
 
 let calls: Array<[string, string, unknown?]> = [];
 let feeds: Array<(e: StreamEvent) => void> = [];
+let reloads: Array<() => void> = [];
 /** Answers a request in place of the mock agentd; undefined lets a read through and accepts a write. */
 let answer: (method: string, path: string, body?: unknown) => Reply | Promise<Reply | undefined> | undefined;
 let read: Request;
@@ -26,13 +27,15 @@ beforeEach(() => {
   read = bridge.agentd.request.bind(bridge.agentd) as Request;
   calls = [];
   feeds = [];
+  reloads = [];
   answer = () => undefined;
   vi.spyOn(bridge.agentd, 'request').mockImplementation((async (method: string, path: string, body?: unknown) => {
     calls.push(body === undefined ? [method, path] : [method, path, body]);
     return (await answer(method, path, body)) ?? (method === 'GET' ? read(method, path) : { status: 200, body: { version: 2, facts_deleted: 2, ...(body as object) } });
   }) as typeof bridge.agentd.request);
-  vi.spyOn(bridge.feed, 'subscribe').mockImplementation((on) => {
+  vi.spyOn(bridge.feed, 'subscribe').mockImplementation((on, again) => {
     feeds.push(on);
+    reloads.push(again);
     return () => {};
   });
 });
@@ -79,6 +82,20 @@ it('a memory shows the words it was taken from, without the run of that chat', a
   mount(`&sel=${v31Id('p1')}`);
   await waitFor(async () => expect((await detail()).textContent).toContain('先说结论，细节放后面'));
   expect(calls.filter(([, path]) => path.startsWith('/memory/runs/'))).toEqual([]);
+});
+
+it.each(['gap', 'reset'])('a %s of the feed reads each list again once', async (event) => {
+  mount();
+  await waitFor(() => expect(factRow('p1')).not.toBeNull());
+  calls = [];
+  // As the shell sends it: the event, then the reload.
+  await act(async () => {
+    feeds.forEach((on) => on({ event, id: '1', data: '{}' }));
+    reloads.forEach((again) => again());
+  });
+  await waitFor(() => expect(calls.length).toBeGreaterThan(0));
+  await act(async () => {});
+  expect(calls.length).toBe(new Set(calls.map(([, path]) => path)).size);
 });
 
 describe('删除 and 清空', () => {
