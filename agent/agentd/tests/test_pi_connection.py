@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+import threading
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -177,6 +178,53 @@ class SessionTests(PiConnectionCase):
                 self.models.save({"provider": "xai", "api_key": "second-key", "base_url": "https://two.example/v1"})
                 with self.assertRaisesRegex(ValueError, "connection_changed"):
                     session.credential()
+
+    def test_a_service_changed_and_changed_back_while_its_key_is_read_sends_no_other_key(self):
+        def first():
+            self.models.save({"provider": "openai", "api_key": "first-key", "base_url": "https://one.example/v1"})
+
+        def then_first(read):
+            def reading():
+                found = read()
+                if not saving.ident:
+                    saving.start()
+                    saving.join(0.2)
+                return found
+            return reading
+        for name, config, other, changed_back in (
+                ("the sign-in renewed", self.config(), {"provider": "chatgpt"}, (self.auth, "access_token")),
+                ("the key of its own provider", self.config(provider="openai", auth_source="api_key"),
+                 {"provider": "openai", "api_key": "second-key", "base_url": "https://two.example/v1"}, (self.models, "snapshot"))):
+            with self.subTest(name):
+                saving = threading.Thread(target=first)
+                self.use("openai", model="m")
+                first()
+                session = self.engine._session_factory([], config)
+                self.addCleanup(session.close)
+                self.models.save(other)
+                with patch.object(*changed_back, then_first(getattr(*changed_back))), \
+                        self.assertRaisesRegex(ValueError, "connection_changed"):
+                    session.credential()
+                saving.join()
+
+    def test_a_service_saved_between_its_address_and_its_key_gives_no_key_for_the_old_address(self):
+        self.use("openai", model="m", api_key="first-key", base_url="https://one.example/v1")
+        session = self.engine._session_factory([], self.config(provider="openai", auth_source="api_key"))
+        self.addCleanup(session.close)
+        read = self.models.snapshot
+        saving = threading.Thread(target=self.models.save, args=(
+            {"provider": "openai", "api_key": "second-key", "base_url": "https://two.example/v1"},))
+
+        def reading():
+            if not saving.ident:
+                saving.start()
+                saving.join(0.2)
+            return read()
+        with patch.object(self.models, "snapshot", reading):
+            self.assertEqual(session.credential(), "first-key")
+            saving.join()
+        with self.assertRaisesRegex(ValueError, "connection_changed"):
+            session.credential()
 
     def test_a_provider_from_models_json_still_answers_with_the_key_saved_in_the_app(self):
         entry = {"name": "My relay", "baseUrl": "http://127.0.0.1:8000/v1", "api": "openai-completions",

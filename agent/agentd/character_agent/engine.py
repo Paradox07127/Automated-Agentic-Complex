@@ -129,17 +129,23 @@ class Engine:
         except (ModelError, OSError, ValueError) as error:  # it goes on as it is, and moves at a later start
             LOG.warning("pi_provider_not_moved: %s", error)
 
-    def _credential(self, config, *, refresh=True):
-        """refresh False: the saved ChatGPT token as it is, without a word to the network."""
+    def _pi_access(self, config, *, refresh=True):
+        """(connection, its key), both from one read. refresh False: the saved ChatGPT token as it is, without a word to the network."""
+        if config["provider"]:
+            with self.server.models.lock:
+                return self._pi_connection(config), self._credential(config)
+        connection, key, _ = self._pi_route(config)
+        if refresh and connection["auth_source"] == CHATGPT_PLAN:
+            try:
+                key = self.server.models.auth.access_token()
+            except ModelError as error:
+                raise ValueError(str(error)) from None
+        return connection, key
+
+    def _credential(self, config):
         provider = HARNESSES[config["backend"]].provider or config["provider"]
         if not provider:
-            connection, key, _ = self._pi_route(config)
-            if refresh and connection["auth_source"] == CHATGPT_PLAN:
-                try:
-                    return self.server.models.auth.access_token()
-                except ModelError as error:
-                    raise ValueError(str(error)) from None
-            return key
+            return self._pi_route(config)[1]
         if provider == "anthropic":
             return self.settings.credential(self.server.models)
         backend = self.server.models.snapshot()["backends"].get(provider, {})
@@ -475,7 +481,7 @@ class Engine:
             if (config["auth_source"] == "api_key" and config["backend"] != "acp" or
                     h.provider is None and config["auth_source"] == "existing_login") and error is None:
                 try:
-                    self._credential(config, refresh=False)
+                    self._credential(config)
                 except ValueError as failure:
                     error = str(failure)
         if error is None and (self.server.no_character or plugins.on("light_ai") and self.server.mouth is None):
@@ -700,7 +706,7 @@ class Engine:
             raise ValueError("plugin_off")
         if self.session_factory_override:
             return self.session_factory_override(definitions)
-        key = self._credential(config, refresh=False) if config["auth_source"] == "api_key" and config["backend"] != "acp" else ""
+        key = self._credential(config) if config["auth_source"] == "api_key" and config["backend"] != "acp" else ""
         runner_root = paths.runner(self.state_dir) / config["backend"]
         if actor_id: runner_root = runner_root / 'jobs' / actor_id
         if folder: Path(folder).mkdir(mode=0o700, parents=True, exist_ok=True)
