@@ -273,6 +273,11 @@ class PmxImport(unittest.TestCase):
         figure.morphs = [('紐1-', 8, [row(1, -1)]), ('紐+', 8, [row(1, 1), row(2, 1)])]; model = self.read(figure)
         self.assertEqual([(s.name, s.shows, s.hides) for s in model.switches], [('紐1-', [], [1]), ('紐+', [1, 2], [])]); self.assertEqual([s['name'] for s in switches.read(model)[0]], ['紐1-', '紐+'])
 
+    def test_a_model_of_which_only_switches_show_anything_is_refused(self):
+        figure = Figure(); figure.more = [('全部', len(figure.triangles), 0)]; figure.morphs = [('表示', 8, [figure.index(1, 2)+struct.pack('<B28f', 1, 0, 0, 0, 1, *[0]*24)])]; model = self.read(figure)
+        self.assertEqual([s.shows for s in model.switches], [[1]])
+        with self.assertRaisesRegex(ValueError, '^unsupported_model:no_mesh'):parts.decide(model)
+
     def looks(self, *morphs, picture=png(CLOTH)):
         """(the model of a figure with a coat that the morphs change, material -> the values of the switches it is drawn under, its Parts by material)."""
         figure = Figure(); first = figure.box('頭'); figure.more = [('上着', 12, 1)]; figure.flags |= pmx.OUTLINED; figure.morphs = [m(figure, first) for m in morphs]; model = self.read(figure, picture)

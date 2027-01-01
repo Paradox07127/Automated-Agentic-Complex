@@ -129,7 +129,7 @@ class Fit:
     def eyes(self):
         """The eyes' places, from which the player tells where the face looks: the middle of the model's irises, for some rigs turn the eyes about
         the middle of the skull."""
-        seen = [self.placed(m)[m.gaze > 5e-4] for m in self.model.meshes if (m.gaze > 5e-4).any()]; points = np.concatenate([np.empty((0, 3)), *seen])
+        seen = [self.placed(m)[m.gaze > 5e-4] for m in self.drawn if (m.gaze > 5e-4).any()]; points = np.concatenate([np.empty((0, 3)), *seen])
         for side, slot in zip((-1, 1), ('leftEye', 'rightEye')):
             if slot not in self.slots:continue
             mine = points[(points[:, 0]-self.at['head'][0])*side > 0]

@@ -303,7 +303,7 @@ class Face:
         carrier = body.carriers(); loose = turning(model); self.head = body.slots['head']; still = carrier == self.head
         for b, bone in enumerate(model.bones):still[b] |= b in body.own and b not in body.follows and b not in body.copies and b not in loose and bone.parent >= 0 and still[bone.parent]
         self.nodes = carrier[self.joints]; self.on_head = still[self.joints]&(self.weights > 0); self.most = (self.weights*self.on_head).sum(1)
-        self.sides = halves(body, rig)
+        self.sides = halves(body, rig); drawn = {id(m) for m in body.drawn}; self.drawn = np.concatenate([np.full(len(m.positions), id(m) in drawn) for m in model.meshes])
         self.turned = model.look is None or model.look.bones; self.irises = [self.iris(k, slot) for k, slot in enumerate(EYES)]
         # A file may name the way that moves nothing.
         if not any(self.irises):self.turned = not self.turned; self.irises = [self.iris(k, slot) for k, slot in enumerate(EYES)]
@@ -319,9 +319,9 @@ class Face:
     def iris(self, k, slot):
         """(the vertices of the iris of eye k, the weight with which each vertex turns with the gaze), None when it has none."""
         if self.turned:
-            at = (self.weights*(turned(self.model, slot)[self.joints] & self.on_head)).sum(1) if slot in self.model.humanoid else np.zeros(len(self.p)); mine = at > max(at.max()/2, .3)
+            at = (self.weights*(turned(self.model, slot)[self.joints] & self.on_head)).sum(1) if slot in self.model.humanoid else np.zeros(len(self.p)); at = at*self.drawn; mine = at > max(at.max()/2, .3)
         else:
-            at = self.most; far = np.max([np.zeros(len(self.p)), *(np.linalg.norm(d, axis=1) for n in GAZE if (d := self.shown(n)) is not None)], 0)*(self.sides[k] > .5)*(at > .02); mine = far > max(far.max()/2, 5e-4)
+            at = self.most; far = np.max([np.zeros(len(self.p)), *(np.linalg.norm(d, axis=1) for n in GAZE if (d := self.shown(n)) is not None)], 0)*(self.sides[k] > .5)*(at > .02)*self.drawn; mine = far > max(far.max()/2, 5e-4)
         return (np.flatnonzero(mine), np.where(mine | self.turned, at, 0)) if mine.any() else None
 
     def expressions(self):
@@ -338,7 +338,7 @@ class Face:
     def eye(self, k, slot):
         """The place of eye k: the middle of its iris, else of what blinks, else its bone's."""
         if self.irises[k]:return self.p[self.irises[k][0]].mean(0)
-        if BLINKS[k] in self.moves:far = np.linalg.norm(self.moves[BLINKS[k]], axis=1); return far@self.p/far.sum()
+        if BLINKS[k] in self.moves:far = np.linalg.norm(self.moves[BLINKS[k]], axis=1)*self.drawn; return far@self.p/far.sum()
         return self.body.at[slot]@self.frame if slot in self.body.at else None
 
     def turns(self, k):

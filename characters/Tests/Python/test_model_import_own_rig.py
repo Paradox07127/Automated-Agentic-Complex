@@ -1,4 +1,5 @@
 """The rig a model gets without any character's package, from synthetic VRM and PMX files."""
+from dataclasses import replace
 from pathlib import Path
 import tempfile
 import unittest
@@ -8,7 +9,7 @@ import numpy as np
 
 import test_model_import as box
 from test_model_import_pmx import NAMES, Figure
-from agentic_complex_build.model_import import formats, own_rig, skeleton
+from agentic_complex_build.model_import import face, formats, own_face, own_rig, skeleton
 from agentic_complex_build.model_import.model import REQUIRED
 
 SOURCES = ('vrm0', 'vrm1', 'pmx')
@@ -100,6 +101,16 @@ class OwnRigTest(unittest.TestCase):
         rig = own_rig.OwnRig(model)
         at = np.array([rig.stood[rig.slots[s+'Toes'], :3, 3]-rig.stood[rig.slots[s+'Foot'], :3, 3] for s in skeleton.SIDES]); self.assertTrue((at[:, 2] > 0).all(), at)
         ahead = (rig.at['leftEye']+rig.at['rightEye'])/2-rig.at['head']; self.assertGreater(ahead[2], .01)
+
+    def test_what_is_never_drawn_has_no_say_in_where_her_eyes_are(self):
+        model = self.read('vrm1'); plain = own_rig.OwnRig(model).at['leftEye']; clear = replace(model.materials[0], name='spare', alpha='blend', factor=np.zeros(4))
+        model.materials.append(clear); head = model.meshes[0]; model.meshes.append(replace(head, material=len(model.materials)-1, positions=head.positions-(0, .5, 0)))
+        np.testing.assert_allclose(own_rig.OwnRig(model).at['leftEye'], plain, atol=1e-6)
+        gaze = model.expressions['lookLeft']; model.expressions['lookLeft'] = replace(gaze, binds=[*gaze.binds, (len(model.meshes)-1, *gaze.binds[0][1:])])
+        eyes = {}
+        for name, shape in (('plain', self.read('vrm1')), ('spare', model)):
+            rig = own_rig.OwnRig(shape); own_face.carried(rig, face.Face(shape, rig, np.eye(3))); eyes[name] = rig.bind[rig.slots['leftEye']][:3, 3]
+        np.testing.assert_allclose(eyes['spare'], eyes['plain'], atol=1e-6)
 
     def test_her_own_hair_keeps_its_bones(self):
         figure = Figure(); figure.bone('髪1', (0, 17, 1), NAMES['head']); figure.bone('髪2', (0, 14, 1), '髪1'); figure.box('髪1'); figure.box('髪2')

@@ -248,7 +248,9 @@ def decide(model):
         sheet = material.two_sided & (portion(open_edge) > 0) & (kinds != 'face')
         indices = np.fromiter(map(KINDS.index, kinds.tolist()), int, n)
         out.append(Decision(i, indices, sheet, reason, piece))
-    if not out:raise bad_model('no_mesh')
+    # What only a switch shows is off at first, and she cannot stand in nothing.
+    off = {m for s in model.switches for m in s.shows}
+    if all(model.meshes[d.mesh].material in off for d in out):raise bad_model('no_mesh')
     out.sort(key=lambda d: d.mesh)
     if getattr(model, 'grown', False):model.decisions = out
     return out
