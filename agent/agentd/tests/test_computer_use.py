@@ -196,6 +196,54 @@ class ComputerUseTest(unittest.TestCase):
         self.assertEqual(error.exception.code, "target_changed")
         self.assertEqual(self.client.snapshots, {})
 
+    def test_only_a_read_of_the_window_whose_last_read_the_caller_never_saw_gives_the_whole_tree(self):
+        def reply(request):
+            window = request["params"]["target"].get("window_id", 8)
+            earlier = not request["params"].get("fresh") and any(r["params"]["target"].get("window_id", 8) == window
+                                                                  for r in self.native.requests[:-1])
+            return {"id": request["id"], "result": {**OBSERVED, "snapshot_id": f"snap-{len(self.native.requests)}",
+                                                    "target": {**TARGET, "window_id": window}, "tree": TREE,
+                                                    **({"mode": "diff", "tree": "~\t5 button Saved"} if earlier else {})}}
+        self.native.reply = reply
+        seen = set()
+
+        def read(target, shown=True):
+            result = self.client.call("desktop_observe", {"target": {"pid": TARGET["pid"], **target}}, seen=seen)
+            if shown:
+                seen.add(result["snapshot_id"])
+            return result["mode"], result["tree"]
+        whole, diff = ("full", TREE), ("diff", "~\t5 button Saved")
+        self.assertEqual([read({"window_id": 7}), read({"window_id": 7}, shown=False), read({}), read({}), read({})],
+                         [whole, diff, whole, diff, diff])
+        self.assertEqual([read({"window_id": 7}), read({"window_id": 7})], [("full", TREE.replace("Save", "Saved")), diff])
+
+    def test_after_a_read_that_did_not_arrive_the_next_one_is_whole(self):
+        shown, sent = [TREE], []  # what the shell read last, which the next difference starts from
+
+        def reply(request):
+            params = request["params"]
+            sent.append(params.get("fresh", False))
+            if fails.pop("now", None):
+                shown[0] = TREE.replace("Save", "Pay")
+                return {"id": request["id"], "error": {"code": "secure_input", "message": ""}}
+            mode, tree = ("diff", "") if len(sent) > 1 and not params.get("fresh") else ("full", shown[0])
+            return {"id": request["id"], "result": {**OBSERVED, "snapshot_id": f"snap-{len(sent)}", "mode": mode, "tree": tree}}
+        self.native.reply, fails = reply, {}
+        act = {"action": "press", "consequence": "none", "element_id": "2"}
+        for method in ("desktop_act", "desktop_observe"):
+            with self.subTest(method=method):
+                shown[0] = TREE
+                sent.clear()
+                seen = self.client.call("desktop_observe", OBSERVE)["snapshot_id"]
+                fails["now"] = True
+                with self.assertRaises(ComputerUseError):
+                    self.client.call(method, {"snapshot_id": seen, **act} if method == "desktop_act" else OBSERVE)
+                with self.assertRaises(ComputerUseError) as error:
+                    self.client.call("desktop_act", {"snapshot_id": seen, **act})
+                self.assertEqual(error.exception.code, "unknown_snapshot")
+                now = self.client.call("desktop_observe", OBSERVE, seen={seen})
+                self.assertEqual((now["mode"], now["tree"], sent[-1]), ("full", shown[0], True))
+
     def test_the_user_working_on_does_not_take_back_what_an_act_came_to(self):
         for answer, facts in (({"result": {"action_id": "a", "effect": "confirmed", "verified": True, "user_acted": True}},
                                {"action_id": "a", "effect": "confirmed", "verified": True}),

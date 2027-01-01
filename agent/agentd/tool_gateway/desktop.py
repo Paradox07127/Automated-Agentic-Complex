@@ -336,10 +336,10 @@ class DesktopLeases:
 
     def release_all(self, reason):
         with self._lock:
-            held = [(run_id, run.client) for run_id, run in self._runs.items()]
+            over = reason in RELEASE_REASONS
+            held = [(run_id, run.client or (run.cancelled if over else None)) for run_id, run in self._runs.items()]
             for run in self._runs.values():
-                if reason not in RELEASE_REASONS:
-                    run.cancelled = run.client or run.cancelled
+                run.cancelled = None if over else run.client or run.cancelled
                 run.client = None
         for run_id, client in held:
             self._revoke(run_id, client, reason)

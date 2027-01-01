@@ -48,7 +48,6 @@ NEEDS = {"press": ("element_id",), "set_value": ("element_id", "text"), "scroll"
          "key": ("key",), "drag": ("to_x", "to_y"), "select": ("element_id",), "insert_text": ("text",)}
 KEY_HELP = ("Modifiers held with key. Shortcuts use cmd on a Mac and ctrl on Windows; on Windows cmd is the Windows key, which is "
             "refused. Combinations that act outside the window (quit or switch apps, system search, task manager) are refused.")
-TOOL_NAMES = ("desktop_status", "desktop_observe", "desktop_act")
 GUIDE_TOOL_NAMES = ("desktop_show", "desktop_wait_user")
 OWN_OBSERVE_FLAGS = ("fresh", "watch_input")
 WINDOW_GONE = frozenset({"target_ambiguous", "target_changed"})
@@ -153,9 +152,9 @@ def validate(method, params, *, internal=False):
             method == "desktop_watch" and internal and params in ({}, {"aside": True}) or \
             method == "desktop_input" and internal:  # a collaboration's step, made by turn.step_of
         return
-    if method not in TOOL_NAMES + GUIDE_TOOL_NAMES or not isinstance(params, dict):
+    spec = next((t["inputSchema"] for t in TOOLS + GUIDE_TOOLS if t["name"] == method), None)
+    if spec is None or not isinstance(params, dict):
         raise ComputerUseError("invalid_arguments", "Unknown desktop tool or non-object arguments")
-    spec = next(t["inputSchema"] for t in TOOLS + GUIDE_TOOLS if t["name"] == method)
     if method == "desktop_observe" and internal:
         spec = {**spec, "properties": {**spec["properties"], **dict.fromkeys(OWN_OBSERVE_FLAGS, {"type": "boolean"})}}
     if method == "desktop_act" and internal:
@@ -257,7 +256,7 @@ class ComputerControlClient:
         self.started_at = started_at
         self.snapshots = OrderedDict()
         self.trees = {}  # (pid, window_id): its whole tree at the last read, its masks tagged
-        self.last_read = None
+        self.last_reads = {}  # (pid, window_id): the snapshot id of its last read
         self._sending, self._stopped = threading.Lock(), False
 
     def stop(self):
@@ -277,15 +276,11 @@ class ComputerControlClient:
         return (dict(place), snapshot["target"]) if place else None
 
     def call(self, method, params, *, timeout=None, seen=None, internal=False):
-        """seen: the snapshot ids the caller has read; an observe of a window whose last read is none of them asks for
-        the whole tree, as a diff against a read the caller never saw tells it nothing. internal: as validate's."""
+        """seen: the snapshot ids the caller has read; a window whose last read is none of them gives its whole tree, as a
+        diff against a read the caller never saw tells it nothing. internal: as validate's."""
         validate(method, params, internal=internal)
-        last = self.last_read
         if method == "desktop_observe":
             params = {**params, "include_text": True}
-        if method == "desktop_observe" and seen is not None and last is not None and last[0] not in seen \
-                and answers(last[1], last[2], params["target"]):
-            params = {**params, "fresh": True}
         if method == "desktop_act" and not self.allow_control:
             raise ComputerUseError("task_read_only", "This task is read-only; start an action-capable task")
         if method == "desktop_act" and self.snapshot(params["snapshot_id"]) is None:
@@ -307,6 +302,10 @@ class ComputerControlClient:
         try:
             result = self._exchange(method, params, self.timeout if timeout is None else timeout)
         except ComputerUseError as error:
+            if method == "desktop_act" or method == "desktop_observe" and error.code not in WINDOW_GONE:
+                # The shell may have read a window for it, and its next difference starts from that read.
+                self.trees.clear()
+                self.snapshots.clear()
             if method != "desktop_act" or error.code != "user_paused":
                 raise
             result = {"user_acted": True, **({"dispatched": False} if error.dispatched is False else {})}
@@ -337,12 +336,14 @@ class ComputerControlClient:
             if type(lifetime) not in (int, float) or not math.isfinite(lifetime) or lifetime < 0:
                 raise ComputerUseError("bridge_protocol", "Observation did not say how long its snapshot lives")
             now = time.monotonic()
-            for kept in self.snapshots.values():
+            for kept in list(self.snapshots.values()):
                 kept["image"] = None  # only the last read's is compared
                 if all(kept["target"][k] == target[k] for k in ("pid", "window_id")):
                     kept["expires"] = min(kept["expires"], now)
             flags = {k: params[k] for k in ("include_image",) if k in params} if acted_on is None else acted_on["flags"]
             window = target["pid"], target["window_id"]
+            if method == "desktop_observe" and result.get("mode") == "diff" and window not in self.trees and not params.get("fresh"):
+                return self.call(method, {**{k: v for k, v in params.items() if k != "include_text"}, "fresh": True}, timeout=timeout, seen=seen, internal=True)
             self.trees[window] = _apply_diff(self.trees.get(window, ""), result.get("tagged") or "") if result.get("mode") == "diff" \
                 else result.get("tagged") or ""
             self.snapshots[result["snapshot_id"]] = {"target": target, "names": names, "elements": snapshot_elements(result.get("elements")),
@@ -351,9 +352,9 @@ class ComputerControlClient:
                                                      "tree": untagged(self.trees[window]), "tagged": self.trees[window],
                                                      "focused": result.get("focused"), "at": time.time(), "image": result.get("image"),
                                                      "expires": now + lifetime}
-            if acted_on is not None and seen is not None and params["snapshot_id"] not in seen and result.get("mode") == "diff":
+            if seen is not None and self.last_reads.get(window) not in seen and result.get("mode") == "diff":
                 result.update(mode="full", tagged=self.trees[window], tree=self.snapshots[result["snapshot_id"]]["tree"])
-            self.last_read = (result["snapshot_id"], target, names)
+            self.last_reads[window] = result["snapshot_id"]
             while len(self.snapshots) > 16:
                 self.snapshots.popitem(last=False)
         if method in ("desktop_cancel", "desktop_release"):

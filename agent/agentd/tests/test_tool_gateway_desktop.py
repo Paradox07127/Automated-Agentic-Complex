@@ -113,7 +113,7 @@ class LeaseTests(unittest.TestCase):
                 with patch.object(computer_use, "private_ipc_endpoint", return_value=True), \
                         patch.object(computer_use, "connect_ipc_until", connect):
                     result = self.leases.call("run", "desktop_watch", {}, timeout=5)
-                    until(self, lambda: "desktop_cancel" in sent or "desktop_release" in sent)
+                    until(self, lambda: "desktop_cancel" in sent)
                 self.assertEqual(result.get("error", {}).get("code"), "stopped")
                 self.assertNotIn("desktop_watch", sent)
                 self.leases.release("run", "run_end")
@@ -127,6 +127,12 @@ class LeaseTests(unittest.TestCase):
         self.leases.release("run", "run_end")
         until(self, lambda: len(calls) == 3, timeout=3)
         self.assertEqual([name for _, name in calls], ["desktop_observe", "desktop_cancel", "desktop_release"])
+        self.leases.enter("next")
+        self.leases.call("next", "desktop_observe", {"target": {"pid": 1}})
+        self.leases.release_all("runtime_changed")
+        until(self, lambda: len(calls) == 5, timeout=3)
+        self.leases.release_all("shutdown")
+        until(self, lambda: calls[-1] == ("character:next", "desktop_release"), timeout=3)
 
     def test_busy_desktop_never_cancels_other_session(self):
         calls, _ = fake_bridge(self, refuse={'desktop_status': 'desktop_busy'})

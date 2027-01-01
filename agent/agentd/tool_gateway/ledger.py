@@ -36,7 +36,7 @@ class EffectLedger:
             old = self.db.execute("SELECT * FROM character_effects WHERE effect_id=?", (effect_id,)).fetchone()
             if old:
                 value = dict(old)
-                if value["input_hash"] != input_hash or value["run_id"] != run_id:
+                if value["input_hash"] != input_hash or value["run_id"] != run_id or value["tool"] != tool:
                     raise ValueError("effect_conflict")
                 value["receipt"] = json.loads(value["receipt"]) if value["receipt"] else None
                 return value

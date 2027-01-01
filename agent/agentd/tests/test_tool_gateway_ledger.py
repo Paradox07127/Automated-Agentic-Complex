@@ -20,6 +20,8 @@ class LedgerTest(unittest.TestCase):
         with effect:
             effect.settle('committed', receipt)
         self.assertEqual(ledger.effect('run:1', 'run', 'desktop_act', 'hash').replay, receipt)
+        with self.assertRaisesRegex(ValueError, 'effect_conflict'):
+            ledger.effect('run:1', 'run', 'desktop_open', 'hash')
         failed = ledger.effect('run:2', 'run', 'desktop_act', 'hash')
         with self.assertRaises(RuntimeError), failed:
             raise RuntimeError('handler failed')
