@@ -24,6 +24,11 @@ WIDEST = 30  # columns: a span moves no cell further right than this, for a page
 PRIME = 314159265358979323846264338327950292779  # not near a power of two: there, powers of 256 repeat within a sentence
 
 
+def _added(mark):
+    """mark, set apart from the page's own words as web.ADDED finds it."""
+    return f"\ufde0{mark}\ufde1" if mark else ""
+
+
 def _line(text):
     """text in one line; its indent stays, for a page of code can put each line into a block of its own."""
     return re.match(r"(?:[ \t\xa0]{2,}(?=\S))?", text)[0] + " ".join(text.split())
@@ -68,7 +73,7 @@ def _strip(root):
         if element.tag in ("pre", "code") or element.getparent() in code:
             code.add(element)
         elif element.tag in ("del", "s", "strike") and any(map(str.strip, element.itertext())):
-            _around(element, "~~", "~~")
+            _around(element, _added("~~"), _added("~~"))
         elif element.tag == "a" and not element.tail and (following := element.getnext()) is not None and following.tag == "a":
             element.tail = " "  # a style keeps them apart
         if element.tag == "sup" or _closed(element) and element is not root:
@@ -76,7 +81,7 @@ def _strip(root):
             in_cell = element.tag == "span" and next(element.iterancestors("td", "th"), None) is not None
             if element.tag == "sup" and re.match(r"[\w(+\-\u2212\u2013]", start.strip()):  # a note, [2] or *, begins with none of these
                 # 10 to the 6th is not 106, and 2 to the n+1 not 2^n+1
-                _around(element, *("^(", ")") if re.fullmatch(r"[+\-\u2212\u2013]?\w[\w.]*[^\w.)].*", start.strip(), re.S) else ("^", ""))
+                _around(element, *map(_added, ("^(", ")") if re.fullmatch(r"[+\-\u2212\u2013]?\w[\w.]*[^\w.)].*", start.strip(), re.S) else ("^", "")))
             # The number that puts a cell of a table in order, or data for a script.
             elif _closed(element) and (in_cell and len(start) < PARAGRAPH and not any(map(str.isalpha, start)) or
                                        element.tag not in ("pre", "code") and not len(element) and (element.text or "").strip().startswith('{"')):
@@ -204,9 +209,9 @@ def _markdown(root, left_out):
         text = "".join(line)
         line.clear()
         if text.strip() and text.strip() == code.strip():  # nothing but code
-            lines.append(f"```\n{code}\n```")
+            lines.append(_added("```\n") + code + _added("\n```"))
         elif text := _line(text):
-            lines.append("> " * quotes + marks[-1] + text)
+            lines.append(_added("> " * quotes + marks[-1]) + text)
             if marks[-1].endswith(("- ", ". ")):
                 marks[-1] = " " * len(marks[-1])
 
@@ -249,8 +254,8 @@ def _markdown(root, left_out):
                 if element not in rough and (next(element.iterdescendants(*BLOCKS, "br"), None) is None or
                                              len(cells) > 1 and all(len(text) == 1 or sum(map(len, text)) < 5 * PARAGRAPH for text in texts.values())):
                     if texts:
-                        columns = (f" {'<br>'.join(texts[column])} " if column in texts else "" for column in range(max(*cells, *above, 0) + 1))
-                        lines.append(f"|{'|'.join(columns)}|")
+                        columns = (f" {_added('<br>').join(texts[column])} " if column in texts else "" for column in range(max(*cells, *above, 0) + 1))
+                        lines.append(_added("|") + _added("|").join(columns) + _added("|"))
                     walk.skip_subtree()
             line.append(text)
         else:
@@ -269,7 +274,7 @@ def _markdown(root, left_out):
 
 
 def page_text(body, charset=None):
-    """(title, text, whether it has scripts) of the HTML page in body."""
+    """(title, text, whether it has scripts) of the HTML page in body. web.ADDED finds in the text what does not stand on the page."""
     try:
         root = html.document_fromstring(decoded(body, charset).encode("utf-8"), parser=html.HTMLParser(
             encoding="utf-8", remove_comments=True, remove_pis=True, huge_tree=True))
@@ -281,5 +286,5 @@ def page_text(body, charset=None):
     left_out = _left_out(root)
     for image in root.iter("img"):  # not before: what stands for an icon would make a menu weigh more
         if image.get("alt", "").strip() and image.get("aria-hidden") != "true":
-            image.text = f"![{image.get('alt')}]"
+            image.text = _added(f"![{image.get('alt')}]")
     return title or None, _markdown(root, left_out), scripts

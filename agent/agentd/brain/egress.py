@@ -538,11 +538,14 @@ def _hide_also(text, out, read, other):
 _APART = {**{c: 0xFDD0 + i for i, c in enumerate(b"\x1c\x1d\x1e\x1f\x85")}, 0xFEFF: 0x205F}
 
 
-def _redact_text(text, contacts=True):
+def _redact_text(text, contacts=True, read=None):
+    """read: another reading of the text, a character for each of it; what either hides is hidden."""
     masked, counts = _read(text, contacts)
-    if (apart := text.translate(_APART)) != text:
-        masked, added = _hide_also(text, masked, apart, _read(apart, contacts)[0])
-        counts["key"] += added
+    read = text if read is None else read
+    for other in dict.fromkeys((text.translate(_APART), read, read.translate(_APART))):
+        if other != text:
+            masked, added = _hide_also(text, masked, other, _read(other, contacts)[0])
+            counts["key"] += added
     return masked, counts
 
 
@@ -740,8 +743,9 @@ class EgressPolicy:
         """Text as agentd keeps it; it counts as masked only when it is sent."""
         return redact(text)[0] if self.masks else text
 
-    def observed(self, text):
-        return self._masked(text, redact)
+    def observed(self, text, read=None):
+        """read: the text with a space for each character that was added to it, as it stood before; None when none was."""
+        return self._masked(text, lambda text: redact(text) if read in (None, text) else _by_names(read) or _redact_text(text, read=read))
 
     def observed_parts(self, parts):
         """The parts of one text, which go on from line to line, masked as that text. A mask over several stands at its beginning."""

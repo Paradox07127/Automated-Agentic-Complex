@@ -52,6 +52,7 @@ MASK = re.compile(r"\[已遮蔽:[^\]]*\]")
 # A site the user wrote without https://, in ASCII letters; what stands before an @ or in a longer address is none.
 SITE = re.compile(r"(?<![\w@./:-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?![\w@-])(?::\d+)?(?:/[^\s<>\"'`，。；：！？、（）《》「」【】“”]*)?", re.I | re.A)
 TAG_KEY = secrets.token_bytes(32)
+ADDED = re.compile("\ufde0([^\ufde1]*)\ufde1")  # Markdown and the words for a picture, which page_text puts between the words of a page
 CJK = re.compile("[\u3040-\u30ff\u3400-\u9fff]")
 
 SEARCH_TOOL = tool("web_search",
@@ -222,7 +223,7 @@ def fetch_page(url, *, fetch=net_guard.fetch):
     # Some sites send their check for robots without a type.
     if result.content_type in HTML_TYPES or not result.content_type and b"<html" in result.body[:1024].lower():
         title, text, scripts = page_text(result.body, result.charset)
-        unseen = scripts and len(text) < ALMOST_NOTHING
+        unseen = scripts and len(ADDED.sub(r"\1", text)) < ALMOST_NOTHING
     elif result.content_type == PDF:
         title, text = None, result.body
     elif result.content_type in TEXT_TYPES:
@@ -263,7 +264,7 @@ class WebTurn(ToolSource):
         self.names = offered(web_access, backend is not None, native)
         self.allowed, self._lock = set(), threading.Lock()
         self._cards = {}  # host -> the card that is open for it
-        self._read = None, None  # the address fetched last and what fetch_page made of it
+        self._read = None, None  # the address fetched last with whether its text was masked, and what fetch_page made of it
         self.addresses = {_page(link): link for link in _links(earlier + "\n" + said)}  # the links the user gave
         shown = {}
         self.keep, self.kept = keep or shown.__setitem__, kept or shown.get
@@ -341,12 +342,16 @@ class WebTurn(ToolSource):
                 return refusal(outcome, reason)
         start, size = args.get("start_index", 0), args.get("max_chars", FETCH_CHARS)
         held, page = self._read
+        wanted = address, self.egress.masks
         try:
-            if not start or held != address:
+            if not start or held != wanted:
                 final, ctype, title, text, unseen = fetch_page(address, fetch=self.fetch)
-                # Masked before it is cut: no mask knows one half of an address or a key.
-                page = final, ctype, title, text if ctype == PDF else self.observed(text), unseen
-                self._read = address, page
+                if ctype != PDF:
+                    # Masked before it is cut: no mask knows one half of an address or a key. Nor does one know a password from its name
+                    # when Markdown stands between them: the page's own words are read, too.
+                    text = self.observed(ADDED.sub(r"\1", text), ADDED.sub(lambda added: " " * len(added[1]), text))
+                page = final, ctype, title, text, unseen
+                self._read = wanted, page
         except WebError as error:
             if error.code != "redirected":
                 raise

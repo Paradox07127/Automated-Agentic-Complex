@@ -174,7 +174,7 @@ An engine without a page reader of its own (Pi, for one) uses `web_fetch`. It re
 - The smallest part that holds most of the paragraphs keeps its short links too: there they are part of the article. On a page with few paragraphs (a list, a table, a shop page) that part is the whole page.
 - The encoding is the one the text begins with a mark of, else what the server says, else UTF-8, else what the page says. UTF-8 comes before Latin-1, which some servers say of every page. A page without a type is read as HTML.
 - A PDF is decoded up to the part that is asked for. Until its end is reached, `total_chars` is null and `notice` says how many pages it has.
-- The text is masked before it is cut into parts, and `start_index` counts in the masked text: a part that ends in the middle of an address or a key does not show half of it.
+- The text is masked before it is cut into parts, and `start_index` counts in the masked text: a part that ends in the middle of an address or a key does not show half of it. It is also read without the Markdown and the picture words that stand between the page's own words, so a password in the next cell or after an icon is masked too.
 - One call returns `max_chars` characters (20,000 by default, at most 50,000) and stops at the end of a line. When there is more, `notice` says which characters these are, how many a web page has in total, and the `start_index` to read on from. Reading on in the same run uses the page already fetched and sends no new request.
 - When a page has almost no text but has scripts, `notice` gives the likely reasons: a browser has to run the scripts, or the site first asks for a sign-in or a check that a person is there.
 

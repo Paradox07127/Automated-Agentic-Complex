@@ -439,6 +439,23 @@ class PageTextTests(unittest.TestCase):
                         self.assertNotIn(secret, '|'.join(parts))
                     self.assertEqual(''.join(parts).split(), 'Contacts: Write to me [已遮蔽:邮箱] or call [已遮蔽:电话]. [已遮蔽:私钥] The end.'.split())
 
+    def test_what_a_page_is_written_with_uncovers_no_password_in_it(self):
+        for body in ('<p>Password: <img alt="Copy"/> samplepass</p>', '<p>Password: <del>"sample two"</del></p>', '<p>Password:</p><ul><li>samplepass</li></ul>',
+                     '<table><tr><td>Password:</td><td>samplepass</td></tr></table>', '<p>Password:</p><pre>samplepass</pre>'):
+            with self.subTest(body):
+                text = turn(fetch=FakeFetch(f'<h1>Lake</h1>{body}<p>The end.</p>'.encode())).call('web_fetch', {'url': 'https://lake.example/a'})['content']
+                self.assertNotRegex(text, 'sample|two')
+                self.assertRegex(text, r'(?s)# Lake\n.*Password:.*\[已遮蔽:密钥\].*The end\.')
+        fields = turn(fetch=FakeFetch(b'<p>{"token": {"value": "sample <s>two</s>"}}</p>')).call('web_fetch', {'url': 'https://lake.example/a'})['content']
+        self.assertNotRegex(fields, 'sample|two')
+
+    def test_a_page_read_before_masking_was_turned_on_is_read_on_masked(self):
+        egress = EgressPolicy(redact=False)
+        session = turn(egress=egress, fetch=lambda url, **_: FetchResult(url, 200, 'text/plain', b'Password: samplepass'))
+        first = session.call('web_fetch', {'url': 'https://lake.example/a', 'max_chars': 10})
+        egress.set_redact(True)
+        self.assertNotIn('sample', session.call('web_fetch', {'url': 'https://lake.example/a', 'start_index': first['next_index']})['content'])
+
 
 class SearchTests(unittest.TestCase):
     def test_a_result_is_read_masked_and_opened_at_its_real_address(self):
