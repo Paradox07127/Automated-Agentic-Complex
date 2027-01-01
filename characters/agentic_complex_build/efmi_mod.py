@@ -16,6 +16,10 @@ MAX_TOTAL_BYTES = 2**30
 # Legacy FourCCs of a DDS without a DX10 header; mods write BC5 and BC3 this way.
 FOURCC_DXGI = {b'BC5U': 83, b'ATI2': 83, b'DXT5': 77}
 DXGI_CODES = {name: code for code, name in DXGI_FORMATS.items()}
+# An ini's format (a DXGI name without DXGI_FORMAT_) -> rd_format_name.
+DXGI_NAMES = {'BC7_UNORM': 'BC7_UNORM_BLOCK', 'BC7_UNORM_SRGB': 'BC7_SRGB_BLOCK', 'BC5_UNORM': 'BC5_UNORM_BLOCK', 'BC6H_UF16': 'BC6H_UFLOAT_BLOCK',
+              'BC3_UNORM': 'BC3_UNORM_BLOCK', 'BC3_UNORM_SRGB': 'BC3_SRGB_BLOCK', 'R8G8B8A8_UNORM': 'R8G8B8A8_UNORM',
+              'R8G8B8A8_UNORM_SRGB': 'R8G8B8A8_SRGB'}
 # An uncompressed DDS without a DX10 header: DDPF_RGB (flag 0x40) with 32 bits in R, G, B, A byte order.
 RGBA_MASKS = (32, 0xff, 0xff00, 0xff0000, 0xff000000)
 BEM_MAGIC = b'BEM\0PKG\0'
@@ -97,6 +101,8 @@ class Section:
     name: str
     entries: list[Entry] = field(default_factory=list)
     comment: str | None = None
+    # A variable as its ini writes it -> the name load_mod gave it.
+    variables: dict = field(default_factory=dict)
 
     def get(self, key):
         return next((e.value for e in self.entries if e.key == key), None)
@@ -449,6 +455,10 @@ def compiled(text):
                 if value is None:unsure.append(name)
                 return value
             return slot
+        if name.startswith('dxgi_format_'):
+            # No slot holds -1: a format the import does not read is none a known slot has.
+            code = float(DXGI_CODES.get(DXGI_NAMES.get(plain_format(name)), -1))
+            return lambda lookup, unsure: code
         if (group == 3 and '[' not in word) or (group == 5 and CB_SIZE.fullmatch(word)):return lambda lookup, unsure: lookup(name)
         return lambda lookup, unsure: None
     def level(n):
@@ -569,7 +579,7 @@ class Scene:
         return dict(file=self.file(name), format=fmt or {2: 'R16_UINT', 4: 'R32_UINT'}.get(stride, ''))
 
     def component(self, override, run, shape_keys):
-        bound, formats = run.drawn or (run.bound, run.element_formats)
+        bound, formats = run.drawn or (run.streams(()), run.element_formats)
         cid = override.source_id
         streams = [self.stream(slot, name, formats, cid, run.copies) for slot, name in sorted(bound.items()) if slot != 'ib' and name and name != 'null']
         named = [target(e.value) for e in override.lines if phase_key(e.key) == 'run' and target(e.value) in self.kinds]
@@ -631,10 +641,13 @@ class Run:
         self.lists, self.bound, self.slots, self.saved, self.element_formats = {}, {}, {}, {}, {}
         # (RW buffer, $component_id) -> the section this pass copied into its pool slot.
         self.copies = {}
+        # Section.variables of the section running.
+        self.variables = {}
         self.segments, self.ran, self.shader, self.drawn, self.steps, self.shaded, self.mixed = [], [], [], None, 0, False, False
         self.states = []; self.pass_dependent = False
         # Whether a line hid the game's own draw, and whether one ran a command list.
         self.skipped = self.reached = False
+        # (an ini's $component_id, component number) -> its shape keys.
         self.shape_keys = {}
         # Variable -> its value before the innermost called list declared it local (MISSING for none), one dict a call.
         self.frames = []
@@ -654,6 +667,14 @@ class Run:
         if name[:-len('->format')] not in self.slot_formats:return -2.0
         found = self.slot_formats[name[:-len('->format')]]
         return None if found is None else float(found)
+
+    def own(self, name):
+        """The value of the variable the running section's ini writes as `name`."""
+        return self.values.get(self.variables.get(name, name))
+
+    def streams(self, fork):
+        """Stream slot -> the last buffer bound under no other slot-format test than those of `fork`, else the last bound."""
+        return {slot: next((name for name, tests in reversed(found) if set(tests) <= set(fork)), found[-1][0]) for slot, found in self.bound.items()}
 
     def test(self, text):
         value, unsure = calculate(text, self.lookup)
@@ -675,6 +696,8 @@ class Run:
         """An if chain's tests are all taken at the first of its lines: a line changing a variable a test reads does not reopen it."""
         commands, chains = section.commands; taken = {}
         for key, e in commands:
+            # Each line sets it again: a list the line before ran may be another ini's.
+            self.variables = section.variables
             own = ()
             for block in e.blocks:
                 chain = block[:2]
@@ -690,8 +713,8 @@ class Run:
         if key == 'run' or value.lower().startswith('ref commandlist'):self.reached = True
         if key == 'run':self.call(target(value), conditions, fork, depth)
         elif key == 'handling':self.skipped |= value.strip().lower() == 'skip'
-        elif is_draw(key, value):self.draw(key, value, conditions)
-        elif STREAM.fullmatch(key):self.bound[key] = self.buffer(value)
+        elif is_draw(key, value):self.draw(key, value, conditions, fork)
+        elif STREAM.fullmatch(key):self.bound[key] = (*(self.bound.get(key, ()) if fork else ()), (self.buffer(value), fork))
         elif slot := slot_key(key, self.scene.filters):self.bind(slot, value, fork, self.slots)
         elif key == 'this':
             if self.this is not None:self.bind('hash:'+self.this, value, fork, self.hashes)
@@ -710,8 +733,8 @@ class Run:
         elif key.startswith('resource'):
             name = resource_name(value)
             self.saved[key] = self.slots.get(name, ORIGINAL) if SLOT.fullmatch(name) else self.saved.get(name, name)
-        elif '[' in key and value.strip().lower().startswith('copy ') and self.values.get('$component_id') is not None:
-            self.copies[key.split('[')[0], int(self.values['$component_id'])] = resource_name(value)
+        elif '[' in key and value.strip().lower().startswith('copy ') and self.own('$component_id') is not None:
+            self.copies[key.split('[')[0], int(self.own('$component_id'))] = resource_name(value)
 
     def call(self, name, conditions, fork, depth):
         for _ in range(8):
@@ -736,8 +759,9 @@ class Run:
             for name in ('h', 's', 'v', 'brightness'):self.values.pop('$\\rabbitfx\\'+name, None)
             return
         if name == SHAPEKEY_SETTER:
-            cid, sid = self.values.get('$component_id'), self.values.get('$shapekey_id')
-            if cid is not None and sid is not None:self.shape_keys.setdefault(int(cid), {})[int(sid)] = self.values.get('$shapekey_value')
+            cid, sid = self.own('$component_id'), self.own('$shapekey_id')
+            if cid is not None and sid is not None:
+                self.shape_keys.setdefault((self.variables.get('$component_id'), int(cid)), {})[int(sid)] = self.own('$shapekey_value')
         # Variants such as Component_DrawInstances_NoDecomposition call back alike.
         for callback in next((v for k, v in CALLBACKS.items() if name.startswith(k)), ()):
             if not self.lists.get(callback):continue
@@ -802,7 +826,7 @@ class Run:
         if kept+added:into[slot] = kept+added
         else:into.pop(slot, None)
 
-    def draw(self, key, value, conditions):
+    def draw(self, key, value, conditions, fork):
         args = [a.strip() for a in value.split(',')]+['', '', '']
         count, first = (None, None) if key == 'draw' else \
             (calculate(a, self.lookup)[0] if a else None for a in (args[0], args[1 if key == 'drawindexed' else 2]))
@@ -816,8 +840,9 @@ class Run:
                                      state=self.states[-1] if self.states else None, base=int(base or 0)))
         self.shaded = False
         if shader is None:
-            if self.drawn is None:self.drawn = (dict(self.bound), dict(self.element_formats))
-            elif self.drawn != (self.bound, self.element_formats):self.mixed = True
+            drawn = self.streams(fork), dict(self.element_formats)
+            if self.drawn is None:self.drawn = drawn
+            elif self.drawn != drawn:self.mixed = True
 
 
 @functools.lru_cache(8)
@@ -864,7 +889,8 @@ def components(mod, values=None, slot_formats=None, cb_sizes=None, cids=None):
         run.copies = dict(first.copies)
         try:run.section(scene.by_name[o.section.lower()], (), (), 0)
         except Overrun:pass
-        out[cid] = scene.component(o, run, {**first.shape_keys.get(o.source_id, {}), **run.shape_keys.get(o.source_id, {})})
+        keys = scene.by_name[o.section.lower()].variables.get('$component_id'), o.source_id
+        out[cid] = scene.component(o, run, {**first.shape_keys.get(keys, {}), **run.shape_keys.get(keys, {})})
     return out
 
 
@@ -937,7 +963,8 @@ def load_mod(root):
             e.conditions = tuple((tuple(map(rename, earlier)), test and rename(test)) for earlier, test in e.conditions)
             e.key, e.value = WORD.sub(resolve, rename(e.key)).lower(), WORD.sub(resolve, rename(e.value))
             if e.key == 'filename':e.value = e.value.replace('\\', '/')
-        for s in own:owner.setdefault(s.name.lower(), ini)
+        for s in own:
+            owner.setdefault(s.name.lower(), ini); s.variables = own_vars.get(ini, {})
         sections += own
     if any(s.name.lower() == 'mod' and s.get('format') is not None for s in sections):raise ValueError('unsupported_mod:eff_inside')
     files, missing = {}, []

@@ -156,6 +156,31 @@ endif
         (root/'mod.ini').write_bytes(('; 衣服开关\n'+component('drawindexed = 30, 0, 0')).encode('gbk'))
         self.assertEqual(sorted(efmi_mod.load_mod(root).components), [0])
 
+    def test_each_ini_s_shape_keys_start_from_its_own_buffer_when_both_declare_the_same_variables(self):
+        def body(file, h, value):
+            return ('[Constants]\nglobal $component_id = 0\nglobal $shapekey_id = 0\nglobal $shapekey_value = 0\nrun = CommandListStart\n'
+                    f'[CommandListStart]\n$component_id = 1\n$shapekey_id = 3\n$shapekey_value = {value}\nPoolPositions[1] = copy ResourceBody\n'
+                    'run = CustomShader\\EFMIv1\\ShapeKeySetter\n[PoolPositions]\ntype = RWBuffer\n'
+                    f'[ResourceBody]\nstride = 12\nfilename = {file}\n'+component('vb0 = ref PoolPositions[1]\ndrawindexed = 30, 0, 0', 1, h))
+        mod = self.mod(body('a.buf', '1111aaaa', 0), ['a.buf', 'b.buf'], extra=[('other.ini', body('b.buf', '2222bbbb', 1))])
+        self.assertEqual({c.hash: (c.streams[0].base_file, c.shape_keys) for c in mod.components.values()},
+                         {'1111aaaa': ('a.buf', {3: 0.0}), '2222bbbb': ('b.buf', {3: 1.0})})
+
+    def test_a_buffer_bound_only_for_one_pass_does_not_replace_the_part_s_own(self):
+        ini = component('ib = ResourceOwn\nvb0 = ResourceOwn\nif ps-t8->Format == DXGI_FORMAT_R10G10B10A2_UNORM\n    ib = ResourceOutline\n    vb0 = ResourceOutline\n'
+                        'endif\ndrawindexed = 30, 0, 0')
+        ini += '[ResourceOwn]\nstride = 12\nfilename = own.buf\n[ResourceOutline]\nstride = 12\nfilename = outline.buf\n'
+        part = self.mod(ini, ['own.buf', 'outline.buf']).components[0]
+        self.assertEqual((part.ib['file'], part.streams[0].file, part.mixed_buffers), ('own.buf', 'own.buf', False))
+
+    def test_a_format_s_name_in_a_condition_is_its_number(self):
+        text, files = resources('A', 'B', 'C')
+        ini = component('if ps-t0->Format == DXGI_FORMAT_R10G10B10A2_UNORM\n    ps-t1 = ResourceA\nelse if ps-t0->Format == DXGI_FORMAT_BC7_UNORM\n    ps-t1 = ResourceB\n'
+                        'else if ps-t0->Format == DXGI_FORMAT_BC7_UNORM_SRGB\n    ps-t1 = ResourceC\nendif\ndrawindexed = 30, 0, 0')+text
+        mod = self.mod(ini, files)
+        self.assertEqual([efmi_mod.components(mod, slot_formats={'ps-t0': code})[0].segments[0].textures.get('ps-t1') for code in (98, 99, 83)],
+                         [(('Textures/b.dds', ()),), (('Textures/c.dds', ()),), None])
+
     def test_a_custom_shader_s_state_is_read_from_its_blend_and_depth_keys_and_its_pixel_shader(self):
         shaders = {'Veil': BLEND, 'Solid': 'blend = ADD ONE ZERO\ndepth_write_mask = ZERO\n', 'Deep': 'blend = ADD ONE ONE\n',
                    'Off': 'blend = disable\ndepth_write_mask = ZERO\n', 'Cut': 'ps = hlsl\\cut.hlsl\ncull = none\n',

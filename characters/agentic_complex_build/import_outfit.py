@@ -38,10 +38,6 @@ HINTS_FILE = 'efmi-slot-hints.json'
 HINTS_SCHEMA = 'endfield-efmi-slot-hints/v1'
 # The variables the mod's command lists are evaluated with: the game draws level 0.
 LOD0 = {'$lod_level': 0}
-# A filter's match_format (a DXGI name without DXGI_FORMAT_) -> rd_format_name.
-DXGI_NAMES = {'BC7_UNORM': 'BC7_UNORM_BLOCK', 'BC7_UNORM_SRGB': 'BC7_SRGB_BLOCK', 'BC5_UNORM': 'BC5_UNORM_BLOCK', 'BC6H_UF16': 'BC6H_UFLOAT_BLOCK',
-              'BC3_UNORM': 'BC3_UNORM_BLOCK', 'BC3_UNORM_SRGB': 'BC3_SRGB_BLOCK', 'R8G8B8A8_UNORM': 'R8G8B8A8_UNORM',
-              'R8G8B8A8_UNORM_SRGB': 'R8G8B8A8_SRGB'}
 LOD1_FILE = 'efmi-lod1-bones.json'
 PASS_FILE = 'efmi-pass-table.json'
 PROGRAM_ENTRY = re.compile(r'-e(\d+)-slot\d+\.spv$')
@@ -409,7 +405,7 @@ def texture_dhashes(source, mesh, read_blob, cache):
 def filtered(dhashes, key):
     """The resources nearest a `filter:<dHash>:<match_format>:<max distance>` slot, all ties."""
     _, dhash, fmt, most = key.split(':')
-    found = [(texture_dhash.distance(int(dhash, 16), h), n) for n, f, h in dhashes if not fmt or f == DXGI_NAMES.get(fmt)]
+    found = [(texture_dhash.distance(int(dhash, 16), h), n) for n, f, h in dhashes if not fmt or f == efmi_mod.DXGI_NAMES.get(fmt)]
     best = min((d for d, _ in found), default=None)
     return set() if best is None or best > int(most) else {n for d, n in found if d == best}
 
