@@ -17,7 +17,7 @@ interface WatchPorts {
   /** The last attention beat's front window. */
   front(): AttentionSample['front'];
   alive(pid: number): boolean;
-  reader: Pick<WindowReader, 'picture'>;
+  reader: Pick<WindowReader, 'picture' | 'refusal'>;
   images: Images;
   /** When the capture indicator was last read without a capture of ours lighting it, as `now`; null where it cannot be read. */
   indicatorRead(): number | null;
@@ -132,7 +132,7 @@ export class CompanionWatch {
       this.denied = denied;
       this.ports.changed();
     }
-    if ('why' in taken) return;
+    if ('why' in taken) return this.moments.clear();
     const image = this.ports.images.createFromBuffer(Buffer.from(taken.image, 'base64')), seq = this.seq++;
     this.moments.set(seq, momentOf(image));
     this.moments.delete(seq - KEPT);
@@ -140,18 +140,27 @@ export class CompanionWatch {
     if (!current() || next.status !== 200) return;
     const { on, read, now, moments } = next.body as unknown as { on: boolean; read: boolean; now: boolean; moments: number[] };
     if (!on) return this.load();
-    if (now) await this.ports.agentd('POST', '/watch/picture', { id, jpeg: wholeOf(image), now });
-    if (read && !this.reading) void this.read(id, image, current);
+    const allowed = () => this.allowed(window, current);
+    if (now && await allowed()) await this.ports.agentd('POST', '/watch/picture', { id, jpeg: wholeOf(image), now });
+    if (read && !this.reading) void this.read(id, image, allowed);
+    if (moments.length === 0 || !await allowed()) return;
     const asked = moments.flatMap((n) => this.moments.get(n) ?? []);
-    if (asked.length > 0 && current()) await this.ports.agentd('POST', '/watch/picture', { id, jpeg: together(this.ports.images, asked), now: false });
+    if (asked.length > 0) await this.ports.agentd('POST', '/watch/picture', { id, jpeg: together(this.ports.images, asked), now: false });
+  }
+
+  /** Whether what was taken of `window` may still be sent; the moments go when it may not, but not those of a newer watch. */
+  private async allowed(window: WatchWindow, current: () => boolean): Promise<boolean> {
+    if (await this.ports.reader.refusal(window, current) === null) return true;
+    if (current()) this.moments.clear();
+    return false;
   }
 
   /** Beside the look, not in it: the system's first reading can take many seconds. */
-  private async read(id: string, image: NativeImage, current: () => boolean): Promise<void> {
+  private async read(id: string, image: NativeImage, allowed: () => Promise<boolean>): Promise<void> {
     this.reading = true;
     const words = await this.ports.helper.request('ocr.recognize', { image: wordsOf(image) });
     this.reading = false;
-    if (words.ok && current()) await this.ports.agentd('POST', '/watch/words', { id, lines: words.result.lines.map((l) => l.text) });
+    if (words.ok && await allowed()) await this.ports.agentd('POST', '/watch/words', { id, lines: words.result.lines.map((l) => l.text) });
   }
 
   /** What the pages show. */
@@ -172,7 +181,11 @@ export class CompanionWatch {
       return this.ports.now() - this.closedSince >= CLOSED_MS ? 'gone' : 'away';
     }
     this.closedSince = null;
-    if (w === undefined || !this.pickable(w)) return 'away';
+    if (w === undefined) return 'away';
+    if (!this.pickable(w)) {
+      this.moments.clear();
+      return 'away';
+    }
     return front?.windowId === w.windowId ? 'front' : 'shown';
   }
 

@@ -62,7 +62,7 @@ It does not start again by itself, not even when that window is opened again.
 
 While she watches, the app takes a picture of that window once a second and, on this computer, reads the subtitles and tells whether the picture changed. Only when a scene has changed or new subtitles came does it put up to four reduced moments into one picture and send it with the new subtitles to the Model for Background Work, at most once every 20 seconds and at least every 45. Nothing is sent while the picture stands still. On a Mac it stops taking pictures for a few seconds each minute, so that the app can tell whether you are recording or sharing the screen. When you ask her something, one clear picture of the window at that moment and what she noted go to the chat model with your words.
 
-In the writing it reads, passwords, keys and the like are masked before it is sent; in the picture they are not. No picture is taken while the window is excluded, a password is being typed or the screen is locked.
+In the writing it reads, passwords, keys and the like are masked before it is sent; in the picture they are not. While the window is excluded, a password is being typed or the screen is locked, no picture is taken, and none taken before is sent.
 
 Pictures, subtitles and her notes stay in memory and are cleared at the end; what she said by herself while watching is then cleared from the record of her remarks too. Your chat with her is saved as usual.
 

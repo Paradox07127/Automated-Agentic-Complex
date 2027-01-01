@@ -27,6 +27,7 @@ const IMAGES = { createFromBuffer: (b: Buffer) => plain(1920, 1080, Buffer.alloc
 
 function setup() {
   const s = { windows: [FILM] as C12Window[] | null, front: { pid: 701, windowId: 1 }, dead: false, now: 0, rules: parseBlacklist({ app_names: ['Secret'], titles: ['bank'] }),
+    refusal: null as Awaited<ReturnType<WindowReader['refusal']>>, framed: () => {},
     timers: [] as (() => void)[], told: [] as string[], agentd: { watch: null, ended: null } as WatchState,
     shows: { why: 'paused' } as Awaited<ReturnType<WindowReader['picture']>>, next: { on: true, read: false, now: false, moments: [] as number[] }, indicatorRead: null as number | null, ocr: Promise.resolve(), readFrom: [] as unknown[], sent: [] as [string, Record<string, unknown>][] };
   const c = new CompanionWatch({
@@ -40,10 +41,11 @@ function setup() {
     front: () => ({ ...attentionSample().front!, ...s.front }),
     images: IMAGES,
     indicatorRead: () => s.indicatorRead,
-    reader: { picture: async () => s.shows },
+    reader: { picture: async () => s.shows, refusal: async () => s.refusal },
     agentd: async (method, path, body) => {
       if (path === '/watch/frame' || path === '/watch/words' || path === '/watch/picture') {
         s.sent.push([path, body!]);
+        if (path === '/watch/frame') s.framed();
         return { status: 200, body: path === '/watch/frame' ? { ...s.next } : {} };
       }
       if (method === 'POST') {
@@ -138,6 +140,73 @@ test('一起看 gives agentd a small gray picture a second, and the words, read 
   assert.deepEqual(s.sent.slice(3).map(([path, body]) => [path, body.lines ?? Buffer.from(body.jpeg as string, 'base64').toString()]),
     [['/watch/picture', '1280x720:10'], ['/watch/picture', '640x360:10'], ['/watch/words', ['a line']]]);
   assert.deepEqual(s.readFrom, [{ format: 'jpeg', width: 1920, height: 432, data: Buffer.from('1920x432:10').toString('base64') }]);
+});
+
+test('一起看 sends neither picture nor words of a window excluded since its picture was taken, nor later the moments from before', async () => {
+  const { s, start, second } = setup();
+  s.shows = { image: Buffer.from([10]).toString('base64') };
+  await start();
+  s.next = { on: true, read: true, now: true, moments: [0, 1] };
+  s.framed = () => { s.refusal = 'blacklisted'; };
+  await second();
+  assert.deepEqual(s.sent.map(([path]) => path), ['/watch/frame', '/watch/frame']);
+  s.framed = () => {};
+  s.refusal = null;
+  s.next = { on: true, read: true, now: false, moments: [] };
+  let read = () => {};
+  s.ocr = new Promise((resolve) => { read = resolve; });
+  await second();
+  s.refusal = 'secure_input';
+  read();
+  await settle();
+  assert.deepEqual(s.sent.slice(2).map(([path]) => path), ['/watch/frame'], 'excluded while the words were read');
+  s.refusal = null;
+  s.next = { on: true, read: false, now: false, moments: [0, 1, 2] };
+  await second();
+  assert.deepEqual(s.sent.slice(3).map(([path]) => path), ['/watch/frame'], 'no moment from before is left');
+});
+
+test('一起看 drops the moments of a window once it is excluded', async () => {
+  const { s, start, second } = setup();
+  s.shows = { image: Buffer.from([10]).toString('base64') };
+  await start();
+  s.windows = [{ ...FILM, title: 'my bank' }];
+  await second();
+  s.windows = [FILM];
+  s.next = { on: true, read: false, now: false, moments: [0] };
+  await second();
+  assert.deepEqual(s.sent.map(([path]) => path), ['/watch/frame', '/watch/frame']);
+});
+
+test('一起看 drops the moments from before a password was typed, also when no send was waiting', async () => {
+  const { s, start, second } = setup();
+  s.shows = { image: Buffer.from([10]).toString('base64') };
+  await start();
+  s.shows = { why: 'secure_input' };
+  await second();
+  s.shows = { image: Buffer.from([20]).toString('base64') };
+  s.next = { on: true, read: false, now: false, moments: [0] };
+  await second();
+  assert.deepEqual(s.sent.map(([path]) => path), ['/watch/frame', '/watch/frame']);
+});
+
+test('一起看 keeps the moments of a new watch when a reading left over from the last one ends', async () => {
+  const { s, start, second, tell } = setup();
+  s.shows = { image: Buffer.from([10]).toString('base64') };
+  s.next = { on: true, read: true, now: false, moments: [] };
+  let read = () => {};
+  s.ocr = new Promise((resolve) => { read = resolve; });
+  await start();
+  s.next = { on: true, read: false, now: false, moments: [] };
+  s.agentd = { watch: { id: 'w2', window: PICKED, paused: false, sees: null }, ended: null };
+  await tell();
+  s.refusal = 'paused';
+  read();
+  await settle();
+  s.refusal = null;
+  s.next = { on: true, read: false, now: false, moments: [1] };
+  await second();
+  assert.deepEqual(s.sent.map(([path, body]) => [path, body.id]), [['/watch/frame', 'w1'], ['/watch/frame', 'w2'], ['/watch/frame', 'w2'], ['/watch/picture', 'w2']]);
 });
 
 test('一起看 goes on taking pictures while the words of one are still being read, and reads one at a time', async () => {
