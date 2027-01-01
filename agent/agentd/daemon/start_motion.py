@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 
 from components.store import Store as ComponentStore
 from infra import paths, plugins
-from infra.platform import MODEL_MEMORY, port_program
+from infra.platform import CARD_MEMORY, port_program
 from infra.service_http import ServiceError
 from infra.urls import is_loopback
 from motion.installed import COMPONENT as MOTION, InstalledProvider, OLDEST as OLDEST_MOTION, Server as InstalledMotion
@@ -81,7 +81,7 @@ class HandedOff:
 def vram_handoff(server, args, client):
     """client, handed off for local motion generation where Breeze's speech model takes graphics memory (Windows)."""
     if not ((args.motion_app or args.motion_url and is_loopback(args.motion_url)) and args.breeze_server
-            and MODEL_MEMORY == "win_vram_gib"):
+            and CARD_MEMORY):
         return client
     devices = lambda: list_devices(args.breeze_server, args.state_dir)  # noqa: E731
     if args.motion_app:

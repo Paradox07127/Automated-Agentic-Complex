@@ -39,7 +39,8 @@ class SpeechGainTest(unittest.TestCase):
         server.voice_tuning = VoiceTuning(tmp.name)
         server.breeze_models = None
         url = f"http://127.0.0.1:{self.tts.server_port}"
-        server.bindings = SimpleNamespace(voice_provider="gsv_api", voice_url=url, voice=lambda cid: ("voice_a", "zh"), package=lambda cid: None)
+        server.bindings = SimpleNamespace(voice_provider="gsv_api", voice_url=url,
+                                          effective=lambda cid: {"voice": {"voice_id": "voice_a", "language": "zh"}})
         server.tts_credentials = {"tts_api": SimpleNamespace(get=lambda: "tts-token")}
 
     def start(self):

@@ -100,7 +100,7 @@ class HandedOffTest(unittest.TestCase):
 
     def test_the_service_the_app_installed_shares_the_card_as_one_at_an_address_of_this_computer_does(self):
         args = dict(breeze_server="breeze-server", state_dir="state")
-        with patch.object(start_motion, "MODEL_MEMORY", "win_vram_gib"):
+        with patch.object(start_motion, "CARD_MEMORY", True):
             for app, url, shares in ((True, None, True), (False, "http://127.0.0.1:9", True), (False, "https://far.example", False)):
                 client = start_motion.vram_handoff(None, SimpleNamespace(motion_app=app, motion_url=url, **args), "client")
                 self.assertEqual(isinstance(client, HandedOff), shares, (app, url))

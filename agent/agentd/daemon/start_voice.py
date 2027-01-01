@@ -25,8 +25,8 @@ def use_voice(server, args, cid):
     def spoken_with():
         cid = server.character
         # a package that cannot be read now is refused by the engine, which reads it too
-        voice = server.bindings.voice(cid) if server.characters.available(cid) else None
-        return (None, None, None) if voice is None else (*voice, server.bindings.package(cid))
+        voice = server.bindings.effective(cid)["voice"] if server.characters.available(cid) else None
+        return (None, None, None) if voice is None else (voice["voice_id"], voice["language"], voice.get("package"))
 
     def build():
         if cid is None:

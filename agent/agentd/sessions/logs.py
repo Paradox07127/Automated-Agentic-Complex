@@ -89,9 +89,9 @@ class SessionLogs:
             self._previous.clear()
 
     def start(self, on_title, on_stop):
+        if self.running:
+            return  # without the lock, which a poll holds while it reads the logs
         with self._lock:
-            if self._tailers:
-                return
             if self._thread is None:
                 self._thread = self._spawn(self._run)
             self._on_title, self._on_stop = on_title, on_stop
