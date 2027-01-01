@@ -809,6 +809,20 @@ class ModSettingsTests(unittest.TestCase):
         plan = self.plan(self.mod(ini, {'ib.buf': bytes(12), 'a.buf': bytes(36), 'b.buf': bytes(36)}))
         self.assertEqual([(cid, sid, [c.streams[0].file for c in found.values()]) for cid, (sid, found) in plan.moved.items()], [(0, 'shape', ['b.buf'])])
         self.assertEqual((plan.controlled, plan.warnings), ({(0, (0, 3)): {'shape': [0]}}, []))
+    def test_a_texture_switched_by_its_hash_is_a_switch_whichever_branch_is_the_default(self):
+        for first, then, otherwise in (('0', 'A', 'B'), ('1', 'B', 'A')):
+            ini = ('[Constants]\nglobal persist $a = 0\n'+key('A', '$a')+f'\n[TextureOverrideT]\nhash = 0a0a0a0a\nif $a == {first}\n    this = Resource{then}\nelse\n    this = Resource{otherwise}\nendif\n'
+                   +COMPONENT+'\n[CommandList_Draw0]\ndrawindexed = 3, 0, 0\n\n[ResourceA]\nfilename = a.dds\n\n[ResourceB]\nfilename = b.dds\n')
+            plan = self.plan(self.mod(ini, {'a.dds': b'', 'b.dds': b''}))
+            self.assertEqual((plan.this, plan.used(), plan.warnings), ({'a.dds': [('a', 1, 'b.dds')]}, ['a'], []), first)
+
+    def test_a_flag_set_under_one_switch_and_read_with_another_draws_under_both_and_one_set_anew_reads_none(self):
+        ini = ('[Constants]\nglobal persist $a = 0\nglobal persist $b = 0\nglobal $y = 0\n'+key('A', '$a')+key('B', '$b')+COMPONENT+
+               '\n[CommandList_Draw0]\ndrawindexed = 3, 0, 0\n$y = 0\nif $a == 1\n    $y = 2\nendif\n%sif $y == 2 && $b == 1\n    drawindexed = 3, 3, 0\nendif\n')
+        mod = self.mod(ini % ''); switches = mod_settings.Switches(mod); plan = self.plan(mod, switches)
+        self.assertEqual({k: e[0] for k, e in plan.extras.items()}, {(0, (3, 3)): {'a': [1], 'b': [1]}})
+        switches = mod_settings.Switches(self.mod(ini % '$y = 2\n'))
+        self.assertEqual(switches.couples(mod_settings.Plan(switches.settings)), [])
 
     def test_a_value_the_mod_does_not_name_has_no_name_and_the_one_that_hides_the_part_says_so(self):
         switch = lambda key, n: SimpleNamespace(id=key, name=key, icon=None, picture=None, origin='key', states=[{key: v} for v in range(n)])

@@ -311,7 +311,7 @@ def this_files(mod, values):
         lines = [e for e in o.lines if e.key == 'this' and efmi_mod.resource_name(e.value) in resources]
         if not lines or not o.keys.get('this'):continue
         live = [e for e in lines if efmi_mod.active(e, values)]
-        out[o.section] = (resources.get(efmi_mod.resource_name(o.keys['this'])), resources[efmi_mod.resource_name(live[-1].value)] if live else None)
+        out[o.section] = resources[efmi_mod.resource_name(live[-1].value)] if live else None
     return out
 
 
@@ -388,6 +388,22 @@ class Switches:
                     # A count (`$n = $n + 1`) depends on the tests around each line that set it.
                     local[e.key] = reads(mine) | (under[e.key] if e.key in mine else set())
                     if len(local[e.key]) > 1:found.append(local[e.key])
+        for o in self.mod.overrides:
+            # Flag -> (conditions, switches they read) of each line that set it to a number.
+            flags = {}
+            def read_by(e):
+                out = set()
+                for v in {v for t in tests_of(e) for v in efmi_mod.VARIABLE.findall(t.lower())}:
+                    if v in owner:out.add(owner[v]); continue
+                    if v not in flags:out |= derived.get(v, set()); continue
+                    for conditions, tests in reversed(flags[v]):
+                        out |= tests
+                        # What was set before a line that runs whenever this one does is not read here.
+                        if conditions <= set(e.conditions):break
+                return out
+            for e in o.lines:
+                if e.key.startswith('drawindexed') and len(tests := read_by(e)) > 1:found.append(tests)
+                elif e.key.startswith('$') and e.key not in self.own and not efmi_mod.VARIABLE.search(e.value):flags.setdefault(e.key, []).append((set(e.conditions), read_by(e)))
         out = []
         for d in found:
             joined = set(d)
@@ -499,8 +515,8 @@ class Switches:
                     continue
                 if not parts and len(fs) > 1:continue
                 slots.setdefault(key, []).append((sid, v, fs, parts))
-            for section, (first, f) in this_files(mod, dict(mod.defaults, **values)).items():
-                if f != overrides[section][1]:this.setdefault(section, []).append((sid, v, f))
+            for section, f in this_files(mod, dict(mod.defaults, **values)).items():
+                if f != overrides[section]:this.setdefault(section, []).append((sid, v, f))
         groups = list(dict.fromkeys(group.values()))
         for k in sorted(set(start) | set(seen)):
             # A switch left out of the condition it shares with others counts there as at its default.
@@ -539,8 +555,8 @@ class Switches:
                     for d, f in sorted(pairs, key=str):plan.partial.setdefault(key, []).append((sid, v, d, f, sorted(k for k, p in parts.items() if p == (d, f))))
                 else:plan.warn('variant_unplaced:'+', '.join(sorted(changed if not fs - before else {f or 'template' for f in fs - before})))
         for section, changes in this.items():
-            first, now = overrides[section]
-            if first is None or now != first:plan.warn('condition_unsupported:'+section); continue
+            first = overrides[section]
+            if first is None:plan.warn('condition_unsupported:'+section); continue
             for sid, v, f in changes:
                 if f is None:plan.warn('condition_unsupported:'+section)
                 # The sections of one texture's hashes (full, mid, low) switch it alike.
