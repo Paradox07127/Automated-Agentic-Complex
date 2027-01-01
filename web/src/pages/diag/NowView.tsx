@@ -20,6 +20,7 @@ import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
 import { toast } from '../../shell/toast';
 import { navigate as go, useParam } from '../../shell/nav';
 import { useNow } from '../../shell/clock';
+import { useHotkeyLabels } from '../../shell/hotkeys';
 import { usePlugins } from '../../shell/plugins';
 import { useOffDesktop } from '../../features/character/useHostCharacter';
 import { useOverview } from '../../data/overview';
@@ -86,6 +87,8 @@ export function NowView({ tab, tabs, count, dev }: NowViewProps) {
   const samples = useRenderStats(renderAvailable && overview && !paused, overviewReads);
   const runtime = useRuntimeSnapshot();
   const away = useOffDesktop();
+  const hotkeys = useHotkeyLabels();
+  const tabKeys = [hotkeys.hk_tab_previous, hotkeys.hk_tab_next].filter((k) => k !== undefined);
   const act = useDiagActions(now);
 
   const turnsRead = useRef<{ at: number; timer?: ReturnType<typeof setTimeout> }>({ at: -TURNS_READ_MS });
@@ -266,7 +269,7 @@ export function NowView({ tab, tabs, count, dev }: NowViewProps) {
               variant="bar"
               held
               items={[
-                { keys: ['Q', 'E'], label: t('now.keys.switchTab') },
+                ...(tabKeys.length > 0 ? [{ keys: tabKeys, label: t('now.keys.switchTab') }] : []),
                 { keys: ['1', String(count)], label: t('now.keys.jumpTab'), more: true },
                 ...(dev ? [{ keys: ['Space'], label: t('common:actions.pause'), more: true }] : []),
                 { keys: ['esc'], label: t('common:nav.home') },

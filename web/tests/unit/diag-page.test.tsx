@@ -242,6 +242,18 @@ describe('diag restart', () => {
   });
 });
 
+it.each([['z', 'x', 'ZX'], ['', 'x', 'X'], ['', '', null]])('the key legend names the keys the user set for the tabs (%s, %s)', async (previous, next, shown) => {
+  const fake = window.agenticComplex!;
+  const read = async () => {
+    const now = await fake.settings.read();
+    return { ...now, saved: { ...now.saved, hk_tab_previous: previous, hk_tab_next: next } };
+  };
+  window.agenticComplex = { ...fake, settings: { ...fake.settings, read } };
+  mount('tab=overview');
+  await screen.findByText('跳转页签');
+  await waitFor(() => expect(screen.queryByText('切换页签')?.textContent?.replace('切换页签', '') ?? null).toBe(shown));
+});
+
 it('names every kind of model use, background tasks too', async () => {
   setDevMode(true);
   mount('tab=usage');
