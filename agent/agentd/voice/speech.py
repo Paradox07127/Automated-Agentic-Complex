@@ -975,7 +975,7 @@ class SpeechRelay:
                 continue
             if chunks is None:
                 return
-            cuts = pacing.Cuts([sum(sizes)], chunks[0].sample_rate, pace)
+            cuts = pacing.Cuts([sum(sizes)], [0], chunks[0].sample_rate, pace)
             cuts.feed(b"".join(chunk.pcm for chunk in chunks))
             off = abs(math.log(max(0.01, cuts.heard_pace()) / pace)) if pace_key in self._paces else 0.0
             if best is None or off < best[0]:
@@ -1072,16 +1072,17 @@ class SpeechRelay:
                     raise ValueError("not audio at one rate")
                 if cuts is None:
                     rate = item.sample_rate
-                    cuts = pacing.Cuts([pacing.sounding(r.text) for r in requests], rate, pace)
+                    cuts = pacing.Cuts([pacing.sounding(r.text) for r in requests],
+                                       [pacing.inner_marks(r.text) for r in requests], rate, pace)
                     came = self.clock()
                     begun = max(came, before or 0)
                 now, last = self.clock(), came
                 came = now
                 late.came(now, item, begun)
                 left = begun + sum(c.sent_samples for c in group) / SAMPLE_RATE - now
-                # The engine's audio comes in ever longer pieces, so the next takes longer to come than this one did.
+                # The engine's pieces grow, and on a busy machine the next may take twice as long as this one did.
                 # Audio made ahead is all there: where to cut it is decided at its end.
-                going = deliver(cuts.feed(item.pcm, 0.0 if made else pacing.SPARE_S + 1.2 * (now - last) - left))
+                going = deliver(cuts.feed(item.pcm, 0.0 if made else pacing.SPARE_S + 2.2 * (now - last) - left))
                 if not going:
                     break
             if going and cuts is not None and not made:

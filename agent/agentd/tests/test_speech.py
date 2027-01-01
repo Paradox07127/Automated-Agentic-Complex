@@ -614,27 +614,47 @@ class BreezePacingTest(unittest.TestCase):
             whole = sum(abs(sample) > 1000 for sample in array("h", b"".join(tone(on) for on, _ in clause))) / RATE
             self.assertAlmostEqual(loud, whole, delta=0.05)
 
+    def test_a_slow_engine_s_clause_does_not_end_in_the_pause_at_the_comma_inside_it(self):
+        texts = ["上次你说想学做饭，学得怎么样了？", "要是忘了步骤，就随时问我。"]
+        cuts = Cuts([pacing.sounding(t) for t in texts], [pacing.inner_marks(t) for t in texts], RATE, 0.8)
+        pause = bytes(2 * round(0.5 * RATE))
+        out = cuts.feed(tone(1.6) + pause + tone(0.2), need=2.2)
+        out += cuts.feed(tone(1.1) + pause + tone(1.0) + pause + tone(1.0)) + cuts.end()
+        said = sum(len(pcm) for index, pcm in out if index == 0) / 2 / RATE
+        self.assertAlmostEqual(said, 1.6 + 0.5 + 1.3, delta=0.07)
+
+    def test_audio_needed_now_settles_no_boundary_beyond_it(self):
+        texts = ["如果还是不行，把日志发给我看看。", "别着急，我们一步一步来。"]
+        cuts = Cuts([pacing.sounding(t) for t in texts], [pacing.inner_marks(t) for t in texts], RATE, 0.8)
+        pause = lambda seconds: bytes(2 * round(seconds * RATE))  # noqa: E731
+        first = tone(0.8) + pause(0.4) + tone(0.8)
+        out = cuts.feed(first + pause(0.8) + tone(0.5) + pause(0.7) + tone(0.8), need=1.8)
+        self.assertGreaterEqual(sum(len(pcm) for _, pcm in out), 2 * round(1.8 * RATE))
+        out += cuts.feed(tone(0.3)) + cuts.end()
+        said = sum(len(pcm) for index, pcm in out if index == 0)
+        self.assertAlmostEqual(said / 2 / RATE, len(first) / 2 / RATE, delta=0.07)
+
     def test_a_clause_whose_audio_went_to_the_one_before_it_is_a_moment_of_silence_not_a_failure(self):
         gap = bytes(2 * round(0.5 * RATE))
-        cuts = Cuts([3.0, 1.0, 3.0], RATE, 4.0)  # she speaks far faster than she was heard to
+        cuts = Cuts([3.0, 1.0, 3.0], [0, 0, 0], RATE, 4.0)  # she speaks far faster than she was heard to
         out = cuts.feed(tone(3.0) + gap + tone(1.0) + gap + tone(0.3), need=9.0)
         self.assertEqual({index for index, _ in out}, {0})
         out += cuts.feed(tone(2.7)) + cuts.end()
         self.assertEqual({index for index, pcm in out if pcm}, {0, 1, 2})
 
     def test_the_last_clause_is_a_moment_of_silence_when_the_audio_ended_in_the_pause_before_it(self):
-        cuts = Cuts([1.0, 1.0], RATE, 0.8)
+        cuts = Cuts([1.0, 1.0], [0, 0], RATE, 0.8)
         out = cuts.feed(tone(1.0) + bytes(2 * round(0.5 * RATE)), need=9.0)
         self.assertEqual({index for index, _ in out + cuts.end()}, {0, 1})
 
     def test_silence_in_the_last_clause_is_not_heard_as_speech_however_its_audio_is_split(self):
-        cuts, audio = Cuts([1.0], RATE, 0.8), tone(1.0) + bytes(2 * round(0.6 * RATE))
+        cuts, audio = Cuts([1.0], [0], RATE, 0.8), tone(1.0) + bytes(2 * round(0.6 * RATE))
         out = [piece for at in range(0, len(audio), 3334) for piece in cuts.feed(audio[at:at + 3334])] + cuts.end()
         self.assertEqual(b"".join(pcm for _, pcm in out), audio)
         self.assertAlmostEqual(cuts.heard_pace(), 1.0, delta=0.02)
 
     def test_an_engine_that_is_slower_than_her_speech_is_never_waited_for_with_audio_at_hand(self):
-        cuts = Cuts([4.0, 1.4, 0.6], RATE, 0.8)
+        cuts = Cuts([4.0, 1.4, 0.6], [1, 0, 0], RATE, 0.8)
         group = tone(1.35) + bytes(2 * round(0.5 * RATE)) + tone(1.5)  # a comma, and the first clause's end not yet
         given = b""
         for at in range(0, len(group), 3334):  # no whole number of 10 ms
@@ -659,7 +679,7 @@ class BreezePacingTest(unittest.TestCase):
         self.assertGreater(events[1][1], 2)
 
     def test_a_pause_the_engine_makes_too_long_is_shortened_and_no_word_is_lost(self):
-        cuts, audio = Cuts([1.0], RATE, 0.8), tone(1.0) + bytes(2 * round(1.6 * RATE)) + tone(0.5)
+        cuts, audio = Cuts([1.0], [0], RATE, 0.8), tone(1.0) + bytes(2 * round(1.6 * RATE)) + tone(0.5)
         out = [piece for at in range(0, len(audio), 3334) for piece in cuts.feed(audio[at:at + 3334])] + cuts.end()
         said = b"".join(pcm for _, pcm in out)
         self.assertAlmostEqual(len(said) / 2 / RATE, 1.0 + 0.8 + 0.5, delta=0.03)
@@ -706,6 +726,15 @@ class BreezePacingTest(unittest.TestCase):
         for at, seconds in pieces:
             silent, end = silent + max(0.0, at - end), max(end, at) + seconds
         return silent
+
+    def test_a_piece_that_takes_the_engine_twice_as_long_is_no_gap_while_audio_is_at_hand(self):
+        texts = ["嗯，我回来了。"] + [f"第{n}件事我已经替你办好了，你什么时候有空再看就行。" for n in "一二三四"]
+        for late in range(8, 20):
+            with self.subTest(late=late):
+                pieces = iter(range(1, 99))
+                relay, _, _, given = self.slow_relay(texts, "quick", lambda: 1.0 if next(pieces) == late else 0.5)
+                ids = self.say(relay, texts)
+                self.assertLess(self.ran_dry([piece for sid in ids for piece in given[sid]]), 0.05)
 
     def test_a_whole_reply_begins_once_all_its_audio_is_made_and_never_stops_midway(self):
         texts = ["嗯，我现在就回来了，", "刚才那个问题，我看了一下。", "真是的！"] + [f"还要再从头到尾仔细地查第{n}遍吗？" for n in "一二三四五六七八"]

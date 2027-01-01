@@ -3,6 +3,7 @@ intonation across them, and Cuts gives each clause its share of that audio back.
 from array import array
 from bisect import bisect_right
 import math
+import re
 
 PACE_S = 3.0  # seconds of audio still to play below which the next group is requested
 GROUP_S = 20.0  # estimated seconds of speech a group stays under (one clause alone may exceed it)
@@ -16,6 +17,9 @@ FRAME_S = 0.01
 QUIET = 328  # frame RMS below -40 dBFS of full scale counts as silence
 GAP_FRAMES = 4  # a silent run this long is a pause a clause may end in
 LONGEST_FRAMES = 80  # Breeze stops for up to 1.6 s after a sentence: what a silent run has beyond this is left out
+MARK_FRAMES = 12  # a silent run this long may be the pause at a mark; the stop before a consonant is shorter
+UNPAUSED = 0.4  # how much less likely a clause's end is for each mark inside the clause that had no pause yet
+INNER_MARK = re.compile(r"(?:[，、；：。！？…—\n]|[,;:.!?](?=\s))\W*(?=\w)")
 EARLIEST = 0.5  # no clause sounds shorter than this times its estimate
 PACE = 0.8  # seconds a voice sounds for a second of sounding(), until it was heard
 OFF_PACE = 1.4  # times longer or shorter than at her usual pace from which a request likely lost words or ran on
@@ -35,14 +39,20 @@ def sounding(text):
     return max(0.07, sum(0.07 if char.isascii() and char.isalpha() else 0.2 for char in text if char.isalnum()))
 
 
-class Cuts:
-    """Splits one request's PCM (s16le mono) among its clauses, whose sounding() lengths are sizes. The engine pauses at
-    commas as long as at sentence ends, so the boundaries are the pauses that together suit every clause best, which
-    is known once the request's audio is over; until then only audio certain to be the current clause's is given out."""
+def inner_marks(text):
+    """How many marks inside text she is likely to pause at; the one that ends it is not counted."""
+    return len(INNER_MARK.findall(text))
 
-    def __init__(self, sizes, rate, pace):
+
+class Cuts:
+    """Splits one request's PCM (s16le mono) among its clauses, sizes being the sounding() and marks the inner_marks() of
+    each. The engine pauses at commas as long as at sentence ends, so the boundaries are the pauses that together suit
+    every clause best, which is known once the request's audio is over; until then only audio certain to be the current
+    clause's is given out."""
+
+    def __init__(self, sizes, marks, rate, pace):
         """pace: seconds the voice sounds for a second of sizes, until the request's own is known."""
-        self.sizes, self.frame, self.pace = sizes, max(1, round(rate * FRAME_S)), pace / FRAME_S
+        self.sizes, self.marks, self.frame, self.pace = sizes, marks, max(1, round(rate * FRAME_S)), pace / FRAME_S
         self.held = array("h")  # samples from `given` on, not yet given out
         self.given = 0
         self.index = 0  # the clause now receiving audio
@@ -75,11 +85,11 @@ class Cuts:
             # A voice further from its usual pace is less likely, but may suit what was heard better.
             pause = max((self._boundary(self.pace * drift, False, 2 * abs(math.log(drift)))
                          for drift in (0.7, 0.8, 0.9, 1.0, 1.1, 1.25, 1.4)), key=lambda way: way[0])[1]
-            if pause is None:
-                self._give(out, len(self.sounded) - 1)
+            until = len(self.sounded) - 1 if pause is None else pause[1]
+            if until * self.frame > self.given:  # no more than is needed: what comes may place the boundary better
+                self._give(out, min(until, math.ceil(due / self.frame)))
+            elif pause is None:
                 break
-            if pause[1] * self.frame > self.given:
-                self._give(out, pause[1])  # silence, so right whichever pause it ends in
             else:
                 self._next(out, pause)
         if self.index == len(self.sizes) - 1:
@@ -106,10 +116,16 @@ class Cuts:
         """(how well the audio suits the clauses, less against; the pause the current one ends in, None when it goes on to
         the end of the audio). pace: frames a second of sizes sounds; over: the audio is all there."""
         pauses = [p for p in self.pauses if p[1] - p[0] >= GAP_FRAMES and self.sounded[p[0]] > self.sounded[self.start]]
-        sizes, whole = self.sizes[self.index:], self.sounded[-1]
+        sizes, marks, whole = self.sizes[self.index:], self.marks[self.index:], self.sounded[-1]
+        heard = [0]  # pauses long enough for a mark before each of pauses
+        for begin, end in pauses:
+            heard.append(heard[-1] + (end - begin >= MARK_FRAMES))
 
         def off(size, begin, end):  # how far a clause of size is from sounding from frame count begin to end
             return math.log(max(1, end - begin) / (size * pace))
+
+        def unpaused(clause, at, n):  # marks of a clause between pauses at and n that no pause between them suits
+            return UNPAUSED * max(0, marks[clause] - heard[n] + heard[0 if at is None else at + 1])
 
         ways = {None: (0.0, None)}  # the last pause used -> (score, the first one used) of the best way there
         best = (-math.inf, None)
@@ -120,11 +136,12 @@ class Cuts:
                 if not over:
                     best = max(best, (score - max(0.0, off(size, begin, whole)), first), key=lambda way: way[0])
                 elif clause == len(sizes) - 1:
-                    best = max(best, (score - abs(off(size, begin, whole)), first), key=lambda way: way[0])
+                    fit = score - abs(off(size, begin, whole)) - unpaused(clause, at, len(pauses))
+                    best = max(best, (fit, first), key=lambda way: way[0])
                 for n in range(0 if at is None else at + 1, len(pauses)):
                     length = pauses[n][1] - pauses[n][0]
                     gone = off(size, begin, self.sounded[pauses[n][0]])
-                    way = score - abs(gone) * (1 if over else 2) + 0.5 * math.log(length / 12)
+                    way = score - abs(gone) * (1 if over else 2) + 0.5 * math.log(length / 12) - unpaused(clause, at, n)
                     if n not in following or way > following[n][0]:
                         following[n] = way, n if first is None else first
             ways = following
