@@ -1037,13 +1037,27 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (found === undefined) return { ok: false, reason: 'unknown_character', detail: id };
       const picked = await picker.saveAs({ title: i18n.t('appMain:character.exportPack'), name: `${id}-${found.version}.acchar`, extensions: ['acchar'] });
       if (picked === null) return CANCELLED;
-      const named = /\.acchar$/i.test(picked), taken = (path: string) => stat(path).then(() => true, () => false);
+      const named = /\.acchar$/i.test(picked);
       let file = named ? picked : `${picked}.acchar`;
-      // Windows's panel keeps another suffix the user typed and asked about that name only: a file that has the whole one stays.
-      for (let n = 2; !named && await taken(file); n++) file = `${picked} ${n}.acchar`;
       // An install over her package while the export reads it would delete files under it.
       return answered(ctx.switcher.hold(async () => {
-        await saveAt(file, (temp) => run(ctx, 'character_tool', ['export', id, '--library', dirname(catalog), '--output', temp, ...without as string[]], undefined, quitting.signal));
+        // Windows's panel keeps another suffix the user typed and asked about that name only: a file that has the whole one stays,
+        // and an empty file holds the free name while the package is made.
+        for (let n = 2; !named; n++) {
+          try {
+            await writeFile(file, '', { flag: 'wx' });
+            break;
+          } catch (e) {
+            if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw new MotionFailureError(motionFailure(e));
+            file = `${picked} ${n}.acchar`;
+          }
+        }
+        try {
+          await saveAt(file, (temp) => run(ctx, 'character_tool', ['export', id, '--library', dirname(catalog), '--output', temp, ...without as string[]], undefined, quitting.signal));
+        } catch (e) {
+          if (!named) await rm(file, { force: true }).catch(() => {}); // why the export failed says more
+          throw e;
+        }
         return { ok: true as const, file };
       }));
     },

@@ -969,10 +969,20 @@ over('an export whose name the panel left without .acchar replaces no file the u
   catalog(f, ['si']);
   const picked = join(f.dir, 'backup.zip');
   writeFileSync(`${picked}.acchar`, 'another');
-  f.tool = (_script, args) => (writeFileSync(arg(args, '--output'), 'new'), done({}));
-  f.picks = [picked];
+  let exported = refused('missing_or_escaping_file: character.json\n');
+  f.tool = (_script, args) => {
+    assert.throws(() => writeFileSync(`${picked} 2.acchar`, 'another', { flag: 'wx' }), { code: 'EEXIST' }, 'no other program gets the name meanwhile');
+    writeFileSync(arg(args, '--output'), 'new');
+    return exported;
+  };
+  f.picks = [picked, picked];
+  assert.equal((await f.call('character.exportPackage', 'si', []) as Installed).ok, false);
+  assert.equal(existsSync(`${picked} 2.acchar`), false);
+  exported = done({});
   assert.deepEqual(await f.call('character.exportPackage', 'si', []), { ok: true, file: `${picked} 2.acchar` });
   assert.deepEqual([readFileSync(`${picked}.acchar`, 'utf8'), readFileSync(`${picked} 2.acchar`, 'utf8')], ['another', 'new']);
+  f.picks = [join(f.dir, 'removed', 'backup.zip')];
+  assert.match((await f.call('character.exportPackage', 'si', []) as { detail: string }).detail, /ENOENT/, 'the page can say why');
 });
 
 over('an export leaves out what the user unticked and nothing a page makes up', async (f) => {
