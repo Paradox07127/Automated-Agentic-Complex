@@ -419,7 +419,7 @@ class RunStore:
         """purposes empty: all."""
         where = f"WHERE purpose IN ({','.join('?' * len(purposes))}) " if purposes else ""
         with self.lock:
-            rows = self.db.execute(f"SELECT * FROM character_runs {where}ORDER BY started_at DESC LIMIT ?",
+            rows = self.db.execute(f"SELECT * FROM character_runs {where}ORDER BY started_at DESC,rowid DESC LIMIT ?",
                                    (*purposes, limit)).fetchall()
         return [_run(row) for row in rows]
 
