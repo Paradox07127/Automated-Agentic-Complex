@@ -9,7 +9,7 @@ from character_agent.services.approvals import Call, arguments_text
 from character_agent.services.work_list import session_changed
 from infra import plugins
 from sessions.danger import reads, secret
-from sessions.events import approval_targets, command_text
+from sessions.events import approval_targets, call_text, card_text, command_text
 from tool_gateway.policy import UNTIL_ANSWERED
 
 DENY_MESSAGE = "Denied on the desktop character approval card."
@@ -86,7 +86,8 @@ class HooksMixin:
         if own and "agentd_origin" in body:
             # The user's own approval hook fired beside the session's http hook, which brings the same request.
             return self.json(200, {})
-        raw = body.get("tool_input")
+        raw, mask = body.get("tool_input"), self.server.egress.without_keys if self.server.egress is not None else str
+        text = call_text(raw, event.tool_name) if "tool_input" in body else None
         grant = session_grant(event.tool_name, raw, [*broker.edit_folders(event.source, event.session_id), *filter(None, [event.cwd])]) \
             if isinstance(raw, dict) else None
         if self.server.closing:
@@ -102,14 +103,13 @@ class HooksMixin:
             if registry.superseded(event):
                 return self.json(200, {})
             request = broker.open(event.source, event.session_id, event.tool_name, event.agent_id,
-                                  tool_fp=event.tool_fp, tool_summary=event.tool_summary,
-                                  summary_truncated=event.summary_truncated, summary_length=event.summary_length,
+                                  tool_fp=event.tool_fp, **({} if text is None else card_text(text, mask)),
                                   content_preview=event.content_preview,
                                   content_preview_truncated=event.content_preview_truncated,
                                   content_preview_length=event.content_preview_length,
                                   display=own.session_id if own else None,
-                                  session_scope=grant and grant[1],
-                                  targets=approval_targets(event.tool_name, raw), cwd=event.cwd,
+                                  session_scope=grant and {**grant[1], "detail": mask(grant[1]["detail"])},
+                                  targets=approval_targets(event.tool_name, raw) or [text], cwd=event.cwd,
                                   window=UNTIL_ANSWERED if own else None)
             event.request_id = request.request_id
             registry.ingest(event)

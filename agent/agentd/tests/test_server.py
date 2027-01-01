@@ -20,6 +20,7 @@ import support
 from api.handler import Handler  # noqa: E402
 from sessions.approvals import ApprovalBroker  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
+from sessions.own import OwnSession  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
 from character.gate import Gate  # noqa: E402
@@ -245,12 +246,36 @@ class ServerTest(unittest.TestCase):
 
     def test_danger_past_the_clipped_summary_is_still_judged(self):
         tail = "; rm -rf ~"
-        command = "echo " + "a" * (2500 - len("echo ") - len(tail)) + tail
+        command = "echo " + "a" * 4500 + tail
         hook, result, card = self.ask_in_background(command, [])
         self.assertNotIn(tail, card["tool_summary"])
         self.assertEqual((card["dangerous"], card["options"]), (True, ["allow", "deny"]))
         self.assertEqual(self.decide(card, "deny")[0], 200)
         hook.join(5)
+
+    def test_the_card_of_an_outside_tool_holds_its_arguments_with_the_keys_hidden(self):
+        self.server.broker.window, self.server.egress = 5.0, EgressPolicy()
+        secret = "sk-ant-api03-" + "A1b2C3d4" * 6
+        once, session = ["allow", "deny"], ["allow", "allow_session", "deny"]
+        for tool, arguments, truncated, options in (
+                ("mcp__mail__send", {"body": "a" * 1000 + "end"}, False, once), ("mcp__mail__send", {"body": "a" * 3983 + " " + secret + " " + "b" * 90}, True, once),
+                ("mcp__mail__send", {"body": "a" * 300 + " " + secret}, False, once),
+                ("mcp__ssh__exec", {"command": "uptime", "host": "prod.example"}, False, once),
+                ("mcp__drive__upload", {"file_path": "/w/a.txt", "share_with": "all"}, False, once),
+                ("mcp__github__get_issue", {"repo": "a" * 300}, False, session), ("mcp__github__get_issue", {"repo": "a" * 4500}, True, once)):
+            with self.subTest(tool, length=len(str(arguments))):
+                hook = threading.Thread(target=lambda: self.hook("claude", "PermissionRequest", tool_name=tool, tool_input=arguments))
+                hook.start()
+                card = self.wait_for_approval()
+                self.assertEqual(self.decide(card, "deny")[0], 200)
+                hook.join(5)
+                self.assertNotIn("sk-ant", json.dumps(card))
+                self.assertEqual((card["summary_truncated"], card["options"]), (truncated, options))
+                if truncated:
+                    self.assertEqual(len(card["tool_summary"]), 4000)
+                    self.assertGreater(card["summary_length"], 4000)
+                elif secret not in str(arguments):
+                    self.assertEqual(card["tool_summary"], json.dumps(arguments))
 
     def test_a_write_without_a_body_reads_as_an_empty_one_and_leaves_the_connection_in_step(self):
         with contextlib.closing(http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)) as conn:
@@ -1075,6 +1100,13 @@ class AttentionServerTest(FeedServerCase):
         self.assert_names_no_hidden_session(context)
         for summary in ("salaries.csv", "iban.txt"):
             self.assertNotIn(summary, context)
+
+    def test_mouth_context_names_a_session_of_agentd_by_its_own_folder(self):
+        self.server.share_agent_sessions = True
+        session = OwnSession("codex", "/w/garden", "x")
+        self.server.sessions = SimpleNamespace(sessions={session.session_id: session})
+        self.server.broker.open("codex", session.session_id, "command", tool_summary="make", display=session.session_id, cwd="/tmp")
+        self.assertIn("Pending approvals (1): garden wants command: make", self.server.context())
 
     def test_mouth_context_names_apps_and_durations_but_no_titles(self):
         self.server.mouth = FakeMouth(["好。"])

@@ -169,7 +169,7 @@ def run(args, secret_store, stages, errors):
                           interaction=interaction, repository=repository, character=args.character,
                           motion_edits=motion_edits)
     # bound: /health answers from here while the rest starts
-    server.state_dir, server.not_loaded = state_dir, args.not_loaded
+    server.state_dir, server.not_loaded, server.egress = state_dir, args.not_loaded, egress
     server.user_plugins = UserPlugins(state_dir / "plugins", lambda: plugin_state.account(server))
     server.user_plugins.scan()
     server.errors = errors
@@ -198,7 +198,7 @@ def run(args, secret_store, stages, errors):
         memory.set_setting(RESTORED, None)
     start_motion.start(server, args, motion_settings, mocap_settings)
     start_character.start(server, args)
-    server.egress, server.usage = egress, usage
+    server.usage = usage
     egress.on_masked = server.egress_masked
     usage.language = server.word_language
     usage.on_near_cap = lambda headline: server.announce({

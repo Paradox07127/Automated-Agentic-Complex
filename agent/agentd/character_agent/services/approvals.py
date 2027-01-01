@@ -37,10 +37,11 @@ def refusal(outcome, reason=None):
     return tool_error(ERRORS[outcome], **({"user_said": reason} if reason else {}))
 
 
-def arguments_text(raw):
+def arguments_text(raw, tool=""):
+    """The command, else every argument. An outside tool's command says only part of its call."""
     if not isinstance(raw, dict):
         return "" if raw is None else str(raw)
-    command = raw.get("command")
+    command = None if tool.startswith("mcp__") else raw.get("command")
     if isinstance(command, str):
         return command
     if isinstance(command, list) and command and all(isinstance(part, str) for part in command):
@@ -53,10 +54,13 @@ def harness_call(request):
     """(tool, title, summary) of an engine's masked permission request. title None: the tool's name says it."""
     title = request["title"] if isinstance(request.get("title"), str) else ""
     kind, raw = request.get("kind") or "other", request.get("raw_input")
-    text, named = arguments_text(raw), NAMED.fullmatch(title)
-    places = [place for place in request.get("locations") or () if isinstance(place, str) and place not in text]
+    text, named = arguments_text(raw, title), NAMED.fullmatch(title)
     into = INTO.fullmatch(text)
-    summary = "\n".join(filter(None, ((into[2], into[1].strip("\"'")) if into else (text,)) + tuple(places)))
+    told = (into[2], into[1].strip("\"'")) if into else (text,)
+    folder = raw.get("cwd") if kind == "execute" and isinstance(raw, dict) else None
+    # A command may hold its folder's path as a part of another one, which does not say where it runs.
+    places = [place for place in request.get("locations") or () if isinstance(place, str) and place not in (told[1:] if place == folder else text)]
+    summary = "\n".join(filter(None, (*told, *places)))
     if title and title != text and named:
         purpose = raw.get("description") if isinstance(raw, dict) and "command" in raw else None
         return named[1][:128], purpose if isinstance(purpose, str) and purpose else None, summary

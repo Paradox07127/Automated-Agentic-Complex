@@ -470,8 +470,9 @@ class CodexRunner(Runner):
 
     def collect_refusal(self, run, method, params):
         if (action := refused(method, params)) and self.config.get("native_tools"):
-            kind, text, files = action
-            run["turned_down"][text] = {"title": text[:500], "kind": kind, "locations": files or None, "raw_input": {"command": text}}
+            kind, text, files, cwd = action
+            run["turned_down"][text] = {"title": text[:500], "kind": kind, "locations": files or cwd and [cwd],
+                                       "raw_input": {"command": text, **({"cwd": cwd} if cwd else {})}}
 
     def file_change(self, run, item):
         if item.get("type") == "fileChange" and item["status"] == "completed":

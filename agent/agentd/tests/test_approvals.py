@@ -64,7 +64,7 @@ class ApprovalBrokerTest(unittest.TestCase):
         fields = {key: event[key] for key in ("content_preview", "content_preview_truncated",
                                               "content_preview_length")}
         b = broker(window=2.0)
-        b.open("claude", "A", "MultiEdit", tool_summary=event["tool_summary"], session_scope=self.scope("x"),
+        b.open("claude", "A", "MultiEdit", tool_summary="/x", session_scope=self.scope("x"),
                **fields)
         [card] = b.pending()
         self.assertEqual((card["options"], card["session_scope"]), (["allow", "deny"], None))
@@ -179,6 +179,13 @@ class ApprovalBrokerTest(unittest.TestCase):
                 asked = {"title": "Bash: " + command, "raw_input": {"command": command, "description": "Write the date"}}
                 self.assertEqual(harness_call(asked), ("Bash", "Write the date", shown))
         self.assertEqual(harness_call({"title": "Bash: ls", "raw_input": {"command": "ls"}}), ("Bash", None, "ls"))
+        for command, place, shown in (("cat /a/b", "/a", "cat /a/b\n/a"), ("rm -rf /a", "/a", "rm -rf /a\n/a"), ("cd /a && ls", "/a", "ls\n/a")):
+            with self.subTest(command=command):
+                self.assertEqual(harness_call({"title": command, "kind": "execute", "locations": [place], "raw_input": {"command": command, "cwd": place}})[2], shown)
+        self.assertEqual(harness_call({"title": "mcp__ssh__exec: uptime", "raw_input": {"command": "uptime", "host": "prod"}}),
+                         ("mcp__ssh__exec", None, "command: uptime\nhost: prod"))
+        # An ACP agent names the files that its command touches.
+        self.assertEqual(harness_call({"title": "cat /a/b", "kind": "execute", "locations": ["/a/b"], "raw_input": {"command": "cat /a/b"}})[2], "cat /a/b")
 
     def test_session_end_cancels_waiters(self):
         b = broker(window=5.0)

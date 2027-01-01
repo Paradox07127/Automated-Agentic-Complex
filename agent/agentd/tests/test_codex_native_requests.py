@@ -119,8 +119,8 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
                     self.client.events.put_nowait(event)
                 await asyncio.sleep(0.01)
                 [frame] = [event for event in self.events if event['type'] == 'permission_request']
-                self.assertEqual((frame['title'], frame['kind'], frame['raw_input']),
-                                 ('git push', 'execute', {'command': 'git push'}))
+                self.assertEqual((frame['title'], frame['kind'], frame['raw_input'], frame['locations']),
+                                 ('git push', 'execute', {'command': 'git push', 'cwd': '/work'}, ['/work']))
                 if option_id is None:
                     self.runner.cancel_active('run')
                 else:

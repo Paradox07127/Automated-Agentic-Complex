@@ -35,6 +35,7 @@ _INPUT_NOTIFICATIONS = ("idle_prompt", "elicitation", "agent_needs_input")
 
 TEXT_MAX = 2000
 JSON_MAX = 200
+DETAIL_MAX = 4000  # characters of a call that the card of a coding session holds; one cut short says so
 TARGET_MAX = 40
 _FILE_TOOLS = {"edit", "write", "multiedit", "notebookedit", "read"}
 _CONTENT_FIELDS = {"Write": "content", "Edit": "new_string", "NotebookEdit": "new_source"}
@@ -54,11 +55,8 @@ class AgentEvent:
     turn_id: str | None = None
     tool_fp: str | None = None
     digest: str | None = None
-    tool_summary: str | None = None
     tool_target: str | None = None
     origin: dict | None = None
-    summary_truncated: bool = False
-    summary_length: int = 0
     content_preview: str | None = None
     content_preview_truncated: bool = False
     content_preview_length: int = 0
@@ -142,6 +140,19 @@ def _summary(tool_input, tool_name):
     return json.dumps(tool_input, ensure_ascii=False), JSON_MAX
 
 
+def call_text(tool_input, tool_name=None):
+    """The whole command, the file it acts on, or its arguments; of an outside tool all of these, as a command says only part of the call."""
+    if tool_name and tool_name.startswith("mcp__"):
+        return json.dumps(tool_input, ensure_ascii=False)
+    return _summary(tool_input, tool_name)[0]
+
+
+def card_text(text, mask):
+    """The fields of a card that tell a call. Masked before the cut: no rule knows a key by the part that a cut leaves."""
+    text = mask(text)
+    return {"tool_summary": text[:DETAIL_MAX], "summary_truncated": len(text) > DETAIL_MAX, "summary_length": len(text)}
+
+
 def _program(command, posix):
     try:
         # PowerShell and cmd keep a backslash, which a POSIX shell reads as an escape
@@ -223,7 +234,6 @@ def _build(source, payload, kind, now):
         raise ValueError("missing_session_id")
     agent_id = _text(payload, "agent_id")
     tool_name = _text(payload, "tool_name")
-    summary, limit = _summary(payload["tool_input"], tool_name) if "tool_input" in payload else (None, TEXT_MAX)
     tool_input = payload.get("tool_input")
     content, suffix = None, ""
     if isinstance(tool_input, dict):
@@ -247,10 +257,7 @@ def _build(source, payload, kind, now):
         turn_id=_text(payload, "turn_id") or _text(payload, "prompt_id"),
         tool_fp=fingerprint(payload["tool_input"]) if "tool_input" in payload else None,
         digest=fingerprint(payload),
-        tool_summary=_clip(summary, limit) if summary is not None else None,
         tool_target=tool_target(tool_name, tool_input),
-        summary_truncated=summary is not None and len(summary) > limit,
-        summary_length=len(summary) if summary is not None else 0,
         content_preview=preview,
         content_preview_truncated=content is not None and len(content) > len(preview),
         content_preview_length=len(content) if content is not None else 0,

@@ -126,6 +126,11 @@ class HiddenSessionReaders(test_server.FeedServerCase):
                           (card("orchard", cwd=None, title="rm gardenproj"), False), (card("garden", cwd="/x/orchardproj", title=None), False),
                           (card("late", cwd="/x/gardenproj", title=None), False), (card("late", cwd="/x/lateproj", title=None), True)):
             with self.subTest(row): self.assertEqual(shown(row), seen)
+        # A command of a session that agentd started may run in another folder than the session's.
+        self.server.sessions.sessions = {f"own:{name}": types.SimpleNamespace(cwd=f"/x/{name}proj") for name in ("orchard", "garden")}
+        for name, seen in (("orchard", True), ("garden", False)):
+            with self.subTest(name):
+                self.assertEqual(shown({"display_session": "own:" + name, "source": "codex", "session_id": "own:" + name, "cwd": "/tmp", "title": None}), seen)
 
     def test_a_session_whose_first_words_the_lists_hide_stays_hidden_and_one_in_a_hidden_folder_until_the_rule_goes(self):
         lists = self.watched(); lists.add("titles", "payroll")

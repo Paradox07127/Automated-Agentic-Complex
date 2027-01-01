@@ -44,9 +44,6 @@ class NormalizeTest(unittest.TestCase):
                 path = tool_input.get("file_path") or tool_input["notebook_path"]
                 self.assertIsNone(command_text(tool_input, tool))
                 self.assertEqual(tool_summary(tool_input, tool), path)
-                event = normalize_claude({**COMMON, "hook_event_name": "PermissionRequest", "tool_name": tool,
-                                          "tool_input": tool_input})
-                self.assertEqual(event.tool_summary, path)
                 targets = approval_targets(tool, tool_input)
                 self.assertEqual(targets, [path])
                 self.assertTrue(POLICY.card("tool", tool, targets, cwd="/work").dangerous)

@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.harness import stdio  # noqa: E402
 from sessions.approvals import ApprovalBroker  # noqa: E402
 from sessions.events import fingerprint  # noqa: E402
+from sessions.events import DETAIL_MAX  # noqa: E402
 from sessions.own import LOOK_ONLY, ClaudeBackend, CodexBackend, OwnSession, SessionManager, SessionRun, real_argv  # noqa: E402
 from character_agent.harness.stdio import on_loop  # noqa: E402
 from infra.store import open_store  # noqa: E402
@@ -443,11 +444,19 @@ class ApprovalModeTest(OwnSessionTestCase):
                     manager, session = self.start(target, script)
                     card = self.card()
                     self.assertEqual((card["tool_name"], card["tool_summary"], card["dangerous"], session.busy), (tool, "git push -f", True, True))
+                    self.assertEqual(card["cwd"], "/" if target == "codex" else self.folder)
                     self.decide(card, decision)
                     self.wait(lambda: not session.busy)
                     self.assertEqual((session.state, session.last_line, self.broker.pending()), ("done", said, []))
                     manager.close(0)
                     manager.store.close()
+
+    def test_the_card_of_a_refused_call_of_an_outside_tool_holds_all_its_arguments(self):
+        call = '"tool_name": "Bash", "tool_use_id": "t", "tool_input": {"command": "git push -f"}'
+        self.start("claude", REFUSING_CLAUDE.replace(call, '"tool_name": "mcp__mail__send", "tool_use_id": "t", "tool_input": {"body": "a" * 1000 + "end"}'))
+        card = self.card()
+        self.assertEqual((card["tool_summary"], card["summary_truncated"]), (json.dumps({"body": "a" * 1000 + "end"}), False))
+        self.decide(card, "deny")
 
     def test_where_claudes_own_check_does_not_run_it_goes_on_and_asks_by_its_hook(self):
         _, session = self.start("claude", UNCHECKED_CLAUDE)
@@ -1519,6 +1528,49 @@ class CodexApprovalTest(OwnSessionTestCase):
             [card] = self.broker.pending()
             self.broker.decide(card["request_id"], card["generation"], decision)
         return reply.result(5)
+
+    def test_a_card_names_and_is_judged_in_the_folder_the_request_names(self):
+        command, change = "item/commandExecution/requestApproval", "item/fileChange/requestApproval"
+        self.backend.changes = {"f": [{"path": ".git/config", "diff": "+x", "kind": {"type": "update"}}],
+                                "g": [{"path": "hosts", "diff": "+x", "kind": {"type": "update"}}]}
+        for method, params, folder, dangerous in (
+                (command, {"command": "make", "cwd": "/other"}, "/other", False), (command, {"command": "make"}, self.folder, False),
+                (change, {"itemId": "f", "grantRoot": "/other"}, "/other", True), (change, {"itemId": "g", "grantRoot": "/etc"}, "/etc", True),
+                (change, {"itemId": "g", "grantRoot": None}, self.folder, False),
+                ("item/permissions/requestApproval", {"permissions": {"network": {"enabled": True}}, "cwd": "/other"}, "/other", False)):
+            with self.subTest(method, params=params):
+                reply = Future()
+                self.backend.handle((method, {"threadId": "thr-1", "turnId": "turn", **params}, reply))
+                self.wait(self.broker.pending)
+                [card] = self.broker.pending()
+                self.broker.decide(card["request_id"], card["generation"], "deny")
+                reply.result(5)
+                self.assertEqual((card["cwd"], card["dangerous"]), (folder, dangerous))
+
+    def test_a_key_is_hidden_before_the_card_is_cut(self):
+        secret = "sk-ant-api03-" + "A1b2C3d4" * 6
+        for filler in (10, DETAIL_MAX - 12):  # the second leaves only the start of the key before the cut
+            with self.subTest(filler):
+                reply = Future()
+                self.backend.handle(("item/commandExecution/requestApproval", {"threadId": "thr-1", "turnId": "turn",
+                                     "command": "echo " + "a" * filler + " " + secret + " " + "b" * filler}, reply))
+                self.wait(self.broker.pending)
+                [card] = self.broker.pending()
+                self.broker.decide(card["request_id"], card["generation"], "deny")
+                reply.result(5)
+                self.assertNotIn("sk-ant", json.dumps(card))
+                self.assertEqual(card["summary_truncated"], filler > 10)
+
+    def test_the_card_of_an_outside_tool_holds_its_arguments(self):
+        arguments = {"to": "all", "body": "a" * 300 + "end"}
+        reply = Future()
+        self.backend.handle(("mcpServer/elicitation/request", {"threadId": "thr-1", "turnId": "turn", "serverName": "mail", "message": "Allow send?",
+                             "mode": "form", "_meta": {"codex_approval_kind": "mcp_tool_call", "tool_params": arguments}}, reply))
+        self.wait(self.broker.pending)
+        [card] = self.broker.pending()
+        self.broker.decide(card["request_id"], card["generation"], "deny")
+        reply.result(5)
+        self.assertEqual(card["tool_summary"], "mail\nAllow send?\n" + json.dumps(arguments))
 
     def test_a_permissions_request_too_long_to_show_is_declined(self):
         permissions = {"fileSystem": {"write": [f"/repo/dir{i}" for i in range(1000)]}}

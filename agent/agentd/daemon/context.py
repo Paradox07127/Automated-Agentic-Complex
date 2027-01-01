@@ -131,7 +131,10 @@ class ContextMixin:
         # A card of her own work is told with that work.
         pending = [r for r in self.broker.pending() if r["kind"] != "dispatch" and not r["work"] and shown(r)]
         ended = [r for r in self.broker.recent(APPROVAL_RECENT) if r["kind"] != "dispatch" and not r["work"] and shown(r)][-APPROVAL_SHOWN:]
-        names = session_names(snapshot["sessions"] + pending + ended, titles)
+        # A card's folder is its command's; a session that agentd started goes by its own.
+        own = self.sessions.sessions if self.sessions else {}
+        folders = [{**r, "cwd": s.cwd} if (s := own.get(r["display_session"])) else r for r in pending + ended]
+        names = session_names(snapshot["sessions"] + folders, titles)
         text = "Pending approvals ({}): {}".format(len(pending), "; ".join(
             card(r, 200) + (" (dangerous)" if r["dangerous"] else "") for r in pending)) if pending else ""
         if ended:

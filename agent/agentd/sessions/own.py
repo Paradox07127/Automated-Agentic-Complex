@@ -14,7 +14,7 @@ import time
 
 from sessions.approval_hooks import APPROVAL_EVENT, ENDPOINT
 from sessions.danger import grave_command, private
-from sessions.events import approval_targets, command_text, fingerprint, tool_summary
+from sessions.events import DETAIL_MAX, approval_targets, call_text, card_text, command_text, fingerprint, tool_summary
 from sessions.registry import APPS
 from infra.fault import slip
 from infra.tokens import write_secret
@@ -30,7 +30,6 @@ from character_agent.harness.stdio import RpcError, RunnerFailure, on_loop
 from character_agent.harness.transport import STOP_WAIT, without_own_env
 from character_agent.services.approvals import QUESTION
 
-DETAIL_MAX = 4000
 STDERR_TAIL = 2000  # bytes of stderr kept since the process's last turn ended
 LINE_MAX = 200
 TITLE_MAX = 80
@@ -162,7 +161,7 @@ class Backend:
             raise SessionCancelled()
 
     def finish(self, status, text, refused):
-        """The end of the turn, or of what follows it: refused, {words for the engine: (tool, what its card says, its targets)}, are
+        """The end of the turn, or of what follows it: refused, {words for the engine: (tool, what its card says, its targets, its folder)}, are
         the calls the engine's own check did not let through. The user is asked about each once, and the turn goes on with the allowed.
         False: it ended."""
         run = self.session.run
@@ -173,8 +172,8 @@ class Backend:
         run.asked.update(refused)
 
         def ask():
-            allowed = [call for call, (tool, summary, targets) in refused.items()
-                       if self.manager.ask(self.session, tool, summary, targets=targets, run=run) == "allow"]
+            allowed = [call for call, (tool, summary, targets, cwd) in refused.items()
+                       if self.manager.ask(self.session, tool, summary, targets=targets, cwd=cwd, run=run) == "allow"]
             with self.manager.lock:
                 if not self.manager.run_current(self.session, run):
                     return self.manager.turn_ended(self.session, "interrupted", None, backend=self, run=run)
@@ -298,7 +297,7 @@ class ClaudeBackend(Backend):
                     return
             self.finish(status, event.get("result"), {
                 call_words(call["tool_name"], call["tool_input"]):
-                    (call["tool_name"], tool_summary(call["tool_input"], call["tool_name"]), approval_targets(call["tool_name"], call["tool_input"]))
+                    (call["tool_name"], call_text(call["tool_input"], call["tool_name"]), approval_targets(call["tool_name"], call["tool_input"]), None)
                 for call in denied if not self.manager.broker.denied("claude", self.session.native_id, fingerprint(call["tool_input"]))})
 
 
@@ -494,8 +493,8 @@ class CodexBackend(Backend):
             run = self.session.run
             if not main and params["turnId"] != run.helpers.get(thread):
                 return
-            kind, text, files = action
-            run.refused[text] = ({"execute": "command", "edit": "fileChange"}.get(kind, "permissions"), text, files or None)
+            kind, text, files, cwd = action
+            run.refused[text] = ({"execute": "command", "edit": "fileChange"}.get(kind, "permissions"), text, files or None, cwd)
         elif method == "item/started" and params.get("item", {}).get("type") in ("commandExecution", "fileChange", "mcpToolCall"):
             item = params["item"]
             if item["type"] == "fileChange":
@@ -609,10 +608,12 @@ class CodexBackend(Backend):
             return None
         scope = targets = None
         if method == "mcpServer/elicitation/request":
-            tool = QUESTION
-            if (params.get("_meta") or {}).get("codex_approval_kind") == "mcp_tool_call" and self.manager.approval(self.session) == "all":
+            tool, meta = QUESTION, params.get("_meta") or {}
+            if meta.get("codex_approval_kind") == "mcp_tool_call" and self.manager.approval(self.session) == "all":
                 return accepted
             summary = "\n".join(str(params[key]) for key in ("serverName", "message", "url") if params.get(key))
+            if meta.get("tool_params"):
+                summary += "\n" + json.dumps(meta["tool_params"], ensure_ascii=False)
         elif method == "item/permissions/requestApproval":
             tool, shown = "permissions", json.dumps(accepted["permissions"], ensure_ascii=False)
             if len(shown) > DETAIL_MAX:
@@ -641,7 +642,7 @@ class CodexBackend(Backend):
                 if all(c["kind"]["type"] != "delete" and not c["kind"].get("move_path") and not private(c["path"]) for c in changes):
                     scope = {"kind": "same_files", "detail": "\n".join(c["path"] for c in changes)}
         thread = params["threadId"]
-        decision = self._card(run, tool, summary, session_scope=scope, targets=targets,
+        decision = self._card(run, tool, summary, session_scope=scope, targets=targets, cwd=params.get("grantRoot") or params.get("cwd"),
                               agent_id=thread if thread != self.session.native_id else None, agent_turn=turn_id)
         if decision == "allow_session" and scope:
             return {"decision": "acceptForSession"}
@@ -1048,8 +1049,10 @@ class SessionManager:
             if self.closed or not session.busy or session.run is not run: return
         backend.stop()
 
-    def ask(self, session, tool, summary, *, run, session_scope=None, targets=None, agent_id=None, agent_turn=None):
-        """The decision on a card for summary, clipped to DETAIL_MAX; None, and no card, once run is not current."""
+    def ask(self, session, tool, summary, *, run, session_scope=None, targets=None, cwd=None, agent_id=None, agent_turn=None):
+        """The decision on a card for summary; None, and no card, once run is not current. cwd: where it runs, if not where the session does."""
+        mask = self.egress.without_keys
+
         def valid():
             return self.run_current(session, run) and (agent_id is None or run.helpers.get(agent_id) == agent_turn)
 
@@ -1059,10 +1062,10 @@ class SessionManager:
             if self.approval(session) == "all" and tool not in ("desktop_control", QUESTION):
                 return "allow"
             self.progress(session, "awaiting_approval", None)
-            request = self.broker.open(session.target, session.session_id, tool, agent_id, tool_summary=summary[:DETAIL_MAX],
-                                       window=UNTIL_ANSWERED, display=session.session_id, session_scope=session_scope, targets=targets,
-                                       cwd=session.cwd, summary_truncated=len(summary) > DETAIL_MAX,
-                                       summary_length=len(summary))
+            request = self.broker.open(session.target, session.session_id, tool, agent_id, **card_text(summary, mask),
+                                       window=UNTIL_ANSWERED, display=session.session_id, cwd=cwd or session.cwd,
+                                       session_scope=session_scope and {**session_scope, "detail": mask(session_scope["detail"])},
+                                       targets=[summary] if targets is None else targets)
         self.verdict(session, tool, request.verdict)
         return self.broker.wait(request.request_id, valid=valid)
 

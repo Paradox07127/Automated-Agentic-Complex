@@ -150,18 +150,18 @@ async def handshake(server, client_info=CLIENT_INFO, *, experimental=True, **opt
 
 
 def refused(method, params):
-    """(kind, what it was to do, its files) of an action Codex's own reviewer did not let through, else None."""
+    """(kind, what it was to do, its files, its folder) of an action Codex's own reviewer did not let through, else None."""
     if method != "item/autoApprovalReview/completed" or params["review"]["status"] not in ("denied", "timedOut"):
         return None
     action = params["action"]
     kind, files = action["type"], action.get("files") or []
     if kind in ("command", "execve"):
-        return "execute", action["command"] if kind == "command" else shlex.join(action["argv"]), files
+        return "execute", action["command"] if kind == "command" else shlex.join(action["argv"]), files, action.get("cwd")
     if kind == "applyPatch":
-        return "edit", "Edit " + ", ".join(files), files
+        return "edit", "Edit " + ", ".join(files), files, action.get("cwd")
     told = {"networkAccess": ("target",), "mcpToolCall": ("server", "toolName"), "writeStdin": ("stdin",)}.get(kind, ("reason", "permissions"))
     return "other", kind + ": " + " ".join(value if isinstance(value, str) else json.dumps(value) for key in told
-                                           if (value := action.get(key))), files
+                                           if (value := action.get(key))), files, None
 
 
 def matches_turn(method, params, turn_id):
