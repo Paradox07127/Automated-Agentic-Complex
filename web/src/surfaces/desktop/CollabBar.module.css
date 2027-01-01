@@ -59,6 +59,17 @@
   justify-content: flex-end;
 }
 
+/* Her words, and the button for what she lacks. */
+.said {
+  display: flex;
+  align-items: center;
+}
+
+.said > .words {
+  flex: 1;
+  min-width: 0;
+}
+
 /* What she says, or what she asks to do. */
 .words {
   max-height: 88px;
@@ -68,6 +79,10 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
+}
+
+.said > .words:not(:last-child) {
+  padding-right: var(--ef-sp-8);
 }
 
 /* Four whole lines; a longer answer scrolls. */
@@ -127,8 +142,28 @@
   background: none;
   color: inherit;
   font: inherit;
+  font-variant-numeric: tabular-nums;
   text-align: start;
   overflow-wrap: anywhere;
+}
+
+/* Takes its width and no height. */
+.status[data-room]::after {
+  content: attr(data-room);
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  white-space: nowrap;
+}
+
+.told {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* Clear of ✕ at the end of the first row. */

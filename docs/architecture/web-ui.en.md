@@ -419,10 +419,10 @@ Native loads each desktop panel by its hash: `stack.html#/<name>`. The `ROOTS` t
 
 #### `collab`
 
-- Does: the collaboration bar: the input, the microphone, the card that waits for the user and her answer. All state is in the shell's `stream/bar.ts`; the page draws the whole state it gets and reports its height and the areas that take clicks. While she acts it is a small pill. The window is clear and lets clicks through wherever the pointer is not on the card; when a control she acts on is under the card, `stream/panel.ts` lets clicks through at once, moves the window aside, and moves it back when the action is over.
+- Does: the collaboration bar: the input, the microphone, the card that waits for the user and her answer. All state is in the shell's `stream/bar.ts`; the page draws the whole state it gets and reports its height and the areas that take clicks. While she acts it is a small pill that says which stage she is at; once a stage has lasted 5 s (`WAIT_MS`), it says what she waits for and for how many seconds, which the page counts from `since`. The countdown, the hint for a second Esc and a refusal keep the line to themselves. The line has the width of the longest wait from the start, so the pill does not change its width with the stage. When she stopped for want of a permission or of Computer Control, “Open Settings” stands beside the sentence, unless this computer has no settings page for it (`hasSettingsFor`). A screen reader hears of a new stage at most once in 2 s and of no seconds. The window is clear and lets clicks through wherever the pointer is not on the card; when a control she acts on is under the card, `stream/panel.ts` lets clicks through at once, moves the window aside, and moves it back when the action is over.
 - Entry: `stack.html#/collab`, `CollabBar.tsx`. It opens in a session of its own, with the language in its address.
 - Data: `window.collaboration` alone (`protocol/ui-bridge/collaboration.mts`): `onView` gets the state, `act` tells what the user did. There is no `window.agenticComplex` and no call to agentd.
-- Tests: `app/electron/test/collaboration-panel.test.ts` (the real page in a hidden window), `collaboration-bar.test.ts` (the rules).
+- Tests: `app/electron/test/collaboration-panel.test.ts` (the real page in a hidden window), `collaboration-bar.test.ts` (the rules); unit `collab-bar` (stages, seconds, “Open Settings”).
 
 #### `grant`
 

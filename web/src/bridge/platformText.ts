@@ -1,4 +1,5 @@
 // Keys, paths and notes that differ by the shell's platform. A sentence that differs has a `<key>Windows` beside it in protocol/i18n.
+import type { BarDoing } from '../../../protocol/ui-bridge/collaboration.mts';
 import { hotkeyLabel, pressName, windowsKeys } from '../../../protocol/ui-bridge/hotkey.mts';
 import i18next from '../i18n';
 import type { AgenticComplexBridge } from './protocol';
@@ -58,6 +59,12 @@ export function memoryGibText(gib: number): string {
 /** Whether a graphics card here has memory of its own, which moving part of a model to the CPU saves; Apple silicon's is the computer's. */
 export function hasCardMemory(platform: ShellPlatform = shellPlatform()): boolean {
   return platform === 'windows';
+}
+
+/** Whether a settings page opens for what she lacked in the collaboration: Windows has none for a grant. Read from the
+ *  browser, as the collaboration bar has no `agenticComplex`. */
+export function hasSettingsFor(need: BarDoing['need']): boolean {
+  return need === 'computer_use' || ((need === 'accessibility' || need === 'input_monitoring') && !navigator.userAgent.includes('Windows'));
 }
 
 /** Whether built-in GPT-SoVITS' speaking memory is known here: measured on Windows only. */

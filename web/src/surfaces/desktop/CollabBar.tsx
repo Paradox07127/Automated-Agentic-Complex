@@ -1,7 +1,9 @@
+import type { TFunction } from 'i18next';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { BarBridge, BarView } from '../../../../protocol/ui-bridge/collaboration.mts';
+import type { BarBridge, BarDoing, BarView } from '../../../../protocol/ui-bridge/collaboration.mts';
 import type { PressPhase } from '../../../../protocol/ui-bridge/desktop.mts';
+import { hasSettingsFor } from '../../bridge/platformText';
 import { unmasked } from '../../i18n/unmask';
 import { Btn } from '../../ui/Btn';
 import { IconBtn } from '../../ui/IconBtn';
@@ -16,6 +18,10 @@ declare global {
 
 /** How long the bar stays open for more words to her while she acts, once the pointer and the caret have left it. */
 const FOLD_MS = 600;
+/** How long one stage lasts before the bar says what it waits for, and for how long. */
+const WAIT_MS = 5000;
+/** The least time between a line a screen reader was told and her next stage. */
+const SAY_MS = 2000;
 
 /** `stack.html#/collab`, the collaboration bar: a card with one row at rest, more above it when there is something to say or ask, and
  *  a small pill while she acts. The shell keeps its state; the page tells it the height it takes and where it takes the pointer. */
@@ -100,7 +106,13 @@ function Card({ view }: { view: BarView }) {
   // While she acts, what she answered stands before the last line, which is her step.
   const cut = view.stops ? view.status.lastIndexOf('\n') : -1;
   const reply = view.tone === 'reply' ? view.status : view.status.slice(0, Math.max(cut, 0));
-  const status = view.status.slice(cut + 1) || (view.ended && t('standbyHint')) || (view.stops && t('acting')) || '';
+  const line = view.status.slice(cut + 1);
+  // Her stage takes the place of what she did last. The countdown, the hint for a second Esc and a refusal keep the line.
+  const step = !line || view.tone === 'progress' || line.startsWith('✓') || line === t('acting') || line === t('yielding') || line === t('sent') ? view.step : null;
+  const status = step ? stageText(t, step) : line || (view.ended && t('standbyHint')) || (view.stops && t('acting')) || '';
+  const words = step ? <Stage key={`${step.stage} ${step.since}`} step={step} /> : status;
+  // The line is as wide as the longest wait from the start, so that the pill keeps its width from stage to stage.
+  const room = step ? t('wait_act', { n: '00' }) : undefined;
   // How the session rests when her pictures have stopped; while they are only about to come the bar is ready.
   const rests = !view.receiving && view.dot !== t('onDisplay') && view.dot !== t('onWindow') ? view.dot : '';
   const hint = take ? view.status : rests || (view.mic === 'open' ? t('listening') : view.mic === 'waits' ? t('micWaits') : view.mic === 'muted' ? t('micMuted') : t('prompt'));
@@ -121,12 +133,17 @@ function Card({ view }: { view: BarView }) {
           </div>
         </div>
       )}
-      {reply && !card && <div id="reply" className={styles.words} role="status" tabIndex={0}>{unmasked(reply)}</div>}
+      {reply && !card && (
+        <div className={styles.said}>
+          <div id="reply" className={styles.words} role="status" tabIndex={0}>{unmasked(reply)}</div>
+          {view.tone === 'reply' && hasSettingsFor(view.need) && <Btn id="settings" size="sm" variant="primary" onClick={() => act('settings')}>{t('settings')}</Btn>}
+        </div>
+      )}
       {status && view.tone !== 'reply' && !card && (view.stops || !take) && (
         <div className={styles.doing}>
           {!view.ended && <b className={styles.dot} data-works={view.stops || undefined} aria-hidden="true" />}
-          {small ? <button id="status" type="button" className={styles.status} role="status" title={status} data-tone={view.tone || undefined} onClick={open}>{status}</button>
-            : <span id="status" className={styles.status} role="status" title={status} data-tone={view.tone || undefined}>{status}</span>}
+          {small ? <button id="status" type="button" className={styles.status} title={status} data-tone={view.tone || undefined} data-room={room} onClick={open}>{words}</button>
+            : <span id="status" className={styles.status} title={status} data-tone={view.tone || undefined} data-room={room}>{words}</span>}
           {view.stops && (
             <IconBtn id="interrupt" icon="stop" shape="disc" label={t(view.escapes ? 'escapeTwice' : 'interrupt')} onClick={() => act('stop')} />
           )}
@@ -168,8 +185,51 @@ function Card({ view }: { view: BarView }) {
         </div>
       )}
       {!small && <span className={styles.x}><IconBtn id="end" icon="close" shape="bare" label={t(view.ended ? 'dismiss' : 'stop')} onClick={() => act('end')} /></span>}
+      <Told words={view.tone === 'reply' || card ? '' : status} stage={!!step} />
     </section>
   );
+}
+
+type Step = NonNullable<BarDoing['step']>;
+/** The steps that say what they are on. */
+const NAMED = ['click', 'double', 'right', 'key', 'open'] as const;
+const OPS = [...NAMED, 'move', 'type', 'drag', 'scroll'] as const;
+
+function stageText(t: TFunction<'appMain', 'collaboration'>, { stage, op, name }: Step): string {
+  // The countdown has a sentence of its own: without it, it has not begun or is over.
+  if (stage !== 'act') return t(`step_${stage === 'count' ? 'think' : stage}`);
+  // `hold` puts the mouse on the control before the countdown; its name is what she will do there.
+  const kind = op === 'hold' ? 'move' : OPS.find((k) => k === op), on = NAMED.find((k) => k === kind);
+  return !kind ? t('acting') : name && on ? t(`opOn_${on}`, { name }) : t(`op_${kind}`);
+}
+
+/** Her stage in words; once it lasts, what it waits for and the seconds since it began. */
+function Stage({ step }: { step: Step }) {
+  const { t } = useTranslation('appMain', { keyPrefix: 'collaboration' });
+  const [now, setNow] = useState(Date.now);
+  const { stage, since } = step, passed = now - since;
+  const counts = stage !== 'user' && stage !== 'count';
+  useEffect(() => {
+    if (!counts) return;
+    const next = setTimeout(() => setNow(Date.now()), passed < WAIT_MS ? WAIT_MS - passed : 1000 - passed % 1000);
+    return () => clearTimeout(next);
+  }, [counts, passed]);
+  return counts && passed >= WAIT_MS ? t(`wait_${stage === 'look' ? 'think' : stage}`, { n: Math.floor(passed / 1000) }) : stageText(t, step);
+}
+
+/** The line for a screen reader: the newest one, without the seconds that pass. Only a stage waits its turn. */
+function Told({ words, stage }: { words: string; stage: boolean }) {
+  const [told, setTold] = useState('');
+  const at = useRef(0);
+  useEffect(() => {
+    if (words === told) return;
+    const next = setTimeout(() => {
+      at.current = Date.now();
+      setTold(words);
+    }, stage ? Math.max(0, at.current + SAY_MS - Date.now()) : 0);
+    return () => clearTimeout(next);
+  }, [words, told, stage]);
+  return <span className={styles.told} role="status">{told}</span>;
 }
 
 /** Pressed, it is held or tapped to speak; while she keeps listening, a click turns the microphone off or on. */

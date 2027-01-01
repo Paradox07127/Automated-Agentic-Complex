@@ -419,10 +419,10 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 
 #### `collab`
 
-- 作用：协作栏：输入框、麦克风、等你点的卡片和她的回答。状态都在外壳的 `stream/bar.ts`，页面只画它给的整份状态，把高度和接收点击的区域报回去。她操作时页面缩成一小条。窗口是透明的，指针不在卡片上时点击穿过去；她要操作的控件在卡片下面时，`stream/panel.ts` 立即让点击穿过、把窗口移开，操作结束后移回。
+- 作用：协作栏：输入框、麦克风、等你点的卡片和她的回答。状态都在外壳的 `stream/bar.ts`，页面只画它给的整份状态，把高度和接收点击的区域报回去。她操作时页面缩成一小条，写着她在哪个阶段；一个阶段满 5 秒（`WAIT_MS`），改写在等什么和等了几秒，秒数由页面从 `since` 算。倒数、再按一次 Esc 的提示和没提交成功的提示占着这一行时，不写阶段。这一行从一开始就留出最长那句等待的宽度，小条不随阶段变宽变窄。她因为缺权限或没开电脑操作停下时，那句话旁边有「去设置」；这台电脑上没有对应的设置页时不显示（`hasSettingsFor`）。读屏软件最多每 2 秒听到一次新的阶段，不报秒数。窗口是透明的，指针不在卡片上时点击穿过去；她要操作的控件在卡片下面时，`stream/panel.ts` 立即让点击穿过、把窗口移开，操作结束后移回。
 - 入口：`stack.html#/collab`，`CollabBar.tsx`。它在自己的会话里打开，语言写在地址里。
 - 数据：只有 `window.collaboration`（`protocol/ui-bridge/collaboration.mts`）：`onView` 收状态，`act` 报用户做了什么；没有 `window.agenticComplex`，不调 agentd。
-- 测试：`app/electron/test/collaboration-panel.test.ts`（隐藏窗口里的真页面）、`collaboration-bar.test.ts`（规则）。
+- 测试：`app/electron/test/collaboration-panel.test.ts`（隐藏窗口里的真页面）、`collaboration-bar.test.ts`（规则）；单测 `collab-bar`（阶段、秒数、「去设置」）。
 
 #### `grant`
 

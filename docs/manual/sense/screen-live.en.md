@@ -67,7 +67,9 @@ To be able to stop every step, say “count down before each step”.
 | Dark round key ■ | Stops what she is doing. The collaboration goes on |
 | ✕ on the top right corner | Ends the whole collaboration |
 
-While she acts, the bar shrinks to a small strip that says what she is doing. Click the strip to add something: it opens, keeps what you half typed, and shrinks again when you leave it empty. She can click what is under the bar, too.
+While she acts, the bar shrinks to a small strip that says whether she is thinking, what she is clicking, whether she is checking the result or waiting for you. When one step takes more than 5 seconds, it says what she is waiting for and for how long. Click the strip to add something: it opens, keeps what you half typed, and shrinks again when you leave it empty. She can click what is under the bar, too.
+
+When she stops because a permission is missing or Computer Control is off, the bar says why, with “Open Settings” beside it. Turn it on, then tell her again what to do.
 
 Hold the pointer over the bar to see the scope or “Standing by”. You can drag it away, and it opens there next time. It never appears in the picture she sees. If you cannot find it, hold the pointer over her and click “Collaboration Bar”.
 
