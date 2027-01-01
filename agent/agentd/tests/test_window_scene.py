@@ -28,7 +28,8 @@ def window(wid, x, y, w, h, order=0, vx=0):
 
 
 def scene(windows, body=BODY):
-    return {"display_id": 1, "y_down": False, "main_height": 900, "body": dict(body), "visual": dict(body), "her": "free",
+    return {"display_id": 1, "y_down": False, "main_height": 900, "screens": [{"display_id": 1, "frame": {"x": 0, "y": 0, "w": 1440, "h": 900}}],
+            "body": dict(body), "visual": dict(body), "her": "free",
             "attached_visible": None, "window_drag": False, "front": None, "windows": windows, "pointed": []}
 
 

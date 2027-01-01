@@ -251,7 +251,6 @@ class MarksTest(Companion):
         def middle(r):
             return r["x"] + r["width"] / 2, r["y"] + r["height"] / 2
         self.assertEqual((arrow["kind"], arrow["act"], arrow.get("window_id")), ("arrow", True, None))
-        self.assertEqual(arrow["about"], 7)  # the shell tells of a window far from her only when a mark names it
         self.assertEqual((arrow["from"], middle(arrow["rect"])), ({"x": 200, "y": 120}, (600, 320)))
         self.assertEqual((middle(start), middle(end)), ((200, 120), (600, 320)))
 

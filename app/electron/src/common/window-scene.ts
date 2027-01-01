@@ -25,6 +25,7 @@ export interface WindowScene {
   y_down: boolean;
   /** The main display's height: agentd needs it to find a place on the screen where y runs up. */
   main_height: number;
+  screens: { display_id: number; frame: Box }[];
   body: Box;
   visual: Box;
   her: Her;

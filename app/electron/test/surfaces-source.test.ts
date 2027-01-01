@@ -169,6 +169,7 @@ test('y-down helper (Windows): scene geometry stays in helper pixels and a push 
   await s.step(200);
   const scene = s.scenes.at(-1)?.scene;
   assert.deepEqual([scene?.y_down, scene?.main_height, scene?.body, scene?.windows[0]?.frame], [true, 900, { x: 300, y: 450, w: 100, h: 280 }, { x: 342, y: 120, w: 600, h: 600 }]);
+  assert.deepEqual(scene?.screens, [{ display_id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 } }]);
   assert.deepEqual(s.pose()?.rects, [{ x: 342, y: 120, w: 600, h: 600 }]);
   s.message({ type: 'drag', phase: 'begin' });
   await s.step(20);

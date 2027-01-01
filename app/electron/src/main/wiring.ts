@@ -35,7 +35,7 @@ export function handleAnnotations(e: StreamEvent, overlay: { set(list: Annotatio
   const body = JSON.parse(e.data) as FeedAnnotations, { annotations, extra } = readAnnotations(body);
   if (extra > 0) log(`ANNOTATIONS shown=${annotations.length} extra=${extra}`);
   overlay?.set(annotations, body.style);
-  point([...new Set(annotations.flatMap((a) => a.window_id ?? a.about ?? []).reverse())]);
+  point([...new Set(annotations.flatMap((a) => a.window_id ?? []).reverse())]);
 }
 
 /** For a `/feed` event: `settings_changed` tells open pages and shell listeners which settings agentd keeps itself changed. */

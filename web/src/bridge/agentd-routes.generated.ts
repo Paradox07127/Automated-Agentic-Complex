@@ -3299,6 +3299,7 @@ export interface BehaviorWindowSceneRequestRequest {
     display_id: number | null;
     y_down: boolean;
     main_height: number;
+    screens: Array<{ display_id: number; frame: { x: number; y: number; w: number; h: number } }>;
     body: { x: number; y: number; w: number; h: number };
     visual: { x: number; y: number; w: number; h: number };
     her: 'free' | 'dragging' | 'dropped' | 'attached';

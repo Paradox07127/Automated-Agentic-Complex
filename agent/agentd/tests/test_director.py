@@ -19,6 +19,7 @@ from character.guide import Guide  # noqa: E402
 from character.interactions import PRESETS  # noqa: E402
 from character.mood import Mood, Temper  # noqa: E402
 from character.routine import Routine  # noqa: E402
+from live.commands import Command  # noqa: E402
 from live.reactor import Reactor  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
 from observation import spatial  # noqa: E402
@@ -46,7 +47,8 @@ class DirectedCase(SpatialCase):
         """The shell's window scene, her body its visual too."""
         self.spatial.window_scene.post(seq, {"visual": dict(scene["body"]), "her": "free",
                                              "attached_visible": None, "window_drag": False, "front": None,
-                                             "pointed": [], "main_height": 900, **scene}, "shell")
+                                             "pointed": [], "main_height": 900,
+                                             "screens": [{"display_id": 1, "frame": {"x": 0, "y": 0, "w": 1600, "h": 900}}], **scene}, "shell")
 
     def seat(self):
         """Her routine sits her down on the floor with rising_pack's chooser, and her seat's enter plays."""
@@ -344,8 +346,78 @@ class GuideUnitTest(DirectedCase):
         self.assertFalse(any(r["behavior"]["type"] == "dispatch_unit" for r in self.spatial.active.values()))
         self.assertValid()
 
+    def windows_at(self, seq, y_down, box=(500, 100, 400, 300), display=1, screens=((1, (0, 0, 1600, 900)),)):
+        """The scene with her window at box, which runs y down as the screens do."""
+        def placed(x, y, w, h):
+            return {"x": x, "y": y if y_down else 900 - y - h, "w": w, "h": h}
+        self.scene({**self.screen, "y_down": y_down, "windows": [{**self.window, "display_id": display, "frame": placed(*box)}],
+                    "screens": [{"display_id": n, "frame": placed(*frame)} for n, frame in screens]}, seq)
+
+    def went(self, y_down):
+        """The middles, y down, and displays of the places her eyes and her unit were sent to since the last call."""
+        self.step()
+        sent = [(m["type"], m["target"]) for m in self.sent if m["type"] in ("observe", "dispatch_unit")]
+        self.assertNotIn("short_walk", [m["type"] for m in self.sent])
+        self.sent.clear()
+        self.assertValid()
+        return [(kind, t["x"] + t.get("w", 0) / 2, abs((0 if y_down else 900) - t["y"] - t.get("h", 0) / 2), t["display_id"]) for kind, t in sent]
+
+    @staticmethod
+    def shared(window=(500, 100, 400, 300), screens=((0, 0, 1600, 900),)):
+        """A reactor's frame of screens side by side, its pixels the points of the first one."""
+        box = functools.partial(zip, ("x", "y", "width", "height"))
+        return {"pid": window and 1, "window_id": window and 101, "focus": window and dict(box(window)),
+                "screens": [dict(box(s)) for s in screens], "views": [dict(box(s)) for s in screens]}
+
+    def reactor(self):
+        return Reactor(lambda: None, self.guide, lambda *_: None, "en", None, lambda: 0, False, None, lambda: False, None)
+
+    def test_her_eyes_and_her_unit_go_to_a_place_outside_the_front_window_and_back_into_it(self):
+        places = {"the Dock": (800, 880), "a menu that hangs out of the window": (895, 250), "in the window": (700, 250)}
+        for y_down in (True, False):
+            with self.subTest(y_down=y_down):
+                self.setUp()
+                self.windows_at(2, y_down)
+                reactor = self.reactor()
+                for name, (x, y) in places.items():
+                    with self.subTest(name):
+                        reactor.press(self.shared(), x, y)
+                        self.assertEqual(self.went(y_down), [("observe", x, y, 1), ("dispatch_unit", x, y, 1)])
+                reactor.press(self.shared(window=None), 300, 800)  # the desktop, no window in front
+                self.assertEqual(self.went(y_down), [("observe", 300, 800, 1), ("dispatch_unit", 300, 800, 1)])
+                reactor.unmark_all()
+                self.guide.unmark(self)
+                self.assertFalse(self.spatial.director.pointing())
+                self.step()
+                self.assertFalse([r for r in self.spatial.active.values() if r["behavior"]["type"] in ("observe", "dispatch_unit") and not r.get("exiting")])
+
+    def test_asked_to_walk_to_a_place_outside_the_front_window_she_looks_and_sends_her_unit(self):
+        self.spatial.body_state.update(body())
+        reactor = self.reactor()
+        reactor.draw(Command("walk", (800, 880)), self.shared())
+        self.assertEqual(self.went(True), [("observe", 800, 880, 1), ("dispatch_unit", 800, 880, 1)])
+
+    def test_she_only_looks_at_a_place_on_another_display_and_sends_her_unit_to_one_on_hers_wherever_the_window_is(self):
+        screens = (1, (0, 0, 1600, 900)), (2, (1600, 0, 1200, 900))
+        for y_down in (True, False):
+            with self.subTest(y_down=y_down):
+                self.setUp()
+                self.windows_at(2, y_down, screens=screens)
+                reactor, frame = self.reactor(), self.shared(screens=[s for _, s in screens])
+                reactor.press(frame, 2000, 300)
+                self.assertEqual(self.went(y_down), [("observe", 2000, 300, 2)])
+                # Most of the window goes to the other display, the title bar is let go of on hers.
+                reactor.drag(frame, 560, 110, 1500, 110)
+                self.assertEqual(self.went(y_down), [("observe", 560, 110, 1), ("dispatch_unit", 560, 110, 1)])
+                self.windows_at(3, y_down, (1440, 100, 400, 300), 2, screens)
+                reactor.drag(frame, 560, 110, 1500, 110, landed=True)
+                self.assertEqual(self.went(y_down), [("observe", 1500, 110, 1), ("dispatch_unit", 1500, 110, 1)])
+                # The window in front is on the other display.
+                reactor.drag(self.shared((1700, 100, 400, 300), [s for _, s in screens]), 300, 700, 400, 800)
+                self.assertEqual(self.went(y_down), [("observe", 300, 700, 1), ("dispatch_unit", 300, 700, 1)])
+
     def test_her_eyes_and_her_unit_go_to_where_a_drag_starts_and_then_to_where_it_lands(self):
-        window, height = (500, 100, 400, 300), 900
+        window = (500, 100, 400, 300)
         cases = {"by the title bar, the window comes along": ((560, 110), (800, 260), (740, 250, 400, 300)),
                  "by its left edge": ((502, 250), (600, 250), (598, 100, 302, 300)),
                  "inside a window that stays": ((600, 200), (700, 300), window),
@@ -353,28 +425,13 @@ class GuideUnitTest(DirectedCase):
         for (name, (start, end, after)), y_down in itertools.product(cases.items(), (True, False)):
             with self.subTest(name, y_down=y_down):
                 self.setUp()
-
-                def moved_to(box, seq):
-                    x, y, w, h = box
-                    frame = {"x": x, "y": y if y_down else height - y - h, "w": w, "h": h}
-                    self.scene({**self.screen, "y_down": y_down, "windows": [{**self.window, "frame": frame}]}, seq)
-
-                def went():
-                    self.step()
-                    looks, units = ([m["target"] for m in self.sent if m["type"] == kind] for kind in ("observe", "dispatch_unit"))
-                    spots = (looks[-1]["x"], looks[-1]["y"]), (units[-1]["x"] + units[-1]["w"] / 2, units[-1]["y"] + units[-1]["h"] / 2)
-                    return [(x, y if y_down else height - y) for x, y in spots]
-                screen = dict(zip(("x", "y", "width", "height"), (0, 0, 1600, height)))
-                frame = {"pid": 1, "window_id": 101, "focus": dict(zip(("x", "y", "width", "height"), window)),
-                         "screens": [screen], "views": [screen]}
-                reactor = Reactor(lambda: None, self.guide, lambda *_: None, "en", None, lambda: 0, False, None, lambda: False, None)
-                moved_to(window, 2)
-                reactor.drag(frame, *start, *end)
-                seen = went()
-                moved_to(after, 3)
-                reactor.drag(frame, *start, *end, landed=True)
-                self.assertEqual(seen + went(), [start, start, end, end])
-                self.assertValid()
+                reactor = self.reactor()
+                self.windows_at(2, y_down)
+                reactor.drag(self.shared(), *start, *end)
+                went = self.went(y_down)
+                self.windows_at(3, y_down, after)
+                reactor.drag(self.shared(), *start, *end, landed=True)
+                self.assertEqual(went + self.went(y_down), [(kind, *at, 1) for at in (start, end) for kind in ("observe", "dispatch_unit")])
 
 
 class WindowTopTest(DirectedCase):

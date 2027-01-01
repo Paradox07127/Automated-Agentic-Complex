@@ -145,11 +145,9 @@ class Reactor:
         def around(at, side):
             return {"x": at["x"] - side / 2, "y": at["y"] - side / 2, "width": side, "height": side}
         self._turn_to(frame, x, y)
-        focus = frame["focus"]
-        # The Director takes the display from the window; the places themselves are on the screen, as the drag may move the window.
-        known = focus and contains(self._screen, focus["x"] + focus["width"] / 2, focus["y"] + focus["height"] / 2)
+        # On the screen, as the drag may move the window.
         self._guide.mark(self, ("action", "press"), "arrow", None, around(end, 2), start=start, duration=480, gesture="live",
-                         target=_window(frame) if known else None, act="press", look=around(end if landed else start, 28 * sx), moved=landed)
+                         act="press", look=around(end if landed else start, 28 * sx), moved=landed)
 
     def hold(self, frame, x, y, seconds):
         """The countdown on the control her next steps begin with."""
@@ -254,7 +252,8 @@ class Reactor:
         self._turn_to(frame, r["x"], r["y"], mark.id)
         self._guide.mark(self, mark.id, mark.shape, window_id, rect, mark.text, start,
                          closed=lambda: self._dismissed(revision), target=target,
-                         points=points, angles=mark.angles, duration=duration, gesture=gesture or "live", breaks=mark.breaks,
+                         points=points, angles=mark.angles, duration=duration, breaks=mark.breaks,
+                         gesture="live" if gesture is None or gesture == "walk" and not window_id else gesture,  # a walk goes to a window's side
                          typography=typography)
         return True
 

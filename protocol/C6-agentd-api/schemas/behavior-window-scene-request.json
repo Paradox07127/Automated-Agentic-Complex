@@ -34,6 +34,28 @@
               "type": "number",
               "minimum": 0
             },
+            "screens": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "display_id": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4294967295
+                  },
+                  "frame": {
+                    "$ref": "../../C3-host-ipc/messages/rect.json",
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "display_id",
+                  "frame"
+                ],
+                "additionalProperties": false
+              }
+            },
             "body": {
               "$ref": "../../C3-host-ipc/messages/rect.json",
               "additionalProperties": false
@@ -118,6 +140,7 @@
             "display_id",
             "y_down",
             "main_height",
+            "screens",
             "body",
             "visual",
             "her",
@@ -146,6 +169,17 @@
         "display_id": 1,
         "y_down": false,
         "main_height": 900,
+        "screens": [
+          {
+            "display_id": 1,
+            "frame": {
+              "x": 0,
+              "y": 0,
+              "w": 1440,
+              "h": 900
+            }
+          }
+        ],
         "body": {
           "x": 150,
           "y": 350,

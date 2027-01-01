@@ -147,28 +147,32 @@ def _guided(record):
     return (trigger["source"], trigger["event"]) == GUIDE
 
 
-def _frame(scene, window, place):
-    """What a pointed place's rect counts from: its window, or the main display for one on the screen."""
-    return {"x": 0, "y": 0, "h": scene["main_height"]} if place.get("screen") else window["frame"]
-
-
 def _spot(scene, place):
-    """A pointed place's (middle {x, y, display_id} in global points, window), None when the scene lacks its window."""
-    listed = [*(scene or {}).get("windows", ()), *(scene or {}).get("pointed", ())]
-    window = next((w for w in listed if w["window_id"] == place["window_id"]), None)
-    if window is None:
+    """A pointed place's (middle {x, y, display_id} in global points, window or None for a place in none), None when the
+    scene lacks its window or its display."""
+    if scene is None:
         return None
-    frame, rect = _frame(scene, window, place), place["rect"]
+    window, rect = None, place["rect"]
+    if place["window_id"] is not None:
+        window = next((w for w in [*scene["windows"], *scene["pointed"]] if w["window_id"] == place["window_id"]), None)
+        if window is None:
+            return None
+    frame = window["frame"] if window else {"x": 0, "y": 0, "h": scene["main_height"]}
     down = rect["y"] + rect["height"] / 2
-    return {"x": round(frame["x"] + rect["x"] + rect["width"] / 2, 1),
-            "y": round(frame["y"] + (down if scene["y_down"] else frame["h"] - down), 1),
-            "display_id": window["display_id"]}, window
+    x = round(frame["x"] + rect["x"] + rect["width"] / 2, 1)
+    y = round(frame["y"] + (down if scene["y_down"] else frame["h"] - down), 1)
+    on = window or next((s for s in scene["screens"] if _inside(s["frame"], x, y)), None)
+    return on and ({"x": x, "y": y, "display_id": on["display_id"]}, window)
+
+
+def _inside(frame, x, y):
+    return frame["x"] <= x <= frame["x"] + frame["w"] and frame["y"] <= y <= frame["y"] + frame["h"]
 
 
 def _moved(scene, window, place):
     """The place's observed bounds run y down."""
-    bounds = place["target"].get("bounds")
-    if bounds is None or place.get("screen"):
+    bounds = window and place["target"].get("bounds")
+    if bounds is None:
         return False
     frame, rect = window["frame"], place["rect"]
     x, y = bounds["x"] + rect["x"] + rect["width"] / 2, bounds["y"] + rect["y"] + rect["height"] / 2
@@ -176,12 +180,11 @@ def _moved(scene, window, place):
         or scene["y_down"] and not frame["y"] <= y <= frame["y"] + frame["h"]
 
 
-def _spot_rect(scene, window, place):
-    """A pointed place's rect in the scene's global points, x, y the corner nearest the origin."""
-    frame, rect = _frame(scene, window, place), place["rect"]
-    near = rect["y"] if scene["y_down"] else frame["h"] - rect["y"] - rect["height"]
-    return {"kind": "rect", "x": round(frame["x"] + rect["x"], 1), "y": round(frame["y"] + near, 1),
-            "w": rect["width"], "h": rect["height"], "display_id": window["display_id"]}
+def _spot_rect(spot, place):
+    """A pointed place's rect in global points round its middle, x, y the corner nearest the origin."""
+    w, h = place["rect"]["width"], place["rect"]["height"]
+    return {"kind": "rect", "x": round(spot["x"] - w / 2, 1), "y": round(spot["y"] - h / 2, 1), "w": w, "h": h,
+            "display_id": spot["display_id"]}
 
 
 def _same_place(a, b):
@@ -763,16 +766,16 @@ class Director:
         gesture = guiding["place"].get("gesture")
         if gesture == "look" or gesture and found is None:
             return
-        if gesture in ("live", "unit") and found[1]["display_id"] != scene["display_id"]:
+        if gesture in ("live", "unit") and found[0]["display_id"] != scene["display_id"]:
             return
         if gesture == "unit" or gesture == "live" and not self._reaches(scene, found[0]):
-            self._keep_unit(s, now, scene, found[1])
+            self._keep_unit(s, now, found[0])
             if guiding["unit"]:
                 self._draw(s, now)
             return
         stands = found is None or gesture == "live" or self._ink is not None \
             or self._guide_walk(s, now, scene, *found)
-        self._keep_unit(s, now, scene, found[1] if found is not None and guiding["beyond"] else None)
+        self._keep_unit(s, now, found[0] if found is not None and guiding["beyond"] else None)
         if guiding["unit"]:
             self._draw(s, now)
         if guiding["unit"] or guiding["pointed"] or not self.port.running_key(_key(look)):
@@ -785,12 +788,14 @@ class Director:
             self.arrived(guiding["place"])
 
     def _guide_look(self, s, now):
-        """Her eyes and head on the pointed place: (the look, the scene, _spot's find or None)."""
+        """Her eyes and head on the pointed place: (the look or None, the scene, _spot's find or None)."""
         guiding = self._guiding
         scene = self.port.window_scene.last
         found = _spot(scene, guiding["place"])
         if found is not None and _moved(scene, found[1], guiding["place"]):
             found = None
+        if found is None and guiding["place"]["window_id"] is None:
+            return None, scene, None
         target = _window(guiding["place"]["window_id"]) if found is None else {"kind": "point", **found[0]}
         look = _spec("observe", target, *GUIDE, GUIDE_PRIORITY, EYES, GUIDE_EXITS, GUIDE_LOOK)
         self._offer(look, s, now)
@@ -798,9 +803,9 @@ class Director:
 
     def _guide_aside(self, s, now):
         _, scene, found = self._guide_look(s, now)
-        if found is None or found[1]["display_id"] != scene["display_id"]:
+        if found is None or found[0]["display_id"] != scene["display_id"]:
             return
-        self._keep_unit(s, now, scene, found[1])
+        self._keep_unit(s, now, found[0])
 
     def _reaches(self, scene, spot):
         body = scene["body"]
@@ -874,7 +879,7 @@ class Director:
         end = (pack.seat_use or {}).get("exit") if pack is not None else None
         return held if end in (pack.lengths if pack is not None else ()) and pack.posture(end) == "stand" else None
 
-    def _send_unit(self, s, now, scene, window):
+    def _send_unit(self, s, now, spot):
         """The behavior id her unit went out as; False: none goes to this place, None: a later poll may send it."""
         capabilities, chooser = self.port.capabilities, self.port.chooser
         if self._no_unit or chooser is not None and not chooser.pack.unit:
@@ -884,7 +889,7 @@ class Director:
         place = self._guiding["place"]
         act = place.get("act", "point")
         press = act == "press"
-        spec = _spec("dispatch_unit", _spot_rect(scene, window, place), *GUIDE, GUIDE_PRIORITY, UNIT_CHANNELS,
+        spec = _spec("dispatch_unit", _spot_rect(spot, place), *GUIDE, GUIDE_PRIORITY, UNIT_CHANNELS,
                      UNIT_EXITS, UNIT_TTL)
         spec.update(act=act, hold_s=UNIT_PRESS_HOLD if press else UNIT_POINT_HOLD,
                     returns=press, ttl_s=UNIT_TTL)
@@ -894,18 +899,18 @@ class Director:
         self.arrived(place, on_way=True)
         return behavior_id
 
-    def _keep_unit(self, s, now, scene, window):
-        """Sends her unit to the place on window (None: sends none) once, and renews the one that is out."""
+    def _keep_unit(self, s, now, spot):
+        """Sends her unit to the place, whose middle spot is (None: sends none), once, and renews the one that is out."""
         guiding = self._guiding
         record = self._running(guiding["unit"])
-        if window is not None and record is not None:
-            target = _spot_rect(scene, window, guiding["place"])
+        if spot is not None and record is not None:
+            target = _spot_rect(spot, guiding["place"])
             moved, guiding["moved"] = guiding.get("moved"), target
             if target != record["behavior"]["target"] and target == moved:  # the window came to rest elsewhere
                 self.port.cancel(record, "replaced", "_keep_unit")
                 guiding["unit"] = None
-        if window is not None and guiding["unit"] is None:
-            guiding["unit"] = self._send_unit(s, now, scene, window)
+        if spot is not None and guiding["unit"] is None:
+            guiding["unit"] = self._send_unit(s, now, spot)
         record = self._running(guiding["unit"])
         if record is None or record["behavior"]["expires_at_ms"] - now * 1000 > UNIT_RENEW * 1000:
             return

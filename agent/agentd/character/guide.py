@@ -54,8 +54,8 @@ class Guide:
         self._pressed = []
 
     def on_change(self, callback):
-        """callback({window_id, rect (window-local), target, act: press or hover for an act's place, screen: True when rect is on the screen
-        instead, from the main display's top left} or None) at each change."""
+        """callback({window_id, rect (window-local), target, act: press or hover for an act's place} or None) at each change. For a place
+        in no window window_id and target are None and rect is on the screen, from the main display's top left."""
         self._listeners.append(callback)
 
     def listen(self, callback):
@@ -149,8 +149,8 @@ class Guide:
 
     def mark(self, owner, key, kind, window_id, rect, text=None, start=None, closed=None, target=None,
              points=None, angles=None, duration=None, act=None, gesture=None, breaks=(), typography=None, look=None, moved=False):
-        """rect: points of window_id from its top left. act: what her unit does there, press or hover; None points.
-        look: the rect on the screen she looks at, for a mark on the screen about target. moved: the mark up under key goes
+        """rect: points of window_id, which target is, from its top left; both None for a rect on the screen. act: what her unit
+        does there, press or hover; None points. look: the rect she looks at instead of rect. moved: the mark up under key goes
         there and stays the same one; nothing when it is gone."""
         with self._lock:
             up = next((m for m in self._marks if m["owner"] is owner and m["key"] == key and not m.get("fading")), None)
@@ -159,7 +159,7 @@ class Guide:
             kept = [m for m in self._marks if m["owner"] is not owner or m["key"] != key]
             mark = {"n": up["n"] if moved else next(self._ids), "owner": owner, "key": key, "kind": kind, "window_id": window_id,
                     "rect": dict(rect), "text": text[:160 if kind == "note" else MAX_TEXT] if text else None, "start": start, "closed": closed,
-                    "points": points, "angles": angles, "duration": duration, "breaks": breaks, "typography": typography, "about": target["window_id"] if look and target else None,
+                    "points": points, "angles": angles, "duration": duration, "breaks": breaks, "typography": typography,
                     # A choice waits for the user; the reactor's other marks of an action only follow it.
                     "act": key[:1] == ("action",) and not key[1].startswith("choice-")}
             room = max(0, MARKS - len(self._places) - sum(p["pointer"] for p in self._places))
@@ -171,10 +171,9 @@ class Guide:
                 for m in self._marks)
             if mark["act"] and gesture and self._cursor():
                 gesture = "look"
-            if target is not None and not self._places and not accompanying:
-                self._change({"window_id": target["window_id"], "rect": dict(look or rect), "target": target,
-                              **({"gesture": gesture} if gesture else {}), **({"act": act} if act else {}),
-                              **({"screen": True} if look else {})}, mark["n"])
+            if not self._places and not accompanying:
+                self._change({"window_id": window_id, "rect": dict(look or rect), "target": target,
+                              **({"gesture": gesture} if gesture else {}), **({"act": act} if act else {})}, mark["n"])
             else:
                 self._forget_removed_mark()
         self._tell()
@@ -458,7 +457,6 @@ class Guide:
                     **({"angles": list(m["angles"])} if m["angles"] else {}),
                     **({"fading": True} if m.get("fading") else {}),
                     **({"act": True} if m["act"] else {}),
-                    **({"about": m["about"]} if m["about"] else {}),
                     **({"from": dict(m["start"])} if m["start"] else {})} for m in self._marks]
         style = self._style()
         self._publish("annotations", {"annotations": listed, **({"style": style} if style else {})})
