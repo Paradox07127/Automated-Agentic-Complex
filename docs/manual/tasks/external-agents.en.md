@@ -290,4 +290,4 @@ When that turn is already over, `reply` gets `turn_over`.
 
 Web pages cannot connect to this address.
 
-`timeline-query` gives the time spent in each app per 10-minute block. In each block, an app carries at most 3 window titles and 3 domains.
+`timeline-query` gives the time spent in each app per 10-minute block. After 10 minutes without any clicks, typing or window changes, the time no longer counts toward an app. In each block, an app carries at most 3 window titles and 3 domains.

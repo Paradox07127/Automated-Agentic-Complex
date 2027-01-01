@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import socket
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -461,6 +462,12 @@ class IntegrationRoutesTest(unittest.TestCase):
         self.assertIn("Codex", row["text"])
         self.assertEqual(self.server.timed.list(), [])
 
+    def test_a_reminder_that_could_not_be_saved_is_told_as_failed(self):
+        with unittest.mock.patch.object(self.server.timed, "add", side_effect=sqlite3.OperationalError("disk I/O error")), \
+                unittest.mock.patch("threading.excepthook"):
+            asked = self.call("POST", "/integration/reminders", {"text": "交周报", "due_at": time.time() + 3600, "source": "codex"})[1]
+            self.decided(asked["request_id"], "allow", "failed")
+
     # memory
 
     def test_a_memory_nobody_allowed_in_time_leaves_one_message_and_is_not_kept(self):
@@ -499,7 +506,8 @@ class IntegrationRoutesTest(unittest.TestCase):
                          (409, {"error": "rejected_before"}))
         self.assertEqual(self.call("POST", "/integration/memory", {"text": "x", "kind": "name"})[0], 400)
         memory.set_paused(True)
-        self.assertEqual(self.call("POST", "/integration/memory", {"text": "用户用 fish"}), (200, {"paused": True}))
+        for text in ("用户用 fish", "用户讨厌香菜"):
+            self.assertEqual(self.call("POST", "/integration/memory", {"text": text}), (200, {"paused": True}))
         self.assertEqual((memory.active(), self.request("GET", "/approvals")[1]["approvals"]), ([], []))
 
     def test_a_memory_made_from_the_screen_is_found_only_while_the_screen_may_be_read(self):
@@ -572,6 +580,15 @@ class IntegrationRoutesTest(unittest.TestCase):
             {"start": base + 600, "end": base + 1200, "apps": [
                 {"app": "Terminal", "seconds": 200, "titles": ["zsh"], "hosts": []},
                 {"app": "Code", "seconds": 100, "titles": ["README.md — Endfield"], "hosts": []}]}])
+
+    def test_a_timeline_gives_no_time_without_records_to_the_window_before_it(self):
+        base = (int(time.time()) // 600 - 24) * 600
+        self.server.timeline.ingest([self.record(base - 6900, app="Mail", title="Inbox"), self.record(base - 3600, app="Finder", kind="click"),
+                                     self.record(base + 60), self.record(base + 120, kind="click"),
+                                     self.record(base + 7200, app="Terminal", title="zsh")])
+        body = self.call("GET", f"/integration/timeline?since={base - 600}&until={base + 9000}")[1]
+        self.assertEqual([(s["start"], app["app"], app["seconds"]) for s in body["segments"] for app in s["apps"]],
+                         [(base, "Code", 540), (base + 600, "Code", 120), (base + 7200, "Terminal", 600)])
 
     def test_a_timeline_counts_no_time_still_to_come(self):
         now = time.time()

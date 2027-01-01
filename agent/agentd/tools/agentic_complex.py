@@ -84,7 +84,7 @@ TOOLS = {
         "request_id for reminder_status.",
         schema({"text": {"type": "string", "maxLength": 200}, "due_at": TIME}, ["text", "due_at"]), False),
     "reminder_status": (
-        "Whether a proposed reminder is pending, accepted, declined or expired.",
+        "Whether a proposed reminder is pending, accepted, declined, expired or failed (allowed, but not saved).",
         schema({"request_id": {"type": "string"}}, ["request_id"]), True),
     "memory_search": (
         "Search what the app remembers about the user. Each fact carries its source: asserted_by_user and "

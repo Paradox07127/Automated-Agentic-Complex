@@ -317,7 +317,7 @@ class Socket(Pilot):
         if not isinstance(message.get("method"), str) or not isinstance(message.get("params", {}), dict):
             return self._send(id=message.get("id"), error={"code": -32600, "message": "invalid_request"})
         method, params, ident = message["method"], message.get("params", {}), message.get("id")
-        if method == "pilot":
+        if method == "pilot" and "id" in message:
             answer = self._attempt(method, self._ask_to_drive, ident, params)
             return answer and self._reply(ident, *answer)
         answer = self._attempt(method, self._run, method, params)
@@ -478,7 +478,7 @@ def dance(h, body):
 def _not_free(server):
     """Why a dance of a program's does not begin: it silences her and ends all she does, so it waits for no answer to the user."""
     spatial = server.spatial
-    return _still(server) or ("busy" if spatial.body_taken() or spatial.user_asked() or server.live.active() or server.talks() or _with_user(server) else None)
+    return _still(server) or ("busy" if spatial.body_taken() or spatial.user_asked() or server.talks() or _with_user(server) else None)
 
 
 def _dance(server, dance_id, action, character):
@@ -543,12 +543,14 @@ def propose_reminder(h, body):
     proposals = server.integration_proposals
 
     def settled(request_id, decision):
-        outcome = {"state": {"allow": "accepted", "deny": "declined"}.get(decision, "expired"), "reminder_id": None}
-        if decision == "allow":
-            outcome["reminder_id"] = server.timed.add(text, at=max(due_at, time.time() + 1))["id"]
-        with _lock:
-            if request_id in proposals:
-                proposals[request_id] = outcome
+        outcome = {"state": {"allow": "failed", "deny": "declined"}.get(decision, "expired"), "reminder_id": None}
+        try:
+            if decision == "allow":
+                outcome = {"state": "accepted", "reminder_id": server.timed.add(text, at=max(due_at, time.time() + 1))["id"]}
+        finally:
+            with _lock:
+                if request_id in proposals:
+                    proposals[request_id] = outcome
     with _lock:
         summary = f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(due_at))} {text}"
         proposals[_ask(h, body, "reminder", summary, settled)] = {"state": "pending", "reminder_id": None}
@@ -591,7 +593,7 @@ def reminder_state(h, request_id):
 
 def search_memory(h):
     memory, q, limit = h.server.memory, h.query.get("q", [""])[0], h.query.get("limit", ["5"])[0]
-    if 'owner' in h.query or not q.strip() or not limit.isdecimal() or not 1 <= int(limit) <= MEMORY_LIMIT:
+    if 'owner' in h.query or not q.strip() or limit not in map(str, range(1, MEMORY_LIMIT + 1)):
         return h.json(400, {"error": "invalid_query"})
     if h.server.observation_paused():
         return h.json(200, {"paused": True, "facts": []})
@@ -609,10 +611,10 @@ def propose_fact(h, body):
     text, memory = body["text"], h.server.memory
     with memory.lock:
         rejected, paused = memory._suppressed(text), memory._paused()
-    if rejected:
-        return h.json(409, {"error": "rejected_before"})
     if paused:
         return h.json(200, {"paused": True})
+    if rejected:
+        return h.json(409, {"error": "rejected_before"})
 
     def settled(_request_id, decision):
         if decision == "allow":
@@ -639,25 +641,31 @@ def timeline(h):
 
 
 def _segments(recorded, since, until, mask):
-    """A window record holds focus until the next one; typed text, targets, keys and trees stay out."""
+    """A window holds focus until the next window record, but at most SEGMENT_S past the last record of any kind: the Mac may sleep or
+    watching may be paused after it. Typed text, targets, keys and trees stay out."""
     first = int(since // SEGMENT_S) * SEGMENT_S
     starts = range(first, math.ceil(until / SEGMENT_S) * SEGMENT_S, SEGMENT_S)
-    windows = [r for start in starts for r in recorded.records(start) if r["kind"] == "window"]
+    records = [r for start in starts for r in recorded.records(start)]
     for earlier in reversed([s["segment"] for s in recorded.segments() if s["segment"] < first]):
-        if before := [r for r in recorded.records(earlier) if r["kind"] == "window"]:
-            windows.insert(0, before[-1])
+        records[:0] = before = recorded.records(earlier)
+        if any(r["kind"] == "window" for r in before):
             break
     apps = {start: OrderedDict() for start in starts}
-    for record, after in zip(windows, windows[1:] + [None]):
-        begin, end = max(record["ts"], since), min(after["ts"] if after else until, until)
+    window = None
+    for record, after in zip(records, records[1:] + [None]):
+        if record["kind"] == "window":
+            window, title = record, mask(record["window_title"] or "")[:TITLE_MAX]
+        if window is None:
+            continue
+        begin, end = max(record["ts"], since), min(after["ts"] if after else until, record["ts"] + SEGMENT_S, until)
         for start in range(int(begin // SEGMENT_S) * SEGMENT_S, math.ceil(end / SEGMENT_S) * SEGMENT_S, SEGMENT_S):
             seconds = min(end, start + SEGMENT_S) - max(begin, start)
             if seconds <= 0:
                 continue
-            name = record["app"] or ""
+            name = window["app"] or ""
             app = apps[start].setdefault(name, {"app": name, "seconds": 0, "titles": [], "hosts": []})
             app["seconds"] += seconds
-            for field, value in (("titles", mask(record["window_title"] or "")[:TITLE_MAX]), ("hosts", record["url_host"])):
+            for field, value in (("titles", title), ("hosts", window["url_host"])):
                 if value and value not in app[field] and len(app[field]) < TITLES:
                     app[field].append(value)
     return [{"start": start, "end": start + SEGMENT_S,

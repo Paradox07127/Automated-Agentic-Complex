@@ -290,4 +290,4 @@ with connect(address, additional_headers=key, proxy=None) as ws:
 
 网页连不上这个地址。
 
-`timeline-query` 按 10 分钟一段给出每个应用的用时，每段里一个应用最多带 3 个窗口标题和 3 个域名。
+`timeline-query` 按 10 分钟一段给出每个应用的用时，每段里一个应用最多带 3 个窗口标题和 3 个域名。连续 10 分钟没有点击、打字和切换窗口，之后的时间不再算给任何应用。
