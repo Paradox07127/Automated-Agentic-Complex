@@ -260,11 +260,14 @@ def reclaim(sources, imports):
 
 
 def sweep(library, report):
-    """Delete the copies of motions no record names, which a killed import leaves; the caller holds the lock of Library.staging."""
+    """Delete what is kept of motions and outfits no record names, which a killed import or a file in use leaves; the caller holds
+    both locks of the library."""
+    import outfit_tool
     plain = lambda path: all(_plain_entry(p, stat.S_ISDIR) for p in (path, *path.parents) if p.is_relative_to(library.root))
-    for folder in library.root.glob("user/*/imports/motion"):
-        if not plain(folder): continue
-        try: reclaim(folder, library.read_imports(folder.parents[1].name, "motion"))
+    for folder in library.root.glob("user/*/imports/*"):
+        if folder.name not in ("motion", "outfit") or not plain(folder): continue
+        character = folder.parents[1].name
+        try: reclaim(folder, library.read_imports(character, "motion")) if folder.name == "motion" else outfit_tool.reclaim(library, character)
         except (OSError, ValueError, LookupError, TypeError) as error: report("library prune left %s: %s" % (plain_path(folder), error))
 
 

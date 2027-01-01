@@ -465,6 +465,26 @@ class CharacterUpdateTests(unittest.TestCase):
         self.library.undo()
         self.assertEqual(self.records(), [("mod_a", "雨衣", None)])
 
+    def test_the_folders_of_a_deleted_outfit_come_back_with_an_undo_and_one_left_in_use_goes_at_the_next_start(self):
+        self.dressed(); before, publish = self.content(), Library.publish_overlay
+
+        def undone_at_once(library, *args, **more):
+            result = publish(library, *args, **more); library.undo()
+            return result
+        with mock.patch.object(Library, "publish_overlay", undone_at_once):
+            self.assertTrue(self.run_tool("remove", "--appearance", "mod_outfit")["ok"])
+        self.assertEqual(self.content(), before)
+        with mock.patch("outfit_tool.shutil.rmtree"): self.assertTrue(self.run_tool("remove", "--appearance", "mod_outfit")["ok"])
+        self.assertIn("outfit/cloth.dds", tree(self.index.parent))
+        Library.prune(self.library.root / "current.json", self.fail)
+        self.assertEqual(tree(self.index.parent), ["imports.json"])
+
+    def test_an_outfit_is_told_apart_from_one_her_package_came_with(self):
+        self.dress(); self.index.unlink()
+        name = outfit_tool.records(self.library.package("fixture"))[0]["name"]
+        result = self.run_tool("import", "--source", self.mod(name))
+        self.assertEqual((result["appearance"]["name"], result["warnings"]), (name + " 2", ["beside:" + name]))
+
     def content(self):
         """The rows of the catalog, and what each file the library has besides the undo holds."""
         root = self.library.root

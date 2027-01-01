@@ -37,7 +37,7 @@ IMPORT_REASONS = (
     "unsupported_mod", "unsafe_path", "unmapped_component", "texture_mismatch",
     "nothing_to_import", "not_this_character", "unsupported_texture_format", "unsupported_geometry",
     "geometry_invalid", "channel_unresolved", "geometry_too_large", "ambiguous_ini", "absent_template_mesh",
-    "unknown_bone", "duplicate_submesh", "skin_matrices_layout", "texture_size", "mod_too_large", "encrypted", "bad_zip", "bad_names",
+    "duplicate_submesh", "skin_matrices_layout", "texture_size", "mod_too_large", "validate_failed",
 )
 STAGES = (("read", .2), ("compose", .25), ("write", .25), ("publish", .3))
 
@@ -284,7 +284,7 @@ def unpacked(source, stages):
     return top[0] if len(top) == 1 and top[0].is_dir() else root
 
 
-def new_id(library, package, folder, records):
+def new_id(package, folder, records):
     """The id import_outfit gives an outfit whose folder is named after it, apart from every outfit of the user."""
     copy = content_module("package_copy")
     pack = read_json(package.resolve(package.native_entry["presentation"]))
@@ -317,11 +317,12 @@ def run_import(args):
         same = next((entry for a, entry in known.items() if a != args.appearance and (args.appearance or a in present)
                      and (same_files(mod.root, folders[a]) if a in folders else entry["folder"] == folder)), None)
         if same is not None: fail("duplicate_appearance", same["name"])
-        name, names = getattr(mod, "name", None) or getattr(mod, "id", None) or folder, {entry["name"] for entry in known.values()}
+        worn = {**present, **known}.values()
+        name, names = getattr(mod, "name", None) or getattr(mod, "id", None) or folder, {entry["name"] for entry in worn}
         record = known.get(args.appearance) or dict(
-            appearance=new_id(library, package, folder, imports["imports"]), created_at=now(), removed_at=None,
+            appearance=new_id(package, folder, imports["imports"]), created_at=now(), removed_at=None,
             name=content_module("package_copy").unique(name, lambda name: name in names, " "))
-        beside = [] if args.appearance else ["beside:" + entry["name"] for entry in known.values() if entry["folder"] == folder or entry["name"] == name][-1:]
+        beside = [] if args.appearance else ["beside:" + entry["name"] for entry in worn if entry["folder"] == folder or entry["name"] == name][-1:]
         record["folder"] = folder
         kept = source_dir(library, package.id, record["appearance"])
         copy, warnings = stages / SOURCE / kept.name, []
@@ -337,10 +338,22 @@ def run_import(args):
                 try: warnings = beside + make(staged, copy, record, progress)["warnings"]
                 except ValueError as error: refused(error)
                 progress("publish", 0)
-        shutil.rmtree(made_dir(library, package.id, record["appearance"]), ignore_errors=True)
+        # An undo since may have put back the package without the outfit, which needs the files.
+        with library._locked():
+            if record["appearance"] in imported(library.package(package.id)): shutil.rmtree(made_dir(library, package.id, record["appearance"]), ignore_errors=True)
     progress("publish", 1)
     return dict(ok=True, character=package.id, version=package.version, made=record["appearance"] not in present,
                 appearance=dict(id=record["appearance"], name=record["name"]), warnings=warnings)
+
+
+def reclaim(library, character):
+    """Delete the folders of outfits character's records do not name; the caller holds the lock of the library, without which an
+    undo loses what it puts back."""
+    index = library.import_index(character, "outfit")
+    if not index.is_file(): return
+    live = {folder(library, character, entry["appearance"]).name for entry in library.read_imports(character, "outfit")["imports"] for folder in (source_dir, made_dir)}
+    for path in index.parent.iterdir():
+        if path.name not in live: shutil.rmtree(path, ignore_errors=True)
 
 
 def run_remove(args):
@@ -354,7 +367,7 @@ def run_remove(args):
         # One her package lacks is published too, for undo.
         with publishing(library, package, stages, imports=("outfit", dict(imports, imports=kept)) if len(kept) < len(imports["imports"]) else None) as (staged, _):
             if present: unimport(staged, [args.appearance])
-        for folder in (source_dir, made_dir): shutil.rmtree(folder(library, package.id, args.appearance), ignore_errors=True)
+        with library._locked(): reclaim(library, package.id)
     return dict(ok=True, character=package.id, version=package.version, appearance=dict(id=args.appearance))
 
 
