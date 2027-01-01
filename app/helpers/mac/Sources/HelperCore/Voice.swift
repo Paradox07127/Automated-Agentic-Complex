@@ -111,7 +111,7 @@ enum MicInputs {
                      default: AudioObjectPropertySelector = kAudioHardwarePropertyDefaultInputDevice) -> [Input] {
         let fallback = HAL.uint32(HAL.system, `default`)
         return (HAL.objects(kAudioHardwarePropertyDevices) ?? []).compactMap { id in
-            guard HAL.hasStreams(id, scope), let uid = HAL.string(id, kAudioDevicePropertyDeviceUID), !uid.isEmpty else { return nil }
+            guard HAL.hasStreams(id, scope) == true, let uid = HAL.string(id, kAudioDevicePropertyDeviceUID), !uid.isEmpty else { return nil }
             return Input(id: uid, name: HAL.string(id, kAudioObjectPropertyName) ?? "", isDefault: id == fallback, object: id)
         }
     }

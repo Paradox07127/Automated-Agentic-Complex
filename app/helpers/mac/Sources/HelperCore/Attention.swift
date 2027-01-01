@@ -65,7 +65,7 @@ enum Attention {
             if titles { front!["focused_window_title"] = JSON.optional(AX.trusted ? AXOps.focusedWindow(pid)?.title : nil) }
         }
         let mouse = signalsOnly ? nil : CGEvent(source: nil)?.location
-        let under = mouse.flatMap { p in windows.first { $0.bounds.contains(p) } }
+        let under = mouse.flatMap { p in windows.first { $0.alpha > 0 && $0.bounds.contains(p) } }
         let focus = signalsOnly ? (role: nil, windowRole: nil, windowSubrole: nil) : focusRoles()
         var result: [String: Any] = [
             "ts": Date().timeIntervalSince1970, "front": front ?? NSNull(),
@@ -125,23 +125,24 @@ enum Attention {
         return found
     }
 
-    /// The focused element's role, and its window's or sheet's: its AXWindow, else the first window or sheet up the
-    /// AXParent chain. Nil without the grant.
+    /// The focused element's role, and its window's or sheet's: its AXWindow, else the first window or sheet from itself up
+    /// the AXParent chain. Nil without the grant.
     private static func focusRoles() -> (role: String?, windowRole: String?, windowSubrole: String?) {
         guard AX.trusted else { return (nil, nil, nil) }
-        let reader = AXReader(pid: 0, limit: AX.text)
-        guard let focused = reader.element(AX.systemWide, kAXFocusedUIElementAttribute) else { return (nil, nil, nil) }
+        guard let focused = AXReader(pid: 0, limit: AX.text).element(AX.systemWide, kAXFocusedUIElementAttribute),
+              let pid = AX.pid(focused), !AX.skipped(pid) else { return (nil, nil, nil) }
+        let reader = AXReader(pid: pid, limit: AX.text, deadline: Date().addingTimeInterval(0.5))
         let role = reader.string(focused, kAXRoleAttribute)
         if let window = reader.element(focused, kAXWindowAttribute) {
             let d = reader.describe(window)
             return (role, d.role, d.subrole)
         }
-        var current = focused
-        for _ in 0..<16 {
-            guard let parent = reader.parent(current) else { break }
-            let d = reader.describe(parent)
+        var current: AXUIElement? = focused
+        for _ in 0...16 {
+            guard let element = current else { break }
+            let d = reader.describe(element)
             if d.role == "AXWindow" || d.role == "AXSheet" { return (role, d.role, d.subrole) }
-            current = parent
+            current = reader.parent(element)
         }
         return (role, nil, nil)
     }
@@ -149,7 +150,9 @@ enum Attention {
     /// Apps holding a display-sleep assertion; one held for another process counts for that process's app.
     private static func videoPids() -> Set<pid_t>? {
         var byPid: Unmanaged<CFDictionary>?
-        guard IOPMCopyAssertionsByProcess(&byPid) == kIOReturnSuccess, let all = byPid?.takeRetainedValue() as NSDictionary? else { return nil }
+        guard IOPMCopyAssertionsByProcess(&byPid) == kIOReturnSuccess else { return nil }
+        // No dictionary: no process holds one.
+        let all = byPid?.takeRetainedValue() as NSDictionary? ?? [:]
         var pids: Set<pid_t> = []
         for case let (owner as NSNumber, assertions as [[String: Any]]) in all {
             for a in assertions {
@@ -182,13 +185,18 @@ enum Attention {
         return lock.withLock {
             if let base = gpuBase, base.wallNs >= wall { return base.pid == pid ? gpuLast : nil }
             if let base = gpuBase, base.pid == pid {
-                gpuLast = min(1, Double(gpu &- base.gpuNs) / Double(wall - base.wallNs))
+                gpuLast = gpuShare(from: base.gpuNs, to: gpu, over: wall - base.wallNs)
             } else {
                 gpuLast = nil
             }
             gpuBase = (pid, gpu, wall)
             return gpuLast
         }
+    }
+
+    /// Nil when the process's sum fell: it is over its open GPU clients, and one closed.
+    static func gpuShare(from before: UInt64, to now: UInt64, over wallNs: UInt64) -> Double? {
+        now >= before ? min(1, Double(now - before) / Double(wallNs)) : nil
     }
 
     /// The indicator among MenuBarAgent's own items: window > group > hosting view > item. Nil without the grant.
@@ -208,7 +216,7 @@ enum Attention {
                 // Other apps' status items sit under MenuBarAgent's groups as their own AXApplication.
                 next += reader.elements(element, kAXChildrenAttribute).filter { AX.pid($0) == pid }
             }
-            if reader.timedOut { return nil }
+            if reader.timedOut || reader.failures > 0 { return nil }
             level = next
         }
         return false
@@ -227,12 +235,12 @@ enum Devices {
         var address = CMIOObjectPropertyAddress(mSelector: CMIOObjectPropertySelector(kCMIOHardwarePropertyDevices),
                                                 mScope: CMIOObjectPropertyScope(kCMIOObjectPropertyScopeGlobal),
                                                 mElement: CMIOObjectPropertyElement(kCMIOObjectPropertyElementMain))
-        var size: UInt32 = 0
+        var size: UInt32 = 0, used: UInt32 = 0
         guard CMIOObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else { return nil }
         var ids = [CMIOObjectID](repeating: 0, count: Int(size) / MemoryLayout<CMIOObjectID>.size)
-        guard CMIOObjectGetPropertyData(system, &address, 0, nil, size, &size, &ids) == noErr else { return nil }
+        guard CMIOObjectGetPropertyData(system, &address, 0, nil, size, &used, &ids) == noErr else { return nil }
         address.mSelector = CMIOObjectPropertySelector(kCMIODevicePropertyDeviceIsRunningSomewhere)
-        return anyActive(ids.map { id in
+        return anyActive(ids.prefix(Int(used) / MemoryLayout<CMIOObjectID>.size).map { id in
             var running: UInt32 = 0, used: UInt32 = 0
             guard CMIOObjectGetPropertyData(id, &address, 0, nil, UInt32(MemoryLayout<UInt32>.size), &used, &running) == noErr else { return nil }
             return running != 0
@@ -243,11 +251,17 @@ enum Devices {
     static func micActive() -> Bool? {
         if Mic.active { return nil }
         guard let ids = HAL.objects(kAudioHardwarePropertyDevices) else { return nil }
-        return anyActive(ids.filter { HAL.hasStreams($0, kAudioObjectPropertyScopeInput) }.map { id in
-            let running = HAL.uint32(id, kAudioDevicePropertyDeviceIsRunningSomewhere)
-            // A device that also has output may only be playing.
-            return running != 0 && HAL.hasStreams(id, kAudioObjectPropertyScopeOutput) ? nil : running.map { $0 != 0 }
+        return anyActive(ids.map { id in
+            recording(input: HAL.hasStreams(id, kAudioObjectPropertyScopeInput), output: HAL.hasStreams(id, kAudioObjectPropertyScopeOutput),
+                      running: HAL.uint32(id, kAudioDevicePropertyDeviceIsRunningSomewhere).map { $0 != 0 })
         })
+    }
+
+    /// Whether a device records, from which streams it has and whether it runs; nil when one that could not be read decides it.
+    static func recording(input: Bool?, output: Bool?, running: Bool?) -> Bool? {
+        if input == false || running == false { return false }
+        // A device that also has output may only be playing.
+        return input == true && output == false ? running : nil
     }
 
     /// The HAL's process objects: processes with audio I/O open. Nil when one's pid or input state can't be read.
@@ -299,10 +313,10 @@ enum HAL {
         return Array(ids.prefix(Int(size) / MemoryLayout<AudioObjectID>.size))
     }
 
-    static func hasStreams(_ id: AudioObjectID, _ scope: AudioObjectPropertyScope) -> Bool {
+    static func hasStreams(_ id: AudioObjectID, _ scope: AudioObjectPropertyScope) -> Bool? {
         var a = address(kAudioDevicePropertyStreams, scope)
         var size: UInt32 = 0
-        return AudioObjectGetPropertyDataSize(id, &a, 0, nil, &size) == noErr && size > 0
+        return AudioObjectGetPropertyDataSize(id, &a, 0, nil, &size) == noErr ? size > 0 : nil
     }
 }
 
@@ -403,14 +417,15 @@ enum Browser {
                 if let told = read.tab.incognito { privateLock.withLock { privates[id] = told } }
             }
         }
-        return ["url_host": JSON.optional(secret == true ? nil : host), "incognito": JSON.optional(secret), "window_id": id]
+        let tab = told(host, incognito: secret)
+        return ["url_host": JSON.optional(tab.host), "incognito": JSON.optional(tab.incognito), "window_id": id]
     }
 
     /// The window's site, and whether it is private by its title or, in Safari, its address field: false only where the browser
     /// always marks its title. While the title is not the window's own the site is nil, unless the window is `known` not to be
     /// private. Asks again while a browser just told to builds its first tree, within the op's 2 s.
     private static func page(_ window: Windows.Window, appId: String, known: Bool, _ cancelled: () -> Bool) -> (host: String?, isPrivate: Bool?) {
-        _ = AccessibilitySwitch.turnOn(window.pid, browsers: true)
+        AccessibilitySwitch.turnOn(window.pid, browsers: true)
         let end = Date().addingTimeInterval(1.2)
         while true {
             guard !cancelled(), !AX.skipped(window.pid) else { return (nil, nil) }
@@ -585,8 +600,13 @@ enum Browser {
     static func tab(url: String, mode: String) -> (host: String?, incognito: Bool?) {
         switch mode {
         case "incognito": return (nil, true)
-        case "normal": return (host(url), false)
+        case "normal": return told(host(url), incognito: false)
         default: return (nil, nil)
         }
+    }
+
+    /// Without its site a window is not told as ordinary, whatever was known of it before: the site may be excluded.
+    static func told(_ host: String?, incognito: Bool?) -> (host: String?, incognito: Bool?) {
+        incognito == true ? (nil, true) : (host, host == nil ? nil : incognito)
     }
 }

@@ -24,7 +24,12 @@ enum AX {
         }
     }
 
-    static func timedOut(_ pid: Int32) { lock.withLock { skipUntil[pid] = Date().addingTimeInterval(skipSeconds) } }
+    static func timedOut(_ pid: Int32) {
+        lock.withLock {
+            skipUntil = skipUntil.filter { $0.value > Date() }
+            skipUntil[pid] = Date().addingTimeInterval(skipSeconds)
+        }
+    }
 
     /// Its timeout is the whole process's, which concurrent requests share, so it is set once and never per read.
     static let systemWide: AXUIElement = {
@@ -110,7 +115,7 @@ final class AXReader {
         try self.init(asking: pid, limit: limit)
     }
 
-    func answer(_ result: [String: Any]) -> Outcome { timedOut ? AX.timeout(limit) : .success(result) }
+    func answer(_ result: [String: Any]) -> Outcome { expired ? AX.timeout(limit) : .success(result) }
 
     var expired: Bool { timedOut || deadline.map { Date() >= $0 } ?? false }
 

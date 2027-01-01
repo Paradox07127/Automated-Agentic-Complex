@@ -5,6 +5,8 @@ import ApplicationServices
 /// password node.
 enum AXOps {
     private static let notificationCenter = "com.apple.notificationcenterui"
+    /// The time all reads of one op get together, within the second its caller waits.
+    private static let opSeconds: TimeInterval = 0.75
     private static let imeLock = NSLock()
     private static var inputMethod: [Int32: Bool] = [:]
     private static let focusAncestors = AncestorCache<AXUIElement>()
@@ -59,12 +61,13 @@ enum AXOps {
     /// `ax.dialog_buttons`: the default and cancel buttons of the focused window when it is a dialog or has a sheet.
     static func dialogButtons(_ params: [String: Any]) throws(Outcome) -> Outcome {
         let reader = try AXReader(params, limit: AX.probe)
+        reader.deadline = Date().addingTimeInterval(opSeconds)
         guard let window = reader.element(reader.app(), kAXFocusedWindowAttribute) else { return reader.answer(["buttons": []]) }
-        let subrole = reader.describe(window).subrole
-        let sheet = reader.elements(window, kAXChildrenAttribute).first { reader.describe($0).role == kAXSheetRole }
+        let subrole = reader.string(window, kAXSubroleAttribute)
+        let sheet = reader.elements(window, kAXChildrenAttribute).first { reader.string($0, kAXRoleAttribute) == kAXSheetRole }
         guard sheet != nil || subrole == "AXDialog" || subrole == "AXSystemDialog" else { return reader.answer(["buttons": []]) }
         let buttons = [kAXDefaultButtonAttribute, kAXCancelButtonAttribute].compactMap { name in
-            reader.element(sheet ?? window, name).flatMap { reader.describe($0).frame }
+            reader.element(sheet ?? window, name).flatMap(reader.frame)
         }
         return reader.answer(["buttons": buttons.map(rectJSON)])
     }
@@ -72,7 +75,7 @@ enum AXOps {
     /// `ax.overlays`: Notification Center banners and input method windows.
     static func overlays(_ params: [String: Any]) throws(Outcome) -> Outcome {
         guard AX.trusted else { throw AX.denied }
-        let windows = Windows.onScreen()
+        let windows = Windows.onScreen(titles: false)
         guard let banners = banners(windows) else { throw AX.timeout(AX.probe) }
         let pids = inputMethodPids(windows)
         // Input method windows at her level (25) or above it are above her already.
@@ -96,27 +99,27 @@ enum AXOps {
         guard let pid = NSRunningApplication.runningApplications(withBundleIdentifier: notificationCenter).first?.processIdentifier,
               windows.contains(where: { $0.pid == pid }) else { return [] }
         guard !AX.skipped(pid) else { return nil }
-        let reader = AXReader(pid: pid, limit: AX.probe)
+        let reader = AXReader(pid: pid, limit: AX.probe, deadline: Date().addingTimeInterval(opSeconds))
         var rects: [CGRect] = []
         for window in reader.elements(reader.app(), kAXWindowsAttribute) {
             guard let screen = reader.frame(window) else { continue }
-            var level = reader.elements(window, kAXChildrenAttribute)
-            for _ in 0..<4 where !level.isEmpty {
+            var level = [window]
+            for _ in 0..<4 {
+                level = level.flatMap { reader.elements($0, kAXChildrenAttribute) }
                 // The full-screen container is not a banner.
-                rects += level.compactMap { reader.describe($0).frame }.filter {
+                rects += level.compactMap(reader.frame).filter {
                     (200...600).contains($0.width) && (40...400).contains($0.height) && screen.contains($0)
                 }
-                level = level.flatMap { reader.elements($0, kAXChildrenAttribute) }
             }
         }
-        return reader.timedOut ? nil : rects
+        return reader.expired ? nil : rects
     }
 
     /// `ax.hit_chain`: the element under `point` and up to 3 ancestors, asked of the app whose window is under it.
     static func hitChain(_ params: [String: Any]) throws(Outcome) -> Outcome {
         guard AX.trusted else { throw AX.denied }
         let p = pointParam(params["point"]), excluded = pidsParam(params["exclude_pids"])
-        let windows = Windows.onScreen()
+        let windows = Windows.onScreen(titles: false)
         lazy var banners = self.banners(windows)
         let owner = windows.first { w in
             guard !excluded.contains(w.pid), w.alpha > 0, w.bounds.contains(p) else { return false }
@@ -205,7 +208,7 @@ enum AXOps {
     /// `ax.video_rect`: the first AXVideo of the focused window, breadth first, at most 12 levels below it and 400 nodes.
     static func videoRect(_ params: [String: Any], cancelled: @escaping () -> Bool) throws(Outcome) -> Outcome {
         // Leaves the rest of the op's 1 s for the frame and the answer.
-        let deadline = Date().addingTimeInterval(0.75)
+        let deadline = Date().addingTimeInterval(opSeconds)
         let reader = try AXReader(params, limit: AX.probe)
         var level = [reader.element(reader.app(), kAXFocusedWindowAttribute)].compactMap { $0 }, visited = 0
         for _ in 0...12 {

@@ -28,6 +28,14 @@ final class AttentionTests: XCTestCase {
         XCTAssertEqual(Browser.tab(url: "view-source:https://bank.example/home", mode: "normal").host, "bank.example", "the source of an excluded page is excluded too")
     }
 
+    /// The shell reads a window known not to be private, so one whose site is unread, and may be excluded, is not told as such.
+    func testAWindowWhoseSiteIsUnreadIsNotToldAsOrdinary() {
+        for (host, incognito, told) in [(nil, false, nil), ("", false, false), ("example.com", false, false), ("example.com", nil, nil), (nil, true, true)] as [(String?, Bool?, Bool?)] {
+            XCTAssertEqual(Browser.told(host, incognito: incognito).incognito, told, "\(host ?? "nil")")
+        }
+        XCTAssertNil(Browser.tab(url: "", mode: "normal").incognito)
+    }
+
     /// macOS asks the user for each browser that is scripted, so Safari, which never tells a private window, is not.
     func testSafariIsNotScripted() {
         XCTAssertFalse(Browser.scripted.contains(Browser.safari))
@@ -88,6 +96,20 @@ final class AttentionTests: XCTestCase {
         XCTAssertNil(Browser.window(frame, title: "Mail", in: named, pids: [10]))
         let untitled = [window(7, 10, frame, nil), window(5, 10, frame, nil)]
         XCTAssertNil(Browser.window(frame, title: "Docs", in: untitled, pids: [10]), "two could be it: none is named")
+    }
+
+    /// An unread device must not count as silent: she would talk into a call.
+    func testARunningDeviceWhoseStreamsWereNotReadLeavesTheMicrophoneUnknown() {
+        for (input, output, running, told) in [(true, false, true, true), (true, true, true, nil), (true, nil, true, nil), (nil, false, true, nil),
+                                               (nil, nil, false, false), (false, true, true, false), (true, false, nil, nil)] as [(Bool?, Bool?, Bool?, Bool?)] {
+            XCTAssertEqual(Devices.recording(input: input, output: output, running: running), told, "\(String(describing: (input, output, running)))")
+        }
+    }
+
+    /// The system counts GPU time per client of a process, so its sum falls when one closes.
+    func testGpuTimeThatFellIsNoBusyShare() {
+        XCTAssertEqual(Attention.gpuShare(from: 100, to: 350, over: 1000), 0.25)
+        XCTAssertNil(Attention.gpuShare(from: 350, to: 100, over: 1000))
     }
 
     /// Fast user switching sends the edge `lock`, so a session off the console or an active screen saver reads as locked too.
