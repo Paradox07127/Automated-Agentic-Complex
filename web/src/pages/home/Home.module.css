@@ -141,7 +141,8 @@
   translate: 0 24px;
   transform: rotateX(calc(22deg + var(--tilt-x))) rotateY(calc(-1deg + var(--tilt-y))) rotateZ(-3deg);
   transform-style: preserve-3d;
-  transition: transform 240ms var(--ef-ease-g-fade);
+  /* The angles, not the transform: a transform the compositor moves has every layer of the face drawn anew before it starts. */
+  transition: --tilt-x 240ms var(--ef-ease-g-fade), --tilt-y 240ms var(--ef-ease-g-fade);
 }
 
 /* Following the pointer: an eased transition restarts on every move and keeps the face behind the hand. */
