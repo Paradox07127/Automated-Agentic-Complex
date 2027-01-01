@@ -74,7 +74,8 @@ class VoiceSelectionTest(unittest.TestCase):
     def setUp(self):
         voices = {"aster": {**VOICE, "prompt_lang": "ja"},
                   "birch": {**VOICE, "gpt_weights": "b.ckpt", "sovits_weights": "b.pth"}}
-        self.relay = support.speech_relay("http://localhost", 1, engine=lambda r: GsvApiEngine(r, voices.get))
+        self.engine = lambda: support.speech_relay("http://localhost", 1, engine=lambda r: GsvApiEngine(r, voices.get)).engine
+        self.chat = self.engine()
         self.weights, self.spoken = {}, []
 
         def send(method, path, body=None):
@@ -90,8 +91,8 @@ class VoiceSelectionTest(unittest.TestCase):
 
         self.enterContext(patch.object(HttpStream, "_send", side_effect=send))
 
-    def stream(self, character, utterance, language=None):
-        engine = self.relay.engine if utterance else copy.copy(self.relay.engine)
+    def stream(self, character, utterance, language=None, engine=None):
+        engine = engine or (self.chat if utterance else copy.copy(self.chat))
         text = {"en": "Hello.", "ja": "こんにちは。"}.get(language, "你好。")
         request = ClauseRequest(text, "voice", "zh", {}, {"utterance_id": utterance} if utterance else {},
                                 0, {}, language, character=character)
@@ -128,6 +129,23 @@ class VoiceSelectionTest(unittest.TestCase):
             finally:
                 chat.close()
         self.assertTrue(list(self.stream("birch", None)))
+        self.assertEqual(self.spoken[-1][0]["/set_gpt_weights"], "b.ckpt")
+
+    def test_previews_of_two_characters_with_an_engine_each_take_turns_and_each_sets_its_own_weights(self):
+        first, second = self.stream("aster", None, engine=self.engine()), self.stream("birch", None, engine=self.engine())
+        next(first)
+        with ThreadPoolExecutor(1) as pool:
+            future = pool.submit(list, second)
+            try:
+                with self.assertRaises(TimeoutError):
+                    future.result(0.1)
+                self.assertEqual(self.weights["/set_gpt_weights"], VOICE["gpt_weights"])
+            finally:
+                first.close()
+            self.assertTrue(future.result(2))
+        self.assertEqual(self.spoken[-1][0]["/set_gpt_weights"], "b.ckpt")
+        self.weights["/set_gpt_weights"] = "its own"  # the service restarted
+        self.assertTrue(list(self.stream("birch", None, engine=self.engine())))
         self.assertEqual(self.spoken[-1][0]["/set_gpt_weights"], "b.ckpt")
 
 

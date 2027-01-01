@@ -11,6 +11,9 @@ from voice.speech import CONNECT_S, CUT_POLL, auth_headers, connect, probe, read
 
 RATES = range(8000, 192001)  # sample rates a header may name
 REQUIRED = ("gpt_weights", "sovits_weights", "ref_audio_path")
+# A service's address -> the lock a clause holds (chat, a preview and a test set the same service's weights), and
+# "gpt" | "sovits" -> what the service was last set to. The service keeps its weights globally, so every engine shares them.
+_shared = {}
 
 
 def usable(record):
@@ -24,8 +27,9 @@ class GsvApiEngine:
     def __init__(self, endpoint, voice_of):
         """endpoint: the SpeechRelay; voice_of: a character id -> her gsv_api voice record, None without one."""
         self.endpoint, self.voice_of = endpoint, voice_of
-        self.serial = threading.Lock()  # held by a clause: chat, a preview and a test set the same service's weights
-        self.weights = {}  # "gpt" | "sovits" -> what the service was last set to; the service keeps them globally
+        self.serial, self.weights = _shared.setdefault((endpoint.scheme, endpoint.host, endpoint.port, endpoint.base),
+                                                       (threading.Lock(), {}))
+        self.weights.clear()  # the service may have restarted with its own
 
     def synthesize_clause(self, request):
         return _Stream(self, request)
