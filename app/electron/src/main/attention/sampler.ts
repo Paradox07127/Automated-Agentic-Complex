@@ -345,6 +345,8 @@ export class AttentionSampler {
     this.ports.log(`ATTENTION paused=${paused} cause=${cause} by=${by}`);
     this.mediaSample = null;
     this.mediaDue = false;
+    this.workspaceTimer?.();
+    this.workspaceTimer = null;
     this.ports.onSystemPaused(paused);
     this.schedule();
     if (this.running && !paused) this.tick(true);
@@ -402,7 +404,7 @@ export class AttentionSampler {
   private async beat(mediaDue: boolean): Promise<void> {
     const generation = this.beatGeneration, revision = this.workspaceRevision, pauseMark = this.pauseMark, sentAt = this.ports.now();
     let posted = false;
-    let edgesLeft = 0;
+    let edgesLeft = this.pendingEdges.length;
     let opened = false;
     try {
       const aware = this.ports.aware() && this.reading;
@@ -442,10 +444,11 @@ export class AttentionSampler {
       }
     } finally {
       this.sending = false;
-      // A failed POST keeps its edges for the next beat rather than retrying at once; only an edge that came meanwhile goes now.
+      const stale = !posted && revision !== this.workspaceRevision;
+      // A failed read or POST keeps its edges for the next beat rather than retrying at once; only an edge that came meanwhile goes now.
       // agentd's first answer that allows reading has the window read at once.
-      if (this.workspaceDirty && !opened && (posted || revision !== this.workspaceRevision)) this.queueRefresh();
-      if (posted && (opened || this.pendingEdges.length > edgesLeft)) this.tick();
+      if (this.workspaceDirty && !opened && (posted || stale)) this.queueRefresh();
+      if (opened || this.pendingEdges.length > (stale ? 0 : edgesLeft)) this.tick();
       else if (this.mediaDue && this.running && !this.paused) this.tick();
     }
   }
@@ -465,7 +468,7 @@ export class AttentionSampler {
     const media = mediaNeeded && (mediaDue || this.mediaSample === null);
     const askedAt = this.ports.now();
     const reply = await sampleKnown(() => this.ports.helper.request('attention.sample', {
-      include_titles: full && aware, include_input: sensesInput, include_audio: media,
+      include_titles: full && aware && this.reading, include_input: sensesInput, include_audio: media,
       signals_only: !full, include_media: media,
     }));
     if (!reply.ok) {
@@ -496,6 +499,7 @@ export class AttentionSampler {
         },
       } : null);
     }
+    if (aware && !this.reading) return null;
     const saved = this.workspaceSample;
     const raw = !full && saved ? { ...signals, front: saved.front, focus_role: saved.focus_role,
       focus_window_role: saved.focus_window_role, focus_window_subrole: saved.focus_window_subrole } : signals;
@@ -510,15 +514,13 @@ export class AttentionSampler {
     const tabKey = aware && browserAsks(bundleId)
       ? `${bundleId}:${front?.pid ?? ''}:${windowId ?? ''}:${front?.window?.title ?? front?.focused_window_title ?? ''}`
       : null;
-    const cachedTab = tabKey !== null && this.cachedTab?.key === tabKey ? this.cachedTab : null;
-    const freshTab = cachedTab !== null && nowMs - cachedTab.at < 5000 ? cachedTab.reply : null;
+    const freshTab = this.cachedTab !== null && this.cachedTab.key === tabKey && nowMs - this.cachedTab.at < 5000 ? this.cachedTab.reply : null;
     const needScreens = !!front?.window && this.cachedScreens === null;
-    // A beat that reads no window asks for the tab only when the answer it kept is too old: a page can change under the same title.
+    // Also a beat that reads no window asks for the tab when the answer it kept is too old: a page can change under the same title.
     const [tab, screens] = await Promise.all([
-      tabKey === null ? Promise.resolve(null) : freshTab !== null || (!full && cachedTab === null) ? Promise.resolve(freshTab)
+      tabKey === null || freshTab !== null ? Promise.resolve(freshTab)
         : this.ports.helper.request('browser.front_tab', { app_id: bundleId }).then((r) => {
-          if (r.ok && r.result.incognito !== true && revision === this.workspaceRevision) this.cachedTab = { key: tabKey, at: nowMs, reply: r };
-          else if (this.cachedTab?.key === tabKey) this.cachedTab = null;
+          if (revision === this.workspaceRevision) this.cachedTab = { key: tabKey, at: nowMs, reply: r };
           if (!r.ok && r.error.code === 'automation_undetermined' && !this.askedAutomation.has(bundleId!)) {
             this.askedAutomation.add(bundleId!);
             // The prompt waits for the user's answer, so the beat does not.
@@ -528,7 +530,7 @@ export class AttentionSampler {
         }),
       needScreens ? this.ports.helper.request('screens.list') : Promise.resolve(null),
     ]);
-    if (screens?.ok) this.cachedScreens = screens.result.screens;
+    if (screens?.ok && revision === this.workspaceRevision) this.cachedScreens = screens.result.screens;
     const frames = front?.window ? (this.cachedScreens ?? []) : [];
     const mainHeight = frames.find((s) => s.primary)?.frame.height ?? null;
     // The Settings switch `sense_input_counts`: off leaves `input` out and does not record it;

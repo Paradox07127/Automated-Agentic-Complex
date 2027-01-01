@@ -14,6 +14,7 @@ import {
 } from '../../common/screen-context.ts';
 import type { AxWatchMux } from '../attention/ax-watch.ts';
 import type { UserAnswer } from '../attention/sampler.ts';
+import { slip } from '../log.ts';
 import { MODEL_SIDE, WindowReader } from './window-read.ts';
 
 export interface ContextPorts {
@@ -145,8 +146,8 @@ export class ContextCapturer {
         this.scheduleRead();
       }
     }
-    const key = JSON.stringify([sample.front?.pid, sample.front?.windowId, sample.front?.title, sample.focusRole,
-      sample.frontIncognito, sample.secureInput, sample.locked, sample.asleep, this.ports.user().absence, this.ports.user().paused]);
+    const refusal = sample.front && this.readGate({ window: sample.front, incognito: sample.frontIncognito, secureInput: sample.secureInput }, null);
+    const key = JSON.stringify([sample.front?.pid, sample.front?.windowId, sample.front?.title, sample.focusRole, refusal, this.ports.user().absence]);
     if (key !== this.sampleKey) {
       this.sampleKey = key;
       this.tick();
@@ -253,7 +254,7 @@ export class ContextCapturer {
     this.requests = this.requests.then(async () => {
       if (request.current()) await this.handle(request);
       else this.dropped(request, generation);
-    });
+    }).catch(slip);
     void this.requests.then(() => this.sending).finally(() => { this.pendingRequests--; });
   }
 
@@ -430,8 +431,8 @@ export class ContextCapturer {
     if (!held && s?.secureInput) return { secureInput: true, front: null };
     if (s === null || !shows(s)) return { secureInput: false, front: null };
     const window = frontWindow({ ...s, secureInput: false });
-    // The window may show another document since the last beat.
-    if (held && window !== null && front !== null) window.window = { ...window.window, title: frontTitle(front) };
+    // The window may show another document since the last beat; a new beat reads no title while screen awareness is off.
+    if ((held || window?.window.title === null) && window !== null && front !== null) window.window = { ...window.window, title: frontTitle(front) };
     return { secureInput: false, front: window };
   }
 
@@ -477,7 +478,7 @@ export class ContextCapturer {
       this.refreshPolicy();
       if (this.generation !== generation) return stale?.();
       await body();
-    });
+    }).catch(slip);
   }
 
   private tick(): void {

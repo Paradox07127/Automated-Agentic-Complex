@@ -214,6 +214,26 @@ test('a lock that comes while a beat is out, and one whose beat failed, still re
     assert.deepEqual(t.coarse.slice(0, 2).map((b) => b.edge), [null, 'lock'], String(status));
     t.sampler.agentd(false);
   }
+  // The beat in flight is stale, by a change of window before the lock.
+  let sampled: ReturnType<typeof later<FakeAnswer>> | null = null;
+  const stale = setup({ helper: { 'attention.sample': () => sampled?.promise ?? ok(sampleResult()) } });
+  stale.sampler.agentd(true);
+  await stale.second();
+  await stale.debounce();
+  sampled = later<FakeAnswer>();
+  const out = sampled;
+  void stale.second();
+  await settle(20);
+  stale.sampler.refresh();
+  await stale.edge('lock');
+  sampled = null;
+  out.resolve(ok(sampleResult()));
+  await settle(20);
+  assert.equal(stale.coarse.at(-1)!.edge, 'lock');
+  const beats = stale.coarse.length;
+  await stale.debounce();
+  assert.equal(stale.coarse.length, beats, 'no beat of the window change while locked');
+  stale.sampler.agentd(false);
   const t = setup({ post: async () => (t.coarse.length === 1 ? 503 : 200) });
   t.sampler.agentd(true);
   t.sampler.event('presence.edge', { edge: 'unlock' });
@@ -304,6 +324,17 @@ test('a browser tab answer kept over 5 s is asked again on a beat that reads no 
   t.advance(5000);
   await t.second();
   assert.deepEqual([tabs(), sent()], [asked + 1, 'bank.example']);
+  // So is one the browser did not give, or gave for a private window.
+  for (const answer of [err('timeout'), ok({ url_host: null, incognito: true, window_id: 3 })]) {
+    t.helper['browser.front_tab'] = answer;
+    t.advance(5000);
+    await t.second();
+    assert.notEqual(sent(), 'bank.example');
+    t.helper['browser.front_tab'] = ok({ url_host: 'bank.example', incognito: false, window_id: 3 });
+    t.advance(5000);
+    await t.second();
+    assert.equal(sent(), 'bank.example');
+  }
   t.sampler.agentd(false);
 });
 
@@ -496,6 +527,47 @@ test('a pause the shell sees after a beat\'s titled sample went out and before i
   await t.second();
   assert.equal((t.posts.at(-1)!.front as Record<string, unknown>).title, 'notes.txt');
   assert.ok(t.posts.length > posts);
+  t.sampler.agentd(false);
+});
+
+test('a pause while a beat is out: no title is asked for again and no browser for its page', async () => {
+  let held: ReturnType<typeof later<FakeAnswer>> | null = null;
+  const chrome = (secure_input: boolean | null) => ok(sampleResult({ secure_input, front: { pid: 9, name: 'Google Chrome', app_id: 'com.google.Chrome', focused_window_title: 'Docs',
+    window: { window_id: 3, pid: 9, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'Docs' } } }));
+  const t = setup({ helper: { 'attention.sample': () => held?.promise ?? chrome(false), 'browser.front_tab': err('automation_undetermined') } });
+  t.sampler.agentd(true);
+  await t.second();
+  for (const secure of [null, false]) {
+    await t.second();
+    held = later<FakeAnswer>();
+    const inFlight = held;
+    t.sampler.refresh();
+    await t.debounce();
+    const before = t.requests.length;
+    t.sampler.pauseIntake();
+    held = null;
+    inFlight.resolve(chrome(secure));
+    await settle(20);
+    assert.deepEqual(t.requests.slice(before).filter(([op, p]) => op === 'browser.front_tab' || p.include_titles === true), [], String(secure));
+  }
+  t.sampler.agentd(false);
+});
+
+test('a display that changes while the displays are being read is read again', async () => {
+  const wide = ok({ screens: [{ display_id: 1, frame: { x: 0, y: 0, width: 900, height: 600 }, visible: { x: 0, y: 0, width: 900, height: 600 }, scale: 2, primary: true }] });
+  const first = later<FakeAnswer>();
+  const t = setup({ helper: { 'screens.list': () => first.promise,
+    'attention.sample': ok(sampleResult({ front: { pid: 702, name: 'TextEdit', app_id: 'com.apple.TextEdit',
+      window: { window_id: 640, pid: 702, bounds: { x: 0, y: 0, width: 900, height: 600 }, title: 'notes.txt' } } })) } });
+  t.sampler.agentd(true);
+  await t.debounce();
+  t.sampler.event('workspace.changed', { reason: 'screens' });
+  t.helper['screens.list'] = SCREENS;
+  first.resolve(wide);
+  await settle(20);
+  await t.debounce();
+  await t.second();
+  assert.equal(t.sampler.frontFullscreen, false);
   t.sampler.agentd(false);
 });
 

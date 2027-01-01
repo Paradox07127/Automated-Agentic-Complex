@@ -587,6 +587,33 @@ test('automatic: nothing without window text consent, locked, or for a blocked f
   }
 });
 
+test('automatic: the window in front is read once its exclusion is lifted, or its site is another one, under the same title', async () => {
+  for (const [host, rules, allowed] of [['bank.com', NO_RULES, 'bank.com'], ['bank.com', parseBlacklist({ domains: ['bank.com'] }), 'docs.com']] as const) {
+    const s = setup({ blacklist: parseBlacklist({ domains: ['bank.com'] }) });
+    const beat = (urlHost: string) => s.beat(attentionSample({ front: win({ urlHost }) }));
+    s.c.start('automatic');
+    await beat(host);
+    await beat(host);
+    assert.equal(s.reads(), 0);
+    s.state.blacklist = rules;
+    await beat(allowed);
+    assert.equal(s.reads(), 1, allowed);
+  }
+});
+
+test('a request whose answer breaks leaves the ones after it answered', async () => {
+  let broken = false;
+  const s = await running({ policy: ALL_ON, post: () => {
+    if (!broken) return { status: 202, body: {} };
+    broken = false;
+    throw new Error('broken');
+  } });
+  broken = true;
+  await s.request('image');
+  await s.request('image', 640, 'judge', 'r2');
+  assert.equal(imagePosts(s.posts).at(-1)?.request_id, 'r2');
+});
+
 // ---- look and selection
 
 const TEXTEDIT_TARGET = { title: 'notes.txt', window: { window_id: 640, pid: 702, app: 'TextEdit', bundle_id: 'com.apple.TextEdit', title: 'notes.txt' } };
@@ -803,6 +830,11 @@ test('selection: a window that shows another document since the last beat is jud
     assert.equal((await read).decision.kind, kind, now);
     assert.equal(s.ops().includes('ax.selected_text'), kind === 'read', now);
   }
+  // The beat it waits for reads no titles while screen awareness is off.
+  const s = setup({ blacklist: parseBlacklist({ titles: ['Private'] }), helper: { 'ax.selected_text': ok({ text: 'hello' }) } });
+  const read = s.c.readSelection();
+  for (let i = 0; i < 2; i++) { await settle(30); await s.beat(attentionSample({ front: win({ title: null }) })); }
+  assert.equal((await read).decision.kind, 'read');
 });
 
 /** A Store-packaged Notepad window. */
