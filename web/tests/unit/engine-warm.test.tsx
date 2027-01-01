@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
@@ -46,21 +46,29 @@ it('while she is hidden only what the user types warms the engine', async () => 
   const { app } = window.agenticComplex!;
   const now = await app.runtime();
   vi.spyOn(app, 'onRuntime').mockImplementation((on) => (on({ ...now, visibility: { hidden: true } }), none));
-  const { rerender } = render(chat(false));
+  const type = (value: string) => act(async () => void fireEvent.change(screen.getByRole('textbox'), { target: { value } }));
+  render(chat(false));
   await act(async () => {});
   expect(asked()).toBe(0);
-  rerender(chat(false, { draft: { topic: 't', text: '你好' } }));
-  await act(async () => {});
+  await type('你好');
   expect(asked()).toBe(1);
+  cleanup();
+  // The draft is kept: opening the page with it and coming back to the window are no typing.
+  render(chat(false));
+  await act(async () => void fireEvent.focus(window));
+  expect(screen.getByRole<HTMLTextAreaElement>('textbox').value).toBe('你好');
+  expect(asked()).toBe(1);
+  await type('你好吗');
+  expect(asked()).toBe(2);
 });
 
-it('快速输入 warms the engine only once the desktop reports AI 对话 on and no program answering', async () => {
+it('快速输入 warms the engine only once the desktop reports her shown, AI 对话 on and no program answering', async () => {
   const asked = watchWarmups('stack');
   let hear: (p: object) => void = none;
   vi.spyOn(window.agenticComplex!.desktop, 'onPresence').mockImplementation((on) => ((hear = on as typeof hear)({ pilot: 'AstrBot', answering: 'AstrBot' }), none));
-  const input = (on: boolean | null) => (
+  const input = (on: boolean | null, hidden = false) => (
     <BubbleInput open={{ id: 'reply' }} inWindow={false} attachment={null} onDrop={none} onClose={none} onEnd={none} onSent={none}
-      state={on === null ? null : { character: null, pips: { voice: 'off' }, plugins: on ? ['light_ai'] : [] }} />
+      state={on === null ? null : { hidden, character: null, pips: { voice: 'off' }, plugins: on ? ['light_ai'] : [] }} />
   );
   const { rerender } = render(input(null));
   await act(async () => {});
@@ -71,7 +79,12 @@ it('快速输入 warms the engine only once the desktop reports AI 对话 on and
   rerender(input(true));
   await act(async () => {});
   expect(asked()).toBe(0);
-  act(() => hear({ pilot: 'AstrBot', answering: null }));
+  // Hiding her sends the program away.
+  rerender(input(true, true));
+  act(() => hear({ pilot: null, answering: null }));
+  await act(async () => {});
+  expect(asked()).toBe(0);
+  rerender(input(true));
   await act(async () => {});
   expect(asked()).toBe(1);
 });

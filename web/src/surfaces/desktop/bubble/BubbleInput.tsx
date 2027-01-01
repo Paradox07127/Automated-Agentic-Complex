@@ -13,7 +13,7 @@ interface BubbleInputProps {
   open: OpenInput;
   /** Something was said: the talk window's input row, not the capsule. */
   inWindow: boolean;
-  state: (Pick<DesktopState, 'plugins' | 'character'> & { pips: Pick<DesktopState['pips'], 'voice'> }) | null;
+  state: (Pick<DesktopState, 'plugins' | 'character' | 'hidden'> & { pips: Pick<DesktopState['pips'], 'voice'> }) | null;
   attachment: Attachment | null;
   onDrop: () => void;
   /** Esc or the box's own ✕. */
@@ -33,9 +33,9 @@ export function BubbleInput({ open, inWindow, state, attachment, onDrop, onClose
   const [still] = useState(() => pageQuery().get('still') === '1');
   const [sent, setSent] = useState({ id: '', count: 0 });
   const rounds = sent.id === open.id ? sent.count : 0;
-  // Wait for the desktop's switches, and for word that no program answers, before warming a new input. A failed warm-up is reported on send.
+  // Wait for the desktop's switches, and for word that no program answers, before warming a new input; not while she is hidden. A failed warm-up is reported on send.
   const presence = usePresence();
-  const sheAnswers = state?.plugins.includes('light_ai') && presence?.answering === null;
+  const sheAnswers = state?.plugins.includes('light_ai') && !state.hidden && presence?.answering === null;
   useEffect(() => {
     if (sheAnswers) void post('/chat/prewarm', {}).catch(() => {});
   }, [sheAnswers, open.id, rounds]);

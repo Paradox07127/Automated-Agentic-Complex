@@ -269,18 +269,18 @@ export function Composer(p: ComposerProps) {
   }, (e, noMic) => micFailed(e, noMic, t));
   const edit = (next: Partial<Draft>) => update(key, (cur) => ({ ...cur, ...next }));
   // Her engine ends while nobody talks to her: opening the page, coming back to it and typing start it before the first line; only typing does while she is hidden. A program that answers has its own.
+  const warm = () => {
+    if (pilot !== null || Date.now() - warmedAt.current < PREWARM_COOLDOWN_MS) return;
+    warmedAt.current = Date.now();
+    // A failed warm-up changes nothing: the send that follows reports the same error.
+    void post('/chat/prewarm', {}).catch(() => {});
+  };
   useEffect(() => {
-    if (p.history || pilot !== null || (!shown && text === '')) return;
-    const warm = () => {
-      if (Date.now() - warmedAt.current < PREWARM_COOLDOWN_MS) return;
-      warmedAt.current = Date.now();
-      // A failed warm-up changes nothing: the send that follows reports the same error.
-      void post('/chat/prewarm', {}).catch(() => {});
-    };
+    if (p.history || !shown) return;
     warm();
     window.addEventListener('focus', warm);
     return () => window.removeEventListener('focus', warm);
-  }, [p.history, pilot, shown, text]);
+  }, [p.history, pilot, shown]);
   useEffect(() => {
     if (!p.draft || p.draft.topic !== key) return;
     // An example never replaces what the user typed.
@@ -482,7 +482,10 @@ export function Composer(p: ComposerProps) {
           autoGrow
           value={text}
           placeholder={p.busy ? t('composer.waitOperator') : t('composer.placeholder')}
-          onChange={(text) => edit({ input: { text } })}
+          onChange={(text) => {
+            edit({ input: { text } });
+            if (text !== '') warm();
+          }}
           onKeyDown={onKey}
           onPaste={(e) => {
             const files = [...e.clipboardData.files];
