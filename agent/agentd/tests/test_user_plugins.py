@@ -16,7 +16,7 @@ import support
 from character_agent.integration import turn_mode
 from daemon.agentd_server import AgentdServer
 from daemon.line import Message
-from plugins.manifest import MAX_BYTES, PluginError, load
+from plugins.manifest import MAX_BYTES, PluginError, load, text
 from plugins.store import UserPlugins
 from support import fetch
 from test_plugin_state import running
@@ -77,6 +77,22 @@ class ManifestTest(Scratch):
     def test_an_icon_outside_the_package(self):
         with self.assertRaisesRegex(PluginError, "^invalid_manifest: icon$"):
             load(package(self.tmp / "p", changed(icon="../icon.svg")))
+
+    @unittest.skipIf(sys.platform == "win32", "no folder can have a drive's name there")
+    def test_an_icon_on_another_drive(self):
+        folder = package(self.tmp / "p", changed(icon="C:/icon.svg"))
+        (folder / "C:").mkdir()
+        (folder / "C:" / "icon.svg").write_bytes(ICON)
+        with self.assertRaisesRegex(PluginError, "^invalid_manifest: icon$"):
+            load(folder)
+
+    def test_a_slider_without_an_end_is_left_out(self):
+        slider = {"key": "size", "kind": "slider", "title": "Size", "min": 0, "max": float("inf"), "step": 1, "default": 1}
+        self.assertEqual(load(package(self.tmp / "p", changed(settings=[*EXAMPLE["settings"], slider]))).skipped,
+                         [{"name": "Size", "reason": "settings.range"}])
+
+    def test_a_text_without_the_language_asked_for_is_the_one_the_page_shows(self):
+        self.assertEqual(text({"ja": "翻訳", "en": "Translate"}, "ko"), "Translate")
 
     def test_what_only_a_newer_app_can_use_is_left_out_and_the_rest_of_the_plug_in_works(self):
         settings = [*EXAMPLE["settings"], {"key": "tone", "kind": "dial", "title": "Tone", "default": 1}]
@@ -176,6 +192,31 @@ class StoreTest(Scratch):
                 shutil.rmtree(root / ID)
                 package(root / ID)
 
+    def test_an_import_that_cannot_be_saved_leaves_what_was_installed(self):
+        root, full = self.tmp / "state" / "plugins", patch("plugins.store.atomic_write_json", side_effect=OSError(28, "full"))
+        store = self.store()
+        token = store.stage(package(self.tmp / "v1"))["token"]
+        with full, self.assertRaises(OSError):
+            store.confirm(token)
+        self.assertEqual((store.entries(), self.store().entries()), ([], []))
+        store = self.store()
+        store.confirm(store.stage(package(self.tmp / "v1"))["token"])
+        store.set(ID, on=False, settings={"target": "en"})
+        token = store.stage(package(self.tmp / "v2", changed(version="1.1.0")))["token"]
+        with full, self.assertRaises(OSError):
+            store.confirm(token)
+        for each in (store, self.store()):
+            entry = each.entry(ID)
+            self.assertEqual((entry["version"], entry["on"], entry["settings"][0]["value"]), ("1.0.0", False, "en"))
+        self.assertEqual(sorted(p.name for p in root.iterdir()), [".staging", ID, "state.json"])
+
+    def test_a_removed_plug_in_does_not_come_back_as_its_old_version(self):
+        store = self.store()
+        store.confirm(store.stage(package(self.tmp / "v1"))["token"])
+        package(self.tmp / "state" / "plugins" / f".{ID}-replaced")  # an old version that was in use when it was replaced
+        store.remove(ID)
+        self.assertEqual(self.store().entries(), [])
+
     def test_a_state_file_that_cannot_be_opened_keeps_every_plug_in_off_and_is_not_written_over(self):
         root = self.tmp / "state" / "plugins"
         store = self.store()
@@ -215,9 +256,18 @@ class StoreTest(Scratch):
         (root / "bob.broken").mkdir(parents=True)
         (root / "bob.broken" / "plugin.json").write_text("{", encoding="utf-8")
         package(root / "carol.other", changed(id="carol.mismatch"))
+        package(root / "dave.locked", changed(id="dave.locked"))
         (root / ".staging" / "leftover").mkdir(parents=True)
-        store = self.store()
+        read = Path.read_bytes
+
+        def locked(path):
+            if path.parent.name == "dave.locked":
+                raise PermissionError(13, "in use")
+            return read(path)
+        with patch.object(Path, "read_bytes", locked):
+            store = self.store()
         found = {e["id"]: e for e in store.entries()}
+        self.assertEqual(found["dave.locked"]["state"], "broken")
         self.assertEqual(found["bob.broken"]["state"], "broken")
         self.assertEqual(found["bob.broken"]["reason"], "invalid_manifest: plugin.json")
         self.assertEqual((found["carol.other"]["state"], found["carol.other"]["reason"]), ("broken", "invalid_manifest: id"))
@@ -260,9 +310,11 @@ class RoutesTest(Scratch):
         with zipfile.ZipFile(self.tmp / "big.acplugin", "w", zipfile.ZIP_DEFLATED) as archive:
             archive.writestr("plugin.json", json.dumps(EXAMPLE))
             archive.writestr("big.bin", bytes(MAX_BYTES + 1))
+        with zipfile.ZipFile(self.tmp / "empty.zip", "w") as archive:
+            archive.writestr("__MACOSX/plugin.json", b"{}")
         (self.tmp / "elsewhere").mkdir()
         support.link_dir(package(self.tmp / "linked") / "outside", self.tmp / "elsewhere")
-        for name, code in (("bad.zip", "plugin_not_archive"), ("big.acplugin", "plugin_too_large"), ("linked", "plugin_has_link")):
+        for name, code in (("bad.zip", "plugin_not_archive"), ("empty.zip", "plugin_manifest_missing"), ("big.acplugin", "plugin_too_large"), ("linked", "plugin_has_link")):
             with self.subTest(code=code):
                 self.assertEqual(fetch(self.server, "POST", "/plugins/install", {"path": str(self.tmp / name)}), (400, {"error": code}))
 

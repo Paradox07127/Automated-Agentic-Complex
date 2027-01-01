@@ -41,6 +41,7 @@ def _unzip(source, stage):
             infos = [info for info in archive.infolist() if not info.is_dir() and not _skipped(info.filename)]
         # zipfile stops each entry at its declared size, so the declared sizes bound what is written.
         check_size(len(infos), sum(info.file_size for info in infos))
+        stage.mkdir()
         extract_zip(source, stage, skip=_skipped)
     except (PackageError, zipfile.BadZipFile, zlib.error, EOFError, OSError):
         raise PluginError("invalid_package: archive") from None
@@ -80,7 +81,7 @@ class UserPlugins:
 
     def scan(self):
         shutil.rmtree(self.root / STAGING, ignore_errors=True)
-        (self.root / STAGING).mkdir(parents=True)
+        (self.root / STAGING).mkdir(parents=True, exist_ok=True)
         for aside in self.root.glob(".*" + REPLACED):
             target = self.root / aside.name[1:-len(REPLACED)]
             if target.exists():
@@ -95,7 +96,7 @@ class UserPlugins:
                 found = _loaded(folder)
                 if found.manifest.id != folder.name:
                     raise PluginError("invalid_manifest: id")
-            except PluginError as error:
+            except (PluginError, OSError) as error:
                 found = Loaded(None, None, str(error))
             installed[folder.name] = found
         with self._lock:
@@ -126,7 +127,6 @@ class UserPlugins:
                 set_aside(self.root / STATE)
             except OSError:
                 raise PluginError("state_unreadable") from None
-            self._unreadable = None
 
     @staticmethod
     def _record(found, saved):
@@ -141,6 +141,7 @@ class UserPlugins:
         except OSError:
             self._load_state()
             raise
+        self._unreadable = None
 
     def _import_record(self, manifest):
         settings = self._state.get(manifest.id, {}).get("settings", {})
@@ -195,15 +196,16 @@ class UserPlugins:
                 os.replace(target, aside)
             try:
                 os.replace(folder, target)
+                self._state[plugin_id] = self._import_record(found.manifest)
+                self._write()
             except OSError:
+                shutil.rmtree(target, ignore_errors=True)
                 if replacing:
                     os.replace(aside, target)
                 raise
             shutil.rmtree(self.root / STAGING / token, ignore_errors=True)
             shutil.rmtree(aside, ignore_errors=True)
             self._installed[plugin_id] = found
-            self._state[plugin_id] = self._import_record(found.manifest)
-            self._write()
         return plugin_id
 
     def make(self, name, prompt, reads, plugin_id=None):
@@ -213,14 +215,14 @@ class UserPlugins:
                 return None
             self._writable()
             plugin_id = plugin_id or "mine." + secrets.token_hex(4)
+            self._state.setdefault(plugin_id, {"on": True, "settings": {}})
+            self._write()
             folder = self.root / plugin_id
             folder.mkdir(exist_ok=True)
             atomic_write_json(folder / "plugin.json", {"id": plugin_id, "name": name, "actions": [
                 {"id": "ask", "title": name, "inputs": [] if reads == "none" else [reads], "prompt": prompt}]},
                 ensure_ascii=False, indent=2)
             self._installed[plugin_id] = _loaded(folder)
-            self._state.setdefault(plugin_id, {"on": True, "settings": {}})
-            self._write()
         return plugin_id
 
     def cancel(self, token):
@@ -239,6 +241,8 @@ class UserPlugins:
                 os.unlink(folder)
             else:
                 shutil.rmtree(folder)
+            # An old version that could not be deleted when it was replaced; the next scan would put it back.
+            shutil.rmtree(self.root / f".{plugin_id}{REPLACED}", ignore_errors=True)
             del self._installed[plugin_id]
             del self._state[plugin_id]
             self._write()

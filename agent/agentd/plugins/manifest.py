@@ -4,6 +4,7 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 
+from infra.numbers import finite_number
 from infra.plugins import DEFAULTS
 
 ID = re.compile(r"[a-z0-9-]{1,32}\.[a-z0-9-]{1,48}")
@@ -48,9 +49,10 @@ class Manifest:
 
 
 def text(value, language):
+    """The one the page shows (web/src/shell/pluginTable.ts localized)."""
     if isinstance(value, str):
         return value
-    return value.get(language) or value.get("zh-Hans") or next(iter(value.values()))
+    return next(value[key] for key in (language, "zh-Hans", "en", "ja", *value) if key in value)
 
 
 def _text(value, field, limit=None):
@@ -65,10 +67,6 @@ def _optional(data, key, check):
     return check(data[key]) if data.get(key) is not None else None
 
 
-def _number(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
-
-
 def valid(row, value):
     kind = row["kind"]
     if kind == "switch":
@@ -76,7 +74,7 @@ def valid(row, value):
     if kind == "select":
         return any(value == option["value"] for option in row["options"])
     if kind == "slider":
-        return _number(value) and row["min"] <= value <= row["max"]
+        return finite_number(value) and row["min"] <= value <= row["max"]
     return isinstance(value, str) and len(value) <= MAX_TEXT_VALUE
 
 
@@ -92,7 +90,7 @@ def _setting(data):
             isinstance(o, dict) and isinstance(o.get("value"), str) for o in options), "invalid_manifest: settings.options")
         row["options"] = [{"value": o["value"], "label": _text(o.get("label"), "settings.options.label")} for o in options]
     elif row["kind"] == "slider":
-        _need(all(_number(data.get(k)) for k in ("min", "max", "step"))
+        _need(all(finite_number(data.get(k)) for k in ("min", "max", "step"))
               and data["min"] < data["max"] and data["step"] > 0, "invalid_manifest: settings.range")
         row.update(min=data["min"], max=data["max"], step=data["step"])
     _need("default" in data and valid(row, data["default"]), "invalid_manifest: settings.default")
@@ -139,7 +137,7 @@ def _requires(value):
 
 
 def _icon(folder, value):
-    _need(isinstance(value, str) and "\\" not in value, "invalid_manifest: icon")
+    _need(isinstance(value, str) and not set("\\:") & set(value), "invalid_manifest: icon")  # Windows takes C:/x for a path of its own
     path = PurePosixPath(value)
     _need(not path.is_absolute() and all(part not in ("", ".", "..") for part in value.split("/"))
           and path.suffix.lower() in ICON_TYPES, "invalid_manifest: icon")
