@@ -314,12 +314,17 @@ class KnowledgeTests(unittest.TestCase):
                 found = self.service.recalled_episode(asked, max_chars=1000)
                 self.assertEqual(found and found["text"].strip(), title)
 
-    def test_without_the_model_file_memories_are_found_by_their_words(self):
-        self.use_model(self.root / "none")
-        fact = self.fact("不吃香菜的人")
-        with self.assertLogs(meaning.LOG, "WARNING") as logged:
-            self.assertEqual([self.found(query) for query in ("香菜", "有哪些忌口")], [[fact], []])
-        self.assertEqual(len(logged.records), 1)
+    def test_without_model_files_that_read_memories_are_found_by_their_words(self):
+        fact, locked = self.fact("不吃香菜的人"), self.root / "locked"
+        (locked / meaning.WORDS).mkdir(parents=True)  # a file that is there and refuses to open, on every system
+        (locked / meaning.VECTORS).touch()
+        for folder in (self.root / "none", locked):
+            with self.subTest(folder.name):
+                self.use_model(folder)
+                with self.assertLogs(meaning.LOG, "WARNING") as logged:
+                    self.assertEqual([self.found(query) for query in ("香菜", "有哪些忌口")], [[fact], []])
+                    self.assertIsNone(self.service.recalled_episode("上次那个乐器后来怎么样了", max_chars=1000))
+                self.assertEqual(len(logged.records), 1)
 
     def test_a_fact_seen_again_and_expired_activity_cues_leave_a_running_turn_valid(self):
         cues = {"available": True, "observed_at": self.now, "expires_at": self.now + 120, "activity": "coding"}

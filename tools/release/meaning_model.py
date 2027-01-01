@@ -45,7 +45,8 @@ def make(source, out):
 if __name__ == '__main__' and not OUT.is_dir():
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.meaning-', dir=OUT.parent) as temporary:
-        source, made = Path(temporary, 'source'), Path(temporary, 'made')
+        # Not in temporary: on Windows that directory admits only administrators, and what is moved out of it keeps its ACL.
+        source, made = Path(temporary, 'source'), Path(temporary + '.made')
         for name, sha256 in FILES.items(): fetch(SOURCE + name, source / name, sha256)
         made.mkdir()
         make(source, made)
