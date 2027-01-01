@@ -207,6 +207,10 @@ class DanceToolTests(unittest.TestCase):
         back, duplicate = self.add((self.vmd("renamed"), None), (self.vmd("again"), None))
         self.assertEqual((back["id"], duplicate["reason"]), (action, "already_imported"))
         self.assertEqual(self.listed()[action]["title"], "renamed")
+        # Windows let the bake stay behind: a renderer had it open when the song was deleted.
+        folder = self.bake(action); self.tool("remove", "--action", action)
+        folder.mkdir(parents=True); (folder / "dance.json").write_text("{}", encoding="utf-8")
+        self.add((self.vmd("renamed"), None)); self.assertFalse(folder.exists())
 
     def test_music_moved_in_its_dance_keeps_the_bake_and_is_the_same_when_the_song_is_made_again(self):
         self.installed()
@@ -446,6 +450,12 @@ class DanceToolTests(unittest.TestCase):
         folder = dance_tool.baked(library, library.package("fixture"), song["id"], GB, progress=change)
         read = lambda name: json.loads((folder / name).read_text(encoding="utf-8"))
         self.assertEqual((read("dance.json")["camera"], read("body.json")["curve_provenance"]["foot_ik"]), (False, False))
+        changes.append(1)
+        def fail(stage, fraction):
+            if changes: changes.clear(); self.tool("media", "--action", song["id"], "--foot-ik", "file"); dance_tool.fail("bad_source", "of the file's foot IK")
+        self.tool("media", "--action", song["id"], "--use-camera", "--foot-ik", "off"); shutil.rmtree(self.cache / song["id"], ignore_errors=True)
+        folder = dance_tool.baked(library, library.package("fixture"), song["id"], GB, progress=fail)
+        self.assertEqual((read("body.json")["curve_provenance"]["foot_ik"], self.listed()[song["id"]]["failed"]), (True, {}), "no failure of the options before")
 
     def test_the_list_learns_once_which_dances_of_an_older_library_have_the_foot_ik_off(self):
         self.installed(); feet = ("左足ＩＫ", "右足ＩＫ")

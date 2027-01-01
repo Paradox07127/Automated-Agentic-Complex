@@ -252,6 +252,7 @@ def import_songs(args):
         if added:
             doc["entries"] = [e for e in doc["entries"] if e["id"] not in added] + list(added.values())
             save(library, doc)
+            for action in added: drop(folder_of(library) / "cache" / action)  # of a song deleted before, when its deletion could not
         else: reclaim(library, doc)  # what a song that failed had kept
     return dict(ok=True, results=results)
 
@@ -390,10 +391,10 @@ def baked(library, package, action, limit, keeping=(), progress=lambda stage, fr
         except Failure as error:
             with locked(library):
                 now = live(load(library), action)
-                if all(now[key] == entry[key] for key in TRACKS):
+                if all(now[key] == entry[key] for key in (*TRACKS, "foot_lock")):
                     write_json(folder / "failed.json", dict(reason=error.reason, detail=str(error)))
                     raise
-            return baked(library, package, action, limit, keeping, progress)  # of the music it got meanwhile
+            return baked(library, package, action, limit, keeping, progress)  # as it is now
         size = sum(path.stat().st_size for path in (*made.iterdir(), made_music, made_stage) if path.is_file())
         trim(cache, limit - size, {action, *keeping})
         with locked(library):
