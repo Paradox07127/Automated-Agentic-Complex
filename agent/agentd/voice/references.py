@@ -189,8 +189,7 @@ class References:
         except BaseException:
             shutil.rmtree(stage, ignore_errors=True)
             raise
-        return {"id": ref_id, **{k: ref[k] for k in ("name", "text")}, "source": "user", "language": language,
-                "created_at": ref["created_at"], "duration_s": ref["duration_s"]}
+        return {"id": ref_id, "source": "user", **{k: v for k, v in ref.items() if k != "base"}}
 
     def remove(self, cid, ref_id):
         """Deletes cid's clip ref_id and what was chosen to be spoken in it; KeyError for no such user clip."""

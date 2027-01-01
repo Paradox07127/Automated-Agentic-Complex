@@ -15,10 +15,10 @@ def stft(y):
 def istft(Z, length):
     frames = WINDOW * np.fft.irfft(Z.T.astype("complex128"), n=N_FFT, axis=1)
     size = N_FFT + HOP * (len(frames) - 1)
-    y, norm = np.zeros(size), np.zeros(size)
+    y, norm, power = np.zeros(size), np.zeros(size), WINDOW ** 2
     for i, frame in enumerate(frames):
         y[i * HOP:i * HOP + N_FFT] += frame
-        norm[i * HOP:i * HOP + N_FFT] += WINDOW ** 2
+        norm[i * HOP:i * HOP + N_FFT] += power
     y, norm = y[N_FFT // 2:N_FFT // 2 + length], norm[N_FFT // 2:N_FFT // 2 + length]
     nonzero = norm > np.finfo("float32").tiny
     y[nonzero] /= norm[nonzero]

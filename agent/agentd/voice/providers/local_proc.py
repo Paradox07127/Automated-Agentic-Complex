@@ -79,7 +79,9 @@ class Supervisor:
     """Runs a local engine's processes under root by one rule: they run while a stream is under way, and after a start() or
     a stream until idle_s() seconds pass without one or awaited(), but never during a pause() or while held(); idle_s() is
     None while they stay. One thread starts, watches, restarts and stops them. A subclass names them in logs (NAME) and
-    runs them once in _run; its status is a namedtuple with state, reason, url, token, server_pid and sidecar_pid."""
+    runs them once in _run; its status is a namedtuple with state, reason, url, token, server_pid and sidecar_pid; its
+    engine() is {version, model, device} of what it runs, as far as known: the installed component's version, the model's id,
+    and cuda, mps, gpu or cpu."""
     NAME = ""
     POLL_S = 0.5
     READY_POLL_S = 0.05  # seconds between /health asks while a process starts
@@ -107,11 +109,6 @@ class Supervisor:
         self._status = status
         self._thread = None  # runs the processes; None once they have exited
         self._proc = None  # the last one started
-
-    def engine(self):
-        """{version, model, device} of what it runs, as far as known: the installed component's version, the model's id, and
-        cuda, mps, gpu or cpu."""
-        return {}
 
     def _ends(self, proc, cause):
         """infra.fault's fields of proc, which ended or failed: what its output tells, else cause."""

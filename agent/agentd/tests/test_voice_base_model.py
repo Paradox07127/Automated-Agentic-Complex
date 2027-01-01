@@ -243,7 +243,7 @@ class BaseModelTest(unittest.TestCase):
     def model(self, manifest=None, opener=None, **kwargs):
         manifest = manifest or self.manifest()
         opener = opener or urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        return BaseModel(base_model.root_for(self.support, manifest), manifest, opener=opener,
+        return BaseModel(self.support / "voice-base" / manifest.version, manifest, opener=opener,
                          **{"drops_old": True, **kwargs})
 
     def folder(self, name, files):
@@ -354,7 +354,7 @@ class BaseModelTest(unittest.TestCase):
     def test_a_folder_filled_by_an_earlier_app_is_ready_without_a_request(self):
         for first in self.kinds():
             manifest = self.manifest(self.unpacks)
-            root = base_model.root_for(self.support, manifest)
+            root = self.support / "voice-base" / manifest.version
             for name, data in self.blobs.items():
                 (root / name).parent.mkdir(parents=True, exist_ok=True)
                 (root / name).write_bytes(data)
@@ -372,7 +372,7 @@ class BaseModelTest(unittest.TestCase):
         manifest = load_manifest({"version": "v1", "files": [
             {"name": name, "url": f"http://files.test/{name}", "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
             for name, data in self.blobs.items()]})
-        model = BaseModel(base_model.root_for(self.support, manifest), manifest)
+        model = BaseModel(self.support / "voice-base" / manifest.version, manifest)
         with mock.patch.dict(os.environ, {"http_proxy": self.server.url(""), "no_proxy": ""}):
             model.start()
             self.assertEqual(self.finish(model).state, "ready")

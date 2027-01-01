@@ -46,10 +46,6 @@ def load_manifest(doc):
     return Manifest(doc["version"], files)
 
 
-def root_for(support_dir, manifest):
-    return Path(support_dir) / "voice-base" / manifest.version
-
-
 # The files of the helpers' kModel (ops_voice.cpp) and Model.files (SenseVoice.swift), with the same sizes and sha256.
 RECOGNIZER_MANIFEST = Path(__file__).with_name("recognizer_manifest.json")
 

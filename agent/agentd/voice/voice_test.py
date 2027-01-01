@@ -3,7 +3,7 @@ import base64
 import time
 
 from voice.providers.base import EngineError
-from voice.providers.c2_writer import C2_CHANNELS, C2_FORMAT, C2_SCHEMA, SAMPLE_RATE, c2_items
+from voice.providers.c2_writer import SAMPLE_RATE, c2_items
 from voice.reasons_generated import BAD_STREAM, EMPTY_STREAM
 
 MAX_PCM_BYTES = 32 * 1024 * 1024
@@ -18,47 +18,6 @@ def hello(language):
     return {"en": "Hello.", "ja": "こんにちは。"}.get(language, "你好。")
 
 
-def _consume(lines, result, started, chunks):
-    """Takes a test clause's C2 lines into result, timed from started, and each audio line's PCM bytes into the list
-    chunks: ok once a whole stream with audio came. ValueError for a line out of order."""
-    first, samples = True, 0
-    for line in lines:
-        if not isinstance(line, dict):
-            raise ValueError
-        event = line.get("event")
-        if first:
-            clock = line.get("clock")
-            if event != "speech.begin" or line.get("schema") != C2_SCHEMA \
-                    or not isinstance(clock, dict) or clock.get("sample_rate") != SAMPLE_RATE \
-                    or line.get("format") != C2_FORMAT or line.get("channels") != C2_CHANNELS:
-                raise ValueError
-            first = False
-        elif event == "audio":
-            if type(line.get("start_sample")) is not int or line["start_sample"] != samples \
-                    or type(line.get("samples")) is not int or line["samples"] < 0:
-                raise ValueError
-            if (samples + line["samples"]) * 2 > MAX_PCM_BYTES:
-                raise ValueError
-            pcm = line.get("pcm_base64")
-            if not isinstance(pcm, str) or not pcm:
-                raise ValueError
-            pcm = base64.b64decode(pcm, validate=True)
-            if len(pcm) != 2 * line["samples"]:
-                raise ValueError
-            chunks.append(pcm)
-            if result["first_audio_ms"] is None:
-                result["first_audio_ms"] = int((time.monotonic() - started) * 1000)
-            samples += line["samples"]
-        elif event == "complete":
-            if type(line.get("total_samples")) is not int or line["total_samples"] != samples or not samples:
-                raise ValueError
-            result.update(ok=True, total_ms=int((time.monotonic() - started) * 1000))
-            return
-        elif event != "segment":
-            raise ValueError
-    result["reason"] = EMPTY_STREAM if first else BAD_STREAM
-
-
 def header_token(token):
     """Whether token can go in an Authorization header as it is: None or printable ASCII. http.client's refusal of
     anything else quotes the whole header."""
@@ -66,12 +25,24 @@ def header_token(token):
 
 
 def synthesized(engine, request, chunks=None):
-    """_consume()'s result for request synthesized by engine."""
-    result = failed(None)
+    """request synthesized by engine: ok once a whole stream with audio came. chunks: the list that gets each audio line's
+    PCM bytes."""
+    result = failed(EMPTY_STREAM)
     started = time.monotonic()
     stream = engine.synthesize_clause(request)
     try:
-        _consume(c2_items(stream, request, engine), result, started, [] if chunks is None else chunks)
+        for line in c2_items(stream, request, engine):
+            if line["event"] == "audio":
+                if line["start_sample"] * 2 > MAX_PCM_BYTES:
+                    raise ValueError("endless stream")
+                if result["first_audio_ms"] is None:
+                    result["first_audio_ms"] = int((time.monotonic() - started) * 1000)
+                if chunks is not None:
+                    chunks.append(base64.b64decode(line["pcm_base64"]))
+            elif line["event"] == "complete":
+                if not line["total_samples"]:
+                    raise ValueError("no audio")
+                result.update(ok=True, total_ms=int((time.monotonic() - started) * 1000), reason=None)
     except EngineError as e:
         result["reason"] = e.code
     except (ValueError, KeyError):

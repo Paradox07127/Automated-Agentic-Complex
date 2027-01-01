@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402
 from support import FakeMouth, FakeRelay  # noqa: E402
 from test_server import FeedServerCase  # noqa: E402
-from voice.base_model import MARKER, BaseModel, Manifest, root_for  # noqa: E402
+from voice.base_model import MARKER, BaseModel, Manifest  # noqa: E402
 from voice.transfer import File, Job  # noqa: E402
 from voice.voice_provider import EngineVoice  # noqa: E402
 
@@ -127,7 +127,7 @@ class ServerBaseManageTest(FeedServerCase):
     def setUp(self):
         super().setUp()
         support_dir = Path(self.tmp.name) / "support"
-        root = root_for(support_dir, REAL)
+        root = support_dir / "voice-base" / REAL.version
         root.mkdir(parents=True)
         (root / "a.bin").write_bytes(DATA)
         (root / MARKER).write_text(json.dumps({"files": [{"name": "a.bin", "bytes": len(DATA),

@@ -15,7 +15,7 @@ LOG = logging.getLogger(__name__)
 def _private_files():
     try:
         yield
-    except (OSError, SystemExit) as error:
+    except OSError as error:
         raise ModelError(SECRET_STORE_UNAVAILABLE) from error
 
 
@@ -57,9 +57,7 @@ class TtsCredential:
         """Whether a token is saved, without reading it: the reference exists until the shell revokes it."""
         return self.ref.exists()
 
-    @contextmanager
-    def stage(self, token):
-        """Prepare the protected token and reference before changing the remote service."""
+    def put(self, token):
         self._retire()
         ref = uuid.uuid4().hex
         staged = self.ref.with_name(self.ref.name + "." + ref)
@@ -68,8 +66,6 @@ class TtsCredential:
             with _private_files():
                 self.ref.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
                 write_secret(staged, ref)
-            yield
-            with _private_files():
                 old = _read_reference(self.ref)
                 if old:
                     write_secret(self.revoked, old)
@@ -79,10 +75,6 @@ class TtsCredential:
             self.secrets.delete("tts-" + ref)
             raise
         self._retry_retirement()
-
-    def put(self, token):
-        with self.stage(token):
-            pass
 
     def remove(self):
         self._retire()

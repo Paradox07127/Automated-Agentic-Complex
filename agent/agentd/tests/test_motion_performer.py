@@ -198,7 +198,7 @@ class PerformerTest(MotionCase):
         performer, speaking = self.performer(), {"a line"}
         server = SimpleNamespace(voice=SimpleNamespace(processes=MagicMock()), voice_kind="breeze_cpp",
                                  motion_holds=0, speaking=lambda: bool(speaking))
-        performer.client = HandedOff(self.client, server, lambda: [Device("GPU", "Vulkan0", "RTX 3070", 7.0, 8.0)])
+        performer.client = HandedOff(self.client, server, lambda: [Device("GPU", "Vulkan0", "RTX 3070", 8.0)])
         self.enterContext(patch("motion.performer.OWED_POLL", 0.01, create=True))
         return performer, speaking
 

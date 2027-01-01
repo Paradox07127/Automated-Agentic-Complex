@@ -24,8 +24,6 @@ from voice.spoken import spoken_breeze, spoken_english, spoken_zh
 
 EXPIRES_MS = 120_000  # how long an engine may take to become ready for a clause
 CONNECT_S = 5  # seconds a TTS host gets to accept the connection
-ENDS = ("complete", "cancelled")
-EVENTS = ("speech.begin", "segment", "audio") + ENDS
 HISTORY = 256  # recent utterances kept for playback receipts and cancellation
 # The TTS text language of each reply language.
 TEXT_LANGUAGES = {"zh-Hans": "zh", "en": "en", "ja": "ja"}
@@ -41,17 +39,6 @@ RECEIPT_STALE = 10.0
 DRY_S = 0.3  # seconds without audio to play inside a request from which an engine counts as too slow for her speech
 SMOOTH_REQUESTS = 6  # requests in a row that must keep up before "auto" has her start early again
 CUT_POLL = 0.25  # seconds; the longest a cut waits to end a wait on the utterance before
-
-
-def _line(line, last_seq):
-    """The engine's line once it is a C2 line that follows last_seq; ValueError otherwise."""
-    if not isinstance(line, dict) or line.get("event") not in EVENTS or type(line.get("seq")) is not int \
-            or line["seq"] != (0 if last_seq is None else last_seq + 1):
-        raise ValueError("not the next C2 line")
-    count = {"audio": "samples", "segment": "tail_silence_samples", "complete": "total_samples"}.get(line["event"])
-    if count is not None and (type(line.get(count)) is not int or line[count] < 0):
-        raise ValueError(f"{count} is not a sample count")
-    return line
 
 
 class _Prepared:
@@ -158,9 +145,9 @@ class _Out:
                 self.relay.lines.publish(None, line)
 
     def put(self, line):
-        """Publishes the engine's next line; True once it ended the clause. ValueError or KeyError for a bad line."""
+        """Publishes the engine's next line; True once it ended the clause."""
         relay, speech = self.relay, self.speech
-        line = {**_line(line, self.last_seq), **self.ids}
+        line = {**line, **self.ids}
         event = line["event"]
         if event == "speech.begin":
             line["gain"] = relay.gain()  # read as it goes out: a volume change applies from the next line
@@ -185,10 +172,7 @@ class _Out:
                 before = speech.after.playback_end if speech.after is not None else None
                 start = self.first_audio if before is None else max(self.first_audio, before)
                 speech.playback_end = start + line["total_samples"] / SAMPLE_RATE
-        elif event == "cancelled":  # the TTS ended it itself
-            relay.on_event("speech.finished", speech.speech_id,
-                           {"total_samples": speech.sent_samples, "cancelled": True})
-        self.ended = event in ENDS
+        self.ended = event == "complete"
         return self.ended
 
     def finish(self, failure):
@@ -275,13 +259,13 @@ def get(conn, at, path):
     return conn.getresponse()
 
 
-def probe(at, path, timeout):
-    """GET <base><path> on a new connection, its body left unread: (True, None) on 200, else (False, http_<status> |
-    unreachable | bad_response)."""
+def probe(at, path, timeout, healthy=(200,)):
+    """GET <base><path> on a new connection, its body left unread: (True, None) for a status in healthy, else (False,
+    http_<status> | unreachable | bad_response)."""
     conn = connect(at, timeout)
     try:
         response = get(conn, at, path)
-        return (True, None) if response.status == 200 else (False, f"http_{response.status}")
+        return (True, None) if response.status in healthy else (False, f"http_{response.status}")
     except OSError:
         return False, UNREACHABLE
     except http.client.HTTPException:

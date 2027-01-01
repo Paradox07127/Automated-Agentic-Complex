@@ -86,7 +86,7 @@ class HandedOffTest(unittest.TestCase):
         server = SimpleNamespace(voice=SimpleNamespace(processes=SimpleNamespace(pause=pause, recheck=recheck)),
                                  voice_kind="breeze_cpp", speaking=lambda: speaking, motion_holds=0)
         client = SimpleNamespace(generate=lambda: calls.append("generate"))
-        handed = HandedOff(client, server, lambda: [Device("GPU", "Vulkan0", "RTX 3070", 7.0, 8.0)])
+        handed = HandedOff(client, server, lambda: [Device("GPU", "Vulkan0", "RTX 3070", 8.0)])
         with self.assertRaisesRegex(ServiceError, "busy"):
             handed.generate()
         self.assertEqual(calls, [])
@@ -127,7 +127,7 @@ class HandedOffTest(unittest.TestCase):
             server.voice.processes.start()
             return server.voice.processes.wait_for(lambda status: status.state != STOPPED, 0.2)
         handed = HandedOff(SimpleNamespace(generate=generate), server,
-                           lambda: [Device("GPU", "Vulkan0", "RTX 3070", 7.0, 8.0)])
+                           lambda: [Device("GPU", "Vulkan0", "RTX 3070", 8.0)])
         self.assertIsNone(handed.generate())
         self.assertIsNotNone(server.voice.processes.wait_for(lambda status: status.state == READY, 5))
 
@@ -144,7 +144,7 @@ class HandedOffTest(unittest.TestCase):
             engine.start()
             self.assertIsNone(engine.wait_for(lambda status: status.state != STOPPED, 0.1), "the card is still taken")
         handed = HandedOff(SimpleNamespace(generate=generate), server,
-                           lambda: [Device("GPU", "Vulkan0", "RTX 3070", 7.0, 8.0)])
+                           lambda: [Device("GPU", "Vulkan0", "RTX 3070", 8.0)])
         engine.start()
         self.assertIsNotNone(in_state(READY))
         speaking = True

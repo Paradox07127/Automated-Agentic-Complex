@@ -32,6 +32,7 @@ OS_NAME = "windows" if sys.platform == "win32" else "macos"
 SHORTCUT_MODIFIER = "ctrl" if sys.platform == "win32" else "cmd"
 COMPONENT_PLATFORM = {("darwin", "arm64"): "macos-arm64", ("win32", "amd64"): "windows-x64",
                       ("win32", "x86_64"): "windows-x64"}.get((sys.platform, platform.machine().lower()))
+CARD_MEMORY = sys.platform == "win32"  # a model runs in the memory of a graphics card, not in the computer's
 MODEL_MEMORY = "win_vram_gib" if sys.platform == "win32" else "mac_ram_gib"
 NODE_EXE = "node.exe" if sys.platform == "win32" else "bin/node"
 PROGRAM_DIR_VARS = ("ProgramFiles", "ProgramFiles(x86)") if sys.platform == "win32" else ()

@@ -7,19 +7,19 @@ from pathlib import Path
 import re
 import secrets
 
-from infra.platform import MODEL_MEMORY, child_environment, plain_path
+from infra.platform import CARD_MEMORY, child_environment, plain_path
 from voice.providers.gsv_cpp_proc import GsvCppStatus, VoiceSpeed, slow_card
 from voice.providers.local_proc import HOST, READY, STARTING, STOPPED, Supervisor, _free_port, component_version, listing
 
 # One device of `breeze-server --list-devices`; type: its ggml type (CPU, GPU, iGPU, ACCEL, META).
-Device = namedtuple("Device", "type name description free_gib total_gib")
+Device = namedtuple("Device", "type name description total_gib")
 # A graphics card of up to this much memory cannot hold the whole model beside the desktop, the renderer and a game.
 SMALL_CARD_GIB = 8.5
-_DEVICE_LINE = re.compile(r"^(\S+)\s+(\S+)\s+(.*?)\s+\(([\d.]+)/([\d.]+) GiB free\)\s*$")
+_DEVICE_LINE = re.compile(r"^(\S+)\s+(\S+)\s+(.*?)\s+\([\d.]+/([\d.]+) GiB free\)\s*$")
 
 
 def _devices(listed):
-    return [Device(*match.group(1, 2, 3), float(match[4]), float(match[5]))
+    return [Device(*match.group(1, 2, 3), float(match[4]))
             for line in listed.splitlines() if (match := _DEVICE_LINE.match(line))]
 
 
@@ -87,7 +87,7 @@ class BreezeCppProcesses(Supervisor):
         to a quarter of the model, reads a clause before its audio begins, so it can run on the CPU at the cost of a later
         start. Its word table alone costs nothing there. NVIDIA's driver takes several GiB of its own for the
         coopmat2 extension; without it speech is made a little slower."""
-        if MODEL_MEMORY != "win_vram_gib":
+        if not CARD_MEMORY:
             return []
         env["BREEZE_TE_EMBED_CPU"] = "1"
         if self._saves == "auto":

@@ -199,13 +199,13 @@ class Starting(Supervisor):
 
 class PlacementTest(unittest.TestCase):
     def test_speech_saves_graphics_memory_on_a_small_card_or_where_the_user_says_so(self):
-        small, large, shared = (Device("GPU", "Vulkan0", "RTX 3070", 7.0, 8.0), Device("GPU", "Vulkan0", "RTX 3060", 11.0, 12.0),
-                                Device("iGPU", "Vulkan0", "Radeon", 7.0, 8.0))
-        for memory, choice, card, saves in (("win_vram_gib", "auto", small, True), ("win_vram_gib", "auto", large, False),
-                                            ("win_vram_gib", "auto", shared, False), ("win_vram_gib", "off", small, False),
-                                            ("win_vram_gib", "on", large, True), ("mac_ram_gib", "on", small, False)):
-            with self.subTest(memory=memory, choice=choice, card=card), tempfile.TemporaryDirectory() as tmp, \
-                    mock.patch.object(breeze_cpp_proc, "MODEL_MEMORY", memory), \
+        small, large, shared = (Device("GPU", "Vulkan0", "RTX 3070", 8.0), Device("GPU", "Vulkan0", "RTX 3060", 12.0),
+                                Device("iGPU", "Vulkan0", "Radeon", 8.0))
+        for own, choice, card, saves in ((True, "auto", small, True), (True, "auto", large, False),
+                                         (True, "auto", shared, False), (True, "off", small, False),
+                                         (True, "on", large, True), (False, "on", small, False)):
+            with self.subTest(own=own, choice=choice, card=card), tempfile.TemporaryDirectory() as tmp, \
+                    mock.patch.object(breeze_cpp_proc, "CARD_MEMORY", own), \
                     mock.patch.object(breeze_cpp_proc, "list_devices", return_value=[card]):
                 processes = BreezeCppProcesses("breeze-server", "model.gguf", tmp, lambda: None, lambda: choice)
                 started = processes._spawn = Mock(side_effect=InterruptedError)
@@ -213,7 +213,7 @@ class PlacementTest(unittest.TestCase):
                     processes._run({}, [])
                 _, argv, env = started.call_args.args
                 self.assertEqual(("--te-cpu" in argv, env.get("GGML_VK_DISABLE_COOPMAT2") == "1", "BREEZE_TE_EMBED_CPU" in env),
-                                 (saves, saves, memory == "win_vram_gib"))
+                                 (saves, saves, own))
 
 
 class MemoryChoiceTest(unittest.TestCase):

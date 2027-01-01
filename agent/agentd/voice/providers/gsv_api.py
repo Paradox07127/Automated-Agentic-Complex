@@ -1,5 +1,4 @@
 """A GPT-SoVITS /tts service as a TTS engine: GPT-SoVITS's api_v2, gsv.cpp's gsv_server and gsv_mlx_server."""
-import http.client
 import json
 import threading
 from urllib.parse import quote
@@ -7,8 +6,8 @@ from urllib.parse import quote
 from voice.providers.base import EngineError, SocketStream, pcm_chunks
 from voice.providers.gsv_cpp import read_wav_header
 from voice.providers.local_engine import HEALTH_S, STREAM_S
-from voice.reasons_generated import BAD_STREAM, UNREACHABLE
-from voice.speech import CONNECT_S, CUT_POLL, auth_headers, connect, get, read_capped
+from voice.reasons_generated import BAD_STREAM
+from voice.speech import CONNECT_S, CUT_POLL, auth_headers, connect, probe, read_capped
 
 RATES = range(8000, 192001)  # sample rates a header may name
 REQUIRED = ("gpt_weights", "sovits_weights", "ref_audio_path")
@@ -35,19 +34,8 @@ class GsvApiEngine:
         """GET /control without a command, which api_v2 and gsv_server answer 400; gsv_mlx_server has no /control, so
         then GET /health. Any check forgets the weights: a restarted service runs its own."""
         self.weights.clear()
-        conn = connect(self.endpoint, HEALTH_S)
-        try:
-            response, healthy = get(conn, self.endpoint, "/control"), (200, 400)
-            if response.status == 404:
-                read_capped(response)
-                response, healthy = get(conn, self.endpoint, "/health"), (200,)
-            return (True, None) if response.status in healthy else (False, f"http_{response.status}")
-        except OSError:
-            return False, UNREACHABLE
-        except http.client.HTTPException:
-            return False, "bad_response"
-        finally:
-            conn.close()
+        ok, why = probe(self.endpoint, "/control", HEALTH_S, (200, 400))
+        return probe(self.endpoint, "/health", HEALTH_S) if why == "http_404" else (ok, why)
 
 
 class HttpStream(SocketStream):

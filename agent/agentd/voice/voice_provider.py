@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from infra import paths
 from infra.platform import plain_path
 from observation.privacy import saved_value
-from voice.base_model import BaseModel, load_manifest, root_for
+from voice.base_model import BaseModel, load_manifest
 from voice.breeze_models import MODEL_FILE
 from voice.providers import gsv_api, openai_speech
 from voice.providers.base import ENGINE_INFO
@@ -225,7 +225,7 @@ def unsupported(bindings, character):
 def gsv_base(args):
     """The one BaseModel under the local support dir; building it reads its marker only."""
     manifest = load_manifest(json.loads(BASE_MANIFEST.read_bytes()))
-    root = root_for(paths.local_support_dir(args.state_dir), manifest)
+    root = paths.local_support_dir(args.state_dir) / "voice-base" / manifest.version
     if (root, manifest) not in _BASES:  # main() builds it before any provider does
         _BASES[root, manifest] = BaseModel(root, manifest, drops_old=True,
                                            hf_source=lambda: saved_value(args.privacy_config, "voice_model_source"))
