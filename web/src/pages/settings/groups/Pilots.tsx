@@ -76,7 +76,7 @@ export function PilotRows() {
           control={
             <>
               {driving === name && takeBack}
-              {allowed.includes(name) && <Btn size="sm" variant="danger" tail="del" onClick={() => void forgetPilot(name).then(put, failed)}>{t('common:actions.remove')}</Btn>}
+              {allowed.includes(name) && <Btn size="sm" variant="danger" tail="del" onClick={(e) => e.detail < 2 && void forgetPilot(name).then(put, failed)}>{t('common:actions.remove')}</Btn>}
             </>
           }
         />

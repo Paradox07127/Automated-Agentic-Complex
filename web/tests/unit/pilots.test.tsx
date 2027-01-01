@@ -124,6 +124,18 @@ it('a read from before a removal does not bring the bot back', async () => {
   expect(screen.queryByText('AstrBot')).toBeNull();
 });
 
+it('a double click on 移除 takes the permission of one program, not of the next one too', async () => {
+  const calls: string[] = [];
+  const allow = (...allowed: string[]) => ({ ...of(ONE), allowed });
+  await open({ pilots: () => allow('alpha', 'beta'), answer: (call) => (calls.push(call), allow('beta')) });
+  const first = () => screen.getAllByRole('button', { name: '移除' })[0]!;
+  await act(async () => void fireEvent.click(first(), { detail: 1 }));
+  await waitFor(() => expect(screen.queryByText('alpha')).toBeNull());
+  // The next program's row is under the pointer now.
+  await act(async () => void fireEvent.click(first(), { detail: 2 }));
+  expect(calls).toEqual(['DELETE /pilots/allowed/alpha']);
+});
+
 it('while she is hidden reads the bots once for editing and lets none of them drive', async () => {
   const { reads, hide } = await open({ hidden: true });
   await act(async () => void fireEvent(window, new Event('visibilitychange')));
