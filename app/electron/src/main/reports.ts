@@ -16,6 +16,8 @@ export const REPORTING = { every: 3600, perDay: 10, tail: 2 << 20, giveUpDays: 7
 /** A count line's time is its last repeat's, written up to a minute later (common/error-record.ts). */
 const LATE_MS = 120_000;
 const DAY_MS = 86_400_000;
+/** config.json's key for a `from` that reports.json did not take. */
+const FROM_KEY = 'error_reports_from';
 
 interface Sent { at: string; report: Report }
 /** `told`: the notice has been on screen. `from`: failures before it are never reported; null while the switch is off.
@@ -24,6 +26,7 @@ interface State { told: boolean; from: number | null; seen: number; sent: Sent[]
 
 export interface ReportsOptions {
   supportDir: string;
+  configPath: string;
   /** Where reports go; empty: nowhere. */
   url: string;
   on(): Switch;
@@ -62,6 +65,8 @@ export class Reports {
   private unread: boolean;
   /** The switch was off while `unread`. */
   private wasOff = false;
+  /** While `unread`: the switch was on at the last look. */
+  private onLast = false;
   private sending: Promise<void> | null = null;
   private clears = 0;
 
@@ -76,7 +81,8 @@ export class Reports {
   private read(): boolean {
     const s = readJson(this.path, this.o.log);
     if (s === null) return false;
-    this.state = { told: s.told === true, from: typeof s.from === 'number' ? s.from : null, seen: typeof s.seen === 'number' ? s.seen : 0,
+    const { [FROM_KEY]: least } = configStore.peek(this.o.configPath) ?? {};
+    this.state = { told: s.told === true, from: typeof s.from === 'number' ? Math.max(s.from, typeof least === 'number' ? least : 0) : null, seen: typeof s.seen === 'number' ? s.seen : 0,
       sent: (Array.isArray(s.sent) ? s.sent : []).filter((x): x is Sent => isObject(x) && typeof x.at === 'string' && isReport(x.report)) };
     return true;
   }
@@ -84,6 +90,15 @@ export class Reports {
   private write(change: Partial<State>): void {
     this.state = { ...this.state, ...change };
     this.unwritten = !writeJson(this.path, this.state, this.o.log);
+  }
+
+  /** Has config.json hold that reports begin now: reports.json may still have the time before the switch was off. */
+  private keepFrom(): void {
+    try {
+      configStore.update(this.o.configPath, (doc) => ({ ...doc, [FROM_KEY]: this.now() }));
+    } catch (e) {
+      this.o.log(`error reports: config.json did not take when they were turned on: ${errorText(e)}`);
+    }
   }
 
   /** What the pages show: whether this build can send, whether the notice is due, and every report sent in the last 30 days, the newest first. */
@@ -104,7 +119,11 @@ export class Reports {
     const on = this.o.on();
     if (this.unread) {
       this.wasOff ||= !on;
-      if (!this.read()) return;
+      if (!this.read()) {
+        if (on && this.wasOff && !this.onLast) this.keepFrom();
+        this.onLast = !!on;
+        return;
+      }
       this.unread = false;
       if (this.wasOff) this.write({ from: null });
     } else if (this.unwritten) this.write({});
@@ -114,6 +133,8 @@ export class Reports {
     if (!told) return;
     if (on === 'default' && from === null) this.write({ told: false });
     else if (!!on !== (from !== null)) this.write({ from: on ? this.now() : null });
+    else return;
+    if (on && this.unwritten) this.keepFrom();
   }
 
   /** The user cleared the logs. */

@@ -15,7 +15,7 @@ function setup(t: TestContext) {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const world = { now: START, on: true as boolean | 'default' | null, status: 204, sent: [] as Report[], posting: () => {} };
   const make = () => new Reports({
-    supportDir: dir, url: 'https://reports.test/v1/report', on: () => world.on, now: () => world.now, log: () => {},
+    supportDir: dir, configPath: join(dir, 'config.json'), url: 'https://reports.test/v1/report', on: () => world.on, now: () => world.now, log: () => {},
     machine: async () => ({ os: 'mac 27.3', machine: { gpu: 'apple' } }), around: () => ({ reading: null, woke: false }),
     words: { files: new Set(['daemon/line.py']), types: new Set(), routes: new Set(), scripts: new Set(), errnos: new Set(), models: new Set() },
     post: async (_url, body) => {
@@ -210,6 +210,31 @@ test('a file that cannot be read for a while is not written over, and nothing go
   blocked.free();
   await reports.send();
   assert.deepEqual([reports.view().due, reports.view().sent.length, world.sent.length], [false, 2, 2]);
+});
+
+test('what failed while it was off stays here after a restart too, when the file took neither off nor on', async (t) => {
+  for (const unread of [false, true]) {
+    const { logs, world, make, fail } = setup(t);
+    let reports = make();
+    reports.told();
+    world.now += 1000;
+    const blocked = block(join(logs, 'reports.json'));
+    if (unread) reports = make();
+    world.on = false;
+    reports.follow();
+    fail(1);
+    world.now += 1000;
+    world.on = true;
+    reports.follow();
+    world.now += 1000;
+    fail(2);
+    world.now += 1000;
+    reports.follow();
+    reports = make();
+    blocked.free();
+    await reports.send();
+    assert.deepEqual(world.sent.map((r) => r.errors[0]!.at), [['daemon/line.py:2:9']], `unread ${unread}`);
+  }
 });
 
 test('repeats counted across the moment it was turned on are not told', async (t) => {

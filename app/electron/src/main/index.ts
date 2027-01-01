@@ -1783,7 +1783,7 @@ const updater = new Updater({
 const readUsage = () => helper.request('system.usage', { pids: [process.pid] }).then((r) => (r.ok ? r.result : null));
 const machineLog = new MachineLog({ supportDir, log: companionLog, active: () => renderer.pid !== undefined && !hostLink.hidden && settingsNow().send_error_reports === true, read: readUsage });
 const errorReports = new Reports({
-  supportDir, log: companionLog,
+  supportDir, configPath, log: companionLog,
   url: typeof AAC_REPORTS === 'object' && configError === null && (AAC_REPORTS.anywhere || CONTENTS !== null && !explicitConfig) ? AAC_REPORTS.url : '',
   on: () => reportsOn(configPath),
   machine: async () => {
