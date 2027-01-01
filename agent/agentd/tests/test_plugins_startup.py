@@ -86,7 +86,7 @@ def probe():
         agent = server.character_agent
         today = time.strftime("%Y-%m-%d")
         snapshot = {"caps": caps, "degraded": server.degraded, "mute": server.muted, "sent": server.egress.without_keys("sk-ant-" + "a1B2" * 12),
-                    "resumed": resumed, "brief": [fetch(server, "GET", f"/brief/{query}")[0] for query in (f"day?date={today}", f"range?from={today}&to={today}")]}
+                    "resumed": resumed, "focus": [fetch(server, "GET", "/desktop/presence")[1]["focus"] is not None, server.gate.focus], "brief": [fetch(server, "GET", f"/brief/{query}")[0] for query in (f"day?date={today}", f"range?from={today}&to={today}")]}
         if os.environ.get("TEST_USER_COARSE"):
             for age in (2, 1):
                 assert fetch(server, "POST", "/user/coarse", {
@@ -335,13 +335,20 @@ class PluginStartupTest(unittest.TestCase):
         self.assertEqual(cards, [[], ["question"]])
 
     def test_a_plug_in_that_is_off_or_a_character_hidden_does_no_background_work(self):
+        from character.focus import Focus
+        from infra import paths
         with tempfile.TemporaryDirectory() as directory:
+            timer = paths.focus(Path(directory) / "state")
+            timer.parent.mkdir()
+            Focus(timer).start(480)
             for on, shown in ((True, "hidden"), (True, "shown"), (False, "shown")):
                 with self.subTest(on=on, shown=shown):
+                    saved = timer.read_bytes()
                     flags = [arg for i in IDS for arg in ("--plugin-on" if on else "--plugin-off", i)]
                     state = self.snapshot(*flags, directory=directory, settings={"share_screen_text": True}, TEST_SETTLE=shown)
                     self.assertEqual((state["caps"]["plugins"], state["degraded"], state["resumed"]),
                                      (dict.fromkeys(IDS, on), [], ["voice model"] if on else []))
+                    self.assertEqual((state["focus"], on or timer.read_bytes() == saved), ([on, on], True))
                     self.assertEqual({"memory_extract", "observation_summary"} & set(state["asked"]),
                                      {"memory_extract", "observation_summary"} if on and shown == "shown" else set())
                     # Hidden, the screen intake takes nothing; shown, it takes the heartbeats.

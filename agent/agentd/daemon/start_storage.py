@@ -210,9 +210,10 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
     if server.character is not None:
         server.character_since = memory.character_came(server.character)
     server.allowed_pilots, server.bots = AllowedPilots(paths.pilots(state_dir)), Bots(paths.bots(state_dir), secret_store)
-    server.focus = Focus(paths.focus(state_dir), clock=lambda: server.clock(),
-                         language=server.word_language)
-    server.focus.sync_gate(server.gate)
+    if plugins.on("light_ai"):  # without it a saved session only stays on the disk
+        server.focus = Focus(paths.focus(state_dir), clock=lambda: server.clock(),
+                             language=server.word_language)
+        server.focus.sync_gate(server.gate)
     server.load_receipts(store_db)
     server.load_quiet()
     server.desk = DeskLog(store_db, retention=server.history_retention)
