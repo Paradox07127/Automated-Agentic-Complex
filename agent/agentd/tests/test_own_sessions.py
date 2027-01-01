@@ -623,6 +623,72 @@ class ApprovalModeTest(OwnSessionTestCase):
         self.wait(lambda: not session.busy)
         self.assertEqual(session.last_line, "rests on-request workspaceWrite, stopped works, works on-request workspaceWrite")
 
+    def test_a_stricter_setting_stops_a_sub_agent_though_the_settings_cannot_be_read(self):
+        manager = self.manager(script_argv(CODEX_WITH_A_FREE_SUB_AGENT.replace(
+            'if method == "thread/settings/update":',
+            'if method == "config/read":\n        emit({"id": message["id"], "error": {"code": -1, "message": "broken"}})\n        continue\n'
+            '    if method == "thread/settings/update":')))
+        manager.approval_mode = lambda: "all"
+        session = manager.create("codex", self.folder, "go", mode="workspace_write")
+        self.wait(lambda: session.last_line == "at it")
+        manager.approval_mode = lambda: "ask"
+        manager.approval_mode_changed()
+        self.wait(lambda: not session.busy)
+        self.assertEqual(session.backend.request("report", {})["told"], ["stopped works"])
+
+    def reused_codex(self, script):
+        """A session at rest whose sub-agent works on, started with everything allowed; the user has chosen to be asked since."""
+        manager = self.manager(script_argv(script))
+        manager.approval_mode = lambda: "all"
+        session = manager.create("codex", self.folder, "go", mode="workspace_write")
+        self.wait(lambda: not session.busy)
+        session.backend.helpers["sub"] = session.run, "s"
+        manager.approval_mode = lambda: "ask"
+        return manager, session, session.backend
+
+    def test_a_stricter_setting_codex_did_not_take_is_told_again_and_one_that_cannot_be_read_is_a_line(self):
+        manager, session, backend = self.reused_codex(CODEX_THAT_REFUSES_A_TURN)
+        with patch.object(backend, "request", side_effect=stdio.RunnerFailure("settings")):
+            self.assertEqual(manager.message(session.session_id, "one"), "failed")
+        self.assertIn("settings", manager.lines(session.session_id, 0)[0][-1]["text"])
+        manager.message(session.session_id, "refused")
+        self.wait(lambda: not session.busy)
+        manager.message(session.session_id, "again")
+        self.wait(lambda: not session.busy)
+        self.assertEqual((session.last_line, session.backend), ("on-request", backend))
+
+    def test_a_turn_codex_refuses_leaves_no_request_open_and_its_sub_agents_still_stop_for_a_stricter_setting(self):
+        manager = self.manager(script_argv(CODEX_WITH_A_FREE_SUB_AGENT))
+        manager.approval_mode = lambda: "all"
+        session = manager.create("codex", self.folder, "go", mode="workspace_write")
+        self.wait(lambda: session.last_line == "at it")
+        backend = session.backend
+        backend._told("turn/completed", {"threadId": "thr", "turn": {"id": "t1", "status": "completed"}})
+        self.wait(lambda: not session.busy)
+        manager.message(session.session_id, "unanswered")
+        self.wait(lambda: backend.early)
+        manager.interrupt(session.session_id)
+        manager.message(session.session_id, "refused")
+        self.wait(lambda: not session.busy)
+        manager.approval_mode = lambda: "ask"
+        manager.approval_mode_changed()
+        self.wait(lambda: len(backend.request("report", {})["told"]) >= 5)
+        self.wait(lambda: not backend.at_work)
+        self.assertEqual(backend.request("report", {})["told"], ["answered decline", "answered decline", "rests on-request workspaceWrite", "stopped works",
+                                                                  "works on-request workspaceWrite"])
+
+    def test_a_setting_changed_while_the_next_turn_reads_the_settings_holds_for_it(self):
+        manager, session, backend = self.reused_codex(CODEX_THAT_REFUSES_A_TURN)
+        manager.approval_mode, policy = lambda: "auto", backend.policy
+
+        def reading(mode):
+            manager.approval_mode = lambda: "ask"
+            return policy(mode)
+        with patch.object(backend, "policy", reading):
+            manager.message(session.session_id, "wait")
+        self.wait(lambda: not session.busy)
+        self.assertEqual(session.last_line, "user")
+
     def test_a_setting_changed_while_the_engine_starts_holds_for_its_first_turn(self):
         manager = self.manager(script_argv(WAITING_CODEX))
         mode, named = ["all"], manager.set_native_id
@@ -647,7 +713,8 @@ class ApprovalModeTest(OwnSessionTestCase):
         self.assertEqual(self.broker.recent(60)[0]["ended_by"], "setting")
 
 
-# One sub-agent works and one rests; the second turn says what was changed and stopped of them.
+# One sub-agent works and one rests; the second turn says what was changed and stopped of them. Before a turn it is to refuse or to leave
+# unanswered, the one that works asks for a command.
 CODEX_WITH_A_FREE_SUB_AGENT = r'''
 import json, sys
 def emit(message): print(json.dumps(message), flush=True)
@@ -658,6 +725,13 @@ for line in sys.stdin:
     method, params = message.get("method"), message.get("params") or {}
     if method == "report":
         emit({"id": message["id"], "result": {"turns": turns, "told": sorted(told)}})
+        continue
+    if method is None:
+        told.append("answered " + message["result"]["decision"])
+        continue
+    if method == "turn/start" and params["input"][0]["text"] in ("refused", "unanswered"):
+        emit({"id": message["id"] * 100, "method": "item/commandExecution/requestApproval", "params": {"threadId": "works", "turnId": "w", "itemId": "c"}})
+        if params["input"][0]["text"] == "refused": emit({"id": message["id"], "error": {"code": -1, "message": "no"}})
         continue
     if method == "turn/start":
         turns += 1
@@ -680,6 +754,25 @@ for line in sys.stdin:
         on(params["threadId"], "turn/completed", turn={"id": params["turnId"], "status": "interrupted"})
     if "id" in message:
         emit({"id": message["id"], "result": {"thread": {"id": "thr"}}})
+'''
+# It ends each turn at once with the approval policy it is given; one that is to wait ends with the reviewer it is then told.
+CODEX_THAT_REFUSES_A_TURN = r'''
+import json, sys
+def emit(message): print(json.dumps(message), flush=True)
+for line in sys.stdin:
+    message = json.loads(line)
+    params = message.get("params") or {}
+    if message.get("method") == "turn/start" and params["input"][0]["text"] == "refused":
+        emit({"id": message["id"], "error": {"code": -1, "message": "no"}})
+    elif "id" in message:
+        emit({"id": message["id"], "result": {"thread": {"id": "t"}, "turn": {"id": "1"}}})
+    words = params["input"][0]["text"] if message.get("method") == "turn/start" else "refused"
+    if words != "refused": emit({"method": "turn/started", "params": {"threadId": "t", "turn": {"id": "1"}}})
+    if words not in ("refused", "wait") or message.get("method") == "turn/settings/update":
+        said = params.get("approvalsReviewer" if "input" not in params else "approvalPolicy", "none")
+        for method, more in (("item/completed", {"item": {"type": "agentMessage", "text": said}}),
+                             ("turn/completed", {"turn": {"id": "1", "status": "completed"}})):
+            emit({"method": method, "params": {"threadId": "t", **more}})
 '''
 # A turn that ends with the permission mode it is given.
 WAITING_CLAUDE = r'''
@@ -1125,6 +1218,22 @@ class AdmissionTest(OwnSessionTestCase):
         session = manager.create("claude", self.folder, "x", origin="job", run=SessionRun("run"))
         self.assertEqual(ended, [("job", "run", "failed", manager.lines(session.session_id, 0)[0][-1]["text"], "start_failed")])
 
+    def test_what_codex_says_as_it_refuses_to_begin_reaches_the_user(self):
+        manager = self.manager(script_argv(
+            "import json, sys\nmessage = json.loads(sys.stdin.readline())\nprint('log in first', file=sys.stderr, flush=True)\n"
+            "print(json.dumps({'id': message['id'], 'error': {'code': -1, 'message': 'no'}}), flush=True)\nsys.stdin.read()"))
+        manager.create("codex", self.folder, "x")
+        self.assertEqual(self.announced[-1]["detail"], "log in first")
+
+    def test_a_cli_whose_next_turn_could_not_be_stored_is_not_left_running(self):
+        manager = self.manager(script_argv(CODEX_THAT_REFUSES_A_TURN))
+        session = manager.create("codex", self.folder, "x")
+        self.wait(lambda: not session.busy)
+        backend = session.backend
+        with patch.object(manager, "add_line", side_effect=sqlite3.OperationalError("disk full")):
+            self.assertEqual(manager.message(session.session_id, "y"), "failed")
+        self.assertFalse(backend.alive())
+
 
 # Its command hangs, and it with it, once per session; resumed, it says what it was resumed by and told.
 HANGING_CLAUDE = r'''
@@ -1255,21 +1364,27 @@ for line in sys.stdin:
     if "id" in message:
         print(json.dumps({"id": message["id"], "result": {"thread": {"id": "thr"}, "turn": {"id": "t1"}}}), flush=True)
 """
-        manager, ended = self.manager(script_argv(code)), []
+        ended, manager = [], self.manager(script_argv(code))
         manager.on_job_turn = lambda session, job, status, text, reason: ended.append((status, text))
-        backend = manager.create("codex", self.folder, "go", run=SessionRun("job")).backend
-        self.wait(lambda: backend.turn_id == "t1")
 
         def told(method, thread="thr", **params):
             backend.handle((method, {"threadId": thread, **params}, None))
-        told("turn/started", "sub", turn={"id": "s"})
-        told("item/completed", turnId="t1", item={"type": "agentMessage", "text": "interim"})
-        told("turn/completed", turn={"id": "t1", "status": "completed"})
-        told("turn/started", turn={"id": "t2"})
-        told("item/completed", turnId="t2", item={"type": "agentMessage", "text": "the whole report"})
-        told("turn/completed", turn={"id": "t2", "status": "completed"})
-        told("turn/completed", "sub", turn={"id": "s", "status": "completed"})
-        self.assertEqual(ended, [("completed", "the whole report")])
+        for outlasts in (True, False):
+            with self.subTest(the_sub_agent_outlasts_the_turn=outlasts):
+                ended.clear()
+                backend = manager.create("codex", self.folder, "go", run=SessionRun("job")).backend
+                self.wait(lambda: backend.turn_id == "t1")
+                told("turn/started", "sub", turn={"id": "s"})
+                told("item/completed", turnId="t1", item={"type": "agentMessage", "text": "interim"})
+                told("turn/completed", turn={"id": "t1", "status": "completed"})
+                told("turn/started", turn={"id": "t2"})
+                if not outlasts:
+                    told("turn/completed", "sub", turn={"id": "s", "status": "completed"})
+                told("item/completed", turnId="t2", item={"type": "agentMessage", "text": "the whole report"})
+                told("turn/completed", turn={"id": "t2", "status": "completed"})
+                if outlasts:
+                    told("turn/completed", "sub", turn={"id": "s", "status": "completed"})
+                self.assertEqual(ended, [("completed", "the whole report")])
 
     def test_a_reply_without_a_turn_fails_and_the_user_can_resume_immediately(self):
         missing = """
@@ -1300,6 +1415,61 @@ for request in map(json.loads, sys.stdin):
                 self.wait(lambda: not session.busy)
                 self.assertEqual((session.state, self.announced), ("done", []))
                 self.assertNotIn("error", [line["role"] for line in manager.lines(session.session_id, 0)[0]])
+
+    def test_a_command_begun_between_the_stop_and_the_turns_name_ends_too(self):
+        code = '''
+import json, sys
+def emit(message): print(json.dumps(message), flush=True)
+lists, ended = 0, []
+for message in map(json.loads, sys.stdin):
+    method, result = message.get("method"), {"thread": {"id": "thr"}, "ended": ended}
+    if method == "turn/start":
+        begun = message["id"]
+        continue
+    if method == "thread/backgroundTerminals/list":
+        lists += 1
+        result = {"data": [{"itemId": "c", "processId": "serve"}] if lists > 1 else []}
+    elif method == "thread/backgroundTerminals/terminate":
+        ended.append(message["params"]["processId"])
+    if "id" in message: emit({"id": message["id"], "result": result})
+    if method == "thread/backgroundTerminals/list" and lists == 1:
+        emit({"method": "turn/started", "params": {"threadId": "thr", "turn": {"id": "t1"}}})
+        emit({"method": "item/started", "params": {"threadId": "thr", "turnId": "t1", "item": {"id": "c", "type": "commandExecution"}}})
+        emit({"id": begun, "result": {"turn": {"id": "t1"}}})
+'''
+        manager = self.manager(script_argv(code))
+        session = manager.create("codex", self.folder, "x")
+        manager.interrupt(session.session_id)
+        self.wait(lambda: session.backend.request("report", {})["ended"] == ["serve"])
+
+    def test_what_a_stopped_turn_says_once_it_has_a_name_is_not_taken_for_a_turn_of_codexs_own(self):
+        code = '''
+import json, sys
+def emit(message): print(json.dumps(message), flush=True)
+for message in map(json.loads, sys.stdin):
+    method = message.get("method")
+    if method == "turn/start":
+        begun = message["id"]
+        continue
+    if method == "name":
+        emit({"id": begun, "result": {"turn": {"id": "t1"}}})
+    if method == "begin":
+        emit({"method": "turn/started", "params": {"threadId": "thr", "turn": {"id": "t1"}}})
+        emit({"method": "item/completed", "params": {"threadId": "thr", "turnId": "t1", "item": {"type": "agentMessage", "text": "after the stop"}}})
+    if "id" in message: emit({"id": message["id"], "result": {"thread": {"id": "thr"}, "data": []}})
+'''
+        manager = self.manager(script_argv(code))
+        session = manager.create("codex", self.folder, "x")
+        backend, named = session.backend, threading.Event()
+        manager.interrupt(session.session_id)
+        with patch.object(backend, "_started", side_effect=lambda *given, started=backend._started: (started(*given), named.set())):
+            backend.request("name", {})
+            self.assertTrue(named.wait(5))
+        backend.request("begin", {})
+        last = Future()  # a request is answered after all that came before it
+        backend.messages.put(("last", {"threadId": "other"}, last))
+        last.exception(5)
+        self.assertNotIn("after the stop", [line["text"] for line in manager.lines(session.session_id, 0)[0]])
 
     def test_a_stopped_turn_codex_never_answered_does_no_work_inside_the_next_one(self):
         request, limits = stdio.JsonRpcChild.request, iter([.3])  # s, for the first turn/start alone
