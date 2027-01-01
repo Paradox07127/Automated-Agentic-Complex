@@ -1,4 +1,5 @@
 """The text encoder as the service holds it: loaded by warm() or the first prompt it has not read lately, closed again when idle."""
+import contextlib
 import re
 import threading
 
@@ -43,8 +44,7 @@ class LazyTextEncoder:
 
     def warm(self):
         """Loads a closed encoder and has it read FIRST: what it reads first takes several times as long on CUDA."""
-        with self._lock:
-            encoder = self._used()
+        with self._used() as encoder:
             if self._cold:
                 encoder.embed_all([FIRST])
                 self._cold = False
@@ -52,29 +52,33 @@ class LazyTextEncoder:
     def _read(self, prompts):
         said = {prompt: self._kept.pop(prompt) for prompt in dict.fromkeys(prompts) if prompt in self._kept}
         if new := [prompt for prompt in dict.fromkeys(prompts) if prompt not in said]:
-            with self._lock:
-                said |= zip(new, self._used().embed_all(new))
+            with self._used() as encoder:
+                said |= zip(new, encoder.embed_all(new))
                 self._cold = False
         self._kept |= said
         for prompt in list(self._kept)[:-KEPT]:
             del self._kept[prompt]
         return [said[prompt] for prompt in prompts]
 
+    @contextlib.contextmanager
     def _used(self):
-        """The encoder, loaded when it is closed, its idle clock restarted; called under _lock."""
-        if self._encoder is None:
-            if self.load is None:
-                from text_encoder_multilingual import MultilingualEncoder  # needs torch, which server.py's own tests run without
-                self._encoder = MultilingualEncoder(self.directory, self.device)
-            else:
-                self._encoder = self.load()
-        if self._timer is not None:
-            self._timer.cancel()
-        if self.idle_s > 0:
-            self._timer = threading.Timer(self.idle_s, self._release)
-            self._timer.daemon = True
-            self._timer.start()
-        return self._encoder
+        """The encoder under _lock, loaded when it is closed. Its idle clock starts when the use ends."""
+        with self._lock:
+            if self._encoder is None:
+                if self.load is None:
+                    from text_encoder_multilingual import MultilingualEncoder  # needs torch, which server.py's own tests run without
+                    self._encoder = MultilingualEncoder(self.directory, self.device)
+                else:
+                    self._encoder = self.load()
+            if self._timer is not None:
+                self._timer.cancel()
+            try:
+                yield self._encoder
+            finally:
+                if self.idle_s > 0:
+                    self._timer = threading.Timer(self.idle_s, self._release)
+                    self._timer.daemon = True
+                    self._timer.start()
 
     def _release(self):
         with self._lock:

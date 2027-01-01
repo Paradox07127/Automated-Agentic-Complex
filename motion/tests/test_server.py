@@ -242,6 +242,16 @@ class WarmTest(unittest.TestCase):
         text.warm()
         self.assertEqual((text.encode('A person bows.'), len(read)), ('A person bows.', 2))
 
+    def test_reading_longer_than_the_idle_time_does_not_close_the_encoder_on_what_comes_next(self):
+        loaded, closed = [], threading.Event()
+        encoder = types.SimpleNamespace(embed_all=lambda texts: time.sleep(.3) or [(text, None) for text in texts], close=closed.set)
+        text = LazyTextEncoder('', 'cpu', idle_s=.2, load=lambda: loaded.append(1) or encoder)
+        text.warm()
+        text.encode('A person bows.')
+        text.encode('A person waves.')
+        self.assertEqual(len(loaded), 1)
+        self.assertTrue(closed.wait(10))  # idle
+
     def test_told_to_warm_it_loads_the_encoder_while_the_motion_model_still_loads(self):
         loading, listening = threading.Event(), []
 
