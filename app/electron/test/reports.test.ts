@@ -195,13 +195,17 @@ test('a report that arrives after the switch went off is still listed', async (t
   assert.equal(world.sent.length, 1);
 });
 
-test('clearing the logs forgets the reports, not that the user was told', async (t) => {
+test('clearing the logs forgets the reports, also one on its way, not that the user was told', async (t) => {
   const { world, make, fail } = setup(t), reports = make();
   reports.told();
   world.now += 1000;
   fail(1);
   await reports.send();
-  reports.clear();
+  world.now += 1000;
+  fail(2);
+  world.posting = () => reports.clear();
+  await reports.send();
+  assert.equal(world.sent.length, 2);
   assert.deepEqual(reports.view(), { available: true, due: false, sent: [] });
 });
 

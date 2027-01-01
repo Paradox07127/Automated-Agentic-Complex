@@ -57,6 +57,7 @@ export class Reports {
   /** What reports.json holds, or should where it cannot be written: off stays off, and what went out is known. */
   private state: State;
   private sending: Promise<void> | null = null;
+  private clears = 0;
 
   constructor(options: ReportsOptions) {
     this.o = options;
@@ -97,6 +98,7 @@ export class Reports {
 
   /** The user cleared the logs. */
   clear(): void {
+    this.clears += 1;
     this.follow();
     const { told } = this.state;
     rmSync(this.path, { force: true });
@@ -113,7 +115,7 @@ export class Reports {
   private async sweep(): Promise<void> {
     if (this.o.url === '') return;
     this.follow();
-    const began = this.now(), { from, seen, sent } = this.state;
+    const began = this.now(), { from, seen, sent } = this.state, { clears } = this;
     if (from === null) return;
     const { os, machine } = await this.o.machine();
     if (os === null) return;
@@ -128,6 +130,7 @@ export class Reports {
       const status = await this.o.post(this.o.url, JSON.stringify(report));
       if (status === 429 || status >= 500) throw new Error(`the receiver answered ${status}`);
       if (status >= 400) this.o.log(`error report refused with ${status}`);
+      if (this.clears !== clears) return;
       this.write({ sent: [...this.state.sent, { at: new Date(this.now()).toISOString(), report }] });
     }
     if (this.state.from === from) this.write({ seen: began });
