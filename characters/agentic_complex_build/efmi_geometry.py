@@ -218,9 +218,18 @@ def index_groups(mod, component, vertex_count):
     if sum(abs(s.count) for s in keep) > MAX_INDICES:raise ValueError(f'geometry_too_large:{component.id}')
     try:drawn = mesh_codec.concat_ranges(indices, [(s.first, s.count, s.base) for s in keep], vertex_count)
     except ValueError:raise ValueError('geometry_invalid:index_range:'+component.section) from None
-    groups = grouped(keep)
-    return [(mesh_codec.concat_ranges(indices, [(s.first, s.count, s.base) for s in segments], vertex_count), slot_files(segments[0].textures))
-            for segments in groups], drawn, [segments[0].state for segments in groups]
+    groups, lists, seen = grouped(keep), [], set()
+    for segments in groups:
+        part = mesh_codec.concat_ranges(indices, [(s.first, s.count, s.base) for s in segments], vertex_count)
+        # An index buffer of equal bytes would be one draw: a group of the same triangles starts one more of them at its next corner.
+        if len(part) % 3 == 0 and part.tobytes() in seen:
+            triangles = part.reshape(-1, 3)
+            turn = np.flatnonzero((triangles != triangles[:, :1]).any(1))
+            for i in range(len(lists) if len(turn) else 0):
+                triangles[turn[i % len(turn)]] = np.roll(triangles[turn[i % len(turn)]], -1)
+                if part.tobytes() not in seen:break
+        seen.add(part.tobytes()); lists.append(part)
+    return [(part, slot_files(segments[0].textures)) for part, segments in zip(lists, groups)], drawn, [segments[0].state for segments in groups]
 
 
 def template_submesh(component, draws, read_blob):
@@ -228,7 +237,7 @@ def template_submesh(component, draws, read_blob):
     if len(blocks) == 1:return None, next(iter(blocks.values()))
     hits = {block: d for block, d in blocks.items() if d['index_count'] == component.index_count}
     if len(hits) > 1:
-        hits = {block: d for block, d in hits.items() if d['index_component_bytes'] == 2 and '%08x' % crc32c(read_blob(d['indices'])) == component.hash}
+        hits = {block: d for block, d in hits.items() if '%08x' % crc32c(read_blob(d['indices'])) == component.hash}
     if len(hits) != 1:raise ValueError('unsupported_geometry:submesh:'+component.section)
     return next(iter(hits.items()))
 

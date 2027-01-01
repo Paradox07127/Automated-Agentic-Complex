@@ -7,6 +7,8 @@ from types import SimpleNamespace
 import unittest
 from unittest import mock
 
+import numpy as np
+
 CHARACTERS = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(CHARACTERS)]
 from agentic_complex_build import efmi_geometry, efmi_mod
@@ -227,6 +229,17 @@ endif
             with self.subTest(base=base), self.assertRaisesRegex(ValueError, r'^geometry_invalid:index_range:TextureOverride_Component0$'):
                 efmi_geometry.index_groups(shell, part(base), 8)
         self.assertEqual(list(efmi_geometry.index_groups(shell, part(5), 8)[1]), [5, 6, 7])
+
+    def test_triangles_drawn_twice_are_two_groups_of_different_bytes(self):
+        # A draw of an outfit is known by its index buffer.
+        shell = SimpleNamespace(files={'body.ib': Path(__file__)}, uncapped=set())
+        part = SimpleNamespace(id=0, section='S', ib=dict(file='body.ib', format='R16_UINT'),
+                               segments=[efmi_mod.Segment(0, 6, (), {'ps-t0': ((f, ()),)}) for f in 'abcde'])
+        with mock.patch.object(Path, 'read_bytes', lambda _: struct.pack('<6H', *range(6))):groups, drawn, _ = efmi_geometry.index_groups(shell, part, 6)
+        self.assertEqual((len({g.tobytes() for g, _ in groups}), drawn.tolist()), (5, [*range(6)]*5))
+        for g, _ in groups:
+            # The same triangles, each from one of its corners round the same way.
+            self.assertEqual([np.roll(t, -int(t.argmin())).tolist() for t in g.reshape(-1, 3)], [[0, 1, 2], [3, 4, 5]])
 
     def test_rabbitfx_settextures_binds_the_maps_set_since_its_last_run_to_the_next_draws(self):
         text, files = resources('A', 'B', 'C')

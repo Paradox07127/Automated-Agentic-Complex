@@ -56,6 +56,9 @@ class ImportOutfitTests(unittest.TestCase):
         self.assertEqual(list(array('I', r.channels[13])), [0, 0, 0, 0, 5, 0, 0, 0, 6, 5, 0, 0])
         self.assertEqual([list(array('H', g.indices)) for g in r.groups], [[0, 1, 0], [2, 2, 2]])
         self.assertEqual(out.group_textures, [{'ps-t0': '2.dds'}, {'ps-t0': '1.dds'}])
+        for limit, most in (('MAX_VERTICES', 5), ('MAX_INDICES', 8)):
+            three = lambda: result(3, [0]*12, [[0, 1, 2], [2, 1, 0]][:1 if limit == 'MAX_VERTICES' else 2], [])
+            with self.subTest(limit), mock.patch.object(efmi_geometry, limit, most):self.assertIsNone(import_outfit.joined(three(), three(), 5))
 
     def test_two_mods_whose_folders_share_a_name_are_two_looks_and_removing_one_leaves_the_other(self):
         pack = dict(appearances=[dict(id='default', name='默认')])
@@ -122,6 +125,52 @@ class ImportOutfitTests(unittest.TestCase):
             results = import_outfit.geometries(mod, rows, mod.components, source, palette, read_blob, {1, 4}, bones)
         self.assertEqual({r.replacement.mesh: (r.replacement.groups[0].indices, r.replacement.extra_bones) for r in results.values()},
                          {'Body': (blobs['Hat'], []), 'Hat': (blobs['Body'], [])})
+
+    def test_a_stale_hash_is_matched_by_positions_that_lie_after_another_element(self):
+        points = [struct.pack('<3f', *range(i, i+3)) for i in range(3)]
+        blobs = {'indices': struct.pack('<3H', 0, 1, 2), 'positions': b''.join(points)}
+        source = dict(draws=[dict(mesh='Body', index_component_bytes=2, index_count=3, indices=dict(file='indices'),
+                                  attributes=[dict(source_channel=0, file='positions', stride=12, format='R32G32B32_SFLOAT')])])
+        elements = {n: dict(name=n, format='R32G32B32_FLOAT', stride=12) for n in ('NORMAL', 'POSITION')}
+        for names in (('POSITION', 'NORMAL'), ('NORMAL', 'POSITION')):
+            with self.subTest(first=names[0]), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder); (root/'Meshes').mkdir()
+                (root/'mod.ini').write_text(COMPONENT.replace('= 30', '= 3')+'[CommandList_Draw0]\nib = ResourceIB\nvb0 = ResourcePosition\ndrawindexed = 3, 0, 0\n'
+                                            '[ResourceIB]\nformat = R16_UINT\nfilename = body.ib\n[ResourcePosition]\nstride = 24\nfilename = body.vb\n', encoding='utf-8')
+                (root/'Meshes/Components.buf').write_text(json.dumps(dict(Position=dict(semantics=[elements[n] for n in names]))), encoding='utf-8')
+                (root/'body.ib').write_bytes(struct.pack('<3H', 2, 1, 0))
+                (root/'body.vb').write_bytes(b''.join(p+b'\1'*12 if names[0] == 'POSITION' else b'\1'*12+p for p in points))
+                [row], _, _ = import_outfit.match_components(efmi_mod.load_mod(root), source, dict(meshes=[dict(mesh='Body')]), lambda r: blobs[r['file']], {})
+                self.assertEqual((row['action'], row['mesh'], row['matched_by'], row['geometry']), ('kept', 'Body', 'positions', 'unmodified'))
+
+    def test_a_mesh_of_32_bit_indices_is_hidden_by_its_hash(self):
+        blobs = {'Body': struct.pack('<3H', 0, 1, 2), 'Fur': struct.pack('<3I', 0, 1, 2)}
+        source = dict(draws=[dict(mesh=m, index_component_bytes=w, index_count=3, indices=dict(file=m), attributes=[]) for m, w in (('Body', 2), ('Fur', 4))])
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder)/'mod.ini').write_text(f'[TextureOverrideFur]\nhash = {efmi_geometry.crc32c(blobs["Fur"]):08x}\nhandling = skip\n', encoding='utf-8')
+            _, hidden, _ = import_outfit.match_components(efmi_mod.load_mod(folder), source, dict(meshes=[dict(mesh='Body'), dict(mesh='Fur')]), lambda r: blobs[r['file']], {})
+        self.assertEqual(hidden, {'Fur'})
+
+    def test_the_template_s_texture_of_one_resource_replaces_another_by_its_hash(self):
+        ini = '[CommandListDraw]\nrun = CommandList\\EFMIv1\\OverrideTextures\ndrawindexed = 3, 0, 0\n[ResourceHat]\nfilename = hat.dds\n[TextureOverrideHat]\nhash = {%s}\nthis = ResourceHat\n'
+        for name, placed in (('_MetallicGlossMap', {('Body', None): [('Body', '_MetallicGlossMap')]}), ('_BaseMap', {})):
+            with self.subTest(name=name):self.assertEqual(self.matched({'Body': {'_BaseMap': 9, '_MetallicGlossMap': 3}}, ini % name), (placed, []))
+
+    def test_a_texture_hash_names_every_resource_the_template_binds_that_texture_as(self):
+        texture = dict(rd_format_name='R8G8B8A8_UNORM', width=1, height=1, mip_count=1, mips=[dict(offset=0, size=4)])
+        source = dict(draws=[dict(mesh='Body', resources=[dict(category='separate_images', names=[n], file='white', texture=texture) for n in ('_BaseMap', '_MetallicGlossMap')])])
+        self.assertEqual([*import_outfit.texture_hashes(source, 'Body', lambda r: bytes(4)).values()], [{'_BaseMap', '_MetallicGlossMap'}])
+
+    def test_a_file_equal_to_the_texture_of_a_later_draw_only_is_still_placed(self):
+        # The first draw's texture is the one the importer replaces.
+        texture = dict(rd_format_name='R8G8B8A8_UNORM', width=2, height=2, mip_count=1, mips=[dict(offset=0, size=16, width=2, height=2)])
+        source = dict(draws=[dict(mesh='Body', material='M', resources=[dict(category='separate_images', names=['_DissolveTex'], file=f, texture=texture)]) for f in ('a', 'b')])
+        blobs = {'a': bytes(16), 'b': bytes([9])*16}
+        blob = outfit_compose.TextureBlob(blobs['b'], 2, 2, 'R8G8B8A8_UNORM', texture['mips'])
+        mod = SimpleNamespace(files={'hat.dds': None}, color_spaces={})
+        with mock.patch.object(efmi_mod, 'read_dds', lambda *_: blob):
+            changed, unchanged, *_ = import_outfit.learn_textures(mod, source, lambda r: blobs[r['file']], {'hat.dds': {('Body', None)}}, {}, {})
+        self.assertEqual((set(changed), unchanged), ({'hat.dds'}, {}))
 
     def test_a_part_hangs_on_the_bones_of_a_component_that_a_switch_leaves_as_it_is(self):
         blobs = {'Body': struct.pack('<3H', 0, 1, 2), 'Coat': struct.pack('<3H', 2, 1, 0), 'positions': bytes(36)}
@@ -525,6 +574,12 @@ class EffectDrawTests(unittest.TestCase):
                 self.assertEqual(self.worn(source), (3, [0], {'_BaseMap': 9}))
                 self.assertEqual((sorted(graph['passes'][0]['draws']), graph['frame_inputs']['visible_draws']), ([0, 1, 2, 3], [0, 1, 2, 3]))
 
+    def test_new_indices_over_the_game_s_positions_are_reported_as_left_out(self):
+        (self.mod/'mod.ini').write_text(f'[TextureOverrideBody]\nhash = {efmi_geometry.crc32c(self.files["Body.idx"]):08x}\nhandling = skip\nib = ResourceIB\nps-t9 = ResourceNew\ndrawindexed = 3, 0, 0\n'
+                                        '[ResourceNew]\nfilename = new.dds\n[ResourceIB]\nformat = R16_UINT\nfilename = body.ib\n', encoding='utf-8')
+        (self.mod/'body.ib').write_bytes(self.files['Hat.idx'])
+        self.assertEqual(import_outfit.import_outfit(self.package, self.mod)['warnings'], ['geometry_not_applied:TextureOverrideBody'])
+
     def test_an_eff_part_is_fitted_to_the_mesh_s_own_draw_beside_that_of_an_effect(self):
         texture = eff_mod.Texture(self.mod/'new.dds', True)
         part = eff_mod.Part('part', None, eff_mod.Material('M', {'_BaseMap': texture}), 0, '1')
@@ -533,6 +588,22 @@ class EffectDrawTests(unittest.TestCase):
         work = import_outfit.Copy(self.package)
         with mock.patch.object(eff_mod, 'read_mesh', lambda path: mesh):import_outfit.compose_eff(mod, work, None)
         self.assertEqual(self.worn(work.source), (3, [0], {'_BaseMap': 9}))
+
+    def test_every_eff_replacement_of_one_mesh_is_drawn(self):
+        part = lambda n: eff_mod.Part(n, None, None, 0, '1')
+        replace = lambda skip, *parts: SimpleNamespace(target_asset='Body', skip=skip, parts=[*map(part, parts)])
+        mod = SimpleNamespace(root=self.mod, id='mod', warnings=[], defaults={}, switches=[], textures={}, replaces=[replace(False, 'a'), replace(True), replace(False, 'b')])
+        mesh = eff_mod.EffMesh(3, {0: eff_mod.Channel(0, 3, struct.pack('<9f', *range(1, 10)))}, [np.uint32([0, 1, 2])], [], [], 0)
+        with mock.patch.object(eff_mod, 'read_mesh', lambda path: mesh):
+            work = import_outfit.Copy(self.package); _, _, hidden, _ = import_outfit.compose_eff(mod, work, None)
+            self.assertEqual((hidden, sum(d['mesh'].startswith('outfit:') for d in work.source['draws'])), (set(), 2))
+            with mock.patch.object(efmi_geometry, 'MAX_INDICES', 5), self.assertRaisesRegex(ValueError, '^geometry_too_large:Body$'):
+                import_outfit.compose_eff(mod, import_outfit.Copy(self.package), None)
+
+    def test_a_document_named_outside_the_package_is_not_written(self):
+        work = import_outfit.Copy(self.package)
+        with self.assertRaisesRegex(ValueError, 'escaping_path'):work.write(str(self.mod/'rig.json'), {})
+        self.assertFalse((self.mod/'rig.json').exists())
 
 
 FEATURES = {'Plain': [], 'Coat': ['_ANISOTROPY_SPECULAR_ON'], 'Veil': ['_ALPHABLEND_ON', '_CLEARCOAT'], 'Gem': ['_EMISSION'], 'Glass': ['_ALPHABLEND_ON']}

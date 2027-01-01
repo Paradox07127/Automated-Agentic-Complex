@@ -37,7 +37,7 @@ IMAGES = ('.png', '.jpg', '.jpeg')
 ICON_SIZE = 64
 ICON_BYTES = 32768
 EQUALS = re.compile(r'\$[\\\w.]+==(-?\d+)')
-REPORTED = ('setting_fixed', 'variant_unplaced', 'segment_unmappable', 'setting_ignored')
+REPORTED = ('setting_fixed', 'variant_unplaced', 'segment_unmappable', 'setting_ignored', 'needs_mips')
 # The combinations of switches that one condition reads which an import evaluates.
 MAX_GRID = 64
 CONSTANT = re.compile(r'[xyzw]\d*')
