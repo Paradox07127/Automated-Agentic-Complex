@@ -143,7 +143,8 @@ export class AvatarLooks {
     const link = this.o.link, character = link.currentCharacter, models = character === null ? [] : this.o.worn(character);
     const isModel = (look: string | null) => models.some((m) => m.id === look), inModel = isModel(link.currentAppearance);
     if (character === null || !isModel(id) && !(inModel ? this.o.own(character) : link.appearances).some((a) => a.id === id)) throw failed(i18n.t('appMain:looks.noAppearance'));
-    if (link.currentAppearance === id) return;
+    // She may wear it only in place of a remembered one her package lacks.
+    if (link.currentAppearance === id) return saveLastAppearance(this.o.supportDir, character, id);
     if (link.appearanceSwitching) throw failed(i18n.t('appMain:looks.appearanceBusy'));
     if (inModel || isModel(id)) return this.changePackage(character, id);
     const reason = await link.sendSetAppearance(id);
@@ -179,14 +180,19 @@ export class AvatarLooks {
     return storedModSettings(configStore.read(this.o.configPath) ?? {}, character);
   }
 
-  /** Sends one appearance's whole set and stores what she reports drawing over the switches her package lacks for now, unless the
-   *  character's sets would no longer fit one line. */
+  /** Sends one appearance's whole set and stores what she reports drawing. A stored choice that `values` leaves out, as her package
+   *  lacks it for now, stays as it was, as long as the character's sets still fit one line. */
   async saveModSettings(character: string, appearance: string, values: ModValues): Promise<ModReceipt> {
     const receipt = await this.o.link.setModSettings(character, appearance, values);
     configStore.update(this.o.configPath, (doc) => {
-      const stored = storedModSettings(doc, receipt.character);
-      const all = { ...stored, [receipt.appearance]: modValues({ ...stored[receipt.appearance], ...receipt.values }) ?? receipt.values };
-      return modArgument(all) === null ? null : withModSettings(doc, receipt.character, all);
+      const stored = storedModSettings(doc, receipt.character), sets = (set: ModValues) => ({ ...stored, [receipt.appearance]: set });
+      let set = receipt.values;
+      if (modArgument(sets(set)) === null) throw failed(i18n.t('appCommon:onboarding.notSaved'));
+      for (const [id, value] of Object.entries(stored[receipt.appearance] ?? {})) {
+        const more = { ...set, [id]: value };
+        if (!(id in values) && modValues(more) !== null && modArgument(sets(more)) !== null) set = more;
+      }
+      return withModSettings(doc, receipt.character, sets(set));
     });
     return receipt;
   }

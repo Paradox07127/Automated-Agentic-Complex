@@ -31,7 +31,8 @@ async function run(o: LooksCommandOptions, c: FeedLooks): Promise<void> {
       if (c.appearance !== undefined) await o.looks.setAppearance(c.appearance);
       if (c.mod_settings !== undefined) {
         const { appearance, values, switches } = c.mod_settings;
-        // The switches she leaves out keep what the user or she chose before; the renderer refuses a set with one her package lacks.
+        // The switches she leaves out keep what the user or she chose before. The renderer refuses a set with one her package lacks:
+        // saveModSettings keeps those.
         const chosen = Object.entries(o.looks.modSettings(character)[appearance] ?? {}).filter(([id, value]) => switches[id]?.includes(value));
         drawn = await o.looks.saveModSettings(character, appearance, { ...Object.fromEntries(chosen), ...values });
       }

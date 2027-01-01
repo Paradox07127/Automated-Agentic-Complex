@@ -354,6 +354,9 @@ test('a look a new version of her package lacks is worn again once a version has
     assert.deepEqual(await load(plain), ['default', { aster: 'summer' }]);
     assert.deepEqual(await load(APPEARANCES), ['summer', { aster: 'summer' }]);
     assert.deepEqual(await load([...plain, spare]), ['default', { aster: 'summer' }]);
+    // Choosing the one she already wears in its place is a choice too.
+    assert.equal((await s.call('avatar.setAppearance', 'default')).ok, true);
+    assert.deepEqual(await load([...APPEARANCES, spare]), ['default', { aster: 'default' }]);
     assert.equal((await s.call('avatar.setAppearance', 'spare')).ok, true);
     assert.deepEqual(await load([...APPEARANCES, spare]), ['spare', { aster: 'spare' }]);
   } finally {
@@ -361,21 +364,50 @@ test('a look a new version of her package lacks is worn again once a version has
   }
 });
 
-test('a mod switch a new version lacks keeps its value while she and the user set the others', async () => {
-  const s = await stack({ config: { mod_settings: { aster: { summer: { coat: 1, color: 1, hood: 1 } } } } }), receipts: unknown[] = [];
+test('a mod switch or a value of one that a new version lacks is kept while she and the user set the others', async () => {
+  const s = await stack({ config: { mod_settings: { aster: { summer: { coat: 1, color: 2, hood: 1 } } } } }), receipts: unknown[] = [];
   try {
-    await s.avatar();
+    const a = await s.avatar();
     const hers = looksCommands({ looks: s.looks, link: s.link, log: () => {}, post: async (_path, body) => { receipts.push(body); return { status: 200 }; } });
-    hers({ event: 'looks', id: '1', data: JSON.stringify({ request_id: '0', character: 'aster',
-      mod_settings: { appearance: 'summer', values: { coat: 0 }, switches: { coat: [0, 1], color: [0, 1, 2] } } }) });
-    assert.ok(await until(2, () => receipts.length === 1));
-    assert.equal((receipts[0] as { ok: boolean }).ok, true, JSON.stringify(receipts[0]));
+    // The version without the third colour, then the one that has it again.
+    for (const [coat, colors, sent] of [[0, [0, 1], { coat: 0 }], [1, [0, 1, 2], { coat: 1, color: 2 }], [0, [0, 1, 2], { coat: 0, color: 2 }]] as const) {
+      const before = receipts.length;
+      hers({ event: 'looks', id: '1', data: JSON.stringify({ request_id: '0', character: 'aster',
+        mod_settings: { appearance: 'summer', values: { coat }, switches: { coat: [0, 1], color: colors } } }) });
+      assert.ok(await until(2, () => receipts.length > before));
+      assert.equal((receipts.at(-1) as { ok: boolean }).ok, true, JSON.stringify(receipts.at(-1)));
+      assert.deepEqual(a.sent('set_mod_settings').at(-1)!.values, sent);
+      assert.deepEqual(s.config().mod_settings, { aster: { summer: { coat, color: 2, hood: 1 } } });
+    }
+    assert.deepEqual(await s.call('avatar.modSettings.set', { character: 'aster', appearance: 'summer', values: { coat: 0, color: 1 } }),
+      { ok: true, value: { values: { coat: 0, color: 1 }, adjusted: [] } });
     assert.deepEqual(s.config().mod_settings, { aster: { summer: { coat: 0, color: 1, hood: 1 } } });
-    assert.deepEqual(await s.call('avatar.modSettings.set', { character: 'aster', appearance: 'summer', values: { coat: 0, color: 2 } }),
-      { ok: true, value: { values: { coat: 0, color: 2 }, adjusted: [] } });
-    assert.deepEqual(s.config().mod_settings, { aster: { summer: { coat: 0, color: 2, hood: 1 } } });
   } finally {
     await s.done();
+  }
+});
+
+test('a choice is saved also when the switches kept for another version no longer all fit beside it; one that cannot be saved fails', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'looks-full-')), configPath = join(dir, 'config.json');
+  try {
+    const row = (name: string, n: number, value: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`${name}_${i}`, value]));
+    const link = { currentCharacter: 'aster', setModSettings: async (character: string, appearance: string, values: Record<string, number>) => ({ req: null, character, appearance, values, adjusted: [] }) };
+    const looks = new AvatarLooks({ link: link as unknown as LooksOptions['link'], supportDir: dir, configPath, log: () => {}, worn: () => [], own: () => [], reload: async () => {}, held: () => false });
+    const start = (sets: Record<string, Record<string, number>>) => writeFileSync(configPath, JSON.stringify({ mod_settings: { aster: sets } }));
+    start({ summer: row('old', 10, 1) });
+    await looks.saveModSettings('aster', 'summer', row('new', 60, 2));
+    const kept = looks.modSettings('aster').summer!;
+    assert.deepEqual([Object.keys(kept).length, Object.entries(kept).filter(([id]) => id.startsWith('new')).length], [64, 60]);
+    // The sets of all her looks together nearly fill the one line the renderer takes.
+    const wide = (name: string, n: number, value: number) => row(name + 'x'.repeat(24), n, value);
+    const sets = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`look_${i}`, wide('a', 64, 1)]));
+    start({ ...sets(30), summer: wide('a', 40, 1) });
+    await looks.saveModSettings('aster', 'summer', wide('b', 24, 200));
+    assert.equal(Object.values(looks.modSettings('aster').summer!).filter((value) => value === 200).length, 24);
+    start(sets(31));
+    await assert.rejects(looks.saveModSettings('aster', 'summer', wide('b', 64, 200)));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
