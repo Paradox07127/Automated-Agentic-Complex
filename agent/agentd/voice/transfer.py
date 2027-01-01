@@ -393,14 +393,16 @@ HEAD_TIMEOUT_S = 5  # auto takes the mirror when Hugging Face does not answer a 
 
 def pick_hf_host(opener, choice, path):
     """The HF_HOSTS key for a file at path on Hugging Face: choice (the voice_model_source setting) when it names one;
-    for auto, Hugging Face when it answers a HEAD of path in time, else the mirror."""
+    for auto, Hugging Face when it answers a HEAD of path in time and not with a 429 or a 5xx, else the mirror."""
     if choice in HF_HOSTS:
         return choice
     try:
         with _open(opener, urllib.request.Request(f"{HF_HOSTS['huggingface']}/{path}", method="HEAD"), HEAD_TIMEOUT_S):
             pass
     except urllib.error.HTTPError as e:
-        e.close()  # an answer all the same
+        e.close()
+        if e.code == 429 or e.code >= 500:
+            return "hf_mirror"
     except (OSError, http.client.HTTPException):
         return "hf_mirror"
     return "huggingface"

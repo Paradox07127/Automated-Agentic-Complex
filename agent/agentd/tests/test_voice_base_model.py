@@ -100,15 +100,15 @@ class NoRequests:
 
 
 class OnlyTheMirror:
-    """An opener for which Hugging Face does not answer and hf-mirror.com is server, whose first answer breaks off at 90 %."""
+    """An opener for which Hugging Face raises refusal and hf-mirror.com is server, whose first answer breaks off at 90 %."""
 
-    def __init__(self, server):
-        self.server, self.broken = server, False
+    def __init__(self, server, refusal):
+        self.server, self.refusal, self.broken = server, refusal, False
         self.real = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
     def open(self, request, timeout):
         if request.full_url.startswith("https://huggingface.co/"):
-            raise urllib.error.URLError("timed out")
+            raise self.refusal
         name = request.full_url.rsplit("/", 1)[1]
         response = self.real.open(urllib.request.Request(self.server.url(name), headers=dict(request.header_items())), timeout=timeout)
         if not self.broken:
@@ -331,11 +331,13 @@ class BaseModelTest(unittest.TestCase):
         self.assert_files(model)
         self.assertEqual(len(asked), 20)
 
-    def test_hugging_faces_files_come_from_the_mirror_when_it_does_not_answer(self):
-        for first in self.kinds():
+    def test_hugging_faces_files_come_from_the_mirror_when_it_does_not_answer_or_takes_no_request_now(self):
+        refusals = iter([urllib.error.URLError("timed out"),
+                         *(urllib.error.HTTPError("https://huggingface.co/", code, "", {}, None) for code in (429, 503))])
+        for first, refusal in zip(self.kinds(), refusals):
             doc = {"version": "v1", "files": [{**vars(f), "url": f"https://huggingface.co/repo/{f.name}"}
                                               for f in self.manifest(self.unpacks).files]}
-            model = self.model(load_manifest(doc), OnlyTheMirror(self.server), hf_source=lambda: "auto")
+            model = self.model(load_manifest(doc), OnlyTheMirror(self.server, refusal), hf_source=lambda: "auto")
             sources = []
             model.on_change = lambda: sources.append(model.state().source)
             model.start()
