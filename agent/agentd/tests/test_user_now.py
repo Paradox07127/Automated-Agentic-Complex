@@ -52,17 +52,18 @@ class UserNowTest(unittest.TestCase):
         self.assertIn("user.enter.unknown", [e["name"] for e in seen])
 
     def test_what_two_threads_find_is_told_in_the_order_it_happened(self):
-        now, seen = UserNow(clock=lambda: self.ts), []
+        now, seen, waits = UserNow(clock=lambda: self.ts), [], []
 
         def slow(event):
             if event["name"] == "user.enter.present":
                 other = threading.Thread(target=now.coarse, args=({"ts": self.ts + 1, "idle_s": 0, "edge": "lock"},))
                 other.start()
                 other.join(5)
-                self.assertFalse(other.is_alive())
+                waits.append(other.is_alive())  # a failed assertion in here would only be logged
             seen.append((event["revision"], event["name"]))
         now.subscribe(slow)
         now.coarse({"ts": self.ts, "idle_s": 0})
+        self.assertEqual(waits, [False])
         self.assertEqual(seen, sorted(seen, key=lambda event: event[0]))
         self.assertIn("user.enter.locked", [name for _, name in seen])
 
