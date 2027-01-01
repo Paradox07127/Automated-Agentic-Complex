@@ -35,6 +35,12 @@ export default defineConfig(({ mode }) => ({
       },
       transformIndexHtml: { order: 'pre', handler: (html, ctx) => (ctx.server ? html.replace('<html', '<html data-kit=""') : html) },
     },
+    {
+      // KaTeX names each font in three formats; Chromium reads the first.
+      name: 'katex-woff2-only',
+      enforce: 'pre',
+      transform: (code, id) => (/[\\/]katex[\\/]dist[\\/]katex\.min\.css/.test(id) ? code.replace(/,url\([^)]*\.(?:woff|ttf)\) format\("\w+"\)/g, '') : undefined),
+    },
     mode === 'app' && {
       name: 'no-sample-data',
       generateBundle(_options, bundle) {

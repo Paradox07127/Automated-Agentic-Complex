@@ -30,6 +30,8 @@
   mask: linear-gradient(transparent, currentcolor 24px);
 }
 
+/* The line of a fraction's lower part reaches a little below its text; without room for it the last line would scroll. */
+.say:has([data-formula]) { padding-bottom: 5px; }
 .say :is(ul, ol) { margin: 0; padding-inline-start: 1.55em; }
 .say > :not(:first-child) { margin-top: var(--ef-sp-4); }
 .say code { font-family: var(--ef-font-mono); font-size: max(12px, 0.87em); color: inherit; }

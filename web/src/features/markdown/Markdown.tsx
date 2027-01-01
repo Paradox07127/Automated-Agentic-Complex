@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from 'react';
+import { Formula } from './Formula';
 import { type Block, parseBlocks, type Piece, pieces, plain } from './parse';
 import styles from './Markdown.module.css';
 
@@ -21,8 +22,9 @@ export interface MarkdownLook {
   quote: (tone: 'note' | 'tip' | 'warn' | null, lines: string[]) => ReactNode;
 }
 
-export const words = (of: string | readonly Piece[], look: MarkdownLook): ReactNode[] =>
-  (typeof of === 'string' ? pieces(of) : of).map((p, i) => <Fragment key={i}>{word(p, look)}</Fragment>);
+/** `arriving`: a text whose end is still to come. */
+export const words = (of: string | readonly Piece[], look: MarkdownLook, arriving = false): ReactNode[] =>
+  (typeof of === 'string' ? pieces(of, arriving) : of).map((p, i) => <Fragment key={i}>{word(p, look)}</Fragment>);
 
 function word(p: Piece, look: MarkdownLook): ReactNode {
   if (typeof p === 'string') return p;
@@ -32,6 +34,7 @@ function word(p: Piece, look: MarkdownLook): ReactNode {
     case 'url': return look.url(p.text);
     case 'image': return look.image(p.src, p.alt);
     case 'link': return look.link(p.of, p.href);
+    case 'math': return <Formula tex={p.text} display={p.display} source={p.source} />;
     case 'br': return <br />;
     default: {
       const Mark = p.mark;
@@ -48,6 +51,7 @@ export function BlockView({ block: b, look }: { block: Block; look: MarkdownLook
     case 'p': return look.text(linesOf(b.text, look));
     case 'rule': return <hr className={look.ruleClass} />;
     case 'code': return look.code(b.code, b.lang);
+    case 'math': return <Formula tex={b.text} display source={b.source} />;
     case 'quote': return look.quote(b.tone, b.lines);
     case 'table': {
       const cells = (row: string[], Cell: 'th' | 'td') => <tr>{row.map((cell, i) => <Cell key={i} style={{ textAlign: b.align[i] }}>{words(cell, look)}</Cell>)}</tr>;

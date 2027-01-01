@@ -6,6 +6,8 @@ export type Piece =
   | { mark: 'strong' | 'em' | 'del'; of: Piece[] }
   | { mark: 'link'; href: string; of: Piece[] }
   | { mark: 'image'; src: string; alt: string }
+  /** A formula's LaTeX, and the characters it stands for with their marks. */
+  | { mark: 'math'; text: string; display: boolean; source: string }
   | { mark: 'br' };
 
 export type Block =
@@ -17,21 +19,65 @@ export type Block =
   | { kind: 'quote'; tone: 'note' | 'tip' | 'warn' | null; lines: string[] }
   | { kind: 'ul' | 'ol'; start: number; items: Array<{ done: boolean | null; blocks: Block[] }> }
   | { kind: 'code'; lang: string; code: string }
+  /** A ```math block. */
+  | { kind: 'math'; text: string; source: string }
   | { kind: 'table'; align: Array<'center' | 'right' | undefined>; head: string[]; rows: string[][] };
 
 /** A bare web address; it stops before full-width punctuation and brackets. */
 const BARE = /https?:\/\/[^\s<>"'`（）「」【】，。、；：！？]+/u;
 /** A link target: no spaces, one level of parentheses may nest. */
 const TARGET = String.raw`((?:[^()\s]|\([^()\s]*\))+)`;
-/** One inline mark: code, image, link, bold, strikethrough, italic (* or _), `{key:…}`, a bare web address, `<br>`. */
-const INLINE = new RegExp(
+
+// Formulas, as agentd reads them (agent/agentd/brain/markers.py; protocol/voice/formula-cases.json tests both): $$…$$, \[…\]
+// and \(…\) run over line ends but not over a blank line; $…$ stays in its line, touches its marks, and is no amount (digits,
+// then Chinese or Japanese) and no prose (outside braces, two words in a row, or a word, Han or kana and then a full-width sentence mark).
+const CJK = /[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]/u.source;
+const HAN = /[\u3040-\u30ff\u3400-\u9fff]/u.source;
+const STOP = '[，。、；：！？]';
+const WORD = String.raw`(?:(?<![\\A-Za-z])[A-Za-z]{3}|${HAN})`;
+const NO_MONEY = String.raw`(?![0-9][0-9.,%\/(~+\-\u2013\u2014BbKkMmTt \t]*(?:${CJK}|\([A-Za-z]{2}\$))`;
+const NO_PROSE = String.raw`(?![^{}$\n]*?(?<![\\A-Za-z])(?:[A-Za-z]{3,} +[A-Za-z]{2,}|[A-Za-z]{2,} +[A-Za-z]{3,}))(?!(?:(?!${WORD})[^{}$\n])*${WORD}[^{}$\n]*${STOP})`;
+const IN_DOLLARS = String.raw`(?:\\[^\n]|[^$\\\n])`;
+const IN_DISPLAY = String.raw`(?:\\[^$]|\\?\$(?!\$)|[^$\\\n]|\n(?![ \t]*\n))`;
+const IN_BRACKETS = String.raw`(?:\\[^()\[\]]|[^\\\n]|\n(?![ \t]*\n))`;
+const DOLLAR = String.raw`(?<![A-Za-z0-9$\\])\$`;
+const DOLLARS = String.raw`(?<![$\\])\$\$(?![$]|[ \t]*(?:${STOP}|[）」』]|${HAN}[^{}$\\\n^=]*${STOP}))`;
+const BRACKET = String.raw`(?<!\\)\\`;
+/** $$…$$, \[…\], \(…\) and $…$; `group` opens the group around each one's LaTeX. */
+const formulas = (group: '(' | '(?:') => [
+  String.raw`${DOLLARS}(?=[^$]*[A-Za-z0-9\\^_=])${group}${IN_DISPLAY}+?)\$\$(?!\$)`,
+  String.raw`${BRACKET}\[${group}${IN_BRACKETS}+?)\\\]`,
+  String.raw`${BRACKET}\(${group}${IN_BRACKETS}+?)\\\)`,
+  String.raw`${DOLLAR}(?![\s$])${NO_MONEY}${NO_PROSE}${group}${IN_DOLLARS}+)(?<!\s)\$(?!(?!(?:st|nd|rd|th|s)(?![A-Za-z0-9_]))[A-Za-z0-9_])`,
+] as const;
+const FORMULA = `(?:${formulas('(?:').join('|')})`;
+/** The start of a formula at the end of a text still arriving; $…$ waits for what follows it. */
+const OPEN = `((?:${[
+  String.raw`${DOLLARS}${IN_DISPLAY}*[\\$]?|(?<![$\\])\$\$`,
+  String.raw`${BRACKET}(?:[(\[]${IN_BRACKETS}*\\?)?`,
+  String.raw`${DOLLAR}(?:(?![\s$])${NO_MONEY}${NO_PROSE}${IN_DOLLARS}*(?:\\|\$[snrt]?[tdh]?)?)?`,
+].join('|')})$)`;
+/** What bold and italic text holds: a formula whole, else any character of the line but `*`. */
+const IN_STARS = String.raw`(?:[^*$\\\n]|${FORMULA}|(?!${FORMULA})[$\\])`;
+const [IN_2_DOLLARS, IN_SQUARE, IN_ROUND, IN_1_DOLLAR] = formulas('(');
+/** The line ends around a formula on lines of its own. */
+const ABOVE = String.raw`(?:\n[ \t]*){0,3}`;
+const BELOW = String.raw`(?:[ \t]*\n)?`;
+/** One inline mark: code, formula, `\$`, image, link, bold, strikethrough, italic (* or _), `{key:…}`, a bare web address, `<br>`. */
+const inline = (open: string) => new RegExp(
   [
     /`([^`\n]+)`/u.source,
+    open,
+    `${ABOVE}${IN_2_DOLLARS}${BELOW}`,
+    `${ABOVE}${IN_SQUARE}${BELOW}`,
+    IN_ROUND,
+    IN_1_DOLLAR,
+    /(?<!\\)\\\$/u.source,
     String.raw`!\[([^\]\n]*)\]\(${TARGET}\)`,
     String.raw`\[([^\]\n]+)\]\(${TARGET}\)`,
-    /\*\*([^*\n]+?)\*\*/u.source,
+    String.raw`\*\*(${IN_STARS}+?)\*\*`,
     /~~([^~\n]+?)~~/u.source,
-    /\*([^*\s][^*\n]*?)\*/u.source,
+    String.raw`\*(?!\s)(${IN_STARS}+?)\*`,
     /(?<![\p{L}\p{N}_])_([^_\n]+?)_(?![\p{L}\p{N}_])/u.source,
     /\{key:([\w.]+)\}/u.source,
     `(${BARE.source})`,
@@ -39,6 +85,10 @@ const INLINE = new RegExp(
   ].join('|'),
   'giu',
 );
+const INLINE = inline('(?!)()');
+const ARRIVING = inline(`${ABOVE}${OPEN}`);
+const FORMULA_AT = new RegExp(`^${FORMULA}`, 'iu');
+const FORMULAS = new RegExp(FORMULA, 'giu');
 const BARE_AT = new RegExp(`^${BARE.source}`, 'iu');
 /** What may follow the only address on a line: sentence punctuation. */
 const SENTENCE_END = /^[.,;:!?)\]。，、；：！？」』）】]*$/u;
@@ -81,15 +131,20 @@ export function lineUrl(line: string): string | null {
   return SENTENCE_END.test(text.slice(url.length)) ? url : null;
 }
 
-export function pieces(text: string): Piece[] {
+/** `text` in pieces; of a text still `arriving`, a formula whose end has not come is left out. */
+export function pieces(text: string, arriving = false): Piece[] {
   const out: Piece[] = [];
   let at = 0;
-  for (const m of text.matchAll(INLINE)) {
-    const [whole, code, alt, src, label, href, bold, strike, star, under, key, bare] = m;
+  for (const m of text.matchAll(arriving ? ARRIVING : INLINE)) {
+    const [whole, code, open, dollars, square, round, dollar, alt, src, label, href, bold, strike, star, under, key, bare] = m;
+    const tex = dollars ?? square ?? round ?? dollar;
     const url = bare && trimUrl(bare);
     if (m.index > at) out.push(text.slice(at, m.index));
     at = m.index + (url || whole).length;
+    if (open != null) continue;
     if (code != null) out.push({ mark: 'code', text: code });
+    else if (tex != null) out.push({ mark: 'math', text: tex, display: dollars != null || square != null, source: whole.trim() });
+    else if (whole === '\\$') out.push('$');
     else if (src != null) out.push({ mark: 'image', src, alt: alt! });
     else if (label != null) out.push({ mark: 'link', href: href!, of: pieces(label) });
     else if (bold != null) out.push({ mark: 'strong', of: pieces(bold) });
@@ -106,7 +161,8 @@ export function pieces(text: string): Piece[] {
 export const plain = (of: readonly Piece[]): string =>
   of.map((p) => (typeof p === 'string' ? p : 'of' in p ? plain(p.of) : 'text' in p ? p.text : 'alt' in p ? p.alt : ' ')).join('');
 
-const cellsOf = (line: string) => line.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, '|'));
+/** A row's cells; a `|` in a formula parts none. */
+const cellsOf = (line: string) => line.replace(FORMULAS, (formula) => formula.replace(/\\?\|/g, '\0')).trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\||\0/g, '|'));
 
 /** The divider row under `lines[i]` when a table starts there: two or more cells, and a divider cell under each. */
 function dividerAt(lines: readonly string[], i: number): string[] | null {
@@ -117,6 +173,24 @@ function dividerAt(lines: readonly string[], i: number): string[] | null {
 
 const indentOf = (line: string) => /^\s*/.exec(line)![0].replace(/\t/g, '    ').length;
 const isText = (line: string) => line.trim() !== '' && ![HEADING, RULE, QUOTE, ENTRY].some((re) => re.test(line));
+
+/** The line that ends the formula `lines[from]` leaves open; `from` when it leaves none open. */
+function formulaEnd(lines: readonly string[], from: number) {
+  let end = from;
+  let line = lines[from]!;
+  for (;;) {
+    const open = /\$\$|\\[([]/.test(line) ? [...line.matchAll(ARRIVING)].at(-1)?.[2] : undefined;
+    if (!open) return end;
+    const mark = open.startsWith('$') ? /\$\$/ : /(?<!\\)(?:\\\\)*\\[()[\]]/;
+    let to = end + 1;
+    while (lines[to]?.trim() && !mark.test(lines[to]!)) to += 1;
+    const rest = [open, ...lines.slice(end + 1, to + 1)].join('\n');
+    const formula = FORMULA_AT.exec(rest)?.[0];
+    if (!formula) return end;
+    end = to;
+    line = rest.slice(formula.length);
+  }
+}
 
 /** The list that starts at `lines[from]`, and the line after it. What stands deeper than an entry's mark belongs to the entry. */
 function listAt(lines: readonly string[], from: number, nested: number): { list: Block; next: number } {
@@ -139,7 +213,8 @@ function listAt(lines: readonly string[], from: number, nested: number): { list:
     if (text === null) break;
     if (own) items.at(-1)!.push(...lines.slice(i, after), line);
     else items.push([text]);
-    i = after + 1;
+    i = formulaEnd(lines, after) + 1;
+    items.at(-1)!.push(...lines.slice(after + 1, i));
   }
   return {
     list: {
@@ -175,7 +250,9 @@ export function parseBlocks(text: string | readonly string[], nested = 0): Block
       // An open fence stays text.
       unclosed = end === lines.length;
       if (!unclosed) {
-        out.push({ kind: 'code', lang: fence[1]!.trim(), code: lines.slice(i + 1, end).join('\n').trimEnd() });
+        const lang = fence[1]!.trim();
+        const code = lines.slice(i + 1, end).join('\n').trimEnd();
+        out.push(lang === 'math' ? { kind: 'math', text: code, source: lines.slice(i, end + 1).join('\n') } : { kind: 'code', lang, code });
         i = end + 1;
         continue;
       }
@@ -207,7 +284,13 @@ export function parseBlocks(text: string | readonly string[], nested = 0): Block
       const [head, , ...rows] = run((l, at) => at === i + 1 || (l.includes('|') && isText(l))).map(cellsOf);
       out.push({ kind: 'table', align, head: head!, rows });
     } else {
-      out.push({ kind: 'p', text: run((l, at) => isText(l) && (unclosed || !FENCE.test(l)) && !dividerAt(lines, at)).join('\n') });
+      let end = formulaEnd(lines, i);
+      out.push({ kind: 'p', text: run((l, at) => {
+        if (at <= end) return true;
+        if (!isText(l) || (!unclosed && FENCE.test(l)) || dividerAt(lines, at)) return false;
+        end = formulaEnd(lines, at);
+        return true;
+      }).join('\n') });
     }
   }
   return out;

@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import sys
 import unittest
@@ -5,6 +6,8 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from voice.clauses import ClauseSplitter  # noqa: E402
+
+FORMULAS = Path(__file__).resolve().parents[3] / "protocol/voice/formula-cases.json"  # the page's parser reads it too
 
 
 def every_cut(test, text, expected):
@@ -42,6 +45,34 @@ class ClauseTest(unittest.TestCase):
         every_cut(self, "详见[说明 文档](https://example.com/a b)，然后再试。", ["详见说明 文档，", "然后再试。"])
         every_cut(self, "地址是https://example.com/a?b=1，打开看看吧。", ["地址是，打开看看吧。"])
         every_cut(self, "打开 http://example.com/x 就能看到结果。", ["打开  就能看到结果。"])
+
+    def test_a_formula_is_not_spoken_and_what_only_looks_like_one_is(self):
+        for case in json.loads(FORMULAS.read_text(encoding="utf-8"))["cases"]:
+            text = case["text"]
+            for formula in case["formulas"]:
+                text = text.replace(formula, "", 1)
+            expected = text.replace("\\$", "$").replace("`", "")
+            for size in (*range(1, 9), len(case["text"])):
+                with self.subTest(text=case["text"], size=size):
+                    splitter = ClauseSplitter("zh")
+                    clauses = [clause for at in range(0, len(case["text"]), size) for clause in splitter.feed(case["text"][at:at + size])]
+                    self.assertEqual("".join(clauses + splitter.close()), expected)
+
+    def test_a_dollar_sign_that_opens_no_formula_holds_no_clause_back(self):
+        def come(text):
+            splitter = ClauseSplitter("zh", breeze=True)
+            return [(at, clause) for at, char in enumerate(text) for clause in splitter.feed(char)]
+
+        for text in json.loads(FORMULAS.read_text(encoding="utf-8"))["lone"]:
+            with self.subTest(text=text):
+                self.assertEqual([(at, clause.replace("$", "€")) for at, clause in come(text)], come(text.replace("$", "€")))
+
+    def test_a_clause_after_a_formula_keeps_its_place_in_the_text(self):
+        text = "好的，管理员。$$a\n= b$$ 这样就行了，其中 $a$ 是正数。"
+        splitter = ClauseSplitter("zh")
+        clauses = [clause for char in text for clause in splitter.feed(char)]
+        self.assertEqual([(clause, clause.end) for clause in clauses],
+                         [("好的，管理员。", 7), (" 这样就行了，", text.index("其中")), ("其中  是正数。", len(text))])
 
     def test_marks_without_a_sound_are_no_clause(self):
         every_cut(self, "我们终于成功了！🎉(≧▽≦)", ["我们终于成功了！"])

@@ -53,6 +53,12 @@ class MarkerStreamTest(unittest.TestCase):
         self.assertEqual(run(["结尾[注"]), ("结尾[注", []))
         self.assertEqual(run(["[" + "很长" * 40]), ("[" + "很长" * 40, []))
 
+    def test_the_brackets_of_a_formula_are_no_link(self):
+        answer = (r"算子 $\left[\frac{d}{dx}\right](f)$ 和 \[x^2\](常数)，变换 $\mathcal{F}[f](\xi) = \int f(x)\,dx$、\(E[X](t)\) 和" "\n$$\n"
+                  r"\mathcal{L}[f](s) = 1" "\n$$\n")
+        for chunks in ([answer + "看[这里](url)。"], list(answer + "看[这里](url)。")):
+            self.assertEqual(run(chunks), (answer + "看这里。", []))
+
     def test_whitelisted_emotion_is_lifted_out_and_an_unknown_one_dropped(self):
         stream = MarkerStream()
         self.assertEqual(stream.feed("[intent:greet][emotion:happy]你好[emotion:sul"), ("你好", ["greet"], ["happy"]))

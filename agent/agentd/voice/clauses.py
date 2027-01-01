@@ -2,7 +2,7 @@
 from bisect import bisect_right
 import re
 
-from brain.markers import SOUND, SOUNDS
+from brain.markers import FORMULA, FORMULA_PART, SOUND, SOUNDS
 from voice.spoken import FACE
 
 CLOSERS = "」』”’）)"
@@ -36,7 +36,7 @@ _LINK = re.compile(r"\[([^\[\]\n]*)\]\([^()\n]*\)")
 _LINK_PART = re.compile(r"\[[^\[\]\n]*(?:\](?:\([^()\n]*)?)?")  # a fed text a link may still complete
 _LEAD = re.compile(r"[ \t]*(?:#{1,6}|[-*]|\d+\.)[ \t]+")  # a heading or list mark at a line's start
 _LEAD_PART = re.compile(r"[ \t]*(?:#{1,6}|[-*]|\d+\.?)?")
-_PLAIN = re.compile(r"[^`*_\[(h\n]+")
+_PLAIN = re.compile(r"[^`*_\[(h\n$\\]+")
 
 
 def _sounded(char):
@@ -211,6 +211,14 @@ class ClauseSplitter:
                 if url is None:
                     self._emit(i, i + 1)
                 i += url.end() if url else 1
+            elif rest[0] in "$\\":
+                fed, at = self._before + raw, len(self._before) + i
+                if not final and FORMULA_PART.fullmatch(fed, at):
+                    break
+                formula = FORMULA.match(fed, at)
+                if formula is None and not (rest.startswith("\\$") and fed[at - 1:at] != "\\"):  # \$ is a dollar sign
+                    self._emit(i, i + 1)
+                i += len(formula[0]) if formula else 1
             elif rest[0] == "\n":
                 self._emit(i, i + 1)
                 i, self._line = i + 1, True

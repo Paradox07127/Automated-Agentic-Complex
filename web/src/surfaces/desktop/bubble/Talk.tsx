@@ -31,8 +31,10 @@ const GROW: KeyframeAnimationOptions = { duration: 320, easing: 'cubic-bezier(0.
 /** What the window draws past its box: the shadow and the line marks. */
 const OUTSET = 28;
 
-/** A line that reads better wide: a table, code, or more than about ten lines of the window (a wide character counts two). */
-export const isLong = (text: string) => text.replace(/[^\0-\u02ff]/g, 'xx').length > 320 || /\n\s*\|/.test(text) || text.includes('```');
+/** A line that reads better wide: a table, code, a formula about as long as the bubble is wide, or more than about ten lines of the
+ *  window (a wide character counts two). */
+export const isLong = (text: string) =>
+  text.replace(/[^\0-\u02ff]/g, 'xx').length > 320 || /\n\s*\|/.test(text) || text.includes('```') || /\$\$[^$]{60,}\$\$|\\\[[^]{60,}?\\\]/.test(text);
 
 export interface TalkProps {
   /** bubble: what she says now, beside her head; window: the talk; capsule: the input alone, before anything is said. */

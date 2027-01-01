@@ -134,6 +134,30 @@ _FENCE = re.compile(r"(`{3,})")
 _CODE_EDGE = re.compile(r"`+|\n")
 SOUNDS = ("[笑]", "[叹气]", "[咳嗽]", "[清嗓子]", "(laugh)", "(sigh)", "(cough)", "(clears throat)")
 SOUND = re.compile("|".join(map(re.escape, SOUNDS)))
+# A formula, as the page's parser reads it (web/src/features/markdown/parse.ts; protocol/voice/formula-cases.json tests both):
+# $$…$$, \[…\] and \(…\) run over line ends but not over a blank line; $…$ stays in its line, touches its marks, and is no
+# amount (digits, then Chinese or Japanese) and no prose (outside braces, two words in a row, or a word, Han or kana and then
+# a full-width sentence mark).
+_CJK = "\u3000-\u30ff\u3400-\u9fff\uff00-\uffef"
+_HAN = "[\u3040-\u30ff\u3400-\u9fff]"
+_STOP = "[，。、；：！？]"
+_WORD = rf"(?:(?<![\\A-Za-z])[A-Za-z]{{3}}|{_HAN})"
+_NO_MONEY = rf"(?![0-9][0-9.,%/(~+\-\u2013\u2014BbKkMmTt \t]*(?:[{_CJK}]|\([A-Za-z]{{2}}\$))"
+_NO_PROSE = (r"(?![^{}$\n]*?(?<![\\A-Za-z])(?:[A-Za-z]{3,} +[A-Za-z]{2,}|[A-Za-z]{2,} +[A-Za-z]{3,}))"
+             rf"(?!(?:(?!{_WORD})[^{{}}$\n])*{_WORD}[^{{}}$\n]*{_STOP})")
+_IN_DOLLARS = r"(?:\\[^\n]|[^$\\\n])"
+_IN_DISPLAY = r"(?:\\[^$]|\\?\$(?!\$)|[^$\\\n]|\n(?![ \t]*\n))"
+_IN_BRACKETS = r"(?:\\[^()\[\]]|[^\\\n]|\n(?![ \t]*\n))"
+_DOLLAR, _DOLLARS, _BRACKET = r"(?<![A-Za-z0-9$\\])\$", r"(?<![$\\])\$\$", r"(?<!\\)\\"
+_DISPLAYED = rf"(?![$]|[ \t]*(?:{_STOP}|[）」』]|{_HAN}[^{{}}$\\\n^=]*{_STOP}))"
+FORMULA = re.compile(
+    rf"{_DOLLARS}{_DISPLAYED}(?=[^$]*[A-Za-z0-9\\^_=]){_IN_DISPLAY}+?\$\$(?!\$)"
+    rf"|{_BRACKET}\[{_IN_BRACKETS}+?\\\]|{_BRACKET}\({_IN_BRACKETS}+?\\\)"
+    rf"|{_DOLLAR}(?![\s$]){_NO_MONEY}{_NO_PROSE}{_IN_DOLLARS}+(?<!\s)\$(?!(?!(?:st|nd|rd|th|s)(?![A-Za-z0-9_]))[A-Za-z0-9_])")
+FORMULA_PART = re.compile(  # a text a formula may still complete; $…$ waits for what follows it
+    rf"{_DOLLARS}(?:{_DISPLAYED}{_IN_DISPLAY}*[\\$]?)?|{_BRACKET}(?:[(\[]{_IN_BRACKETS}*\\?)?"
+    rf"|{_DOLLAR}(?:(?![\s$]){_NO_MONEY}{_NO_PROSE}{_IN_DOLLARS}*(?:\\|\$[snrt]?[tdh]?)?)?")
+_OPEN_FORMULA = re.compile(rf"`[^`\n]+`|{FORMULA.pattern}|((?:{FORMULA_PART.pattern})\Z)")
 
 
 def _target_end(after):
@@ -150,6 +174,11 @@ def _target_end(after):
                 return at
         at += 1
     return -1
+
+
+def _in_formula(text):
+    """Whether what follows text may be in a formula that text leaves open."""
+    return any(found[1] for found in _OPEN_FORMULA.finditer(text))
 
 
 def _code_after(code, edge):
@@ -230,6 +259,7 @@ class MarkerStream:
         self._pending = ""
         self._code = ""
         self._returned = 0
+        self._paragraph = ""  # the text returned since its last blank line
         self.found = {name: [] for name in KINDS}  # (its place in the text returned, its value) of each valid marker
         self.elements = self.found["point"]
         self.felt = None  # (kind, strength) of the first [felt:], CHAT for one that is no good; None before it comes
@@ -243,6 +273,7 @@ class MarkerStream:
         lifted = [(self.found[name], len(self.found[name])) for name in ("intent", "emotion")]
         text = self._feed(chunk)
         self._returned += len(text)
+        self._paragraph = (self._paragraph + text).rpartition("\n\n")[2]
         return (text, *([value for _, value in found[seen:]] for found, seen in lifted))
 
     def _feed(self, chunk):
@@ -285,7 +316,7 @@ class MarkerStream:
             if match is None:
                 after = data[end + 1:]
                 close = _target_end(after) if after.startswith("(") else -1
-                linkable = not self._code and data[:end + 1] not in SOUNDS
+                linkable = not self._code and data[:end + 1] not in SOUNDS and not _in_formula("".join((self._paragraph, *text, "[")))
                 if linkable and (not after or after.startswith("(") and close < 0 and len(after) <= MAX_LINK_TARGET
                                  and not any(c.isspace() for c in after)):
                     self._pending = data

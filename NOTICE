@@ -40,7 +40,10 @@ The web interface uses HarmonyOS Sans SC. Copyright 2021 Huawei Device Co., Ltd.
 JASSUB (https://github.com/ThaUnknown/jassub), which draws effect lyrics. MIT; its WebAssembly file holds libass (ISC),
   FreeType (FreeType License), FriBidi (LGPL-2.1-or-later), HarfBuzz (Old MIT) and Brotli (MIT).
   An npm dependency of web/; the licence texts are in web/public/licenses/JASSUB-LICENSE.txt.
-Desktop builds carry the icon, font and JASSUB licences in components/web-ui/payload/ui/licenses/
+KaTeX (https://github.com/KaTeX/KaTeX), which draws formulas. MIT; its fonts (KaTeX_*.woff2, bundled unmodified) are under
+  the SIL Open Font License 1.1. Copyright (c) 2009-2010 Design Science, Inc., (c) 2014-2018 Khan Academy, with Reserved
+  Font Names. An npm dependency of web/; the licence texts are in web/public/licenses/KaTeX-LICENSE.txt.
+Desktop builds carry the icon, font, JASSUB and KaTeX licences in components/web-ui/payload/ui/licenses/
 relative to the app's resources directory.
 
 Third-party software in the native renderer
@@ -65,8 +68,9 @@ Web interface (web/package.json and the runtime dependencies web/package-lock.js
     cookie-es, seroval, seroval-plugins, i18next, react-i18next, html-parse-stringify. MIT.
   isbot. Unlicense.
   jassub, with the parts named above; lfa-ponyfill, throughput. MIT.
+  katex, with its fonts as named above. MIT.
   abslink. Apache-2.0.
-  rvfc-polyfill (GPL-3.0) is a dependency of jassub that the build leaves out.
+  rvfc-polyfill (GPL-3.0) is a dependency of jassub that the build leaves out, commander (MIT) one of katex.
 Desktop shell (app/electron/package.json, app/packaging/electron-runtime.lock.json)
   Electron. MIT. It includes Chromium and other components under their own licences, listed in the
   LICENSES.chromium.html file of the Electron distribution.

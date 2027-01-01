@@ -2,7 +2,8 @@ import { Fragment, memo, useMemo, useRef, useState, type ReactNode } from 'react
 import i18next from '../../i18n';
 import { unmasked } from '../../i18n/unmask';
 import { drawn, type MarkdownLook, words } from '../markdown/Markdown';
-import { fenceFlips, lineUrl } from '../markdown/parse';
+import { Formula } from '../markdown/Formula';
+import { fenceFlips, lineUrl, parseBlocks } from '../markdown/parse';
 import { MessageCode } from './MessageCode';
 import { ConfirmCtx, LinkCard, LinkConfirm, MessageImage, MessageLink, webUrl } from './LinkConfirm';
 import styles from './Message.module.css';
@@ -72,8 +73,10 @@ function paragraph(text: string, look: MarkdownLook) {
   return <>{out}</>;
 }
 
+const MATH_FENCE = /^\s*```math\s*(?:\n|$)/;
+
 /** A reply's last paragraph still arriving, as one inline run; what lies between fences stays plain, so an open fence makes
- *  no link or picture. */
+ *  no link or picture. A formula shows once it is whole. */
 function arriving(text: string, look: MarkdownLook, cut: number) {
   const out: ReactNode[] = [];
   let open = false;
@@ -81,7 +84,12 @@ function arriving(text: string, look: MarkdownLook, cut: number) {
   let at = 0;
   const take = (end: number) => {
     const part = text.slice(from, end);
-    out.push(<Fragment key={`s${cut}-${from}`}>{open ? part : words(part, look)}</Fragment>);
+    const [block] = open && MATH_FENCE.test(part) ? parseBlocks(part) : [];
+    out.push(
+      <Fragment key={`s${cut}-${from}`}>
+        {block ? block.kind === 'math' && <Formula tex={block.text} display source={block.source} /> : open ? part : words(part, look, end === text.length)}
+      </Fragment>,
+    );
     from = end;
   };
   for (const line of text.split('\n')) {

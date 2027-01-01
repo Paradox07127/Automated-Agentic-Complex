@@ -185,10 +185,12 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 
 ### `features/markdown/`
 
-- 作用：全应用唯一的 Markdown 解析和绘制。`parse.ts` 把文字变成数据，`Markdown.tsx` 按每处给的样式画出来。
+- 作用：全应用唯一的 Markdown 解析和绘制。`parse.ts` 把文字变成数据，`Markdown.tsx` 按每处给的样式画出来，公式由 `Formula.tsx` 画。
+- 公式：认 `$$…$$`、`\[…\]`（独立成行，可跨行）、`\(…\)`（可跨行）、`$…$`（同一行内，两个 `$` 的内侧不是空格）和 ` ```math ` 代码块，都不跨空行；代码里的不认，`\$` 是字面的 `$`。金额（`$5 和 $10`）、环境变量（`$HOME/$PATH`）、两个词以上的英文句子，和一个词或中文、日文后面又有全角句读（`，。、；：！？`）的也不当公式，所以单独一个 `$` 最多让后面的字等到这样的句读。agentd 在 `brain/markers.py` 按同样的写法认公式：`voice/clauses.py` 跳过它，`MarkerStream` 照原样留着里面的方括号和圆括号，不当链接。两边用同一张表 `protocol/voice/formula-cases.json` 测。
+- 公式用 KaTeX（`katex.ts`）画，第一条公式出现时才加载它的代码、样式和字体（只打包 woff2）。CSP 不许 `style` 属性，所以 KaTeX 写的那几个改成在节点上设。写错、超过 4000 个字符或展开不完的公式显示原文，别的照常；不认识的命令显示它的名字。独立成行的公式和行内太宽的一段在自己那一块里横向滚动。回复还在写时，没收尾的公式先不显示，结束时还没收尾就显示原文。选中后复制得到 LaTeX 原文，读屏读 KaTeX 的 MathML。
 - 入口：库，直接导入各文件：`features/message`（对话、气泡）和 `features/codex/MarkdownView.tsx`（手册、公告、信箱）。
 - 数据：无。
-- 测试：单测 `chat-messages-rich`、`markdown-view`。
+- 测试：单测 `chat-messages-rich`、`markdown-view`、`formula`；`tests/e2e/formula.spec.ts` 在应用的 CSP 下画公式。
 
 ### `features/message/`
 
@@ -518,7 +520,7 @@ export const routes: MockRoute[] = [
 
 ## 字体许可
 
-界面只打包一种字体：HarmonyOS Sans SC（可变字体，wght 40–900），文件原样放在 `src/assets/fonts/harmonyos-sans/`，由 `src/design/base.css` 的 `@font-face` 引入；`src/design/tokens.css` 的 `--ef-font-*` 先用它，再退到 PingFang SC 和系统字体；`--ef-font-mono`（代码、命令、改动对比、日志、路径和 id）先用系统自带的等宽字体（Menlo、Consolas），其中的中文仍用 HarmonyOS Sans SC。日语界面例外：`base.css` 让假名、汉字和全角符号先用系统的日文字体（Hiragino Sans、Yu Gothic UI、Meiryo，合称 `EF Japanese`）。许可是 HarmonyOS Sans Fonts License Agreement，原文是 `public/licenses/HarmonyOS-Sans-LICENSE.txt`，随构建产物一起发布。字体随构建打包，不走在线字体服务。
+界面的文字只打包一种字体（公式另用 KaTeX 自带的字体，见 `features/markdown/`）：HarmonyOS Sans SC（可变字体，wght 40–900），文件原样放在 `src/assets/fonts/harmonyos-sans/`，由 `src/design/base.css` 的 `@font-face` 引入；`src/design/tokens.css` 的 `--ef-font-*` 先用它，再退到 PingFang SC 和系统字体；`--ef-font-mono`（代码、命令、改动对比、日志、路径和 id）先用系统自带的等宽字体（Menlo、Consolas），其中的中文仍用 HarmonyOS Sans SC。日语界面例外：`base.css` 让假名、汉字和全角符号先用系统的日文字体（Hiragino Sans、Yu Gothic UI、Meiryo，合称 `EF Japanese`）。许可是 HarmonyOS Sans Fonts License Agreement，原文是 `public/licenses/HarmonyOS-Sans-LICENSE.txt`，随构建产物一起发布。字体随构建打包，不走在线字体服务。
 
 ## 路由契约
 

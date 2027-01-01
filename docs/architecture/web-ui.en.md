@@ -185,10 +185,12 @@ The blocks are in directory order. Each block has four lines: what it does, its 
 
 ### `features/markdown/`
 
-- Does: the app's only Markdown parser and its drawing. `parse.ts` turns text into data, and `Markdown.tsx` draws it in the look each place gives.
+- Does: the app's only Markdown parser and its drawing. `parse.ts` turns text into data, and `Markdown.tsx` draws it in the look each place gives; `Formula.tsx` draws formulas.
+- Formulas: it reads `$$…$$` and `\[…\]` (on a line of their own, may run over lines), `\(…\)` (may run over lines), `$…$` (in one line, no space inside either `$`) and a ` ```math ` block, none of them over a blank line; none inside code, and `\$` is a plain `$`. Amounts (`$5 and $10`), variables (`$HOME/$PATH`), English of two words or more in a row, and a word, Chinese or Japanese with a full-width sentence mark (`，。、；：！？`) after it are no formula, so a lone `$` keeps the text after it waiting no longer than to such a mark. agentd reads formulas by the same marks in `brain/markers.py`: `voice/clauses.py` skips them, and `MarkerStream` keeps the brackets in one as written and takes them for no link. One table, `protocol/voice/formula-cases.json`, tests both.
+- KaTeX (`katex.ts`) draws them; its code, styles and fonts (only woff2 is bundled) load with the first formula. The CSP refuses `style` attributes, so the few KaTeX writes are set on the nodes instead. A formula that is wrong, longer than 4000 characters or without end shows its source, and the others are drawn; an unknown command shows its name. A formula on its own line, and a part of an inline one that is too wide, scrolls sideways in its own box. While a reply is being written, a formula without its end is left out; if the end never comes, its source shows. A selection copies the LaTeX, and a screen reader reads KaTeX's MathML.
 - Entry: library, imported file by file: `features/message` (chat, bubble) and `features/codex/MarkdownView.tsx` (manual, notices, mailbox).
 - Data: none.
-- Tests: unit `chat-messages-rich`, `markdown-view`.
+- Tests: unit `chat-messages-rich`, `markdown-view`, `formula`; `tests/e2e/formula.spec.ts` draws formulas under the app's CSP.
 
 ### `features/message/`
 
@@ -518,7 +520,7 @@ Demo code is `src/mock/**`, `src/bridge/fake/**` and every file named `demo*` or
 
 ## Font licences
 
-The UI bundles one font: HarmonyOS Sans SC (a variable font, wght 40–900), its file unmodified in `src/assets/fonts/harmonyos-sans/` and loaded by the `@font-face` in `src/design/base.css`; the `--ef-font-*` in `src/design/tokens.css` name it first, then fall back to PingFang SC and the system fonts. `--ef-font-mono` (code, commands, diffs, logs, paths and ids) names the system's monospace first (Menlo, Consolas) and draws Chinese in HarmonyOS Sans SC. A Japanese UI is the exception: `base.css` puts the system's Japanese faces (Hiragino Sans, Yu Gothic UI, Meiryo, together named `EF Japanese`) first for kana, kanji and full-width marks. It is under the HarmonyOS Sans Fonts License Agreement, whose text is `public/licenses/HarmonyOS-Sans-LICENSE.txt` and ships with the build output. The font ships with the build and never loads from an online font service.
+The UI bundles one font for its text (formulas use KaTeX's own, see `features/markdown/`): HarmonyOS Sans SC (a variable font, wght 40–900), its file unmodified in `src/assets/fonts/harmonyos-sans/` and loaded by the `@font-face` in `src/design/base.css`; the `--ef-font-*` in `src/design/tokens.css` name it first, then fall back to PingFang SC and the system fonts. `--ef-font-mono` (code, commands, diffs, logs, paths and ids) names the system's monospace first (Menlo, Consolas) and draws Chinese in HarmonyOS Sans SC. A Japanese UI is the exception: `base.css` puts the system's Japanese faces (Hiragino Sans, Yu Gothic UI, Meiryo, together named `EF Japanese`) first for kana, kanji and full-width marks. It is under the HarmonyOS Sans Fonts License Agreement, whose text is `public/licenses/HarmonyOS-Sans-LICENSE.txt` and ships with the build output. The font ships with the build and never loads from an online font service.
 
 ## Route contract
 

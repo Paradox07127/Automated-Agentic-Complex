@@ -1,0 +1,9 @@
+/* A formula in the size and colour of its text. One on its own line scrolls sideways when it is wider than its text, and so does
+   a part of an inline one too wide to wrap. */
+.formula { white-space: pre-wrap; }
+.formula :global(.katex) { font-size: 1.1em; }
+.formula[data-display] { display: block; max-width: 100%; overflow: auto hidden; scrollbar-width: thin; }
+.formula :global(.katex-display) { margin: 0; padding-block: 6px; }
+.formula [data-wide] { max-width: 100%; overflow: auto hidden; scrollbar-width: thin; }
+/* An equation's number stands beside the formula, not on it. */
+.formula :global(.katex-display > .katex > .katex-html:has(> .katex-tag)) { box-sizing: border-box; width: max-content; min-width: 100%; padding-right: 3em; }

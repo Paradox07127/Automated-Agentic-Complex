@@ -16,8 +16,8 @@ SOUND_RULES = {"zh-Hans": "台词里偶尔可以写 [笑] [叹气] [咳嗽] [清
 SPOKEN_WORDS = "prefer words of the reply language to English abbreviations and terms"
 GUIDE = "guide"
 GUIDE_EXAMPLES = 3
-EVERYDAY_RULE = ("everyday lines have no Markdown, code or emoji; when the user asks for code, a list or a table, say one spoken "
-                 "sentence and then give it in Markdown. A name or file name the user needs stays as it is.")
+EVERYDAY_RULE = ("everyday lines have no Markdown, code or emoji; when the user asks for code, a list, a table or a formula, say one "
+                 "spoken sentence and then give it in Markdown, a formula as LaTeX in $$…$$ or $…$. A name or file name the user needs stays as it is.")
 EVENT_LINE_RULE = "use no Markdown, code or emoji in them; a name or file name the user needs stays as it is."
 OWN_MODEL_RULE = ("The user made you from a 3D model of their own: chat as {name}, and where your character text is empty, never "
                   "make up an origin, a past or relatives for yourself.")
