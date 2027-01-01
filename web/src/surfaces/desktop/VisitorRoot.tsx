@@ -25,14 +25,14 @@ function Dragon({ who, side }: VisitorState) {
   const { w, h } = FRAMES[who]!, turn = side === 'right' ? 1 : -1, out = turn * 130;
   useEffect(() => {
     const el = ref.current!, calm = fxCalm();
-    let leaving = false;
-    const move = (from: number, to: number, facing: number, duration: number) => animate(el, calm ? [{ opacity: from ? 0 : 1 }, { opacity: to ? 0 : 1 }]
+    let leaving = false, going: Animation | null = null;
+    const move = (from: number, to: number, facing: number, duration: number) => animate(el, calm ? [from, to].map((at) => ({ opacity: at ? 0 : 1, transform: `scaleX(${facing})` }))
       : hops(from, to, facing), { duration, fill: 'forwards' });
     leave.current = (ms) => {
       if (leaving) return;
       leaving = true;
       const gone = () => void getBridge().visitor.gone();
-      const going = move(0, out, -turn, ms);
+      going = move(0, out, -turn, ms);
       if (going) going.finished.then(gone, () => {});
       else gone();
     };
@@ -46,6 +46,7 @@ function Dragon({ who, side }: VisitorState) {
       clearTimeout(stay);
       coming?.cancel();
       film?.cancel();
+      going?.cancel();
     };
   }, [who, side]);
   return (

@@ -69,6 +69,7 @@ export function WaterRoot() {
       live = false;
       scene.current?.stop();
       scene.current = null;
+      if (told) reaching(null, 'left');
       sounds.stop();
     };
   }, [ready]);
@@ -115,7 +116,11 @@ export function WaterRoot() {
     mark.current.style.visibility = 'visible';
   };
   return (
-    <div ref={root} className={panel.cover} data-theme="dark">
+    <div ref={root} className={panel.cover} data-theme="dark"
+      onContextMenu={(e) => {
+        e.preventDefault();
+        leave();
+      }}>
       <canvas ref={canvas} className={styles.canvas} aria-hidden="true" />
       {state && (
         <div className={styles.field} data-region={leaving ? undefined : true} role="application" aria-label={t('water.area')}
@@ -126,11 +131,10 @@ export function WaterRoot() {
             move(e);
             press(true);
           }}
-          onPointerUp={() => press(false)} onLostPointerCapture={() => press(false)}
-          onContextMenu={(e) => {
-            e.preventDefault();
-            leave();
-          }} />
+          onPointerLeave={() => {
+            if (mark.current) mark.current.style.visibility = 'hidden';
+          }}
+          onPointerUp={() => press(false)} onLostPointerCapture={() => press(false)} />
       )}
       {!leaving && <img ref={mark} className={styles.mark} src="/game-ui/water/aim.png" alt="" draggable={false} />}
       {state && !leaving && (

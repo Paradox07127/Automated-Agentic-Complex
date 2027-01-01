@@ -135,3 +135,21 @@ it('sprays with a button that went down while the drone still loaded', async () 
   await act(async () => loaded());
   expect(scene.pressing).toBe(true);
 });
+
+it('takes its water back when the page goes while it lands', () => {
+  reaching({ x: 510, y: 410 }, 'left');
+  cleanup();
+  expect(spray.mock.calls).toEqual([[{ x: 510, y: 410, from: 'left' }], [null]]);
+});
+
+it('puts the drone away with the right button over the way out too', async () => {
+  await act(async () => void fireEvent.contextMenu(screen.getByRole('button')));
+  expect(scene.leave).toHaveBeenCalledTimes(1);
+});
+
+it('shows its sight only while the pointer aims', async () => {
+  const sight = () => document.querySelector('img')!.style.visibility;
+  expect(sight()).toBe('visible');
+  await act(async () => void fireEvent.pointerLeave(field()));
+  expect(sight()).toBe('hidden');
+});
