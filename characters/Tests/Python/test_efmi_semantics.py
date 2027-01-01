@@ -173,13 +173,25 @@ endif
         part = self.mod(ini, ['own.buf', 'outline.buf']).components[0]
         self.assertEqual((part.ib['file'], part.streams[0].file, part.mixed_buffers), ('own.buf', 'own.buf', False))
 
+    def test_a_layout_given_only_for_one_pass_goes_with_that_pass_s_buffer(self):
+        other = 'if ps-t8->Format == DXGI_FORMAT_R10G10B10A2_UNORM\n    vb0 = ResourceOutline\n    vb0->ElementFormat(POSITION, 0) = DXGI_FORMAT_R32G32_FLOAT\n{}endif\n{}'
+        buffers = '[ResourceOwn]\nstride = 12\nfilename = own.buf\n[ResourceOutline]\nstride = 12\nfilename = outline.buf\n'
+        draw = 'drawindexed = 30, 0, 0\n'
+        for name, body, drawn in (('own', 'vb0 = ResourceOwn\n'+other.format('', draw), ('own.buf', 'R32G32B32_FLOAT')), ('pass', other.format(draw, ''), ('outline.buf', 'R32G32_FLOAT')),
+                                  ('only', other.format('', draw), ('outline.buf', 'R32G32_FLOAT'))):
+            with self.subTest(name):
+                stream = self.mod(component(body)+buffers, ['own.buf', 'outline.buf'], name).components[0].streams[0]
+                self.assertEqual((stream.file, stream.layout[0][1]), drawn)
+
     def test_a_format_s_name_in_a_condition_is_its_number(self):
         text, files = resources('A', 'B', 'C')
         ini = component('if ps-t0->Format == DXGI_FORMAT_R10G10B10A2_UNORM\n    ps-t1 = ResourceA\nelse if ps-t0->Format == DXGI_FORMAT_BC7_UNORM\n    ps-t1 = ResourceB\n'
                         'else if ps-t0->Format == DXGI_FORMAT_BC7_UNORM_SRGB\n    ps-t1 = ResourceC\nendif\ndrawindexed = 30, 0, 0')+text
         mod = self.mod(ini, files)
-        self.assertEqual([efmi_mod.components(mod, slot_formats={'ps-t0': code})[0].segments[0].textures.get('ps-t1') for code in (98, 99, 83)],
-                         [(('Textures/b.dds', ()),), (('Textures/c.dds', ()),), None])
+        self.assertEqual([efmi_mod.components(mod, slot_formats={'ps-t0': code})[0].segments[0].textures.get('ps-t1') for code in (98, 99, 83, 24)],
+                         [(('Textures/b.dds', ()),), (('Textures/c.dds', ()),), None, (('Textures/a.dds', ()),)])
+        self.assertEqual({n: efmi_mod.DXGI_CONSTANTS[n] for n in efmi_mod.DXGI_NAMES}, {n: efmi_mod.DXGI_CODES[f] for n, f in efmi_mod.DXGI_NAMES.items()})
+        self.assertEqual([efmi_mod.DXGI_CONSTANTS[n] for n in ('R32_FLOAT', 'B8G8R8A8_UNORM_SRGB', 'BC7_UNORM_SRGB', 'B4G4R4A4_UNORM')], [41, 91, 99, 115])
 
     def test_a_custom_shader_s_state_is_read_from_its_blend_and_depth_keys_and_its_pixel_shader(self):
         shaders = {'Veil': BLEND, 'Solid': 'blend = ADD ONE ZERO\ndepth_write_mask = ZERO\n', 'Deep': 'blend = ADD ONE ONE\n',

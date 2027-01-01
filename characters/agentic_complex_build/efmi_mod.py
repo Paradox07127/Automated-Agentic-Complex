@@ -20,6 +20,19 @@ DXGI_CODES = {name: code for code, name in DXGI_FORMATS.items()}
 DXGI_NAMES = {'BC7_UNORM': 'BC7_UNORM_BLOCK', 'BC7_UNORM_SRGB': 'BC7_SRGB_BLOCK', 'BC5_UNORM': 'BC5_UNORM_BLOCK', 'BC6H_UF16': 'BC6H_UFLOAT_BLOCK',
               'BC3_UNORM': 'BC3_UNORM_BLOCK', 'BC3_UNORM_SRGB': 'BC3_SRGB_BLOCK', 'R8G8B8A8_UNORM': 'R8G8B8A8_UNORM',
               'R8G8B8A8_UNORM_SRGB': 'R8G8B8A8_SRGB'}
+# A DXGI name without DXGI_FORMAT_ -> its number, which is its place here.
+DXGI_CONSTANTS = {name: code for code, name in enumerate("""UNKNOWN R32G32B32A32_TYPELESS R32G32B32A32_FLOAT R32G32B32A32_UINT R32G32B32A32_SINT
+R32G32B32_TYPELESS R32G32B32_FLOAT R32G32B32_UINT R32G32B32_SINT R16G16B16A16_TYPELESS R16G16B16A16_FLOAT R16G16B16A16_UNORM R16G16B16A16_UINT
+R16G16B16A16_SNORM R16G16B16A16_SINT R32G32_TYPELESS R32G32_FLOAT R32G32_UINT R32G32_SINT R32G8X24_TYPELESS D32_FLOAT_S8X24_UINT
+R32_FLOAT_X8X24_TYPELESS X32_TYPELESS_G8X24_UINT R10G10B10A2_TYPELESS R10G10B10A2_UNORM R10G10B10A2_UINT R11G11B10_FLOAT R8G8B8A8_TYPELESS
+R8G8B8A8_UNORM R8G8B8A8_UNORM_SRGB R8G8B8A8_UINT R8G8B8A8_SNORM R8G8B8A8_SINT R16G16_TYPELESS R16G16_FLOAT R16G16_UNORM R16G16_UINT R16G16_SNORM
+R16G16_SINT R32_TYPELESS D32_FLOAT R32_FLOAT R32_UINT R32_SINT R24G8_TYPELESS D24_UNORM_S8_UINT R24_UNORM_X8_TYPELESS X24_TYPELESS_G8_UINT
+R8G8_TYPELESS R8G8_UNORM R8G8_UINT R8G8_SNORM R8G8_SINT R16_TYPELESS R16_FLOAT D16_UNORM R16_UNORM R16_UINT R16_SNORM R16_SINT R8_TYPELESS R8_UNORM
+R8_UINT R8_SNORM R8_SINT A8_UNORM R1_UNORM R9G9B9E5_SHAREDEXP R8G8_B8G8_UNORM G8R8_G8B8_UNORM BC1_TYPELESS BC1_UNORM BC1_UNORM_SRGB BC2_TYPELESS
+BC2_UNORM BC2_UNORM_SRGB BC3_TYPELESS BC3_UNORM BC3_UNORM_SRGB BC4_TYPELESS BC4_UNORM BC4_SNORM BC5_TYPELESS BC5_UNORM BC5_SNORM B5G6R5_UNORM
+B5G5R5A1_UNORM B8G8R8A8_UNORM B8G8R8X8_UNORM R10G10B10_XR_BIAS_A2_UNORM B8G8R8A8_TYPELESS B8G8R8A8_UNORM_SRGB B8G8R8X8_TYPELESS
+B8G8R8X8_UNORM_SRGB BC6H_TYPELESS BC6H_UF16 BC6H_SF16 BC7_TYPELESS BC7_UNORM BC7_UNORM_SRGB AYUV Y410 Y416 NV12 P010 P016 420_OPAQUE YUY2 Y210 Y216
+NV11 AI44 IA44 P8 A8P8 B4G4R4A4_UNORM""".split())}
 # An uncompressed DDS without a DX10 header: DDPF_RGB (flag 0x40) with 32 bits in R, G, B, A byte order.
 RGBA_MASKS = (32, 0xff, 0xff00, 0xff0000, 0xff000000)
 BEM_MAGIC = b'BEM\0PKG\0'
@@ -456,9 +469,7 @@ def compiled(text):
                 return value
             return slot
         if name.startswith('dxgi_format_'):
-            # No slot holds -1: a format the import does not read is none a known slot has.
-            code = float(DXGI_CODES.get(DXGI_NAMES.get(plain_format(name)), -1))
-            return lambda lookup, unsure: code
+            code = DXGI_CONSTANTS.get(plain_format(name)); return lambda lookup, unsure: code
         if (group == 3 and '[' not in word) or (group == 5 and CB_SIZE.fullmatch(word)):return lambda lookup, unsure: lookup(name)
         return lambda lookup, unsure: None
     def level(n):
@@ -579,7 +590,7 @@ class Scene:
         return dict(file=self.file(name), format=fmt or {2: 'R16_UINT', 4: 'R32_UINT'}.get(stride, ''))
 
     def component(self, override, run, shape_keys):
-        bound, formats = run.drawn or (run.streams(()), run.element_formats)
+        bound, formats = run.drawn or run.streams(())
         cid = override.source_id
         streams = [self.stream(slot, name, formats, cid, run.copies) for slot, name in sorted(bound.items()) if slot != 'ib' and name and name != 'null']
         named = [target(e.value) for e in override.lines if phase_key(e.key) == 'run' and target(e.value) in self.kinds]
@@ -672,9 +683,18 @@ class Run:
         """The value of the variable the running section's ini writes as `name`."""
         return self.values.get(self.variables.get(name, name))
 
+    @staticmethod
+    def forked(into, key, value, fork):
+        """Under an open slot-format test what was set before stays for when the test fails."""
+        into[key] = (*(into.get(key, ()) if fork else ()), (value, fork))
+
     def streams(self, fork):
-        """Stream slot -> the last buffer bound under no other slot-format test than those of `fork`, else the last bound."""
-        return {slot: next((name for name, tests in reversed(found) if set(tests) <= set(fork)), found[-1][0]) for slot, found in self.bound.items()}
+        """(stream slot -> the last buffer bound under no other slot-format test than those of `fork`, else the last bound;
+        (slot, semantic) -> the last format given its elements under no other than those and that buffer's own)."""
+        def last(found, tests):return next((row for row in reversed(found) if tests.issuperset(row[1])), None)
+        bound = {slot: last(found, set(fork)) or found[-1] for slot, found in self.bound.items()}
+        formats = {key: last(found, {*fork, *(bound[key[0]][1] if key[0] in bound else ())}) for key, found in self.element_formats.items()}
+        return {slot: name for slot, (name, _) in bound.items()}, {key: row[0] for key, row in formats.items() if row}
 
     def test(self, text):
         value, unsure = calculate(text, self.lookup)
@@ -714,12 +734,12 @@ class Run:
         if key == 'run':self.call(target(value), conditions, fork, depth)
         elif key == 'handling':self.skipped |= value.strip().lower() == 'skip'
         elif is_draw(key, value):self.draw(key, value, conditions, fork)
-        elif STREAM.fullmatch(key):self.bound[key] = (*(self.bound.get(key, ()) if fork else ()), (self.buffer(value), fork))
+        elif STREAM.fullmatch(key):self.forked(self.bound, key, self.buffer(value), fork)
         elif slot := slot_key(key, self.scene.filters):self.bind(slot, value, fork, self.slots)
         elif key == 'this':
             if self.this is not None:self.bind('hash:'+self.this, value, fork, self.hashes)
         elif key == 'checktextureoverride' and SLOT.fullmatch(resource_name(value)):self.check(conditions, fork, depth)
-        elif match := ELEMENT_FORMAT.fullmatch(key):self.element_formats[match.group(1), match.group(2).upper()+match.group(3)] = plain_format(value)
+        elif match := ELEMENT_FORMAT.fullmatch(key):self.forked(self.element_formats, (match.group(1), match.group(2).upper()+match.group(3)), plain_format(value), fork)
         elif (words := key.split()) and words[-1].startswith('$') and set(words[:-1]) <= {'global', 'local', 'persist'}:
             if '[' in words[-1]:return
             if 'local' in words and self.frames and words[-1] not in self.frames[-1]:self.frames[-1][words[-1]] = self.values.get(words[-1], MISSING)
@@ -840,7 +860,7 @@ class Run:
                                      state=self.states[-1] if self.states else None, base=int(base or 0)))
         self.shaded = False
         if shader is None:
-            drawn = self.streams(fork), dict(self.element_formats)
+            drawn = self.streams(fork)
             if self.drawn is None:self.drawn = drawn
             elif self.drawn != drawn:self.mixed = True
 
