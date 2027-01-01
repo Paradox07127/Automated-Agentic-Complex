@@ -295,14 +295,15 @@ export function buildTurn({ row, events, items = [], mems = [] }: TurnInput): Tu
     const phaseOf = (x: At) => nonEmptyString(x.e.attrs.phase);
     const finals = [...last.values()];
     const refused = finals.find((x) => phaseOf(x) === 'rejected' || phaseOf(x) === 'blocked');
-    const receipt = refused ?? finals.find((x) => phaseOf(x) === 'cancelled') ?? finals.at(-1);
+    const going = finals.find((x) => phaseOf(x) === 'prepared' || phaseOf(x) === 'running');
+    const receipt = refused ?? finals.find((x) => phaseOf(x) === 'cancelled') ?? going ?? finals.at(-1);
     const bid = receipt ? nonEmptyString(receipt.e.attrs.behavior_id) : null;
     const clip = refused ? null : moved.filter((x) => bid == null || nonEmptyString(x.e.attrs.behavior_id) === bid).map((x) => nonEmptyString(x.e.attrs.clip)).find((c) => c !== null) ?? null;
     const kind = nonEmptyString(receipt?.e.attrs.behavior_type) ?? moved.map((x) => nonEmptyString(x.e.attrs.behavior_type)).find((c) => c !== null) ?? null;
     const phase = receipt ? phaseOf(receipt) : null;
     const bad = refused != null || moved.some((x) => x.e.status === 'failed');
     steps.push({
-      id: 'motion', icon: 'motion', name: i18next.t('trace:steps.name.motion'), sub: false, t0: s.t0, dur: s.end - s.t0, st: bad ? 'fail' : phase === 'cancelled' ? 'cut' : 'ok',
+      id: 'motion', icon: 'motion', name: i18next.t('trace:steps.name.motion'), sub: false, t0: s.t0, dur: s.end - s.t0, st: bad ? 'fail' : phase === 'cancelled' ? 'cut' : going && !open ? 'unk' : 'ok',
       sum: [...(clip ? [m(clip)] : kind ? [m(kind)] : [{ t: i18next.t('trace:steps.name.motion') }]), ...(phase ? [d(` │ ${isOne(PHASE, phase) ? i18next.t(`trace:steps.phase.${phase}`) : phase}`)] : []), ...(nonEmptyString(receipt?.e.attrs.reason) ? [d(` │ ${nonEmptyString(receipt!.e.attrs.reason)}`)] : [])],
       kv: [],
     });

@@ -149,6 +149,13 @@ it('a turn that ran two models, said two lines and lost a tool tells all of it',
   expect(buildTurn({ row: { ...ROW, result: 'interrupted' }, events }).steps.find((s) => s.id === 'tool-c1')!.st).toBe('cut');
 });
 
+it('a motion with no end is a success in no closed turn', () => {
+  const motion = (result: 'open' | 'completed' | 'interrupted', ...phases: string[]) => buildTurn({ row: { ...ROW, result }, events: phases.map((phase, i) =>
+    event(i + 1, 'behavior.receipt', { behavior_id: `b${i}`, behavior_type: 'perform', phase })) }).steps.find((s) => s.id === 'motion')!.st;
+  expect([motion('completed', 'running'), motion('interrupted', 'prepared'), motion('completed', 'running', 'completed')]).toEqual(['unk', 'unk', 'unk']);
+  expect([motion('open', 'running'), motion('completed', 'completed')]).toEqual(['ok', 'ok']);
+});
+
 it('shows an interrupted model separately from a model failure', () => {
   const step = (status: string) => buildTurn({ row: ROW, events: [
     { ...event(1, 'model.finished', { stop_reason: status === 'cancelled' ? 'client_cancel' : 'kernel_failed' }), status },
