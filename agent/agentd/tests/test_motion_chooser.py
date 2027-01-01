@@ -8,7 +8,9 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from fake_body import Show  # noqa: E402
+from c1_files import check_message  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
+from observation.spatial import _reactions  # noqa: E402
 
 PACK = Path(__file__).resolve().parent / "fixtures" / "motion-chooser" / "demo"  # a package's motion entries
 
@@ -389,6 +391,15 @@ class WhenTest(unittest.TestCase):
         chooser.pack.events["user.greet"].pool = [("doze_start", 1)]
         self.assertEqual(chooser.greet_seated().steps, ["doze_start", "doze_loop", "doze_end"])
 
+    def test_a_greeting_in_her_seat_comes_as_often_as_its_list_says(self):
+        chooser = self.show.chooser
+        chooser.pack.contexts["intent.greet"] = ["cheer"]
+        for key in ("user.greet", "intent.greet"):
+            self.assertEqual(chooser.set_motion_overrides({"user.greet": [], "intent.greet": [], key: [
+                {"clip": "wave", "weight": 1}, {"clip": "tap", "weight": 30}]}, {}), [])
+            greeted = [chooser.greet_seated().clip for _ in range(300)]
+            self.assertTrue(0 < greeted.count("wave") < 30, (key, greeted.count("wave")))
+
     def test_of_the_gestures_that_wait_the_newest_sentence_s_comes_next(self):
         contexts = self.show.chooser.pack.contexts
         contexts["intent.think"], contexts["intent.greet"] = ["doze_start"], ["wave"]
@@ -459,7 +470,8 @@ class WhenTest(unittest.TestCase):
         mine = {"talk.happy": [{"clip": c, "weight": 1} for c in ("leap", "perch", "tap")]}
         self.assertEqual([(a["clip"], a["reason"]) for a in show.chooser.set_motion_overrides(mine, {})],
                          [("leap", "excluded_family"), ("perch", "no_return")])
-        self.assertEqual(show.chooser.set_motion_overrides({"idle.t1": mine["talk.happy"]}, {}), [], "a pause has time for both")
+        self.assertEqual([(a["clip"], a["reason"]) for a in show.chooser.set_motion_overrides({"idle.t1": mine["talk.happy"]}, {})],
+                         [("leap", "excluded_family")], "a pause has time to stand up from one")
 
     def test_a_greeting_her_package_names_by_intent_alone_gives_way_to_the_user_s(self):
         chooser = self.show.chooser
@@ -820,6 +832,43 @@ class MotionSettingsTest(unittest.TestCase):
 
     def clips(self, show):
         return set(show.run(240))
+
+    def test_what_the_user_took_out_of_a_list_stays_out_when_what_they_put_in_is_missing(self):
+        chooser = MotionChooser(self.pack)
+        chooser.pack.entries["wave"].intents = ["greet"]
+        mine = {key: [{"clip": "gone", "weight": 1}] for key in ("idle.t1", "user.greet", "intent.greet")}
+        self.assertEqual({a["key"]: a["reason"] for a in chooser.set_motion_overrides(mine, {})}, dict.fromkeys(mine, "unknown_clip"))
+        show = Show(chooser)
+        show.send(kind="event", key="user.greet")
+        show.send(kind="voice", on=True)
+        show.send(kind="clause", intent="greet")
+        show.send(kind="voice", on=False)
+        self.assertFalse({"nod", "shrug", "stretch", "wave"} & self.clips(show))
+        self.assertIsNone(chooser.greet_seated())
+
+    def test_a_loop_the_user_s_own_link_leads_into_still_answers_a_click(self):
+        add_clips(self.pack, {"sway_loop": (1.0, True, "stand", "stand", {}), "uncharted": (1.0, False, "stand", "stand", None)})
+        edit(self.pack, "animation/pose-families.json", lambda d: d["clips"].update(sway_loop=d["clips"]["nod"]))
+        for start in ("wave", "uncharted"):  # the second has no row in her package's table
+            with self.subTest(start):
+                chooser = MotionChooser(self.pack, links={start: {"next": "sway_loop"}})
+                self.assertEqual(chooser.pack.next_clip(start), "sway_loop")
+                self.assertEqual(chooser.set_motion_overrides({"click.single": [{"clip": "sway_loop", "weight": 1}]}, {}), [])
+                self.assertEqual([row["clip"] for row in _reactions(chooser, True, "stand")["click"]], ["sway_loop"])
+
+    def test_a_motion_whose_name_no_message_holds_leaves_the_reactions_and_her_other_motions_alone(self):
+        long = "long_" * 13
+        add_clips(self.pack, {"curl": (1.0, False, "stand", "stand", {"next": long}), long: (1.0, False, "stand", "stand", {})})
+        edit(self.pack, "animation/pose-families.json", lambda d: d["clips"].update({c: d["clips"]["nod"] for c in ("curl", long)}))
+        edit(self.pack, "animation/intent-motion-map.json", lambda m: (
+            m["events"]["pat.head"]["pool"].append({"clip": "curl"}), m["idle_tiers"][0]["pool"].append({"clip": long, "weight": 20})))
+        chooser = MotionChooser(self.pack)
+        chooser.set_motion_overrides({"click.single": [{"clip": c, "weight": 1} for c in ("curl", "tap")]}, {})
+        reactions = _reactions(chooser, True, "stand")
+        self.assertEqual(check_message({"event": "snapshot", "epoch": 1, "seq": 1, "turn_generation": 0, "character": "demo", "behaviors": [],
+                                        "reactions": reactions}), [])
+        self.assertEqual([[row["clip"] for row in reactions[trigger]] for trigger in ("click", "pat")], [["tap"], ["pat_react"]])
+        self.assertTrue({"nod", "shrug", "stretch"} <= (shown := self.clips(Show(chooser))) and long not in shown, shown)
 
     def test_a_switched_off_action_s_clips_are_never_chosen(self):
         self.assertIn("nod", self.clips(Show(MotionChooser(self.pack))))

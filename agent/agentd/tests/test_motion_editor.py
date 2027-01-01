@@ -13,6 +13,7 @@ from motion.edits import MotionEdits  # noqa: E402
 from test_motion_chooser import armed_pack  # noqa: E402
 import test_spatial  # noqa: E402
 
+LONG = "long_" * 13  # 65 bytes: more than the renderer takes for a clip's name
 GRAPH = {"schema": "endfield-motion-graph/v1", "character": "hero", "edges": [], "clips": [], "chains": {}}
 
 
@@ -98,8 +99,12 @@ class MotionEditorTest(test_spatial.ServerCase):
         self.assertEqual({c["name"]: (c["note"], c["tags"], c["prop"]) for c in self.read()["clips"]},
                          {"nod": ("Her head goes down once.", ["head"], False), "wave": ("One hand up.", ["单手", "平板"], True), "blink": ("", [], False)})
 
-    def test_every_event_a_motion_can_answer_is_listed(self):
-        self.assertLessEqual({*EVENT_RULES, "idle.t1"}, self.pools().keys())
+    def test_every_event_a_motion_can_answer_is_listed_and_none_whose_list_she_never_reads(self):
+        answered = {*EVENT_RULES, "idle.t1"} - {"click.chest", "click.waist"}
+        self.assertEqual({*answered} - self.pools().keys(), set())
+        self.assertEqual({"click.chest", "click.waist"} & self.pools().keys(), set())
+        test_spatial.edit(self.pack, "animation/motion-bindings.json", lambda d: d.update(roles={"lift_start": "nod", "lift_end": "wave"}))
+        self.assertEqual(answered - self.pools().keys(), {"drag.lift", "drag.land"}, "she is picked up with the two alone")
 
     def test_what_a_chain_leads_on_to_is_shown_where_it_starts_under_the_name_the_user_gave(self):
         click = next(iter(dict(MotionChooser(self.pack).pool("click.single"))))
@@ -115,9 +120,16 @@ class MotionEditorTest(test_spatial.ServerCase):
     def test_a_motion_it_offers_for_a_pool_is_one_she_draws_there_and_the_others_come_with_a_reason(self):
         test_spatial.add_clips(self.pack, {
             "lounge_loop": (2.0, True, "sit", "sit", {"hold_policy": "while_requested"}), "sip": (1.0, False, "sit", "sit", {}),
-            "stroll": (1.0, False, "stand", "stand", {}), "flop": (1.0, False, "stand", "floor", {})})
+            "stroll": (1.0, False, "stand", "stand", {}), "flop": (1.0, False, "stand", "floor", {}),
+            "adrift": (1.0, False, "stand", "stand", {}), "astray": (1.0, False, "stand", "stand", {}),
+            "hum_start": (1.0, False, "stand", "stand", {"next": "hum_loop"}), "hum_loop": (1.0, True, "stand", "stand", {}),
+            "settle": (1.0, False, "stand", "stand", {"next": "sway_loop"}), "sway_loop": (1.0, True, "stand", "stand", {}),
+            LONG: (1.0, False, "stand", "stand", {}), "before_long": (1.0, False, "stand", "stand", {"next": LONG})})
         test_spatial.edit(self.pack, "animation/pose-families.json", lambda d: d["clips"].update(
-            {c: d["clips"]["nod"] for c in ("blink", "flop")}))
+            {**{c: d["clips"]["nod"] for c in ("blink", "flop", "hum_start", "hum_loop", "settle", "sway_loop", LONG, "before_long")},
+             **{c: {**d["clips"]["nod"], "start": "other"} for c in ("adrift", "astray")}}))
+        test_spatial.edit(self.pack, "interaction/motion-metadata.json", lambda d: d["clips"]["settle"].update(transition_from="nod"))
+        test_spatial.edit(self.pack, "animation/intent-motion-map.json", lambda m: m["idle_tiers"][0]["pool"].append({"clip": "astray"}))
         test_spatial.edit(self.pack, "animation/intent-motion-map.json", lambda m: m["events"].update(
             {"session.thinking@sit": {"pool": [{"clip": "sip"}], "interrupt": "mid"},
              "user.greet": {"pool": [{"clip": "stroll"}, {"clip": "blink"}], "interrupt": "mid"}}))
@@ -132,11 +144,18 @@ class MotionEditorTest(test_spatial.ServerCase):
         of = {p["key"]: body["refusals"].get(p.get("refusals")) for p in body["pools"]}
         # What her package has her draw she draws, and goes on to once the user changes that list.
         own = {p["key"]: {e["clip"]: e["weight"] for e in p["clips"]} for p in body["pools"] if "refusals" in p}
-        self.assertEqual({key: [c for c in clips if c in of[key]] for key, clips in own.items()}, dict.fromkeys(own, []))
+        self.assertEqual({key: [c for c in clips if c in of[key]] for key, clips in own.items()}, {**dict.fromkeys(own, []), "idle.t1": ["astray"]})
         self.assertEqual(chooser.set_motion_overrides({"user.greet": [{"clip": c, "weight": 2} for c in own["user.greet"]]}, {}), [])
         self.assertEqual(dict(chooser.pool("user.greet")), {"stroll": 2, "blink": 2})
         self.assertEqual({c: of["idle.t1"].get(c) for c in ("blink", "stroll", "flop", "sip")},
                          {"blink": None, "stroll": "no_return", "flop": "no_return", "sip": "stance_mismatch"})
+        # As she stands idle she takes no motion she has no way into, her package's own neither.
+        self.assertEqual({c: of["idle.t1"].get(c) for c in ("adrift", "astray")}, dict.fromkeys(("adrift", "astray"), "excluded_family"))
+        # What the renderer plays by itself begins with the clip it is given: a loop with a start of its own is offered by that.
+        self.assertEqual({c: of["click.single"].get(c) for c in ("hum_start", "hum_loop", "sway_loop")},
+                         {"hum_start": None, "hum_loop": "stance_mismatch", "sway_loop": None})
+        for key in ("click.single", "idle.t1", "session.done"):
+            self.assertEqual({c: of[key].get(c) for c in (LONG, "before_long")}, dict.fromkeys((LONG, "before_long"), "unknown_clip"))
         # Her seat gives way to no loop that is held until it is asked to end.
         self.assertEqual({c: of["session.thinking@sit"].get(c) for c in ("sip", "lounge_loop")}, {"sip": None, "lounge_loop": "no_return"})
 
@@ -212,6 +231,7 @@ class MotionEditorTest(test_spatial.ServerCase):
 
     def test_a_motion_she_draws_that_only_another_leads_to_is_a_chain_of_its_own(self):
         test_spatial.edit(self.pack, "animation/intent-motion-map.json", lambda m: m["idle_tiers"][0].update(pool=[{"clip": "blink"}]))
+        test_spatial.edit(self.pack, "animation/pose-families.json", lambda d: d["clips"].update(blink=d["clips"]["nod"]))
         self.graph(clips=[{"name": "nod", "length_s": 1.0, "loop": False}, {"name": "blink", "length_s": 2.0, "loop": True, "hold_s": 5.0},
                           {"name": "shrug", "length_s": 1.0, "loop": False}],
                    chains={"nod": [{"clip": "nod"}, {"clip": "blink"}, {"clip": "shrug"}]})

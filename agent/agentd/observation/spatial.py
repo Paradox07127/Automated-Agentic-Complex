@@ -15,7 +15,7 @@ from infra import plugins
 from infra.loop_failures import LoopFailures
 from traces.motion_lane import MotionLane
 from traces.trace_store import new_trace_id
-from motion.chooser import ARRIVALS, DEBUT, REGION_KEYS, SEAT_FADE, Ask
+from motion.chooser import ARRIVALS, DEBUT, REACTION_EVENTS, REGION_KEYS, SEAT_FADE, Ask
 from observation.body_state import BodyState
 from observation.facing_decisions import GLANCE_LEASE
 from observation.session_focus import ACCOMPANY, ATTEND
@@ -52,9 +52,6 @@ REST_TTL = 120.0  # seconds, C1's longest
 LOOP_RENEW = 10.0  # seconds left at which a loop is renewed, and those of the clips after it
 UNHEARD = 3  # performs in a row that ran out without a word from the renderer, after which it is sent the snapshot again
 RETRY = (1.0, 32.0)  # seconds until a refused choice is made again: doubled each time, at most
-REACTION_EVENTS = {"click": "click.single", "pat": "pat.head", "pinch": "pinch.cheek", "drag_lift": "drag.lift",
-                   "present": "present.snap", "hover": "user.hover", "click_repeat": "click.repeat",
-                   "pinch_annoyed": "pinch.annoyed", "drop": "drag.land"}
 REGION_TRIGGERS = {"click_head": "head_top", "click_cheek": "cheek_l", "click_hand": "hand_l"}
 BASE_REACTIONS = ("drag_lift", "drop")
 

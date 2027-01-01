@@ -21,8 +21,13 @@ URGENT_EVENTS = frozenset(["session.approval", "session.input", "session.error"]
 BUSY_EVENTS = frozenset(["session.thinking", "session.tool"])
 ATTENTION_EVENTS = frozenset(["user.hover", "look.left", "look.right"])
 SEATED_ACTIVITIES = {"think": "session.thinking", "sleep": "rest.sleep"}
+# What the renderer plays by itself, {its name for it: the event}, and for a click on a part of her the events in turn.
+REACTION_EVENTS = {"click": "click.single", "pat": "pat.head", "pinch": "pinch.cheek", "drag_lift": "drag.lift",
+                   "present": "present.snap", "hover": "user.hover", "click_repeat": "click.repeat",
+                   "pinch_annoyed": "pinch.annoyed", "drop": "drag.land"}
 REGION_KEYS = {"cheek_l": ["click.cheek", "click.face"], "cheek_r": ["click.cheek", "click.face"],
                "head_top": ["click.head"], "hand_l": ["click.hand"], "hand_r": ["click.hand"]}
+REACTIONS = frozenset([*REACTION_EVENTS.values(), *(key for keys in REGION_KEYS.values() for key in keys)])
 # She comes from nowhere, every time and the first time: the renderer fades her out of what shows before a clip that begins elsewhere.
 ENTER = "character.enter"
 ARRIVALS = (ENTER, DEBUT)
@@ -64,6 +69,7 @@ MOOD_POOLS = {"low": "mood.low", "down": "mood.low", "lively": "mood.lively"}  #
 MOOD_CHANCE, MOOD_GAP_S = 0.5, 300.0  # that an idle clip is one of these, and the least seconds from one to the next
 AUTHORED = frozenset(["auto_return", "exit", "next"])
 OTHER_FAMILY = "other"
+NAME_BYTES = 64  # the most a clip's name has in C1: the renderer refuses the whole message that holds a longer one
 
 
 def lcg(x):
@@ -164,7 +170,8 @@ class Pack:
         self.rules = {r["name"]: Rule(r["loop"], r.get("auto_return_clip"), r.get("auto_return_exit_normalized"))
                       for r in rows + table("animation/supplemental-clips.json")["clips"] if r["name"] in self.lengths}
         self.returns = {name: r.return_clip for name, r in self.rules.items() if r.return_clip in self.lengths}
-        m = laid(table("animation/intent-motion-map.json"), links or {}, self.lengths.keys())
+        own = table("animation/intent-motion-map.json")
+        m = laid(own, links or {}, self.lengths.keys())
         # What each clip the user changed leads on to and how long it holds now, for the renderer.
         self.links = {clip: {f: m["clips"][clip][f] for f in CHAIN_LINKS if m["clips"][clip].get(f) is not None}
                       for clip in links or () if clip in self.lengths and clip in m["clips"]}
@@ -187,12 +194,15 @@ class Pack:
         for clip, entry in self.entries.items():
             for dest in (self.next_clip(clip), entry.exit):
                 previous.setdefault(dest, []).append(clip)
-        pending = list(self.outside_bust)
-        while pending:
-            for source in previous.get(pending.pop(), ()):
-                if source not in self.outside_bust:
-                    self.outside_bust.add(source)
-                    pending.append(source)
+        # What no message to the renderer can name, and what leads on to it.
+        self.unsent = {c for c in self.lengths if len(c.encode()) > NAME_BYTES}
+        for found in (self.outside_bust, self.unsent):
+            pending = list(found)
+            while pending:
+                for source in previous.get(pending.pop(), ()):
+                    if source not in found:
+                        found.add(source)
+                        pending.append(source)
         self.moves, self.landings = {}, {}
         for via, row in metadata.items():
             source = row.get("transition_from")
@@ -217,6 +227,10 @@ class Pack:
         self.talk = self.families.bases.get("dialog", self.normal)
         self.idle_bases = {self.normal, self.relax, self.talk}
         self.fixed_clips = self.idle_bases | self.families.base_clips | {self.overview, bindings["from_overview"], *self.families.bridges.values()}
+        # The loops a clip of their own leads into: a transition from a named pose into one is none, nor is a link the user made.
+        self.started = {dest for clip, row in own["clips"].items() if clip in self.lengths and not self.loop(clip)
+                        and not metadata.get(clip, {}).get("transition_from")
+                        and self.loop(dest := self.returns.get(clip) or row.get("next"))} - self.fixed_clips
         if self.normal in self.entries:  # a package under construction reads this before its entries are written
             self.entries[self.normal] = Entry(self.entries[self.normal].intents, interruptible=True)
         self.library = m["motion_library"]
@@ -244,8 +258,8 @@ class Pack:
         pooled = {c for clips in self.contexts.values() for c in clips}
         pooled |= {c for x in [*self.events.values(), *self.tiers] for c, _ in x.pool}
         pooled |= {c for lists in self.activities.values() for clips in lists.values() for c in clips}
-        self.excluded = {c for c in pooled if self.start_posture(c) in ("stand", *LIFTED)
-                         and self._excluded_family(c, self.rest_clip(c))}
+        self.excluded = self.unsent | {c for c in pooled if self.start_posture(c) in ("stand", *LIFTED)
+                                       and self._excluded_family(c, self.rest_clip(c))}
         self.actions = [r for section in ("animation", "interaction") for r in table(section + "/actions.json")["actions"]
                         if r["id"] not in SETTING_ROWS]
         self.missing = {r["id"] for r in self.actions if r.get("unavailable_reason") is not None
@@ -482,17 +496,22 @@ class Pack:
 
     def pool_refusals(self, key, clips):
         """{clip: why} of those of clips the pool `key` never draws. What her package has her draw there she draws, in a list the
-        user changed too; only what the user puts in is checked."""
+        user changed too, and only what the user puts in is checked; but as she stands idle she draws nothing she has no way into."""
         posture = self.pool_posture(key)
         own = self._draws(self.base_pool(key), posture)
-        return {c: why for c in clips if c not in own and (why := self._pool_rejection(c, posture, key))}
+        idle = key.startswith("idle.t") and posture == "stand"
+
+        def why(clip):
+            return clip not in own and self._pool_rejection(clip, posture, key) \
+                or idle and not any(self.follows(base, clip) for base in (self.normal, self.relax)) and "excluded_family"
+        return {c: reason for c in clips if (reason := why(c))}
 
     def _pool_rejection(self, clip, posture, key):
         """The reason clip does not fit into the pool `key` in `posture`; None when it does. A grounded posture's detour plays back
         to the loop it left, so there its own chain is checked, not a held loop's exit, and a loop held until asked never does."""
-        if clip not in self.rules:
+        if clip not in self.rules or clip in self.unsent:
             return "unknown_clip"
-        if self.start_posture(clip) != posture and key not in ARRIVALS:
+        if self.start_posture(clip) != posture and key not in ARRIVALS or clip in self.started and key in REACTIONS:
             return "stance_mismatch"
         if self._said(key):  # as she speaks she plays only what she has a way into and stands up from
             if self.families.start_family(clip) == OTHER_FAMILY and (self.talk, clip) not in self.moves \
@@ -514,6 +533,73 @@ class Pack:
                        and self.requested_loop(clip) is None
                        and all(self.goes_on_at(k) is not None for k in self.chain(clip)))
         return None if self.posture(rest) == posture and on_base else "no_return"
+
+    # Ways between poses; enabled: whether a clip may be one of them
+
+    def follows(self, frm, clip, enabled=lambda c: True):
+        """Whether clip begins in the pose frm ends in, or a clip leads there."""
+        return self.path(frm, clip, enabled) is not None or not self.crosses(frm, clip) and bool(
+            self.families.start_family(clip) == self.families.family(frm) or self.library.get(clip, {}).get("unbridged"))
+
+    def path(self, frm, clip, enabled):
+        """[] when frm ends where clip starts; None without a path."""
+        f = self.families
+        at, to = self._place(frm), self.start_place(clip)
+        via = self.moves.get((frm, clip)) or self.moves.get((f.bases.get(at[0]), clip))
+        if via and enabled(via) and enabled(clip):
+            return [via]
+        if to is not None and at == to:
+            return []
+        legs = self._legs(frm, enabled)
+        if clip in legs:
+            return [clip]
+        if to is None:
+            return None
+        direct = next((t for t in legs if self._place(t) == to), None)
+        if direct is not None:
+            return [direct]
+        hub = f.hub, self.posture(self.normal)
+        if hub in (at, to):
+            return None
+        for t1 in legs:
+            if self._place(t1) == hub:
+                t2 = next((t for t in self._legs(t1, enabled) if t == clip or self._place(t) == to), None)
+                if t2 is not None:
+                    return [t1, t2]
+        return None
+
+    def _legs(self, frm, enabled):
+        f = self.families
+        at = self._place(frm)
+        family, stance = at
+        out = [c for key, c in f.bridges.items() if key.split(">", 1)[0] == family]
+        base = f.bases.get(family)
+        for source in dict.fromkeys(x for x in (frm, base) if x is not None):
+            out += [self.moves[source, to] for to in sorted(self.idle_bases) if (source, to) in self.moves]
+            for to, e in self.edges.get(source, {}).items():
+                kinds = e.get("kinds") or [e.get("kind")]
+                if self.start_posture(to) != stance:
+                    if source == frm and AUTHORED.intersection(kinds):
+                        out.append(to)
+                elif self.seamless(source, to):
+                    out.append(to)
+        return [c for c in dict.fromkeys(out) if c != frm and c in self.rules and enabled(c)
+                and (self._place(c) != at or self.start_place(c) != at)]
+
+    def crosses(self, frm, clip):
+        """Whether clip begins in another posture than frm leaves her in, and frm does not lead on to it."""
+        e = self.entries.get(frm)
+        if self.next_clip(frm) == clip or e is not None and (e.exit == clip or clip in (e.idle_variants or [])):
+            return False
+        return self.posture(frm) != self.start_posture(clip)
+
+    def _place(self, clip):
+        posture = self.posture(clip)
+        return self.families.family(clip) or posture, posture
+
+    def start_place(self, clip):
+        family, posture = self.families.start_family(clip), self.start_posture(clip)
+        return None if family == OTHER_FAMILY else (family or posture, posture)
 
 
 @dataclass
@@ -658,9 +744,7 @@ class MotionChooser:
                 adjusted.append({"kind": "pool", "key": key, "reason": "unknown_pool"})
                 continue
             refused = p.pool_refusals(key, [r["clip"] for r in rows])
-            kept = [(r["clip"], r["weight"]) for r in rows if r["clip"] not in refused]
-            if kept or not rows:
-                self.pool_overrides[key] = kept
+            self.pool_overrides[key] = [(r["clip"], r["weight"]) for r in rows if r["clip"] not in refused]
             adjusted += [{"kind": "pool", "key": key, "clip": clip, "reason": reason} for clip, reason in refused.items()]
         adjusted += [{"kind": "blend_in", "key": clip, "reason": "unknown_clip" if clip not in p.rules else "game_clip"}
                      for clip in sorted(blend_in) if clip not in p.rules or clip in p.game_clips]
@@ -1028,12 +1112,11 @@ class MotionChooser:
     def greet_seated(self):
         """The wave or other greeting she gives from her seat, a nod where she has none."""
         p, greets = self.pack, "intent.greet"
-        pool = lambda key: [c for c, _ in self._rows(key)]  # noqa: E731
-        for clips, context in ((pool("user.greet"), greets), ([self._primary("greet")], greets), (pool(greets), greets),
-                               (pool("intent.acknowledge"), "intent.acknowledge")):
-            clips = [c for c in clips if c is not None and self._drawable(c) and not p.loop(self._steps(c)[0][-1])]
-            if clips:
-                clip = self._draw(clips, [1] * len(clips), 1, "gesture")
+        for rows, context in ((self._rows("user.greet"), greets), ([(self._primary("greet"), 1)], greets), (self._rows(greets), greets),
+                              (self._rows("intent.acknowledge"), "intent.acknowledge")):
+            rows = [(c, w) for c, w in rows if c is not None and w > 0 and self._drawable(c) and not p.loop(self._steps(c)[0][-1])]
+            if rows:
+                clip = self._draw(*zip(*rows), 1, "gesture")
                 return Play(self._steps(clip)[0], context, ("gesture", "greet"), clip, context, "overlay",
                             "now" if self.overlay is None else "after_exit", seated=True)
         return None
@@ -1069,7 +1152,7 @@ class MotionChooser:
         else:
             pools = [*([c] if (c := f"talk.{self.feeling}") in p.contexts else ()), *plain] or ["speech.gesture"]
         way = lambda c: p.posture(self._steps(c)[0][-1]) == "stand" and (  # noqa: E731
-            self._start_place(c) is not None or self.path(self.clip, c) is not None)
+            p.start_place(c) is not None or self.path(self.clip, c) is not None)
         last = p.family(self.drawn[-1]) if self.drawn else None
         tries = [(pool, ok) for ok in (lambda c: way(c) and p.family(c) != last, way)[:2 if said else 1] for pool in pools]
         if said and said[0] not in INTENT_FEELINGS:
@@ -1558,13 +1641,11 @@ class MotionChooser:
         stance needs a path from what she plays."""
         if not self._drawable(clip) or self._seated_blocks(clip, posture):
             return False
-        return posture is not None or not self._crosses(self.clip, clip) or self.path(self.clip, clip) is not None
+        return posture is not None or not self.pack.crosses(self.clip, clip) or self.path(self.clip, clip) is not None
 
     def _follows(self, clip):
         """She may draw clip and has a way into it: it begins in the pose she is in, or a clip leads there."""
-        p = self.pack
-        return self.open(clip) and (p.families.start_family(clip) == p.families.family(self.clip) or p.library.get(clip, {}).get("unbridged")
-                                    or self.path(self.clip, clip) is not None)
+        return self.open(clip) and self.pack.follows(self.clip, clip, self._enabled)
 
     def _seated_blocks(self, clip, posture):
         p, posture = self.pack, posture or self.posture
@@ -1587,7 +1668,7 @@ class MotionChooser:
 
     def _in_reach(self, clip):
         normal = self.pack.normal
-        return self._drawable(clip) and (not self._crosses(normal, clip) or self.path(normal, clip) is not None)
+        return self._drawable(clip) and (not self.pack.crosses(normal, clip) or self.path(normal, clip) is not None)
 
     def _detours(self, loop):
         fits = self.pack.posture_only(self.pack.posture(loop))
@@ -1599,64 +1680,8 @@ class MotionChooser:
         """The clips between frm and to: [] when to can follow at once, None without a way."""
         steps = self.path(frm, to)
         if steps is None:
-            return None if self._crosses(frm, to) else []
+            return None if self.pack.crosses(frm, to) else []
         return [c for c in steps if c != to and not self.pack.loop(c)]
 
     def path(self, frm, clip):
-        """[] when frm ends where clip starts; None without a path."""
-        p, f = self.pack, self.pack.families
-        at, to = self._place(frm), self._start_place(clip)
-        via = p.moves.get((frm, clip)) or p.moves.get((f.bases.get(at[0]), clip))
-        if via and self._enabled(via) and self._enabled(clip):
-            return [via]
-        if to is not None and at == to:
-            return []
-        legs = self._legs(frm)
-        if clip in legs:
-            return [clip]
-        if to is None:
-            return None
-        direct = next((t for t in legs if self._place(t) == to), None)
-        if direct is not None:
-            return [direct]
-        hub = f.hub, p.posture(p.normal)
-        if hub in (at, to):
-            return None
-        for t1 in legs:
-            if self._place(t1) == hub:
-                t2 = next((t for t in self._legs(t1) if t == clip or self._place(t) == to), None)
-                if t2 is not None:
-                    return [t1, t2]
-        return None
-
-    def _legs(self, frm):
-        p, f = self.pack, self.pack.families
-        at = self._place(frm)
-        family, stance = at
-        out = [c for key, c in f.bridges.items() if key.split(">", 1)[0] == family]
-        base = f.bases.get(family)
-        for source in dict.fromkeys(x for x in (frm, base) if x is not None):
-            out += [p.moves[source, to] for to in sorted(p.idle_bases) if (source, to) in p.moves]
-            for to, e in p.edges.get(source, {}).items():
-                kinds = e.get("kinds") or [e.get("kind")]
-                if p.start_posture(to) != stance:
-                    if source == frm and AUTHORED.intersection(kinds):
-                        out.append(to)
-                elif p.seamless(source, to):
-                    out.append(to)
-        return [c for c in dict.fromkeys(out) if c != frm and c in p.rules and self._enabled(c)
-                and (self._place(c) != at or self._start_place(c) != at)]
-
-    def _place(self, clip):
-        posture = self.pack.posture(clip)
-        return self.pack.families.family(clip) or posture, posture
-
-    def _start_place(self, clip):
-        family, posture = self.pack.families.start_family(clip), self.pack.start_posture(clip)
-        return None if family == OTHER_FAMILY else (family or posture, posture)
-
-    def _crosses(self, frm, clip):
-        p, e = self.pack, self.pack.entries.get(frm)
-        if p.next_clip(frm) == clip or e is not None and (e.exit == clip or clip in (e.idle_variants or [])):
-            return False
-        return p.posture(frm) != p.start_posture(clip)
+        return self.pack.path(frm, clip, self._enabled)

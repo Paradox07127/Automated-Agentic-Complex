@@ -97,13 +97,11 @@
       },
       "click": {
         "cheek": "Cheek tapped",
-        "chest": "Chest tapped",
         "face": "Face tapped",
         "hand": "Hand tapped",
         "head": "Head tapped",
         "repeat": "Tapped again and again",
-        "single": "Tapped",
-        "waist": "Waist tapped"
+        "single": "Tapped"
       },
       "drag": {
         "land": "Put down",
@@ -480,13 +478,11 @@
       },
       "click": {
         "cheek": "When you click a cheek",
-        "chest": "When you click the chest",
         "face": "When you click the face",
         "hand": "When you click a hand",
         "head": "When you click the top of the head",
         "repeat": "When you click again and again",
-        "single": "When you click once",
-        "waist": "When you click the waist"
+        "single": "When you click once"
       },
       "drag": {
         "land": "When you put the Operator down",

@@ -12,6 +12,7 @@ ACTIVITIES = {"relax": "rest", "sleep": "rest", "yawn": "rest", "think": "sessio
               "welcome_back": "click", "welcome_small": "click", "seat": "seat"}
 # When she draws from a list, as the user sees it: as they turn to her, as she speaks, as they work, else as nothing goes on.
 SCENES = {"click": "you", "speech": "talk", **{group: "work" for group in GROUPS if group.startswith("session.")}}
+UNREAD = frozenset(["click.chest", "click.waist"])  # events of packages that no click comes as
 UNASKED = frozenset(["welcome_back", "welcome_small", "seat"])  # activities of packages that nothing has her do
 # What a package's tags call a thing she holds, wears or sits on.
 PROPS = frozenset(["道具", "武器", "座椅", "持枪", "持剑", "弓", "平板", "耳机", "书写", "阅读", "吃的", "吃东西"])
@@ -108,7 +109,9 @@ def shown(graph, pack, titles, made):
     """graph with the pools she draws from, her base loops, and each clip's part of the editor, name, what her package says of it and
     whether a switch can stop it.
     titles: {action id: the name the user gave it}; made: the clips generated for the user, every other one of hers being her package's."""
-    pools = [{**pool, "group": _group(pool["kind"], pool["key"]), "scene": _scene(pool)} for pool in pack.pools()]
+    # She is picked up and put down with the clips of her package's roles, where it has them, whatever these two lists hold.
+    unread = UNREAD | ({"drag.lift", "drag.land"} if pack.lift is not None else set())
+    pools = [{**pool, "group": _group(pool["kind"], pool["key"]), "scene": _scene(pool)} for pool in pack.pools() if pool["key"] not in unread]
     graph = with_drawn(graph, pools)
     played = [(pool["group"], pool["clips"]) for pool in pools]
     played += [("base", pack.fixed_clips), ("click", [pack.point_clip]), ("rest", [v for e in pack.entries.values() for v in e.idle_variants])]

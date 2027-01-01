@@ -96,13 +96,11 @@
       },
       "click": {
         "cheek": "点击脸颊",
-        "chest": "点击胸口",
         "face": "点击脸部",
         "hand": "点击手部",
         "head": "点击头顶",
         "repeat": "连续点击",
-        "single": "单击",
-        "waist": "点击腰部"
+        "single": "单击"
       },
       "drag": {
         "land": "拖拽放下",
@@ -472,13 +470,11 @@
       },
       "click": {
         "cheek": "你点{{ta}}的脸颊时",
-        "chest": "你点{{ta}}的胸口时",
         "face": "你点{{ta}}的脸时",
         "hand": "你点{{ta}}的手时",
         "head": "你点{{ta}}的头顶时",
         "repeat": "你连着点{{ta}}时",
-        "single": "你点{{ta}}一下时",
-        "waist": "你点{{ta}}的腰时"
+        "single": "你点{{ta}}一下时"
       },
       "drag": {
         "land": "你把{{ta}}放下时",
