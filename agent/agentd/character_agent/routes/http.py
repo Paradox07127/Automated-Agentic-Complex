@@ -1,8 +1,8 @@
 """Harnesses never receive the UI token."""
 from functools import wraps
+import sqlite3
 from urllib.parse import unquote
 
-from character_agent.services.workspace import WorkspaceError
 from character_agent.services import work_list
 from character_agent.services.work_list import WorkError
 from character_agent.services.taken_back import revoke_deliveries
@@ -42,12 +42,12 @@ def _answered(server, action):
         return action(server.character_agent)
     except WorkError as error:
         return error.status, {'error': error.code}
-    except (ValueError, WorkspaceError) as error:
+    except ValueError as error:
         code = getattr(error, "code", str(error))
         code = code if code and all(c.isalnum() or c == "_" for c in code) else "invalid_payload"
         return 409 if code in ("interaction_version_changed", "interaction_cancelled", "interaction_character_changed",
                                "conversation_not_active", "version_conflict") else 400, {"error": code}
-    except OSError:
+    except (OSError, sqlite3.OperationalError):
         return 503, {"error": "runtime_storage_unavailable"}
 
 

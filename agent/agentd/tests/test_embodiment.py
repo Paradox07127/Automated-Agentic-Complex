@@ -50,6 +50,13 @@ class EmbodimentTests(unittest.TestCase):
         self.store.event('job', 'tool_started', {'tool': 'web_search', 'tool_call_id': 't1'})
         self.assertEqual(project(self.store, 'aster', [], self.now)['background'], [{'run_id': 'job', 'tool_name': 'web_search'}])
 
+    def test_runs_that_wait_for_an_answer_hide_none_that_works(self):
+        for run_id in ('works', *(f'waits-{n}' for n in range(32))):
+            self.store.begin(run_id, 'conversation', 'aster', 7, purpose='background_job')
+            self.store.event(run_id, 'running', {'backend': 'codex', 'work_kind': 'background'})
+            if run_id != 'works': self.store.finish(run_id, 'waiting_user')
+        self.assertEqual((project(self.store, 'aster', [], self.now) or {}).get('run_id'), 'works')
+
     def test_a_call_allowed_beside_a_finished_turn_leaves_how_it_ended(self):
         self.store.begin('chat', 'conversation', 'aster', 7, purpose='conversation')
         self.store.event('chat', 'running', {'backend': 'claude'})

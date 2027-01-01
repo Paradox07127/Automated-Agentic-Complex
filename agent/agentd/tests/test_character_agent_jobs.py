@@ -138,6 +138,18 @@ class JobTests(unittest.TestCase):
             c.start(); self.job()
             self.wait(lambda: 'succeeded' in sent)
 
+    def test_a_job_event_that_cannot_be_told_holds_up_only_its_own_job(self):
+        told, held = [], self.job('整理资料')
+        other = self.job('下一项')
+        for job in (held, other): self.store.claim(); self.store.settle(job['job_id'], 'succeeded')
+        def emit(event):
+            told.append((event['job_id'], event['state']))
+            if event['job_id'] == held['job_id']: raise ValueError('deletion_pending')
+        self.assertFalse(JobCoordinator(self.store, None, None, emit=emit).publish())
+        states = [state for job_id, state in told if job_id == other['job_id']]
+        self.assertEqual((len(told) - len(states), states[-1:]), (1, ['succeeded']))  # one that waits comes before what its job did next
+        self.assertEqual({event['job_id'] for event in self.store.pending_events()}, {held['job_id']})
+
     def test_a_failed_job_logs_none_of_the_users_words(self):
         job = self.job()
         def execute(*_):

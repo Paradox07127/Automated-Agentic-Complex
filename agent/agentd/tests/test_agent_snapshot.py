@@ -1,6 +1,8 @@
 from pathlib import Path
+import sqlite3
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -29,3 +31,8 @@ class AgentSnapshotTest(unittest.TestCase):
         # No reminder store runs here.
         self.assertEqual({part for part, body in snapshot.items() if body is None},
                          {"timed"})
+
+    def test_a_part_whose_store_cannot_be_used_leaves_the_others(self):
+        with mock.patch.object(self.server.character_agent, 'open_questions', side_effect=sqlite3.OperationalError('database is locked')):
+            status, snapshot = support.request(self, "GET", "/agent/snapshot")
+        self.assertEqual((status, snapshot["interactions"], snapshot["approvals"]), (200, None, {"approvals": []}))

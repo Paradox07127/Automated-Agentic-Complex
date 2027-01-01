@@ -4,7 +4,6 @@ import time
 
 from sessions.registry import PRIORITY
 
-ACTIVE = ('running', 'waiting_user')
 PHASES = {'tool_started': 'running_tool', 'waiting_user': 'awaiting_input'}
 OUTCOMES = {'answered': ('done', 'acknowledge'), 'succeeded': ('done', 'celebrate'),
             'failed': ('error', 'apologize')}
@@ -47,7 +46,7 @@ def _read_projection(store, character_id, cards, now):
           (SELECT kind FROM character_run_events e WHERE e.run_id=r.run_id AND e.kind!='approval_decided' ORDER BY seq DESC LIMIT 1) AS phase,
           (SELECT metadata FROM character_run_events e WHERE e.run_id=r.run_id AND e.kind!='approval_decided' ORDER BY seq DESC LIMIT 1) AS metadata
         FROM character_runs r WHERE character_id=? AND
-          (state IN ('running','waiting_user') OR ended_at>?)
+          (state='running' OR state!='waiting_user' AND ended_at>?)
           AND EXISTS(SELECT 1 FROM character_run_events e WHERE e.run_id=r.run_id AND e.kind='running')
         ORDER BY started_at DESC LIMIT 32
     """, (character_id, now - 8)).fetchall()]
@@ -72,7 +71,7 @@ def _read_projection(store, character_id, cards, now):
         ORDER BY i.created_at DESC LIMIT 32
     """, (character_id,)).fetchall()
     deadline = min(
-        (row['ended_at'] + 8 for row in rows if row['state'] not in ACTIVE and row['ended_at'] is not None),
+        (row['ended_at'] + 8 for row in rows if row['state'] != 'running'),
         default=float('inf'),
     )
     candidates = []
@@ -87,9 +86,7 @@ def _read_projection(store, character_id, cards, now):
         state = PHASES.get(phase, 'thinking')
         intent = None
         expires = None
-        if row['state'] == 'waiting_user':
-            continue
-        if row['state'] not in ACTIVE:
+        if row['state'] != 'running':
             expires = row['ended_at'] + 8
             if row['state'] == 'failed':
                 state, intent = 'error', 'apologize'

@@ -426,14 +426,16 @@ class JobCoordinator:
 
     def publish(self):
         """False when an event is left to send again."""
+        held = set()
         with self.lock:
             for event in self.store.pending_events():
+                if event['job_id'] in held: continue
                 try: self.emit(event)
                 except Exception as error:  # durable event remains pending for retry
                     LOG.info('job event not told yet: %s', type(error).__name__, extra=slip(error))
-                    return False
-                self.store.acknowledged(event['event_id'])
-        return True
+                    held.add(event['job_id'])
+                else: self.store.acknowledged(event['event_id'])
+        return not held
 
     def ended(self, job_id, run_id, state, value):
         """How a run that execute() left under way came out."""
