@@ -1,6 +1,8 @@
 """Character-owned topics and shared or private user facts at their product boundaries."""
 import json
+import time
 import unittest
+from unittest.mock import patch
 
 import test_character_agent_semantic as semantic
 from daemon.line import Line
@@ -13,6 +15,7 @@ class OwnershipTest(unittest.TestCase):
     tearDown = semantic.SemanticTests.tearDown
     factory = semantic.SemanticTests.factory
     findings = semantic.SemanticTests.findings
+    seen = semantic.SemanticTests.seen
 
     def topics(self, character):
         code, body = fetch(self.server, 'GET', '/conversations?character=' + character)
@@ -82,6 +85,26 @@ class OwnershipTest(unittest.TestCase):
         self.assertEqual([row['text'] for row in server.memory.active()], ['independent fact'])
         with self.assertRaisesRegex(ValueError, 'conversation_not_active'):
             self.c.store.begin('late-run', target['id'], 'aster', 1)
+
+    def test_a_task_of_hers_that_outlives_a_switch_does_not_read_what_the_next_one_saw(self):
+        rest = {'inject': '', 'partial': False, 'sources': [], 'requires': []}
+        own = self.server.worklog.put_day('day', time.strftime('%Y-%m-%d', time.localtime(time.time() - 86400)), {'headline': 'Wrote a letter', 'body': {}, **rest})
+        seen = self.seen('Wrote a letter')
+        self.enterContext(patch.object(self.c.observations, 'consented', return_value=True))
+        hers = self.c.knowledge(character_id='aster')
+        for source, ident in (('days', own), ('observations', seen)):
+            self.assertEqual(hers.call('knowledge_read', {'source': source, 'id': ident})['id'], ident)
+        self.server.set_character('birch')
+        for read in hers.dependencies():
+            with self.subTest(read['source']):
+                self.assertTrue(hers.valid([read]))  # the task goes on with what she read before
+        day = self.server.worklog.put_day('day', time.strftime('%Y-%m-%d'), {'headline': 'Planned a trip', 'body': {}, **rest})
+        asked = {'query': 'trip', 'sources': ['days']}
+        self.assertEqual([row['id'] for row in self.c.knowledge().call('knowledge_search', asked)['items']], [day])
+        self.assertEqual(hers.call('knowledge_search', asked)['items'], [])
+        self.assertEqual(hers.call('knowledge_read', {'source': 'days', 'id': day})['error']['code'], 'source_unavailable')
+        for knowledge, code in ((self.c.knowledge(), 'source_unavailable'), (hers, 'source_not_permitted')):
+            self.assertEqual(knowledge.call('observation_changes', {'observation_id': 'rec-1'})['error']['code'], code)
 
     def test_prompt_and_read_routes_respect_memory_ownership(self):
         for scope, text in [('character', 'tea is our nickname'), ('shared', 'tea is my preference')]:

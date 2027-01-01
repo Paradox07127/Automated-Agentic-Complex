@@ -201,19 +201,19 @@ class WorkLog:
             self.db.commit()
         return ident
 
-    def _days(self, where, args):
+    def _days(self, where, args, character_id=None):
         return [_day_row(row) for row in self._shown("day_summaries", self.db.execute(
             f"SELECT {', '.join(DAY_COLUMNS)} FROM day_summaries WHERE character_id = ? AND state = 'completed' AND {where}",
-            (self.character(), *args)).fetchall())]
+            (character_id or self.character(), *args)).fetchall())]
 
     def day(self, date, period="day"):
         with self.lock:
             return next(iter(self._days("period = ? AND date = ?", (period, date))), None)
 
-    def since(self, date, ident=None):
-        """The days and weeks that begin on date or later, partial ones too, newest first; ident: only that one."""
+    def since(self, date, ident=None, character_id=None):
+        """The days and weeks that begin on date or later, partial ones too, newest first; ident: only that one. character_id: whose, by default the present one's."""
         with self.lock:
-            return self._days("date >= ? AND id = COALESCE(?, id) ORDER BY date DESC, period", (date, ident))
+            return self._days("date >= ? AND id = COALESCE(?, id) ORDER BY date DESC, period", (date, ident), character_id)
 
     def reports(self):
         """The finished days and weeks, newest first."""

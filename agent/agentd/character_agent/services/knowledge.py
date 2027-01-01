@@ -97,7 +97,8 @@ class KnowledgeService(ToolSource):
     """Without permitted, only the user's own facts, conversation history and what is set for later are exposed."""
 
     def __init__(self, memory=None, history=None, episodes=None, timed=None,
-                 egress=None, permitted=None, character_id=None, behavior_context=None, clock=time.time, tasks=None, observations=None, worklog=None):
+                 egress=None, permitted=None, character_id=None, behavior_context=None, clock=time.time, tasks=None, observations=None, worklog=None,
+                 present=lambda: True):
         self.memory, self.history = memory, history
         self.episodes, self.timed = episodes, timed
         self.egress = egress if egress is not None else EgressPolicy()
@@ -106,6 +107,7 @@ class KnowledgeService(ToolSource):
         self.tasks = tasks
         self.observations = observations
         self.worklog = worklog
+        self.present = present  # whether character_id is on the desktop: the stores of the user's activity read for whoever is
         self.lore = None
         self._dependencies, self._overflow, self.saw = {}, False, False
         self._pictured = []
@@ -127,6 +129,10 @@ class KnowledgeService(ToolSource):
         if self.permitted is not None:
             return self.permitted(source, row) is True
         return source not in DERIVED
+
+    def _hers(self, source):
+        """Whether more of source may be read now; what was read before a switch of character stays valid."""
+        return source not in DERIVED or source == "episodes" or self.present()
 
     def sanitize(self, value, depth=0, *, keep_work_id=False, complete=False):
         if isinstance(value,dict) and value.get('source')=='observations': complete=True
@@ -207,7 +213,7 @@ class KnowledgeService(ToolSource):
                 if self._allowed("history", row) and (item := self._history(row)) is not None}
 
     def _raw_rows(self, source, query=""):
-        if not self._allowed(source):
+        if not self._allowed(source) or not self._hers(source):
             return
         if source == "memory" and self.memory is not None:
             yield from filter(None, map(self._visible_fact, self.memory.visible(self.character_id)))
@@ -260,7 +266,7 @@ class KnowledgeService(ToolSource):
 
     def _days(self, ident=None):
         first = datetime.date.fromtimestamp(self.clock()) - datetime.timedelta(days=DAYS_BACK - 1)
-        return [self._day(row) for row in self.worklog.since(first.isoformat(), ident) if self._allowed('days', row)]
+        return [self._day(row) for row in self.worklog.since(first.isoformat(), ident, self.character_id) if self._allowed('days', row)]
 
     def _day(self, row):
         body = row["body"]
@@ -407,7 +413,7 @@ class KnowledgeService(ToolSource):
         if name not in DEFINITIONS:
             return tool_error("unknown_tool")
         if name.startswith('observation_'):
-            if self.observations is None or not self._allowed('observations'): return tool_error('source_not_permitted')
+            if self.observations is None or not self._allowed('observations') or not self._hers('observations'): return tool_error('source_not_permitted')
             source_id=args.get('observation_id')
             if source_id and not self._use_observation(source_id): return tool_error('source_unavailable')
             if name=='observation_image':
@@ -423,7 +429,7 @@ class KnowledgeService(ToolSource):
             source, ident = args["source"], args["id"]
             if not self._allowed(source):
                 return tool_error("source_not_permitted")
-            row = self._raw_read(source, ident)
+            row = self._raw_read(source, ident) if self._hers(source) else None
             if row is None:
                 return tool_error("source_unavailable")
             offset = args.get("offset", 0)
@@ -498,8 +504,11 @@ class KnowledgeService(ToolSource):
         if meaning.encoder() is None:
             rows = [row for _, row in self._scored(words, ["episodes"])
                     if any(_content(term) for term in set(terms(words)) & set(terms(row["text"])))] if asked else []
+        elif asked:
+            rows = [row for score, row in self._scored(words, ["episodes"])[:1] if score >= ASKED_SCORE]
         else:
-            rows = [row for score, row in self._scored(words, ["episodes"])[:1]
-                    if (score >= ASKED_SCORE if asked else meaning.closeness(words, [row["text"]])[0] >= RECALLED_CLOSE)]
+            rows = [row for _, row in self._scored(words, ["episodes"])]
+            close = meaning.closeness(words, [row["text"] for row in rows])
+            rows = [rows[close.index(max(close))]] if close and max(close) >= RECALLED_CLOSE else []
         items = self._page(rows[:1], {"limit": 1, "max_chars": max_chars}, "").get("items", [])
         return {**items[0], "date": items[0]["date"][:10]} if items else None

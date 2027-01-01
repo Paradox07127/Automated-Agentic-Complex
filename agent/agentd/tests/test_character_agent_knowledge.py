@@ -305,9 +305,10 @@ class KnowledgeTests(unittest.TestCase):
 
     def test_a_message_brings_back_the_episode_close_in_meaning_and_not_one_that_only_shares_a_word(self):
         self.use_words(("乐器", "吉他"), ("场地", "茶室"), ("合同",))
-        for title in ("练吉他", "比较茶室", "整理报告", "合同忘在茶室，茶室的场地"):
+        for title in ("练吉他", "比较茶室", "整理报告", "合同忘在茶室，茶室的场地", "乐器放在茶室，茶室的场地"):
             add_episode(self.episodes, self.now - 600, self.now, title, "")
-        for asked, title in (("上次那个乐器后来怎么样了", "练吉他"), ("那个乐器后来怎么样了", "练吉他"), ("还记得我养的猫吗", None),
+        for asked, title in (("上次那个乐器后来怎么样了", "练吉他"), ("那个乐器后来怎么样了", "练吉他"), ("乐器", "练吉他"),
+                             ("还记得我养的猫吗", None),
                              ("看这个报告", None), ("写一份合同", None), ("还记得那份合同吗", "合同忘在茶室，茶室的场地")):
             with self.subTest(asked):
                 found = self.service.recalled_episode(asked, max_chars=1000)

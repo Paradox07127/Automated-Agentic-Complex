@@ -738,12 +738,13 @@ class CharacterAgentController:
 
     def knowledge(self, temporary=False, character_id=None, words_only=False):
         s = self.server
+        cid = character_id or s.character
         permitted = (lambda source, row=None: source == "memory" and
                      (row is None or row["source"] in TRUSTED)) if temporary else self._permitted
         history = s.history if not words_only and plugins.on('light_ai') else None
         return KnowledgeService(s.memory, history, s.episodes if plugins.on('light_ai') or plugins.on('daily_brief') else None, s.timed,
-            egress=s.egress, permitted=permitted, character_id=character_id or s.character, behavior_context=self._behavior,
-            tasks=self.observations.tasks if not temporary and self.observations and character_id in (None, s.character) else None,
+            egress=s.egress, permitted=permitted, character_id=cid, present=lambda: cid == s.character, behavior_context=self._behavior,
+            tasks=self.observations.tasks if not temporary and self.observations else None,
             observations=self.observations if not temporary else None,
             worklog=s.worklog if plugins.on('daily_brief') and not temporary else None)
 
