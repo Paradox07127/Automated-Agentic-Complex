@@ -136,14 +136,34 @@ class WatchTest(unittest.TestCase):
                 self.assertNotIn(line, str(server.feed.since(0)), "nor in what a page that opens later is sent")
                 self.assertNotIn(line, (server.state_dir / "inbox.json").read_text(encoding="utf-8"))
 
+    def test_her_words_over_one_film_are_not_kept_for_the_end_of_the_next(self):
+        server, line = self.server, "晚安"
+        self.start()
+        self.assertTrue(server.watch.viewer._say(line, None, lambda: True))
+        server.watch.stop("user")
+        server.inbox.add_unread({"kind": "line", "id": "chat", "text": line})
+        self.start()
+        server.watch.stop("user")
+        self.assertIn(line, str(server.feed.since(0)), "what she said in a chat is no remark of the film")
+
     def test_what_she_said_over_a_film_is_gone_at_the_start_after_a_kill(self):
-        self.server.proactive_log.shown("w1", "thought", "watch", None, "原来是他！", None, None, time.time())
-        again = AgentdServer(("127.0.0.1", 0), support.HOOK, support.UI)
-        self.addCleanup(again.server_close)
-        again.inbox.add_unread({"kind": "thought", "id": "w1", "text": "原来是他！"})  # as the file of this launch gives it back
-        support.give_stores(self, again, self.server.state_dir)
-        self.assertEqual(again.proactive_log.recent(5), [])
-        self.assertIsNone(again.inbox.view()["unread"])
+        line, path = {"kind": "thought", "id": "w1", "text": "原来是他！"}, self.server.state_dir / "inbox.json"
+        self.server.inbox.keep(path, "launch")
+        for killed in ("before the end", "before the inbox was saved"):
+            with self.subTest(killed):
+                self.server.proactive_log.shown("w1", "thought", "watch", None, line["text"], None, None, time.time())
+                self.server.inbox.add_unread(line)
+                if killed == "before the inbox was saved":
+                    self.server.proactive_log.forget_trigger("watch")
+                again = AgentdServer(("127.0.0.1", 0), support.HOOK, support.UI)
+                self.addCleanup(again.server_close)
+                again.inbox.keep(path, "launch")
+                self.assertEqual(again.inbox.view()["unread"]["text"], line["text"])
+                support.give_stores(self, again, self.server.state_dir)
+                self.assertEqual(again.proactive_log.recent(5), [])
+                self.assertIsNone(again.inbox.view()["unread"])
+                self.assertNotIn(line["text"], path.read_text(encoding="utf-8"))
+                self.assertIsNone(again.inbox.add_unread(line)["unread"], "its bubble was still up")
 
     def test_no_model_looks_at_the_window_while_they_play_cards(self):
         alone, table = self.server.watch.viewer._alone, self.server.spatial.table

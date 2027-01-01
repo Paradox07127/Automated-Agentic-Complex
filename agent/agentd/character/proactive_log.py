@@ -63,10 +63,10 @@ class ProactiveLog:
                             " WHERE channel = ? AND text != '' AND shown_at >= ?", (channel, since))
 
     def forget_trigger(self, trigger):
-        """The ids of the lines whose words went."""
+        """The ids of its lines, also of those without words: a kill may have come before the inbox let them go."""
         with self._lock, self.db:
-            return [id for id, in self.db.execute("UPDATE proactive_log SET text = '' WHERE trigger = ? AND text != '' RETURNING id",
-                                                  (trigger,)).fetchall()]
+            self.db.execute("UPDATE proactive_log SET text = '' WHERE trigger = ? AND text != ''", (trigger,))
+            return [id for id, in self.db.execute("SELECT id FROM proactive_log WHERE trigger = ?", (trigger,)).fetchall()]
 
     def withhold(self):
         """No model hears again of what she has said so far, which may tell of what is gone; the words stay for the user."""

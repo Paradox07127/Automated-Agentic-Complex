@@ -11,7 +11,7 @@ from infra.localtime import wall
 
 
 def viewer(server, changed):
-    said = {}  # her remarks: {line id: text}
+    said = {}  # her remarks that end() has not taken back: {line id: text}
 
     def persona():
         card, _ = bound(server.characters.load_card(server.character), effective(server, server.character))
@@ -33,10 +33,13 @@ def viewer(server, changed):
 
     def end():
         server.proactive_log.forget_trigger(PURPOSE)
-        server.inbox.drop_unread(*said)
-        texts = set(said.values())
-        server.feed.redact(lambda item: None if item["data"].get("line_id") in said or item["event"] == "inbox"
+        gone = dict(said)
+        server.inbox.drop_unread(*gone)
+        texts = set(gone.values())
+        server.feed.redact(lambda item: None if item["data"].get("line_id") in gone or item["event"] == "inbox"
                            and (item["data"]["unread"] or {}).get("text") in texts else item)
+        for ident in gone:
+            said.pop(ident, None)
 
     return Viewer(talk=lambda: WatchTalk(server.character_agent.engine, server.usage), persona=persona, user=server.user_title,
                   language=lambda: SUPPORTED.get(server.word_language()), masked=lambda text: server.egress.kept(text),
