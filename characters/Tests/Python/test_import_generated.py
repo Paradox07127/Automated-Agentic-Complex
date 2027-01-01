@@ -111,7 +111,7 @@ class GeneratedImportTests(unittest.TestCase):
             if p>=0:xyz[:,j]=xyz[:,p]+np.einsum('fij,j->fi',rot[:,p],neutral[j]-neutral[p])
         xyz[:,:,2]-=np.linspace(0,.5,frames)[:,None]
         take=MotionTake('bvh','back.bvh',30,neutral,xyz,rot,contacts=np.ones((frames,2),bool))
-        Q,T,_=HumanoidToRig(self.rig,take).bake();worlds=self.rig.fk(Q,T)[...,:3,3]
+        Q,T=HumanoidToRig(self.rig,take).bake();worlds=self.rig.fk(Q,T)[...,:3,3]
         for side in 'LR':
             hip,knee,ankle=(worlds[:,self.rig.ids[f'Bip001_{side}_{n}']]for n in ('Thigh','Calf','Foot'))
             np.testing.assert_allclose(ankle,ankle[:1].repeat(frames,0),atol=1e-3)

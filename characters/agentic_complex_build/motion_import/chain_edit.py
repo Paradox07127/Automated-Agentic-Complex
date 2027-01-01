@@ -11,13 +11,11 @@ keeps the stance; a pooled standing chain passes check_families; an action row's
 import copy
 from dataclasses import replace
 
-from character import pack_rows
 from character_library import CHAIN_LINKS, MOTION_MAP, PackageError, need, read_json
 from motion.chooser import Entry, Pack
 from motion.edits import laid
 from ..motion_families import check_families, pooled, walk_exits
 from ..motion_graph import FILE as GRAPH, chain_starts, pack_graph
-from ..pose_family import SCHEMA as POSE_FAMILIES
 
 
 class Refused(PackageError):
@@ -41,7 +39,8 @@ def held(clip, entries):
 
 
 def shown_chain(clip, entries, returns):
-    """The clips motion_graph's chain_with_exits shows from clip: next or auto-return, going on from a held loop's exit."""
+    """The clips the graph shows from clip: next or auto-return, going on from a held loop's exit. A held loop with both a next and an
+    exit of its own goes on along the next; the exit the graph shows after those cannot be edited."""
     return policy_chain(clip, lambda c: returns.get(c) or (entries.get(c) or {}).get('next') or held(c, entries) and entries[c].get('exit'))
 
 
@@ -83,17 +82,12 @@ class Chains:
         root = package.root
         self.shipped = read_json(root/MOTION_MAP)
         self.clips = clips_of(package); self.mapping = laid(self.shipped, links, self.clips.keys())
-        pack = read_json(root/package.native_entry['presentation']['file'])
         self.metadata = read_json(root/'interaction/motion-metadata.json')['clips']
         actions = [row for name in ('animation/actions.json', 'interaction/actions.json') for row in read_json(root/name)['actions']]
-        self.families = next((d for d in (read_json(pack_rows.resolve(root, x)) for x in pack_rows.names(pack, 'animation')) if d.get('schema') == POSE_FAMILIES), None)
-        rules = {r['name']: r for r in read_json(pack_rows.resolve(root, pack_rows.single(pack, 'animation', 'palette_contract')))['clips']}
-        if (root/'animation/supplemental-clips.json').is_file():
-            rules.update({r['name']: r for r in read_json(root/'animation/supplemental-clips.json')['clips']})
-        self.returns = {n: r['auto_return_clip'] for n, r in rules.items() if r.get('auto_return_clip')}
+        self.families = read_json(root/'animation/pose-families.json')
+        self.pack = Pack(root, links, dict(edges=[], clips=[])); self.returns = self.pack.returns
         old = graph(package, links) if links else read_json(root/'animation'/GRAPH)
         self.keys, self.game_clips = old['chains'], {c['name'] for c in old['clips'] if c['origin'] == 'game'}
-        self.pack = Pack(root, links, dict(edges=[], clips=[]))
         self.drawn, self.rows = pooled(self.mapping), {c for row in actions for c in row.get('clips') or []}
         self.walks = {c: walk_exits(c, self.mapping['clips'], self.returns) for c in {*self.clips, *self.mapping['clips']}}
 
@@ -122,7 +116,7 @@ class Chains:
         # A walk that meets no edited clip is as it was.
         new = {c: walk_exits(c, entries, returns) if c not in old or not edited.isdisjoint(old[c][0]) else old[c] for c in {*old, *entries}}
         reached = {x for c in new for x in [returns.get(c), (entries.get(c) or {}).get('next'), (entries.get(c) or {}).get('exit')] if x and x != c}
-        hub = families and families['bases'][families['hub']]  # agentd leads on from it to nothing and gives it no hold
+        hub = families['bases'][families['hub']]  # agentd leads on from it to nothing and gives it no hold
         links = {pair for path, _ in old.values() for pair in zip(path, path[1:])}
         changed = sorted(c for c in new if new[c] != old.get(c))
         # Every clip of a cycle is reached from another, so the cycle check cannot wait for the chains' starts.
@@ -134,7 +128,7 @@ class Chains:
                 if (a, b) not in links and stance(a, 'stance_end') != stance(b, 'stance_start'): add('stance_breaks:%s>%s' % (a, b))
             if stance(path[-1], 'stance_end') != stance(start, 'stance_start'):
                 add('no_return:' + start)
-            elif families and start in self.drawn and start in metadata:
+            elif start in self.drawn and start in metadata:
                 try: check_families(families, {**self.mapping, 'clips': entries}, metadata, {start}, returns)
                 except ValueError as error: add(str(error))
         # A clip with a next leaves by its exit only when interrupted, which the walks above do not take.

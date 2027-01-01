@@ -8,7 +8,7 @@ from ..import_vmd import face_clip, install_clips, package_rig, taken_names
 from ..mmd import morph, rotation
 from ..mmd.native_rig import NativeRig, package_humanoid
 from ..mmd.retarget import SIDES
-from ..mmd.rig_math import Retarget, bone, spread_twists, swings, twists
+from ..mmd.rig_math import DIGITS, Retarget, bone, spread_twists, swings, twists
 from ..package_copy import slug, unique
 from .take import CANONICAL, CANONICAL_PARENTS, FPS, audio_track, report_document, resample
 
@@ -17,7 +17,6 @@ KIND = 'humanoid-retargeted-linear-samples'
 CONTACT_HEIGHT_M = 0.03  # above the foot's lowest ankle height over the take
 CONTACT_SPEED_M_S = 0.15  # horizontal ankle speed
 TRIGGER_NAMES = {'bvh': 'BVH', 'gltf': 'glTF', 'vrma': 'VRMA', 'fbx': 'FBX'}
-DIGITS = ('Thumb', 'Index', 'Middle', 'Ring', 'Little')  # the rig's Finger0..4
 
 
 def derive_contacts(ankles, fps):
@@ -34,13 +33,12 @@ class HumanoidToRig:
     def __init__(self, rig, take):
         self.rig = r = rig; self.take = take; self.ret = Retarget(rig, take.skeleton()); ids = r.humanoid
         self.twist = twists(r)
-        self.twist_nodes = sum(len(nodes) for _, _, nodes, _ in self.twist)
         self.leg = {side: tuple(ids[bone(side, x)] for x in ['UpperLeg', 'LowerLeg', 'Foot', 'Toes']) for side in 'LR'}
         self.hips = CANONICAL.index('Hips'); self.parents = CANONICAL_PARENTS
         # Per finger: (hand node, [(node, source finger or None, calibration)] from the hand out).
         self.fingers = []; fingers = take.fingers or {}; C = self.ret.C
         for side, _, word in SIDES:
-            for n, digit in enumerate(DIGITS):
+            for n, (digit, _) in enumerate(DIGITS):
                 nodes = r.finger(side, n); names = [word+digit+str(k+1) for k in range(3)]
                 if not any(name in fingers for name in names) or None in nodes[:3]: continue
                 chain = []; turn = np.eye(3)
@@ -52,7 +50,6 @@ class HumanoidToRig:
                         turn = swings(r.rest[nodes[k+1], :3, 3]-r.rest[nodes[k], :3, 3], C@(fingers[child][0]-fingers[name][0]))
                     chain.append((nodes[k], name, turn@r.restR[nodes[k]]))
                 self.fingers.append((ids[bone(side, 'Hand')], chain))
-        self.finger_nodes = sum(name is not None for _, chain in self.fingers for _, name, _ in chain)
 
     def bake_fingers(self, Q, worlds):
         """Q's finger nodes from the source fingers' global rotations, under the hands' world rotations in worlds."""
@@ -65,22 +62,18 @@ class HumanoidToRig:
                 Q[:, j] = rotation.from_matrix(np.swapaxes(parent, -1, -2)@world); parent = world
 
     def bake(self, foot_lock=True):
-        """Returns Q (F,N,4), T (F,N,3) in the rig's RH frame and the bake's report fields."""
+        """Returns Q (F,N,4), T (F,N,3) in the rig's RH frame."""
         r, ret, take = self.rig, self.ret, self.take
         xyz = np.asarray(take.xyz, float)
-        rot, despiked = despike(np.asarray(take.R, float), self.parents)
-        F = len(xyz); Q, T, worlds = ret.frames(xyz, rot, xyz[0, self.hips])
+        rot, _ = despike(np.asarray(take.R, float), self.parents)
+        Q, T, worlds = ret.frames(xyz, rot, xyz[0, self.hips])
         self.bake_fingers(Q, worlds)
-        free = {side: worlds[:, self.leg[side][2], :3, 3] for side in 'LR'}
-        contacts = take.contacts
-        if contacts is None: contacts = derive_contacts(free, FPS)
-        intervals = {side: contact_intervals(contacts[:, k]) for k, side in enumerate('LR')}
-        overshoot = lock_ankles(r, Q, T, worlds, self.leg, intervals) if foot_lock else 0.0
+        if foot_lock:
+            contacts = take.contacts
+            if contacts is None: contacts = derive_contacts({side: worlds[:, self.leg[side][2], :3, 3] for side in 'LR'}, FPS)
+            lock_ankles(r, Q, T, worlds, self.leg, {side: contact_intervals(contacts[:, k]) for k, side in enumerate('LR')})
         spread_twists(r, self.twist, Q)
-        return Q, T, dict(frames=F, contact_intervals={side: len(intervals[side]) for side in 'LR'},
-            solve_limb_overshoot_max_m=float(overshoot), twist_nodes=self.twist_nodes, finger_nodes=self.finger_nodes,
-            despiked_frames=despiked,
-            finite=bool(np.isfinite(Q).all() and np.isfinite(T).all()))
+        return Q, T
 
 
 def resample_fingers(take, fps=FPS):
@@ -107,7 +100,7 @@ def import_take(package, take, stage, *, title, bgm=None, bgm_start=None, foot_l
                       lambda s: f'imported_{take.format}_{s}'.casefold() in taken or f'{take.format}_{s}'.casefold() in taken)
     name = 'imported_'+take.format+'_'+identity; action = take.format+'_'+identity
     rig_doc, rig_package = package_rig(package); rig = NativeRig(rig_doc, package_humanoid(package))
-    Q, T, info = HumanoidToRig(rig, take).bake(foot_lock); fingers = info['finger_nodes'] > 0
+    converter = HumanoidToRig(rig, take); Q, T = converter.bake(foot_lock)
     q, t = rig.unity_pose(Q, T)
     # A track that stays at 0 shows nothing, and the neutral face of VRM and VRoid is her own.
     expressions = {key: e for e in take.expressions if np.any(e.weights) and (key := morph.expression_key(e.name)) not in ('neutral', 'fclallneutral')}
@@ -115,12 +108,11 @@ def import_take(package, take, stage, *, title, bgm=None, bgm_start=None, foot_l
     shown = [expressions[key].name for key in face['mapped']] if face else []
     lost = [e.name for e in expressions.values() if e.name not in shown]
     progress('retarget', 1)
-    provenance =dict(kind=KIND, format=take.format, source=take.source_name, take=take.take, foot_lock=foot_lock,
+    provenance = dict(kind=KIND, format=take.format, source=take.source_name, take=take.take, foot_lock=foot_lock,
                       unmapped=list(take.unmapped), rig_package=rig_package,
                       coordinate_boundary=take.format+' RH -> calibrated RH -> Unity mirrorX')
     clip = dict(name=name, action=action, title=title, trigger='导入 '+TRIGGER_NAMES[take.format]+' · 手动播放', q=q, t=t,
                 provenance=provenance, face=face,
-                # Named after the action: a VMD of the same name has music <identity>.wav.
                 bgm=dict(source=bgm, start=0 if bgm_start is None else bgm_start, file=action+'.wav') if bgm else None)
     source = {'name': take.source_name, 'take': take.take, 'takes': take.takes,
               'frame_rate': source_rate, 'frames': take.source_frames, 'zip': None,
@@ -132,10 +124,10 @@ def import_take(package, take, stage, *, title, bgm=None, bgm_start=None, foot_l
                     'has_bgm': music_info is not None},
             source=source,
             tracks={'body': {'retarget': 'humanoid-bone-direction', 'unmapped': list(take.unmapped),
-                             'fingers': 'retargeted' if fingers else 'rest', 'foot_lock': foot_lock},
+                             'fingers': 'retargeted' if converter.fingers else 'rest', 'foot_lock': foot_lock},
                     'face': dict(facial_animation=action, file='animation/face/'+name+'.json', mapping=face['mapping'], mapped=shown,
                                  unmapped=lost, applied=True) if face else None, 'camera': None, 'audio': audio_track(music_info, action)},
-            warnings=take.warnings + ['expressions_not_applied'] * bool(lost) + ([] if fingers else ['fingers_rest']))
+            warnings=take.warnings + ['expressions_not_applied'] * bool(lost) + ([] if converter.fingers else ['fingers_rest']))
     progress('write', 0)
     document = install_clips(package, stage, [clip], take.format+'-'+identity, report)
     progress('write', 1)
