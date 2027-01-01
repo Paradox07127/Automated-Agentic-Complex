@@ -890,6 +890,49 @@ class WorkToolTests(unittest.TestCase):
         until(self, lambda: len(session.backend.sent) == 2, HANG)
         self.assertEqual(session.backend.sent[1], '登录用 密码：[已遮蔽:密钥]\n接着做')
 
+    def test_a_stop_ends_the_coding_turn_it_was_for_and_leaves_the_one_that_goes_on(self):
+        ident = self.start(engine='codex', folder=str(self.project))['work_id']
+        self.allow(mode='read_only')
+        session = self.worker(ident)
+        jobs, first, stop = self.controller.jobs, session.run, self.controller.jobs.cancel_runner
+
+        def resumed_at_once(stopped):
+            self.controller.job_runner.resume_job(ident)
+            until(self, lambda: session.following, HANG)
+            stop(stopped)
+        with patch.object(jobs, 'cancel_runner', resumed_at_once):
+            self.assertTrue(jobs.cancel(ident))
+        second = session.following[1]
+        self.assertEqual((session.backend.interrupted, first.cancelled.is_set(), second.cancelled.is_set()), (1, True, False))
+        self.assertTrue(jobs.cancel(ident))
+        self.assertEqual((session.backend.interrupted, second.cancelled.is_set()), (1, True))
+
+    def test_a_stop_reaches_an_engine_that_still_starts_or_just_got_the_words(self):
+        self.controller.workspace.allow_folder(str(self.project), 'workspace_write')
+        jobs, opened, send = self.controller.jobs, FakeProcess.__init__, FakeProcess.send
+        for when in ('starting', 'sent'):
+            with self.subTest(when=when):
+                told, at_once = [], []
+
+                def stop_now(backend, session):
+                    session.run.backend = backend
+                    jobs.cancel(next(job['job_id'] for job in jobs.store.list(limit=None) if job['state'] == 'running'))
+                    at_once.extend(told)
+
+                def starts(backend, manager, session):
+                    opened(backend, manager, session)
+                    if when == 'starting': stop_now(backend, session)
+
+                def sends(backend, text):
+                    send(backend, text)
+                    if when == 'sent': stop_now(backend, backend.session)
+                with patch.object(FakeProcess, '__init__', starts), patch.object(FakeProcess, 'send', sends), \
+                        patch.object(FakeProcess, 'stop', lambda _, timeout=0: told.append('starting')), \
+                        patch.object(FakeProcess, 'interrupt', lambda _: told.append('sent')):
+                    ident = self.start(engine='codex', folder=str(self.project))['work_id']
+                    until(self, lambda: jobs.store.get(ident)['state'] == 'cancelled')
+                    self.assertEqual(at_once, [when])
+
     def test_a_proactive_line_needs_no_web_credentials(self):
         self.controller.follow_choices({'web_access': 'search_and_fetch'})
         with patch.object(self.controller.web_search, 'backend') as backend:

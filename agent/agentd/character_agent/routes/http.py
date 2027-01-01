@@ -155,9 +155,7 @@ def dismiss(h, controller, ident, body):
         if job and job['state'] == 'waiting_user':
             jobs.cancel(job_id, run_id=card['run_id'], generation=job['generation'])
     else:
-        run = controller.store.get(card['run_id'])
-        if run and run['state'] == 'waiting_user':
-            controller.cancel_run(run['run_id'], run['generation'])
+        controller.cancel_run(card['run_id'])
     return 200, {'dismissed': True}
 
 

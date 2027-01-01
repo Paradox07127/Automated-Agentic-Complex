@@ -286,18 +286,15 @@ class CharacterAgentController:
             raise
         jobs.start(); return job
 
-    def _cancel_job(self, ident):
-        with self._lock:
-            runtimes = [runtime for job_id, runtime in self._background_runtimes.values() if job_id == ident]
-        job = self.jobs.store.get(ident, private=True)
+    def _cancel_job(self, job):
+        """job: its record as it was stopped."""
         if (job['payload'] or {}).get('engine'):
-            sessions = self.server.sessions
+            sessions, ident = self.server.sessions, job['job_id']
             session = sessions and not sessions.closed and sessions.of_job(ident)
-            if session: sessions.interrupt(session.session_id)
+            if session: sessions.interrupt(session.session_id, job=job['run_id'])
             self.server.broker.cancel_session('agentd', ident)
             return
-        interrupted = job['state'] == 'interrupted'
-        reason = job['result']['reason'] if interrupted else 'user_cancelled_task'
+        reason = job['result']['reason']
         # Under the store's lock: its runtime can be ending the same suspended run at once (PersonalAgentRuntime.run).
         with self.store.lock:
             run = self.store.get(job['run_id'])
@@ -305,7 +302,8 @@ class CharacterAgentController:
                 self.store.finish(run['run_id'], job['state'], task_id=run['task_id'], dependencies=run['dependencies'],
                     result={'error': reason})
         if run: self._drop_cards({run['run_id']})
-        for runtime in runtimes: runtime.cancel(reason, interrupted=interrupted)
+        _, runtime = self._background_runtimes.get(job['run_id'], (None, None))
+        if runtime: runtime.cancel(reason, interrupted=job['state'] == 'interrupted')
 
     def _web_turn(self, web_access, native, run_id, conversation, current, egress, engine=None, read_url=None, said=""):
         """engine: the one whose own shell the run has, None without one."""
@@ -984,41 +982,20 @@ class CharacterAgentController:
 
     def _cancel_waiting_run(self, run, error='client_cancel'):
         with self.store.lock:
-            if self.store.get(run['run_id'])['state'] != 'waiting_user': return False
+            if (self.store.get(run['run_id']) or {}).get('state') != 'waiting_user': return False
             self.store.finish(run['run_id'], 'cancelled', task_id=run['task_id'], dependencies=run['dependencies'],
                 result={'error': error})
         if run['task_id'] and not self._job_of(run['run_id']): work_list.changed(self.server, run['task_id'])
         self._drop_cards({run['run_id']})
         return True
 
-    def cancel_run(self, run_id, generation):
+    def cancel_run(self, run_id):
+        """The user stops a run that waits for their answer. Whether it still waited."""
         with self.server._turn_lock:
-            return self._cancel_run(run_id, generation)
-
-    def _cancel_run(self, run_id, generation):
-        job = self.jobs.store.by_run(run_id) if self.jobs else None
-        runtime = self._background_runtimes.get(run_id, (None, None))[1] if job else self._side_runtime(run_id) or self.runtime
-        cancelled = None
-        with runtime._lock if runtime else self._lock:
-            run = self.store.get(run_id)
-            current = job or run
-            if current is None and runtime and runtime.active and runtime.active.run_id == run_id:
-                current = vars(runtime.active)
-            if current is None: return 404, {'error': 'unknown_run'}
-            if current['generation'] != generation:
-                return 409, {'error': 'run_changed', 'run_id': current['run_id'], 'generation': current['generation']}
-            if run and run['state'] not in ('running', 'waiting_user') or job and job['state'] not in ('queued', 'running', 'waiting_user'):
-                return 409, {'error': 'run_finished'}
-            if not job or run is not None:
-                if runtime: self._user_stop(runtime, run_id=run_id, generation=generation)
-                cancelled = runtime.cancel('client_cancel', run_id=run_id, generation=generation) if runtime else None
-                if run and run['state'] == 'waiting_user' and self._stop_waiting_run(run): cancelled = run_id
-                if cancelled is None: return 409, {'error': 'run_finished'}
-        if job and not self.jobs.cancel(job['job_id'], run_id=run_id, generation=generation) and cancelled is None:
-            return 409, {'error': 'run_finished'}
-        if cancelled and not job: self.tools.desktop.release(cancelled, 'turn_cancelled')
-        self.server.cancel_run_speech(run_id)
-        return 202, {'run_id': run_id, 'cancellation_requested': True}
+            job_id, run = self._job_of(run_id), self.store.get(run_id)
+            stopped = self.jobs.cancel(job_id, run_id=run_id) if job_id else run is not None and self._stop_waiting_run(run)
+            if stopped: self.server.cancel_run_speech(run_id)
+            return stopped
 
     def cancel(self, reason="cancelled", *, line_id=None, fact_ids=None, context_kind=None, scope_id=None, since=None):
         with self.server._turn_lock:
@@ -1177,8 +1154,7 @@ class CharacterAgentController:
             if run_id: return True
             with self.store.lock:
                 waiting = self.store.db.execute("SELECT run_id FROM character_runs WHERE task_id=? AND state='waiting_user'", (task_id,)).fetchall()
-            runs = [self.store.get(row['run_id']) for row in waiting]
-            return 202 in [self._cancel_run(run['run_id'], run['generation'])[0] for run in runs if run] or bool(children)
+            return any([self.cancel_run(row['run_id']) for row in waiting]) or bool(children)
 
     def drop_default_scope(self, scope_id):
         with self._lock:

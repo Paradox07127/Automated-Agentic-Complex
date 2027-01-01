@@ -7,7 +7,7 @@ import uuid
 
 from brain import language
 from brain.persona import called, localized, render_brief_persona
-from character.binding import bound, effective, motion_service_available
+from character.binding import bound, effective
 from character_agent import turn_context
 from character_agent.engine import DEFAULT_MODEL, finished_attrs
 from character_agent.harness.registry import native_web
@@ -40,7 +40,7 @@ class JobRunner:
         self._lock = controller._lock
 
     def recover(self):
-        server, memory = self.server, self.server.memory
+        memory = self.server.memory
         if self.controller.jobs:
             started = self.controller.jobs.store.clock()
             if memory.setting('results_told_from') is None:  # an earlier version kept no mark of what it had told
@@ -262,8 +262,7 @@ class JobRunner:
                 return ()
             return named_files(latest['payload'])
 
-        card, motion = bound(s.characters.load_card(cid), effective(s, cid),
-                             service_available=motion_service_available(s))
+        card, _ = bound(s.characters.load_card(cid), effective(s, cid))
         setting = self.settings.snapshot()['reply_language']
         card = called(localized(card, self.controller.reply_language.current(setting)), s.memory.title())
         system = render_brief_persona(card) + '\n' + turn_context.rules(
@@ -370,9 +369,9 @@ class JobRunner:
         """The user's words into a task's chat turn under way."""
         runtime = self.controller.runtime
         with runtime._lock if runtime else self._lock:
-            under_way = runtime and runtime.active and runtime.active.run_id in run_ids
+            under_way = runtime and runtime.active and runtime.active.run_id in run_ids and runtime.active.run_id
         # With a turn_id the run ends only once the model has read the words, also those its engine did not take.
-        if under_way and runtime.steer(ADDED_NOTE + words, lambda *_: None, turn_id=uuid.uuid4().hex) is not None: return 'joined'
+        if under_way and runtime.steer(ADDED_NOTE + words, lambda *_: None, run_id=under_way, turn_id=uuid.uuid4().hex) is not None: return 'joined'
         raise ValueError('character_busy')
 
     def send(self, ident, said, meant='', *, said_in=None, shown=None, files=None):

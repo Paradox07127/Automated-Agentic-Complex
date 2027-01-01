@@ -1103,7 +1103,7 @@ class IntegrationTests(IntegrationFixture):
                 self.line(**said)
                 self.assertIn('报告用途？', prompts[0])
                 self.assertEqual((self.controller.interactions.list(), waits()), ([card], 'waiting'))
-                self.controller.cancel_run(card['run_id'], self.controller.store.get(card['run_id'])['generation'])
+                self.controller.cancel_run(card['run_id'])
         card, prompts = self.ask_first(writes=True)
         self.passes_on('差旅报销')
         self.line('差旅报销')
@@ -3303,7 +3303,7 @@ class ScopedCancelTests(unittest.TestCase):
         with patch.object(Line, 'run', delayed):
             self.c.answer(card['request_id'], card['revision'], {'q': ['answer']})
             self.assertTrue(entered.wait(2))
-            self.assertEqual(self.c.cancel_run(card['run_id'], 0)[0], 202)
+            self.assertTrue(self.c.cancel_run(card['run_id']))
             release.set()
             self.wait(lambda: not self.server._live_lines)
         self.assertEqual((dict(self.sessions), self.c.interactions.list()), ({}, []))
@@ -3334,38 +3334,60 @@ class ScopedCancelTests(unittest.TestCase):
                              (409, {'error': 'run_changed', 'run_id': newest['run_id'], 'generation': 0}))
             self.assertEqual(self.c.cancel_conversation(self.a, newest['run_id'], 0)[0], 202)
 
+    def test_a_stopped_job_that_goes_on_or_is_deleted_at_once_is_left_alone(self):
+        stop = self.c.jobs.cancel_runner
+        for then in ('goes on', 'is deleted'):
+            with self.subTest(then):
+                job = self.job(self.a)
+                ident = job['job_id']
+                def after(*stopped):
+                    if then == 'goes on':
+                        self.c.jobs.store.resume(ident)
+                        self.wait(lambda: self.stored(ident)['run_id'] in self.sessions)
+                    else:
+                        with self.fixture.db.lock, self.fixture.db:
+                            self.fixture.db.execute('DELETE FROM personal_jobs WHERE job_id=?', (ident,))
+                    stop(*stopped)
+                with patch.object(self.c.jobs, 'cancel_runner', after):
+                    self.assertTrue(self.c.jobs.cancel(ident, 'tools_disabled', interrupted=True))
+                self.wait(lambda: self.c.store.get(job['run_id'])['state'] == 'interrupted')
+                if then == 'goes on':
+                    going = self.stored(ident)['run_id']
+                    self.assertNotEqual(going, job['run_id'])
+                    self.assertEqual(self.sessions[going].interrupted, 0)
+                    self.assertTrue(self.c.jobs.cancel(ident))
+
     def test_late_run_cancel_does_not_interrupt_next_foreground(self):
         runtime = self.foreground('old'); self.release.set()
         self.wait(lambda: not runtime.busy()); self.release.clear()
         self.foreground('next', 8)
-        self.assertEqual(self.c.cancel_run('old', 7), (409, {'error': 'run_finished'}))
+        self.assertEqual(self.c.cancel_conversation(self.a, 'old', 7), (409, {'error': 'run_changed', 'run_id': 'next', 'generation': 8}))
         self.assertEqual(self.sessions['next'].interrupted, 0)
         self.release.set(); self.wait(lambda: not runtime.busy())
         self.assertEqual(self.c.store.get('next')['state'], 'completed')
 
     def test_scoped_cancel_stops_only_owned_desktop_client(self):
-        for ident, cancel in (('native-run', lambda: self.c.cancel_run('native-run', 7)), ('native-conversation', lambda: self.request(
-                '/conversations/' + self.a + '/cancel', {'generation': 7, 'run_id': 'native-conversation'}))):
-            self.foreground(ident)
-            stopped, ended = threading.Event(), []
+        ident = 'native-conversation'
+        self.foreground(ident)
+        stopped, ended = threading.Event(), []
 
-            def client(config, session_id, **_):
-                def call(method, args, **_):
-                    if method != 'desktop_status':
-                        ended.append((session_id, method))
-                        stopped.set()
-                    return {}
-                return SimpleNamespace(config=config, session_id=session_id, call=call, stop=lambda: None)
-            desktop = self.c.tools.desktop
-            with patch('tool_gateway.desktop.ComputerControlClient', side_effect=client), \
-                    patch.object(desktop, '_config', object), self.c.tools.session(ident), self.c.tools.session('other'):
-                for run_id in (ident, 'other'):
-                    self.assertEqual(desktop.call(run_id, 'desktop_status', {}), {})
-                self.assertEqual(cancel()[0], 202)
-                self.assertTrue(stopped.wait(1), 'owned desktop client was not cancelled')
-                self.assertEqual(ended[0], ('character:' + ident, 'desktop_cancel'))
-                self.assertEqual(desktop.call('other', 'desktop_status', {}), {})
-                self.wait(lambda: not self.c.runtime.busy())
+        def client(config, session_id, **_):
+            def call(method, args, **_):
+                if method != 'desktop_status':
+                    ended.append((session_id, method))
+                    stopped.set()
+                return {}
+            return SimpleNamespace(config=config, session_id=session_id, call=call, stop=lambda: None)
+        desktop = self.c.tools.desktop
+        with patch('tool_gateway.desktop.ComputerControlClient', side_effect=client), \
+                patch.object(desktop, '_config', object), self.c.tools.session(ident), self.c.tools.session('other'):
+            for run_id in (ident, 'other'):
+                self.assertEqual(desktop.call(run_id, 'desktop_status', {}), {})
+            self.assertEqual(self.request('/conversations/' + self.a + '/cancel', {'generation': 7, 'run_id': ident})[0], 202)
+            self.assertTrue(stopped.wait(1), 'owned desktop client was not cancelled')
+            self.assertEqual(ended[0], ('character:' + ident, 'desktop_cancel'))
+            self.assertEqual(desktop.call('other', 'desktop_status', {}), {})
+            self.wait(lambda: not self.c.runtime.busy())
 
     def test_consent_revocation_still_stops_everything_and_deletes_cards(self):
         one = self.job(self.a); two = self.job(self.b)

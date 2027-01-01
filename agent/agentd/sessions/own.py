@@ -997,16 +997,24 @@ class SessionManager:
         return not self.closed and self.sessions.get(session.session_id) is session and session.busy and \
             session.run is run and run.phase in ("starting", "running") and not run.cancelled.is_set()
 
-    def interrupt(self, session_id, *, only=None):
-        """A question stops only the turn that asked it. The user's answer may already be queued or running."""
+    def interrupt(self, session_id, *, only=None, job=None):
+        """A question stops only the turn that asked it. The user's answer may already be queued or running.
+        job: the run of her work whose turn alone is to stop, under way or waiting (SessionRun.job)."""
         with self.lock:
             session = self.sessions.get(session_id)
             if session is None:
                 return "unknown"
+            if job is not None:
+                if session.following is not None and session.following[1].job == job:
+                    session.following[1].cancel()
+                    return "interrupted"
+                # Not run_current(): a job's stop has set this run's `cancelled` already.
+                if (run := session.run) is None or run.job != job or run.phase not in ("starting", "running"):
+                    return "idle"
             if only is not None and not self.run_current(session, only):
                 return "idle"
             self.cancel_computer(session, "own_interrupt")
-            if only is None and session.following is not None:
+            if only is None and job is None and session.following is not None:
                 session.following[1].cancel()
             if not session.busy:
                 return "idle"

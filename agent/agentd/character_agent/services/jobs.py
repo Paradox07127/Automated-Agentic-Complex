@@ -489,7 +489,7 @@ class JobCoordinator:
                 self.stopped.wait(.25)
 
     def cancel(self, ident, reason='user_cancelled', *, interrupted=False, run_id=None, generation=None):
-        with self.lock:
+        with self.lock, self.store.lock:
             changed = self.store.settle(ident, 'interrupted' if interrupted else 'cancelled', {'reason': reason},
                 from_states=('queued', 'running', 'waiting_user') if run_id is not None else ('running',) if reason in PAUSES else ('queued', 'running', 'interrupted', 'waiting_user'),
                 expected_run_id=run_id, expected_generation=generation)
@@ -498,7 +498,8 @@ class JobCoordinator:
                     # The reason and outcome before the event the worker waits on.
                     cancel.reason, cancel.interrupted = reason, interrupted
                     cancel.set()
-        if changed: self.cancel_runner(ident)
+            stopped = self.store.get(ident, private=True) if changed else None
+        if stopped: self.cancel_runner(stopped)  # as it was stopped: it can have been resumed or deleted since
         self.publish(); self.store.notify()
         return changed
 

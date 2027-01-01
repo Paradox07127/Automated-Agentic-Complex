@@ -364,7 +364,7 @@ def stop(controller, work):
     if work['kind'] == 'task':
         return c.cancel_task(work['id'])
     if work['kind'] == 'question':
-        return c.cancel_run(work['id'], c.store.get(work['id'])['generation'])[0] == 202
+        return c.cancel_run(work['id'])
     return c.server.sessions.interrupt(work['session_id']) == 'interrupted'
 
 
