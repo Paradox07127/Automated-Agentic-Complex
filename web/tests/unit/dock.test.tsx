@@ -54,6 +54,18 @@ describe('her hover buttons', () => {
     expect(live()).toBe(held);
   });
 
+  it('flanking her, both columns stay up until the longer one has left', async () => {
+    const dock = (open: boolean) => ({ dock: { ...STATE.dock!, side: 'split' as const, open } });
+    const { push } = await mount(dock(true));
+    vi.useFakeTimers();
+    await push(dock(false));
+    await flush(async () => void vi.advanceTimersByTime(170));
+    const during = screen.queryAllByRole('button').length;
+    await flush(async () => void vi.advanceTimersByTime(40));
+    vi.useRealTimers();
+    expect([during, screen.queryAllByRole('button').length]).toEqual([3, 0]);
+  });
+
   it('让角色看屏幕 looks once for a press released on it, and not for one released off it', async () => {
     const { action } = await mount();
     for (const y of [90, 20]) {

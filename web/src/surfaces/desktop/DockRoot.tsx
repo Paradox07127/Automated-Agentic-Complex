@@ -102,7 +102,7 @@ export function DockRoot() {
   if (open && !up) setUp(true);
   const note = !state?.quiet || talk ? undefined : state.quietUntil === null ? t('chip.quiet') : t('dock.quietUntil', { time: formatClock(state.quietUntil) });
   // Keyed by its rows, not its side: a held 说话 keeps the pointer when the column changes sides.
-  const column = (rows: OptionStackItem[], side: 'left' | 'right', withNote: boolean) =>
+  const column = (rows: OptionStackItem[], side: 'left' | 'right', withNote: boolean, onLeft?: () => void) =>
     rows.length > 0 && (
       <div key={rows.some((it) => it.id === 'talk') ? 'talk' : 'rest'} className={styles.column} data-region="" data-col={side}>
         <OptionStack
@@ -115,7 +115,7 @@ export function DockRoot() {
           onPressStart={onPressStart}
           onPressEnd={onPressEnd}
           leaving={!open}
-          onLeft={() => setUp(false)}
+          onLeft={onLeft}
         />
       </div>
     );
@@ -124,8 +124,9 @@ export function DockRoot() {
       {up && (
         <div className={styles.cols} role="group" aria-label={t('dock.label')} data-split={dock?.side === 'split' || undefined}>
           {dock?.side === 'split'
-            ? [column(items.filter((it) => LEFT_ROWS.includes(it.id)), 'left', false), column(items.filter((it) => !LEFT_ROWS.includes(it.id)), 'right', true)]
-            : [column(items, dock?.side === 'left' ? 'left' : 'right', true)]}
+            // The left column has the more rows and is the last to leave.
+            ? [column(items.filter((it) => LEFT_ROWS.includes(it.id)), 'left', false, () => setUp(false)), column(items.filter((it) => !LEFT_ROWS.includes(it.id)), 'right', true)]
+            : [column(items, dock?.side === 'left' ? 'left' : 'right', true, () => setUp(false))]}
         </div>
       )}
     </div>
