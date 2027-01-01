@@ -36,6 +36,24 @@ test('a crash leaves a record and at most three dumps, uploads nothing; a clean 
   }), ['shell_process_gone GPU crashed status=11', 'shell_exception no such row', 'shell_exception plain']);
 });
 
+test('a crash folder that cannot be used does not keep the app from starting, and its errors are still recorded', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'crash-')), crashes = join(dir, 'logs', 'crashes');
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.mock.method(console, 'error', () => {});
+  const start = () => {
+    const main = new EventEmitter();
+    recordCrashes(dir, Object.assign(new EventEmitter(), { setPath() {} }) as unknown as App, { start() {} }, '1', main as unknown as NodeJS.Process);
+    return main;
+  };
+  mkdirSync(join(crashes, 'run.json'), { recursive: true });
+  start();
+  rmSync(crashes, { recursive: true });
+  writeFileSync(crashes, '');
+  start().emit('uncaughtException', new TypeError('no such row'));
+  await flushLogs();
+  assert.equal(JSON.parse(readFileSync(join(dir, 'logs', 'error.jsonl'), 'utf8')).message, 'no such row');
+});
+
 /** A minidump as Crashpad lays it out, of `pid` stopped at `offset` in the second of two modules. */
 function minidump(pid: number, windows: boolean, code: number, modules: [string, string], offset: number): Buffer {
   const b = Buffer.alloc(4096), pc = 0x200000000n + BigInt(offset);

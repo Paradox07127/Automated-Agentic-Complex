@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { App, CrashReporter } from 'electron';
 import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 import { isObject, parseJson } from '../common/json.ts';
-import { recordError, sessionEnding } from './log.ts';
+import { appendLog, recordError, sessionEnding } from './log.ts';
 import { dumpCrash } from './native-crash.ts';
 import { faultOf } from '../../../../protocol/errors/fault.ts';
 
@@ -49,12 +49,7 @@ function recordLastRun(supportDir: string, build: string): void {
 /** To be called before `ready`. An exception does not end the app: with a listener Electron shows no error box either. */
 export function recordCrashes(supportDir: string, app: Pick<App, 'setPath' | 'on'>, reporter: Pick<CrashReporter, 'start'>, build: string,
   main: Pick<NodeJS.Process, 'on'> = process): void {
-  mkdirSync(crashDir(supportDir), { recursive: true }); // on Windows the reporter's process ends without its parent folder
-  app.setPath('crashDumps', crashDir(supportDir));
-  reporter.start({ uploadToServer: false });
   const prune = () => { for (const dump of crashDumps(supportDir).slice(KEPT_DUMPS)) rmSync(dump, { force: true }); };
-  recordLastRun(supportDir, build);
-  prune();
   // Sent on Windows alone, to every window, hidden ones too.
   app.on('browser-window-created', (_e, win) => { win.on('query-session-end', sessionEnding); });
   let quitting = false;
@@ -71,4 +66,14 @@ export function recordCrashes(supportDir: string, app: Pick<App, 'setPath' | 'on
   };
   main.on('uncaughtException', threw);
   main.on('unhandledRejection', threw);
+  // A folder or dump that cannot be used costs the dumps, not the start.
+  try {
+    mkdirSync(crashDir(supportDir), { recursive: true }); // on Windows the reporter's process ends without its parent folder
+    app.setPath('crashDumps', crashDir(supportDir));
+    reporter.start({ uploadToServer: false });
+    recordLastRun(supportDir, build);
+    prune();
+  } catch (e) {
+    appendLog(supportDir, 'companion', `crash dumps not read: ${errorText(e)}`);
+  }
 }

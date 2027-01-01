@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync } from 'node:fs';
+import { appendFileSync, chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, truncateSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -32,4 +32,28 @@ test('what the renderer and the helper went on after is recorded once, with its 
   const reports = lines.map((line) => reportOf({ ...line, build: '0.3.5-20270105.1+0000000' }, { os: 'mac 27.3', machine: {} }, 1, WORDS)!);
   assert.deepEqual(reports.map((r) => r.operation), ['photo.filter', 'draw.canvas', 'input.activity', 'draw.canvas', 'dance.face', undefined]);
   assert.ok(reports.every(isReport) && !JSON.stringify(reports).includes('Secret'));
+});
+
+test('a log that cannot be read holds up neither the start nor the other log, and is read on from its place later',
+  { skip: process.platform === 'win32' && 'Windows reads a directory as an empty file and ignores mode 0' }, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'child-faults-')), logs = join(dir, 'logs'), avatar = join(logs, 'avatar.log'), away = join(dir, 'away.log');
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(logs);
+  appendFileSync(avatar, 'fault of.earlier 1767225600: run\n'.repeat(20));
+  chmodSync(logs, 0);
+  const faults = new ChildFaults(dir);
+  chmodSync(logs, 0o700);
+  faults.collect();
+  appendFileSync(avatar, 'fault first.one 1767225601: x\n');
+  faults.collect();
+  renameSync(avatar, away);
+  mkdirSync(avatar);
+  appendFileSync(join(logs, 'helper.log'), 'fault the.other 1767225602: x\n');
+  faults.collect();
+  rmSync(avatar, { recursive: true });
+  renameSync(away, avatar);
+  appendFileSync(avatar, 'fault second.one 1767225603: x\n');
+  faults.collect();
+  await flushLogs();
+  assert.deepEqual(readFileSync(join(logs, 'error.jsonl'), 'utf8').trim().split('\n').map((l) => (JSON.parse(l) as { message: string }).message), ['first.one', 'the.other', 'second.one']);
 });
