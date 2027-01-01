@@ -140,7 +140,7 @@ class OwnSession:
 class Backend:
     """A session's CLI. What it says is handled in order on a thread of its own, as a line's store may wait and the engines'
     loop may not."""
-    retell = False  # whether the engine may not have taken approval, the mode its last turn began with
+    untold = None  # the policy sent with a turn the engine has not taken yet: it may still go by the one before
 
     def __init__(self, manager, session):
         self.manager, self.session, run = manager, session, session.run
@@ -363,13 +363,13 @@ class CodexBackend(Backend):
 
     def send(self, text, policy=None):
         self.session.text, self.turn_id = "", None
-        self.retell = self.retell and policy is None
+        self.untold = policy or self.untold
         run = self.session.run
         self._release(run)
         self.early = []
         started = on_loop(self.client.begin_turn({"threadId": self.session.native_id,
                                                   "input": [{"type": "text", "text": text}], **(policy or {})}))
-        started.add_done_callback(lambda result: self.messages.put(("turn/start", run, result)))
+        started.add_done_callback(lambda result: self.messages.put(("turn/start", (run, policy), result)))
 
     def steer(self, text):
         return on_loop(self.client.request("turn/steer", {"threadId": self.session.native_id, "expectedTurnId": self.turn_id,
@@ -384,7 +384,7 @@ class CodexBackend(Backend):
             if message[2] is not None:
                 self.handle(message)
 
-    def _started(self, started, run):
+    def _started(self, started, run, policy):
         try:
             turn_id = started.result()
         except RunnerFailure as error:
@@ -400,7 +400,6 @@ class CodexBackend(Backend):
                     if unusable and (current or not self.session.busy):
                         self.session.backend = None  # an immediate retry must not use a process that is about to stop
                         self.manager.cancel_cards(self.session)
-                    self.retell = self.approval is not None
                     if current:
                         self.manager.error_line(self.session, self.manager.text("turn_failed", error=type(error).__name__))
                         self.manager.turn_ended(self.session, "failed", None, backend=self.session.backend, run=run)
@@ -409,6 +408,8 @@ class CodexBackend(Backend):
                 self.stop(0)  # what it may still start would run unseen
             return
         with self.manager.lock:
+            if policy is self.untold:
+                self.untold = None
             if not self.manager.run_current(self.session, run):
                 on_loop(self._end(self.session.native_id, turn_id, run.commands))
                 self._release(run)
@@ -477,7 +478,7 @@ class CodexBackend(Backend):
     def handle(self, message):
         method, params, reply = message
         if method == "turn/start":
-            return self._started(reply, params)
+            return self._started(reply, *params)
         if self.early is not None and self.session.busy:
             self.early.append(message)
             return
@@ -917,7 +918,7 @@ class SessionManager:
             told += LOOK_ONLY
         try:
             policy = None
-            if backend is not None and ((mode := self.approval(session)) != backend.approval or backend.retell):
+            if backend is not None and ((mode := self.approval(session)) != backend.approval or backend.untold):
                 if isinstance(backend, CodexBackend) and backend.at_work:
                     try:
                         policy = backend.policy(mode)

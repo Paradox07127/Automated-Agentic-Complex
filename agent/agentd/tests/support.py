@@ -837,7 +837,7 @@ class FakeRelay:
 
 class FakeProcess:
     """An own-session backend that only records; its turn ends when the test calls turn_ended."""
-    retell = False
+    untold = None
 
     def __init__(self, manager, session):
         self.manager, self.session, self.sent, self.interrupted, self.steerable = manager, session, [], 0, False

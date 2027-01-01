@@ -657,6 +657,17 @@ class ApprovalModeTest(OwnSessionTestCase):
         self.wait(lambda: not session.busy)
         self.assertEqual((session.last_line, session.backend), ("on-request", backend))
 
+    def test_a_stricter_setting_codex_refuses_after_a_stop_is_told_to_the_next_turn(self):
+        manager, session, backend = self.reused_codex(CODEX_THAT_REFUSES_A_TURN)
+        go, started = threading.Event(), backend._started
+        with patch.object(backend, "_started", lambda *given: (go.wait(5), started(*given))):
+            manager.message(session.session_id, "refused")
+            manager.interrupt(session.session_id)
+            manager.message(session.session_id, "again")
+            go.set()
+            self.wait(lambda: not session.busy)
+        self.assertEqual((session.last_line, session.backend), ("on-request", backend))
+
     def test_a_turn_codex_refuses_leaves_no_request_open_and_its_sub_agents_still_stop_for_a_stricter_setting(self):
         manager = self.manager(script_argv(CODEX_WITH_A_FREE_SUB_AGENT))
         manager.approval_mode = lambda: "all"
