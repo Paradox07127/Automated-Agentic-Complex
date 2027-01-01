@@ -228,8 +228,8 @@ class CharacterSwitchMixin:
         self.avatar = {"visible": visible, "reason": reason, "since": since}
         if self.motion is not None:
             self.motion.show(visible and self.character is not None)
-        self.avatar_reported.set()
         self.user_now.set_overrides(hidden=not visible)
+        self.avatar_reported.set()
         self.spatial.wake()
         self.desk.visible(visible)
         if hiding or showing:

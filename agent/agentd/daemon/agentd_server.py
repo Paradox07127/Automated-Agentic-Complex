@@ -67,7 +67,6 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
                    CharacterSwitchMixin, PilotingMixin, RitualsGlueMixin, MemorySyncMixin, TracingMixin, DiagnosticsMixin,
                    LifecycleMixin, LocalServer):
     state_dir = None
-    daemon_threads = True
     # A page opens several independent reads at once. Buffer that burst until accept() catches up.
     request_queue_size = max(32, LocalServer.request_queue_size)
     max_connections = 256  # each approval that waits for the user holds one, beside those of the pages

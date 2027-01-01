@@ -77,15 +77,10 @@ def _is_text_file(path):
             return False
         with open(path, 'rb') as stream:
             data = stream.read(MAX_BYTES + 1)
-    except OSError:
+        _decode(data)
+    except (OSError, WorkspaceError):
         return False
-    if len(data) > MAX_BYTES or b'\x00' in data:
-        return False
-    try:
-        data.decode('utf-8-sig')
-    except UnicodeDecodeError:
-        return False
-    return True
+    return len(data) <= MAX_BYTES
 
 
 def _relative(value):
