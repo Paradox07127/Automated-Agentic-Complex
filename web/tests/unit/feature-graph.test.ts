@@ -48,3 +48,9 @@ it.each([[720, 420], [900, 480], [900, 540], [1280, 580], [1280, 660]])('every b
   for (const side of covers(w) ? [0] : [0, sideWidth(w)])
     for (const [id, p] of Object.entries(treeLayout(PLUGINS, { w, h }, side, false).at)) expect(p.y + p.h, id).toBeLessThanOrEqual(h - 46);
 });
+
+it('a plug-in that needs a card set between two rows takes a whole row', () => {
+  const at = Object.entries(treeLayout([...PLUGINS, plugin('mine', 'voice')], { w: 1280, h: 740 }, 0, false).at);
+  const mine = at.find(([id]) => id === 'mine')![1];
+  for (const [id, p] of at) if (id !== 'mine') expect(p.x < mine.x + mine.w && mine.x < p.x + p.w && p.y < mine.y + mine.h && mine.y < p.y + p.h, id).toBe(false);
+});

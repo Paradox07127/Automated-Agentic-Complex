@@ -23,7 +23,7 @@ const PAGES: ReadonlySet<string> = new Set(['chat', 'memory', 'home', 'tasks', '
 const placeText = (p: string) => (PAGES.has(p) ? tKey(`common:nav.${p as 'chat'}`) : tKey(`settings:featureBoard.place.${p as 'palette'}`));
 
 /** `assign`: 派发任务's key as the user reads it; none while it is cleared. */
-export function entriesOf(e: FeatureEntry, assign: string | undefined): Array<{ place: string; what: string }> {
+export function entriesOf(e: FeatureEntry, assign?: string): Array<{ place: string; what: string }> {
   if (e.user) {
     const names = e.user.actions.map((a) => localized(a.title)).join(i18next.t('userPlugins:detail.namesSep'));
     return names

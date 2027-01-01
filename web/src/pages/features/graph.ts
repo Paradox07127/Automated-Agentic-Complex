@@ -174,7 +174,7 @@ export function treeLayout(items: readonly FeatureItem[], box: { w: number; h: n
   for (const it of items) {
     if (PLACE[it.id]) continue;
     const need = direct(it, byId)[0]?.split('|')[0];
-    const near = Math.min(LAST - 1, PLACE[need ?? TRUNK]?.[1] ?? 1);
+    const near = Math.min(LAST - 1, Math.floor(PLACE[need ?? TRUNK]?.[1] ?? 1));
     // Level with what it needs, then down, then up, then under the last row.
     const rows = [...Array.from({ length: LAST - near }, (_, i) => near + i), ...Array.from({ length: near }, (_, i) => near - 1 - i)];
     let row = rows.find((r) => !taken.has(r));
