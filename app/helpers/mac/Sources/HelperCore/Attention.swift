@@ -180,7 +180,7 @@ enum Attention {
             if let base = gpuBase, base.pid == pid, wall < base.wallNs + 1_000_000_000 { return .some(gpuLast) }
             return nil
         }) { return answer }
-        guard let accelerator = SystemUsage.accelerator(only: pid) else { return nil }
+        guard let accelerator = SystemUsage.accelerator(of: [pid]) else { return nil }
         let gpu = accelerator.time[pid] ?? 0
         return lock.withLock {
             if let base = gpuBase, base.wallNs >= wall { return base.pid == pid ? gpuLast : nil }

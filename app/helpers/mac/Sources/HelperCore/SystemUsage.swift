@@ -16,7 +16,7 @@ enum SystemUsage {
         let listed = (params["pids"] as! [Any]).compactMap { JSON.int($0) }.filter { $0 <= Int(Int32.max) }.map { Int32($0) }
         let parents = parentTable()
         let owner = owners(parents: parents, roots: Set(listed))
-        let gpu = accelerator()
+        let gpu = accelerator(of: Set(owner.keys))
         let readings = owner.keys.sorted().compactMap { pid -> (Int32, String, UInt64, UInt64)? in
             guard let use = rusage(pid) else { return nil }
             var name = [CChar](repeating: 0, count: 256)
@@ -140,9 +140,9 @@ enum SystemUsage {
         return pages * UInt64(vm_kernel_page_size)
     }
 
-    /// The first IOAccelerator's utilization and in-use memory, and each process's GPU time in ns from its user clients, or
-    /// that of `only`; nil without one, a key it lacks nil (PerformanceStatistics and AppUsage are the driver's own, not an API).
-    static func accelerator(only: Int32? = nil) -> (busy: Double?, used: UInt64?, time: [Int32: UInt64])? {
+    /// The first IOAccelerator's utilization and in-use memory, and the GPU time in ns of each of `pids` from its user
+    /// clients; nil without one, a key it lacks nil (PerformanceStatistics and AppUsage are the driver's own, not an API).
+    static func accelerator(of pids: Set<Int32>) -> (busy: Double?, used: UInt64?, time: [Int32: UInt64])? {
         var services: io_iterator_t = 0
         guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOAccelerator"), &services) == KERN_SUCCESS else { return nil }
         defer { IOObjectRelease(services) }
@@ -156,7 +156,7 @@ enum SystemUsage {
             if IORegistryEntryGetChildIterator(service, kIOServicePlane, &children) == KERN_SUCCESS {
                 var child = IOIteratorNext(children)
                 while child != 0 {
-                    if let creator = property(child, "IOUserClientCreator") as? String, let pid = creatorPid(creator), only == nil || pid == only,
+                    if let creator = property(child, "IOUserClientCreator") as? String, let pid = creatorPid(creator), pids.contains(pid),
                        let apps = property(child, "AppUsage") as? [[String: Any]] {
                         for app in apps {
                             if let ticks = app["accumulatedGPUTime"] as? NSNumber { time[pid, default: 0] += ticks.uint64Value }

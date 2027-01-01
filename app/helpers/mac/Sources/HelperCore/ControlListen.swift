@@ -103,7 +103,7 @@ enum ControlListen {
             throw .failure(code: "internal", message: "the response cannot be written as JSON")
         }
         line.append(0x0A)
-        guard writeAll(found.fd, Array(line)) else {
+        guard writeAll(found.fd, line) else {
             throw .failure(code: "conn_gone", message: "connection \(conn) hung up")
         }
         return .success(["sent": true])
@@ -219,10 +219,10 @@ enum ControlListen {
     }
 }
 
-func writeAll(_ fd: Int32, _ bytes: [UInt8]) -> Bool {
+func writeAll(_ fd: Int32, _ bytes: Data) -> Bool {
     var offset = 0
     while offset < bytes.count {
-        let wrote = bytes[offset...].withUnsafeBytes { write(fd, $0.baseAddress, $0.count) }
+        let wrote = bytes.withUnsafeBytes { write(fd, $0.baseAddress! + offset, $0.count - offset) }
         if wrote < 0 && errno == EINTR { continue }
         guard wrote > 0 else { return false }
         offset += wrote

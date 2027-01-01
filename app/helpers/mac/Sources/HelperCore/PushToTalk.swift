@@ -36,7 +36,6 @@ enum PushToTalk {
     private static let state = WatchState()
     private static var combo: Combo?
     private static var hotKey: EventHotKeyRef?
-    private static var handler: EventHandlerRef?
     /// right_option's key state poll.
     private static var timer: Timer?
     private static var down = false
@@ -57,21 +56,17 @@ enum PushToTalk {
                 throw .failure(code: "permission_denied", message: "right_option needs the Input Monitoring grant")
             }
         case let .carbon(keyCode, modifiers):
-            installHandler()
+            _ = handlerInstalled
             // Exclusive, so that another app's exclusive registration of the combo shows as hotkey_taken.
             let status = RegisterEventHotKey(keyCode, modifiers, EventHotKeyID(signature: OSType(0x4546_5654), id: 1),
                                              GetApplicationEventTarget(), OptionBits(kEventHotKeyExclusive), &registered)
             guard status == noErr, registered != nil else {
-                if hotKey == nil, let handler {
-                    RemoveEventHandler(handler)
-                    self.handler = nil
-                }
                 throw status == OSStatus(eventHotKeyInvalidErr)
                     ? .failure(code: "bad_hotkey", message: "Carbon refused the combo (\(status))")
                     : .failure(code: "hotkey_taken", message: "another app holds \(name) (\(status))")
             }
         }
-        stop(keepingHandler: registered != nil)
+        stop()
         combo = wanted
         hotKey = registered
         started = state.start()
@@ -87,35 +82,30 @@ enum PushToTalk {
     /// Main thread.
     static func unregister(_ params: [String: Any]) -> Outcome {
         let had = combo != nil
-        stop(keepingHandler: false)
+        stop()
         return .success(["unregistered": had])
     }
 
     /// No event of the old combo follows, not even the release of a held key.
-    private static func stop(keepingHandler: Bool) {
+    private static func stop() {
         state.stop()
         timer?.invalidate()
         timer = nil
         if let hotKey { UnregisterEventHotKey(hotKey) }
         hotKey = nil
-        if !keepingHandler, let handler {
-            RemoveEventHandler(handler)
-            self.handler = nil
-        }
         combo = nil
         down = false
     }
 
-    private static func installHandler() {
-        guard handler == nil else { return }
+    private static let handlerInstalled: Void = {
         var types = [EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed)),
                      EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyReleased))]
         InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
             guard let event else { return OSStatus(eventNotHandledErr) }
             PushToTalk.changed(GetEventKind(event) == UInt32(kEventHotKeyPressed))
             return noErr
-        }, types.count, &types, nil, &handler)
-    }
+        }, types.count, &types, nil, nil)
+    }()
 
     private static func poll() {
         poll(pressed: CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(kVK_RightOption)),

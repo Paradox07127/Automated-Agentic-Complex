@@ -18,7 +18,7 @@ enum Outcome: Error, @unchecked Sendable {
 public final class Session: @unchecked Sendable {
 
     private let lock = NSRecursiveLock()  // recursive: an event's `live` may ask whether a request was cancelled
-    private var running: [Int: String] = [:]  // id -> op of each request whose handler has not answered yet
+    private var running: Set<Int> = []        // the requests whose handler has not answered yet
     private var committed: Set<Int> = []      // the running requests past their commit, for which a cancel is too late
     private var stopped: Set<Int> = []        // the committed requests a cancel came for since
     private var ready = false                  // hello answered
@@ -80,7 +80,7 @@ public final class Session: @unchecked Sendable {
         guard var data = JSON.dump(message) else { return "holds a value JSON cannot write" }
         guard data.count < C12Ops.maxLineBytes else { return "is longer than max_line_bytes" }
         data.append(0x0A)
-        _ = writeAll(output, Array(data))  // false when the main process is gone
+        _ = writeAll(output, data)  // false when the main process is gone
         return nil
     }
 
@@ -153,11 +153,11 @@ public final class Session: @unchecked Sendable {
         default: break
         }
         guard let handler = handlers(name) else { return refuse("unsupported", "\(name) is not implemented in the macOS helper yet") }
-        running[id] = name
-        let cancelled = { [self] in lock.withLock { running[id] == nil || stopped.contains(id) } }
+        running.insert(id)
+        let cancelled = { [self] in lock.withLock { !running.contains(id) || stopped.contains(id) } }
         let commit = { [self] in
             lock.withLock { () -> Bool in
-                guard running[id] != nil, committed.contains(id) || !stopped.contains(id) else { return false }
+                guard running.contains(id), committed.contains(id) || !stopped.contains(id) else { return false }
                 committed.insert(id)
                 return true
             }
@@ -170,7 +170,7 @@ public final class Session: @unchecked Sendable {
             defer { lock.unlock() }
             committed.remove(id)
             stopped.remove(id)
-            guard running.removeValue(forKey: id) != nil else { return }
+            guard running.remove(id) != nil else { return }
             let wrote = answer(id, outcome)
             guard case .success = outcome else { return }
             if wrote { handler.answered?(params) } else { handler.undelivered?(params) }
@@ -199,7 +199,7 @@ public final class Session: @unchecked Sendable {
     /// cancel, so that an action in steps stops at the next one.
     private func cancel(_ id: Int, _ target: Int) {
         if committed.contains(target) { stopped.insert(target) }
-        let cancelled = !committed.contains(target) && running.removeValue(forKey: target) != nil
+        let cancelled = !committed.contains(target) && running.remove(target) != nil
         if cancelled { answer(target, .failure(code: "cancelled", message: "cancelled by request \(id)")) }
         answer(id, .success(["cancelled": cancelled]))
     }
@@ -207,7 +207,7 @@ public final class Session: @unchecked Sendable {
     /// Callers hold the lock. Every request in flight gets its one answer before the shutdown answer.
     private func shutdown(_ id: Int) -> Never {
         rest()
-        for target in running.keys.sorted() { answer(target, .failure(code: "cancelled", message: "the helper is shutting down")) }
+        for target in running.sorted() { answer(target, .failure(code: "cancelled", message: "the helper is shutting down")) }
         answer(id, .success([:]))
         stopAll()
     }
@@ -215,7 +215,7 @@ public final class Session: @unchecked Sendable {
     /// Callers hold the lock, which is free meanwhile. The act at hand stops, lets go what it holds down and gives the clipboard
     /// back, within the second the shell gives a shutdown; none begins after it.
     private func rest() {
-        stopped.formUnion(running.keys)
+        stopped.formUnion(running)
         lock.unlock()
         _ = Control.acting.lock(before: Date().addingTimeInterval(0.9))
         lock.lock()

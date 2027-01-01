@@ -201,7 +201,7 @@ enum ControlInput {
         let source = CGEventSource(stateID: .privateState)
         return marked([true, false].map { down in
             let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(ControlKeys.codes[key]!), keyDown: down)
-            event?.flags = CGEventFlags(modifiers.compactMap { ControlKeys.flags[$0] })
+            event?.flags = DirectInput.flags(modifiers)
             return event
         })
     }
