@@ -60,7 +60,11 @@ class Looks:
         if "error" in listed:
             return listed
         receipt = self.server.shell.ask("looks", {"character": listed["character"]}, WAIT_S)
-        return {**listed, "current": receipt["result"] if receipt is not None and receipt["ok"] else None}
+        if receipt is None or not receipt["ok"]:
+            return {**listed, "current": None}
+        shown = receipt["result"]
+        switches = _switches(shown, listed)  # the shell remembers a switch that this package no longer has
+        return {**listed, "current": {**shown, "values": {k: v for k, v in shown["values"].items() if v in switches.get(k, ())}}}
 
     def _listed(self):
         server = self.server

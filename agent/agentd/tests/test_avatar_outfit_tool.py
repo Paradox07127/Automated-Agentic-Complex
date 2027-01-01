@@ -58,10 +58,11 @@ class AvatarOutfitToolTest(integration.IntegrationFixture):
         support.until(self, self.looks)
         [event] = self.looks()
         self.assertEqual(event, {"seq": event["seq"], "request_id": event["request_id"], "character": "fixture"})
-        shown = {"appearance": "mod_a", "values": {"coat": 1}}
-        self.request("POST", "/shell/receipts", {"request_id": event["request_id"], "ok": True, "result": shown})
+        # The shell still holds a switch and a value this package no longer has.
+        held = {"appearance": "mod_a", "values": {"coat": 1, "color": 7, "hood": 1}}
+        self.request("POST", "/shell/receipts", {"request_id": event["request_id"], "ok": True, "result": held})
         thread.join(5)
-        self.assertEqual(result["current"], shown)
+        self.assertEqual(result["current"], {"appearance": "mod_a", "values": {"coat": 1}})
         with patch("character.looks.WAIT_S", 0.1):
             self.assertIsNone(self.native("avatar_outfits_list", {})["current"])
 
