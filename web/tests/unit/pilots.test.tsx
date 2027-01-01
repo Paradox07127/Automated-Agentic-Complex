@@ -22,7 +22,7 @@ function Client() {
   return null;
 }
 
-/** The rows with agentd's answers in the test's hands: `reads` counts GET /pilots, `answer` takes each other call. */
+/** The rows with agentd's answers in the test's hands: `reads` counts GET /pilots, which fails where `pilots` gives undefined; `answer` takes each other call. */
 async function open({ hidden = false, page = <PilotRows />, answer = () => undefined, pilots = () => of(ONE, TWO) }: {
   hidden?: boolean; page?: ReactNode; answer?: (call: string) => unknown; pilots?: () => unknown;
 } = {}) {
@@ -35,7 +35,10 @@ async function open({ hidden = false, page = <PilotRows />, answer = () => undef
   let reads = 0;
   const real = bridge.agentd.request;
   vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body, headers) => {
-    if (method === 'GET' && path === '/pilots') return { status: 200, body: (reads++, await pilots()) } as AgentdResponse<never>;
+    if (method === 'GET' && path === '/pilots') {
+      const body = (reads++, await pilots());
+      return { status: body === undefined ? 500 : 200, body: body ?? { error: 'internal_error' } } as unknown as AgentdResponse<never>;
+    }
     if (path.startsWith('/pilots')) return { status: 200, body: await answer(`${method} ${path}`) } as AgentdResponse<never>;
     return real(method, path, body, headers);
   });
@@ -149,14 +152,29 @@ it('a page opened while she is hidden shows the program allowed since the last r
   await screen.findByText('my-agent');
 });
 
+const none = () => {};
+const strip = (elsewhere: string | null, pilot = 'AstrBot') => (
+  <Composer topicId="t" pilot={pilot} elsewhere={elsewhere} canAttach={false} history={false} busy={false} kernel={null} failed={null} sending={false} onSend={async () => 'sent'} onResend={none} onDiscardFailed={none} onRecheck={none} onStop={null} />
+);
+
 it.each([null, '请先切换到她'])('a topic of an Operator who is not on the desktop neither says a program answers there nor moves it (%s)', async (elsewhere) => {
-  const none = () => {};
-  await open({ pilots: () => ({ ...of(ONE), driving: 'AstrBot' }), page: (
-    <Composer topicId="t" pilot="AstrBot" elsewhere={elsewhere} canAttach={false} history={false} busy={false} kernel={null} failed={null} sending={false} onSend={async () => 'sent'} onResend={none} onDiscardFailed={none} onRecheck={none} onStop={null} />
-  ) });
+  await open({ pilots: () => ({ ...of(ONE), driving: 'AstrBot' }), page: strip(elsewhere) });
   await settled();
   expect(screen.queryByRole('button', { name: '收回' }) === null).toBe(elsewhere !== null);
   expect(screen.queryByText(/正由 AstrBot 驱动/) === null).toBe(elsewhere !== null);
   const drive = screen.queryByRole<HTMLButtonElement>('button', { name: /让它来/ });
   expect(drive !== null && !drive.disabled && drive.getAttribute('aria-disabled') !== 'true').toBe(false);
+});
+
+it('a topic whose program cannot be asked about says so, not that the program has left', async () => {
+  const late = held();
+  let n = 0;
+  await open({ pilots: () => (n++ === 0 ? undefined : late.answer), page: <>{strip(null, 'Hermes')}<i>AstrBot</i></> });
+  expect(await screen.findByText(/读取失败/)).toBeTruthy();
+  expect(screen.queryByText(/没有接上/)).toBeNull();
+  // While it is asked about again, too.
+  act(() => void client.invalidateQueries({ queryKey: ['pilots'] }));
+  await waitFor(() => expect(n).toBe(2));
+  await settled();
+  expect(screen.queryByText(/没有接上/)).toBeNull();
 });

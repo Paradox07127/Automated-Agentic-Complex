@@ -221,8 +221,9 @@ function MicKey({ state, keys }: { state: MicState; keys: HTMLAttributes<HTMLEle
 
 /** Who answers in a program's topic: 收回 while it drives her, else what brings it back. */
 function PilotStrip({ name, elsewhere }: { name: string; elsewhere: string | null }) {
-  const { t } = useTranslation(['chat', 'settingsGroups', 'surfaces']);
-  const { pilots, hidden, back, drive } = usePilots();
+  const { t } = useTranslation(['chat', 'settingsGroups', 'surfaces', 'ui']);
+  const { pilots, hidden, error, back, drive } = usePilots();
+  const unread = usePlugins().external_access && !pilots && error;
   const driving = elsewhere === null && pilots?.driving === name;
   const bot = pilots?.bots.find((b) => b.name === name);
   const off = elsewhere ?? (hidden ? t('settingsGroups:pilots.why.hidden') : undefined);
@@ -230,7 +231,7 @@ function PilotStrip({ name, elsewhere }: { name: string; elsewhere: string | nul
   const failed = !driving && drive.error ? reasonOf(drive.error) : back.error && reasonOf(back.error);
   return (
     <div className={styles.kernel} role="status">
-      <b>{t(driving ? 'pilot.driving' : 'pilot.away', { name })}</b>
+      <b>{unread ? t('ui:readFailed', { reason: reasonOf(unread) }) : t(driving ? 'pilot.driving' : 'pilot.away', { name })}</b>
       {(refused || failed) && <span className={styles.cap}>{failed || t(`settingsGroups:pilots.why.${refused as Exclude<typeof refused, false | undefined>}`)}</span>}
       <span className={styles.sp} />
       {driving ? <Btn size="sm" loading={back.isPending} onClick={() => back.mutate()}>{t('surfaces:chip.takeBack')}</Btn>

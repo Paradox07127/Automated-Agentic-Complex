@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { driveBot, readPilots, takeBack } from '../bridge/agentd';
 import type { PilotsResponse } from '../bridge/agentd-routes.generated';
 import { usePlugins } from '../shell/plugins';
+import { useKeptError } from './keptError';
 import { useRuntimeSnapshot } from './runtimeSnapshot';
 
 /** What drives her can change without the page: a bot that is stopped lets go of her. */
@@ -13,9 +14,9 @@ export function usePilots(on = true) {
   const qc = useQueryClient();
   const enabled = usePlugins().external_access && on;
   const hidden = useRuntimeSnapshot()?.visibility.hidden === true;
-  const query = useQuery({
+  const query = useKeptError(useQuery({
     queryKey: KEY, queryFn: readPilots, enabled, refetchInterval: hidden ? false : POLL_MS, refetchOnWindowFocus: !hidden,
-  });
+  }));
   const put = async (now: PilotsResponse) => {
     // A read on its way holds the list from before `now`.
     await qc.cancelQueries({ queryKey: KEY });
