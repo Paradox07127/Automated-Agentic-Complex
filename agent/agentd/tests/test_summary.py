@@ -17,9 +17,9 @@ from models.usage import PURPOSES, UsageMeter  # noqa: E402
 T0 = 1_800_000_000.0  # a segment start
 
 
-def rec(ts, app="Code", kind="click", title="build.py"):
+def rec(ts, app="Code", kind="click", title="build.py", **fields):
     return {"ts": ts, "kind": kind, "app": app, "bundle_id": f"x.{app}", "pid": 7, "window_id": 3, "window_title": title,
-            "url_host": None, "target": None, "keys": None, "text": None, "tree": {"mode": "full", "text": "0 build ok"}}
+            "url_host": None, "target": None, "keys": None, "text": None, "tree": {"mode": "full", "text": "0 build ok"}, **fields}
 
 
 def answer(title):
@@ -67,6 +67,22 @@ class SummaryTest(unittest.TestCase):
         self.summarize(T0, "chat", tree={"mode": "full", "text": tree})
         record = self.asked[-1]["record"]
         self.assertEqual((record.count("ship it on Friday"), "Tool 7" in record, "collapsed" in record), (1, False, False))
+
+    def test_a_long_run_of_clicks_leaves_room_for_what_followed(self):
+        clicks = [rec(T0 + i, tree=None, target={"role": "AXButton", "title": f"Row {i} " + "x" * 110}) for i in range(80)]
+        window = rec(T0 + 90, kind="window", title="release notes", tree=None)
+        later = rec(T0 + 91, kind="shortcut", tree=None, keys="cmd+s")
+        record = summary.digest([*clicks, window, later])
+        self.assertIn("Row 0 ", record)
+        self.assertIn('window "release notes"', record)
+        self.assertIn("shortcut cmd+s", record)
+        self.assertLessEqual(len(record), summary.CAP)
+
+    def test_what_was_selected_in_two_windows_or_fields_is_told_of_both(self):
+        def select(at, text, window=3, title="body"):
+            return rec(T0 + at, kind="selection", tree=None, text=text, window_id=window, target={"role": "AXTextArea", "title": title})
+        record = summary.digest([select(0, "one"), select(1, "one two"), select(2, "three", window=4), select(3, "four", window=4, title="to")])
+        self.assertEqual([line.split('"')[1] for line in record.split("\n") if "selected" in line], ["one two", "three", "four"])
 
     def test_unplaced_text_goes_with_every_summary_that_read_it(self):
         for i, (field, value) in enumerate((("domains", "bank.example"), ("titles", "Payroll"))):

@@ -10,7 +10,7 @@ from models.usage import DEFERRED
 from observation.blacklist import judges
 from observation.now import CLICKS, target_label
 from observation.privacy import saved_switch
-from observation.timeline import FROM_PICTURE, FROM_SCREEN, KEEP_S, MODES, READ, SEGMENT_S, made_from, made_hidden, summary_requires
+from observation.timeline import FROM_PICTURE, FROM_SCREEN, KEEP_S, MODES, READ, SEGMENT_S, TYPES, made_from, made_hidden, summary_requires
 from personal.history import match_query, terms
 
 TASK_STATES = ("working", "blocked", "waiting", "result")
@@ -359,6 +359,7 @@ def text(value, apps):
 CAP = 5000  # characters of a digest
 LINE = 300  # characters a tree line keeps
 VALUE = 500  # characters a typed value or a selection keeps
+CHAIN = 300  # characters of clicks in one window after which the next click starts another line
 GAP_S = 120
 MIN_DWELL = 30.0  # seconds
 NODE = re.compile(r"([+~-]?)\t*\d+ (.*)")
@@ -430,14 +431,11 @@ def _events(records):
                 fresh.append(line)
         last = events[-1] if events else None
         if kind in CLICKS and previous is not None and previous["kind"] in CLICKS \
-                and (previous["app"], previous["window_id"]) == (r["app"], r["window_id"]):
+                and (previous["app"], previous["window_id"]) == (r["app"], r["window_id"]) \
+                and len(last[2]) < CHAIN:
             last[2] += f" → {target_label(r['target'], kind)} (+{len(lines)})"
             last[3] += fresh
-        elif kind == "text_input" and previous is not None and previous["kind"] == "text_input" \
-                and _field(previous) == _field(r):
-            events[-1] = [last[0], app, _typed(r), last[3] + fresh]
-        elif kind == "selection" and previous is not None and previous["kind"] == "selection" \
-                and previous["app"] == r["app"]:
+        elif kind in TYPES and previous is not None and previous["kind"] == kind and _field(previous) == _field(r):
             events[-1] = [last[0], app, _headline(r, 0), last[3] + fresh]
         else:
             events.append([r["ts"], app, _headline(r, len(lines)), fresh])
@@ -481,23 +479,24 @@ def _when(ts):
 
 def _section(app, minutes, events, budget):
     head = f"## {app} ({minutes} min)"[:budget]
-    heads = [f"{_when(ts)} {headline}" for ts, _, headline, _ in events]
-    used, shown = len(head), 0
-    for i, line in enumerate(heads):
-        rest = len(heads) - i - 1
-        if used + 1 + len(line) + (len(f"\n… {rest} more actions") if rest else 0) > budget:
-            break
-        used += 1 + len(line)
-        shown += 1
-    more = f"… {len(heads) - shown} more actions" if shown < len(heads) else ""
+    lines = [f"{_when(ts)} {headline}" for ts, _, headline, _ in events]
+    used, shown = len(head), []
+    room = budget
+    if used + sum(1 + len(line) for line in lines) > budget:
+        room -= len(f"\n… {len(lines)} more actions")
+    for event, line in zip(events, lines):
+        if used + 1 + len(line) <= room:
+            used += 1 + len(line)
+            shown.append((line, event[3]))
+    more = f"… {len(lines) - len(shown)} more actions" if len(shown) < len(lines) else ""
     if more and used + 1 + len(more) <= budget:
         used += 1 + len(more)
     else:
         more = ""
     out = [head]
-    for (_, _, _, lines), line in zip(events, heads[:shown]):
+    for line, seen in shown:
         out.append(line)
-        tree = "  " + " | ".join(lines) if lines else ""
+        tree = "  " + " | ".join(seen) if seen else ""
         if tree and used + 1 + len(tree) > budget:
             tree = tree[:budget - used - 2] + "…" if budget - used > 40 else ""
         if tree:
