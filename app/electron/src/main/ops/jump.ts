@@ -11,7 +11,7 @@ import { parseJson } from '../../common/json.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import { windowsFolders } from '../platform/index.ts';
 import { desktopSessionsDir } from '../platform/jump.ts';
-import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
+import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 import type { OpsContext } from './context.ts';
 import type { HelperOp } from '../../common/ops.generated.ts';
 
@@ -125,7 +125,9 @@ export async function jump(ctx: OpsContext, plan: JumpPlan): Promise<string> {
           // Undocumented Desktop route found in its app bundle; a later Desktop version may drop it.
           await ctx.shell.openExternal(`claude://code/continue?session=${localId}`);
           return JUMPED;
-        } catch { /* activates Desktop below */ }
+        } catch (e) {
+          ctx.log(`jump to a Claude Desktop session: ${errorText(e)}`);
+        }
       }
       const text = await activateDesktop(ctx);
       return text === JUMPED ? i18n.t('appMain:jump.desktopActivated') : text;

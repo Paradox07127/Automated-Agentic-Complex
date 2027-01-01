@@ -11,9 +11,9 @@ import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 export interface InstallationPorts { app: Pick<App, 'getName' | 'getPath'>; shell: Pick<Shell, 'readShortcutLink' | 'writeShortcutLink'> }
 const electron = (): InstallationPorts => createRequire(import.meta.url)('electron');
 
-export function installedWindowsLauncher(executable = process.execPath): string | null {
+export function installedWindowsLauncher(): string | null {
   if (shellPlatform() !== 'windows') return null;
-  const current = dirname(executable);
+  const current = dirname(process.execPath);
   const root = dirname(current);
   const launcher = join(root, `${electron().app.getName()}.exe`);
   return basename(current).toLowerCase() === 'current' && !existsSync(join(root, '.portable'))
@@ -27,7 +27,7 @@ export function windowsDesktopShortcut(launcher: string, log: (line: string) => 
   const folder = app.getPath('desktop');
   const shortcut = join(folder, `${app.getName()}.lnk`);
   const matches = () => {
-    if (!existsSync(shortcut) || !lstatSync(shortcut).isFile()) return false;
+    if (!lstatSync(shortcut, { throwIfNoEntry: false })?.isFile()) return false;
     try {
       const link = shell.readShortcutLink(shortcut);
       const target = resolve(link.target).toLowerCase();
@@ -51,7 +51,7 @@ export function windowsDesktopShortcut(launcher: string, log: (line: string) => 
   try {
     if (!shell.writeShortcutLink(temporary, 'create',
       { target: launcher, cwd: dirname(launcher), icon: launcher, iconIndex: 0, appUserModelId: IDS.appId })) {
-      throw new Error('无法创建桌面快捷方式');
+      throw new Error('Windows did not write the shortcut');
     }
     copyFileSync(temporary, shortcut, constants.COPYFILE_EXCL);
   } finally {

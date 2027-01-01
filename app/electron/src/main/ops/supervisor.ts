@@ -163,7 +163,7 @@ export function supervisorOps(ctx: OpsContext): PageOps {
       const s = ctx.supervisor;
       if (target === 'agentd') return back(s.state, s.pid, () => s.restart(), ['failed', 'portInUse']);
       // Still stopped after it, she has nothing to draw: she is hidden, or has no model.
-      return back(s.avatar, s.avatarPid, () => s.restartAvatar(), ['failed', 'portInUse', 'stopped']);
+      return back(s.avatar, s.avatarPid, () => s.restartAvatar(), ['failed', 'stopped']);
     },
   };
 }
