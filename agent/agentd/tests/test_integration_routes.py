@@ -1,5 +1,7 @@
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
+import socket
 import sys
 import tempfile
 import threading
@@ -21,6 +23,7 @@ from brain.egress import EgressPolicy  # noqa: E402
 from infra import plugins  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
 from infra.store import open_store  # noqa: E402
+from infra.websocket import accept  # noqa: E402
 from motion.performer import Performer  # noqa: E402
 from motion.settings import MotionSettings  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
@@ -31,7 +34,7 @@ from tools import agentic_complex  # noqa: E402
 import support  # noqa: E402
 from api import integration  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
-from websockets.exceptions import InvalidStatus  # noqa: E402
+from websockets.exceptions import InvalidHandshake, InvalidStatus  # noqa: E402
 from websockets.sync.client import connect  # noqa: E402
 
 BODY = {"rev": 1, "at_ms": 1, "holder": None, "user_dances": False, "blocks": [],
@@ -348,6 +351,18 @@ class IntegrationRoutesTest(unittest.TestCase):
             with self.subTest(headers), self.assertRaises(InvalidStatus) as refused:
                 connect(f"ws://127.0.0.1:{self.server.server_port}/integration/ws", additional_headers=headers, proxy=None)
             self.assertEqual(refused.exception.response.status_code, 403 if headers else 401)
+
+    def test_a_request_that_opens_no_socket_is_over_while_its_program_stays(self):
+        upgrade = {"Upgrade": "websocket", "Connection": "Upgrade", "Sec-WebSocket-Key": "AAAAAAAAAAAAAAAAAAAAAA==",
+                   "Sec-WebSocket-Version": "13"}
+        for headers in ({}, upgrade | {"Content-Length": "1"}):
+            with self.subTest(headers), ThreadPoolExecutor(1) as handlers, socket.create_server(("127.0.0.1", 0)) as listener, \
+                    socket.create_connection(listener.getsockname()):
+                connection, _ = listener.accept()
+                self.addCleanup(connection.close)
+                handler = SimpleNamespace(connection=connection, requestline="GET /integration/ws HTTP/1.1", headers=headers,
+                                          json=lambda *answer: None)
+                self.assertIsInstance(handlers.submit(accept, handler, 1024).exception(5), InvalidHandshake)
 
     def test_a_hold_goes_with_its_program_and_gives_her_sessions_news_back(self):
         held, outside = [], self.server.outside

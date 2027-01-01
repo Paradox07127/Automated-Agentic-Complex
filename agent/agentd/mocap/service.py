@@ -44,7 +44,7 @@ def _json_object(raw):
 
 def _live_answer(raw):
     frame = _json_object(raw)
-    if "error" in frame:
+    if "error" in frame and type(frame.get("status")) is int:
         return frame
     if "region" in frame:
         region = frame["region"]
@@ -99,7 +99,7 @@ class MocapClient:
 
 
 def _is_finite_number(v):
-    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v))
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v) < math.inf
 
 
 class MocapService:
@@ -315,7 +315,7 @@ class MocapService:
                     while True:
                         frame, came = answer(), time.perf_counter()
                         if "error" in frame:
-                            raise ServiceError(f"http_{frame.get('status')}")
+                            raise ServiceError(f"http_{frame['status']}")
                         if "region" in frame:
                             ws.send(json.dumps({"next": frame["region"]}))
                             continue
@@ -330,8 +330,6 @@ class MocapService:
                     if before is not None:
                         before.result()  # a fit that failed is why the stream ended
         except ServiceError as err:
-            if err.reason == "http_500" and self.installed is not None:
-                self.installed.failed()
             reason.append(err.reason)
         except TimeoutError:
             reason.append("timeout")
@@ -343,3 +341,5 @@ class MocapService:
                 self._count_hold(False)
         if reason:
             _end(ws, reason[0])
+            if reason[0] == "http_500" and self.installed is not None:
+                self.installed.failed()
