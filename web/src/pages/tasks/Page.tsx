@@ -126,8 +126,10 @@ export function TasksPage() {
   const allReminders = (remindersOn && timed.data?.reminders) || [];
   const entries = [...allReminders, ...scheds];
   // The task a note is being written to stays in the detail when it leaves the list: what the user typed would go with it.
+  // Not once its plug-in is off: the words wait in `TaskDetail`.
   const noted = useRef<Task | null>(null);
-  const gone = note && view && noted.current?.id === params.sel && !view.tasks.some((t) => t.id === params.sel) ? noted.current : null;
+  const listed = noted.current?.engine === null ? agentOn : agentOn || plugins.coding_sessions;
+  const gone = note && view && listed && noted.current?.id === params.sel && !view.tasks.some((t) => t.id === params.sel) ? noted.current : null;
   const selEnded = gone ? isEnded(gone) : ended.some((t) => t.id === params.sel || (t.session_id !== null && t.session_id === params.sel));
   // A task picked in 进行中 that has ended since (stopped, done, failed) goes on in 已完成.
   const endedSel = params.tab === 'run' && selEnded && !desk.runs.some((g) => g.rows.some((r) => r.id === params.sel || r.keys?.includes(params.sel!)));

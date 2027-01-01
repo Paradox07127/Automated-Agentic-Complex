@@ -100,6 +100,26 @@ describe('with 派发任务与定时任务 off', () => {
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
     await waitFor(() => expect(writes()).toMatchObject([{ path: `/work/${S_C07A}/send`, body: { text: '再测一次' } }]));
   });
+
+  it('shows no old task a note was being written to, and its words wait until it is on again', async () => {
+    let on = true;
+    const { calls, emit } = installBridge((m, p) => (isList(m, p) && !on ? own('done') : null));
+    mountTasksPage(`&sel=${T4}`);
+    fireEvent.click(await key('补充说明并继续'));
+    fireEvent.change(await screen.findByLabelText(/^补充要求/), { target: { value: '按作者拆一列' } });
+    const turn = (to: boolean) => act(async () => (on = to, pluginsReset(), pluginsOn(...(to ? ['personal_agent', 'coding_sessions'] as const : ['coding_sessions'] as const))));
+    await turn(false);
+    await waitFor(() => expect(screen.queryByLabelText(/^补充要求/)).toBeNull());
+    expect(screen.queryByRole('group', { name: '产物' })).toBeNull();
+    const before = calls.length;
+    act(() => emit('work', { id: T4 }));
+    await waitFor(() => expect(calls.slice(before).some((c) => isList(c.method, c.path))).toBe(true));
+    expect(calls.slice(before).filter((c) => c.path.includes(T4))).toEqual([]);
+    await turn(true);
+    const note = await screen.findByLabelText<HTMLTextAreaElement>(/^补充要求/);
+    expect(note.value).toBe('按作者拆一列');
+    fireEvent.change(note, { target: { value: '' } });
+  });
 });
 
 describe('a word to a task', () => {
