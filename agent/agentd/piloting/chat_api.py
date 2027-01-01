@@ -74,7 +74,7 @@ class ChatApi(Pilot):
         def trace(event, info):
             if event in ("connection.connect_tcp.complete", "connection.start_tls.complete"):
                 with self._lock:
-                    if self._request is None or self._request[0] != turn:
+                    if self._request is None or self._request[0] != turn or not self.wanted(turn):
                         raise httpx.ConnectError("stopped")
                     self._request = turn, info["return_value"]
         return trace

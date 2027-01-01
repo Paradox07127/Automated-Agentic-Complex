@@ -25,6 +25,7 @@ class _Turn:
     def __init__(self):
         self.pieces = queue.Queue()
         self.state = "open"  # "ended" once its end is among the pieces, "left" when the program stopped driving her before that
+        self.cut = lambda: False  # whether the user stopped it, which cut() tells only once its line has ended
 
 
 class Pilot:
@@ -71,6 +72,12 @@ class Pilot:
         with self._lock:
             self._turns[turn] = _Turn()
 
+    def wanted(self, turn):
+        """Whether the user still waits for the answer to that turn."""
+        with self._lock:
+            asked = self._turns.get(turn)
+            return asked is not None and not asked.cut()
+
     def over(self, turn):
         """Whether the answer to that turn has ended without the program saying so. Asked while nothing comes."""
         return False
@@ -96,6 +103,7 @@ class Pilot:
         with self._lock:
             turn = self._turns.get(line.line_id)
             if turn is not None and not stale:
+                turn.cut = line.is_set
                 self.ask(line.line_id, line.text, line.source, quoted.get("text") if quoted.get("kind") == "turn" else None)
         try:
             while not line.stale():

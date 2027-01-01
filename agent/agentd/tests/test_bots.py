@@ -207,7 +207,9 @@ class OneBotTest(BotCase):
     def test_words_that_were_not_sent_yet_stay_here_after_a_stop_and_after_it_is_let_go(self):
         def stop():
             self.server.cancel_turn("stop")
-        for how, end in (("stopped", stop), ("taken back", lambda: self.request("POST", "/pilots/take-back"))):
+        # The pilot hears of a stop only when its line has ended, which waits for what she still says: here it never does.
+        for how, end, told in (("stopped", stop, True), ("stopped and not told yet", stop, False),
+                               ("taken back", lambda: self.request("POST", "/pilots/take-back"), True)):
             with self.subTest(how):
                 self.framework.events.clear()
                 self.drive(self.bot)
@@ -220,7 +222,8 @@ class OneBotTest(BotCase):
                 with patch.object(pilot, "_busy", busy):
                     self.assertTrue(held.wait(5))
                     asked, ask = threading.Event(), pilot.ask
-                    with patch.object(pilot, "ask", lambda *args: (ask(*args), asked.set())), patch.object(pilot._ws, "close"):
+                    with patch.object(pilot, "ask", lambda *args: (ask(*args), asked.set())), patch.object(pilot._ws, "close"), \
+                            patch.object(pilot, "cut", pilot.cut if told else lambda *_: None):
                         self.say("秘密")
                         self.assertTrue(asked.wait(5))
                         end()
@@ -286,6 +289,18 @@ class OneBotTest(BotCase):
                     self.assertEqual(self.drive(self.bot), {"accepted": False})
                 self.assertEqual((self.server.boarded, self.server.boarding, self.server.outside.held()), (None, None, False))
                 support.until(self, lambda: self.framework.ws.close_code is not None)
+
+    def test_called_off_while_its_key_is_read_it_is_not_asked(self):
+        def turned_off():
+            self.enterContext(patch.dict(plugins.resolved, external_access=False))
+            self.server.shut_programs_out()
+        get = self.server.bots.get
+        for how, meanwhile in (("taken back", self.server.take_back), ("hidden", lambda: self.server.set_avatar(False, "user")),
+                               ("turned off", turned_off)):
+            with self.subTest(how), patch.object(self.server.bots, "get", lambda ident: (get(ident), meanwhile())[0]):
+                self.server.set_avatar(True, None)
+                self.assertEqual(self.drive(self.bot), {"accepted": False})
+                self.assertIsNone(self.framework.ws)
 
     def test_a_bot_that_says_nothing_ends_the_turn_with_that_reason(self):
         self.drive(self.bot)
@@ -425,6 +440,16 @@ class ChatApiTest(BotCase):
         self.server.say(Message("为什么？", reply_to={"kind": "turn", "id": "t", "text": "今天别出门。"}))
         support.until(self, lambda: self.chat.asked)
         self.assertEqual(self.chat.asked[0]["messages"], [{"role": "user", "content": "> 今天别出门。\n\n为什么？"}])
+
+    def test_a_question_stopped_before_it_is_sent_stays_here_though_its_line_has_not_ended(self):
+        self.drive(self.bot)
+        pilot, tried = self.server.boarded, threading.Event()
+        fetch = pilot._fetch
+        with patch.object(pilot, "_past", lambda topic: self.server.cancel_turn("stop") and []), patch.object(pilot, "cut"), \
+                patch.object(pilot, "_fetch", lambda *args: (fetch(*args), tried.set())):
+            self.say("秘密")
+            self.assertTrue(tried.wait(5))
+        self.assertEqual(self.chat.asked, [])
 
     def test_a_stop_closes_the_request(self):
         self.chat.hangs = True

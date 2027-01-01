@@ -137,16 +137,19 @@ class OneBot(Pilot):
     def _write(self):
         """Sends the user's words, and has her say what the bot says of its own accord once she is free."""
         from websockets.exceptions import ConnectionClosed
+
+        def due():
+            return self._question and time.monotonic() >= self._stale and self.wanted(self._turn)
         try:
             self._send(dict(post_type="meta_event", meta_event_type="lifecycle", sub_type="connect"))
             while self._ws.close_code is None:
                 free = not self._busy()  # outside _cv: it takes the daemon's locks, under which cut() runs
                 with self._cv:
-                    self._cv.wait_for(lambda: self._question and time.monotonic() >= self._stale, TICK)
+                    self._cv.wait_for(due, TICK)
                     if self._stopped:
                         return
                     now, question = time.monotonic(), None
-                    if self._question and now >= self._stale:
+                    if due():
                         question, self._question, self._asked, self._sent = self._question, None, now, self._turn
                     own = self._own.pop(0) if self._own and (free or now - self._own[0][1] > WAITS) else None
                 if question is not None:

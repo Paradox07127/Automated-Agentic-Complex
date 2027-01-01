@@ -35,6 +35,9 @@ class PilotingMixin:
             if (found := self.bots.get(ident)) is None:
                 return ""
             reached = make(*found)
+            with self._switch_lock:
+                if self.boarding is not ticket or self.closing:
+                    return ""  # before connect() sends the key
             if (refused := reached.connect()) is not None:
                 return refused
             pilot = reached
