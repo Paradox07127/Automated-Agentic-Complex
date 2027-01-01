@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import sys
 import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -36,13 +37,17 @@ class Framework:
     """The side a bot framework has: a reverse WebSocket that takes events and sends actions."""
 
     def __init__(self, test):
-        self.events, self.answers, self.headers, self.ws = [], {}, None, None
+        self.events, self.answers, self.headers, self.ws, self.moved = [], {}, None, None, None
         self.server = serve(self._run, "127.0.0.1", 0, process_request=self._check)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         test.addCleanup(self.server.shutdown)
         self.url = f"ws://127.0.0.1:{self.server.socket.getsockname()[1]}/onebot/v11/ws"
 
     def _check(self, ws, request):
+        if self.moved:
+            answer = ws.respond(302, "")
+            answer.headers["Location"] = self.moved
+            return answer
         if request.headers.get("Authorization") != "Bearer secret":
             return ws.respond(403, "no")
 
@@ -128,6 +133,127 @@ class OneBotTest(BotCase):
         self.assertEqual(self.rows()[-1][:3], ("pilot", "算了", "好的。"))
         self.assertNotIn("从前", self.spoken())
 
+    def test_an_answer_that_comes_after_the_stop_is_not_the_answer_to_the_next_question(self):
+        self.drive(self.bot)
+        self.say("讲个故事")
+        self.framework.heard(self)
+        self.server.cancel_turn("stop")
+        self.say("几点了")
+        self.framework.message(self, "从前有座山。")
+        self.framework.message(self, "山里有座庙。", "2")
+        self.framework.heard(self, 2)
+        self.framework.message(self, "三点。", "3")
+        support.until(self, lambda: not self.server._live_lines)
+        self.assertEqual(self.rows()[-1][:3], ("pilot", "几点了", "三点。"))
+        self.assertNotIn("山", self.spoken())
+
+    def test_what_comes_soon_after_a_stop_is_not_said_however_long_ago_its_last_message_was(self):
+        self.server.mouth, self.server.gate.enabled = None, True
+        self.drive(self.bot)
+        with patch.object(onebot, "QUIET", 30):
+            self.say("今天有什么新闻")
+            self.framework.heard(self)
+            self.framework.message(self, "正在查。")
+            self.server.boarded._last -= 29
+            self.server.cancel_turn("stop")
+            time.sleep(1.2)
+            self.framework.message(self, "头条是下雨。", "2")
+            time.sleep(.6)  # a round of the writer
+        self.assertNotIn("下雨", self.spoken())
+        self.assertNotIn("下雨", str(self.rows()))
+
+    def test_what_it_says_long_after_a_stop_is_said(self):
+        self.server.mouth, self.server.gate.enabled = None, True
+        self.drive(self.bot)
+        with patch.object(onebot, "SILENT", .3):
+            self.say("讲个故事")
+            self.framework.heard(self)
+            self.server.cancel_turn("stop")
+            support.until(self, lambda: not self.server._live_lines)
+        time.sleep(.4)
+        self.framework.message(self, "该喝水了。")
+        support.until(self, lambda: self.tts.bodies)
+
+    def test_the_parts_she_has_not_said_yet_go_with_the_answer_the_user_stops_or_talks_over(self):
+        self.server.mouth, self.server.gate.enabled = None, True
+        for how, end in (("stopped", lambda: self.server.stop_turn("stop")), ("talked over", lambda: self.say("几点了"))):
+            with self.subTest(how):
+                self.framework.events.clear()
+                self.framework.answers.clear()
+                self.tts.bodies.clear()
+                self.drive(self.bot)
+                self.say("讲个故事")
+                self.framework.heard(self)
+                self.framework.message(self, "从前有座山。")
+                support.until(self, lambda: not self.server._live_lines)
+                self.requested()
+                self.receipt(self.tts.bodies[0][1]["speech_id"], "started")
+                self.framework.message(self, "山里有座庙。", "2")
+                end()
+                self.framework.message(self, "庙里有个和尚。", "3")
+                if how == "talked over":
+                    self.framework.heard(self, 2)
+                    self.framework.message(self, "三点。", "4")
+                    support.until(self, lambda: not self.server._live_lines)
+                    self.assertEqual(self.rows()[-1][:3], ("pilot", "几点了", "三点。"))
+                    self.requested()
+                    self.receipt(self.tts.bodies[-1][1]["speech_id"], "ended", 2 * HALF)
+                time.sleep(.6)  # longer than QUIET and a round of the writer
+                self.assertNotRegex(self.spoken(), "庙")
+                self.framework.message(self, "该喝水了。", "5")
+                support.until(self, lambda: "喝水" in self.spoken())
+                self.request("POST", "/pilots/take-back")
+
+    def test_words_that_were_not_sent_yet_stay_here_after_a_stop_and_after_it_is_let_go(self):
+        def stop():
+            self.server.cancel_turn("stop")
+        for how, end in (("stopped", stop), ("taken back", lambda: self.request("POST", "/pilots/take-back"))):
+            with self.subTest(how):
+                self.framework.events.clear()
+                self.drive(self.bot)
+                pilot, held, go = self.server.boarded, threading.Event(), threading.Event()
+
+                def busy():
+                    held.set()
+                    go.wait(5)
+                    return False
+                with patch.object(pilot, "_busy", busy):
+                    self.assertTrue(held.wait(5))
+                    asked, ask = threading.Event(), pilot.ask
+                    with patch.object(pilot, "ask", lambda *args: (ask(*args), asked.set())), patch.object(pilot._ws, "close"):
+                        self.say("秘密")
+                        self.assertTrue(asked.wait(5))
+                        end()
+                        support.until(self, lambda: not self.server._live_lines)
+                        go.set()
+                        time.sleep(.3)
+                self.assertEqual([e for e in self.framework.events if e["post_type"] == "message"], [])
+                pilot._ws.close()
+                support.until(self, lambda: self.server.boarded is None)
+
+    def test_a_malformed_message_fails_alone(self):
+        self.drive(self.bot)
+        self.assertEqual(self.framework.do(self, "send_private_msg", "a", user_id=1002, message=[{"type": "text", "data": "x"}])["status"], "failed")
+        self.assertEqual(self.framework.do(self, "get_status", "b")["status"], "ok")
+
+    def test_it_is_let_go_when_its_messages_can_no_longer_be_read(self):
+        self.drive(self.bot)
+        with patch.object(self.server.boarded, "_do", side_effect=RuntimeError("bug")), patch("threading.excepthook"):
+            self.framework.ws.send(json.dumps({"action": "get_status"}))
+            support.until(self, lambda: self.server.boarded is None)
+
+    def test_an_address_that_sends_it_elsewhere_is_refused(self):
+        other = Framework(self)
+        self.framework.moved = other.url
+        self.assertEqual(self.drive(self.bot), {"accepted": False, "reason": "wrong_address"})
+        self.assertIsNone(other.ws)
+
+    def test_a_saved_key_that_is_gone_is_said_and_it_is_not_asked_without_one(self):
+        self.secrets._values.clear()
+        with patch("websockets.sync.client.reconnect.connect") as connect:
+            self.assertEqual(self.drive(self.bot), {"accepted": False, "reason": "refused"})
+        connect.assert_not_called()
+
     def test_what_the_user_quotes_goes_with_their_words(self):
         self.drive(self.bot)
         self.server.say(Message("为什么？", reply_to={"kind": "turn", "id": "t", "text": "今天别出门。\n会下雨。"}))
@@ -202,7 +328,9 @@ class ChatServer(ThreadingHTTPServer):
     def __init__(self, test):
         super().__init__(("127.0.0.1", 0), Chat)
         self.asked, self.pieces, self.closed, self.status = [], ["[emotion:happy]你好呀。", "第二句。"], threading.Event(), 200
-        self.hangs = False
+        self.lingers = False  # the connection stays open after the end of the answer
+        self.hangs, self.marks = False, [b"data: [DONE]\n\n"]  # what the stream ends with
+        self.listing = 200, {"data": [{"id": "my-agent"}]}
         threading.Thread(target=self.serve_forever, daemon=True).start()
         test.addCleanup(self.server_close)
         test.addCleanup(self.shutdown)
@@ -215,9 +343,10 @@ class Chat(BaseHTTPRequestHandler):
 
     def do_GET(self):
         ok = self.headers.get("Authorization") == "Bearer secret"
-        self.send_response(200 if ok else 401)
+        status, body = self.server.listing if ok else (401, {})
+        self.send_response(status)
         self.end_headers()
-        self.wfile.write(json.dumps({"data": [{"id": "my-agent"}]}).encode())
+        self.wfile.write(json.dumps(body).encode())
 
     def do_POST(self):
         server = self.server
@@ -226,10 +355,11 @@ class Chat(BaseHTTPRequestHandler):
         self.end_headers()
         for piece in server.pieces:
             self.wfile.write(f"data: {json.dumps({'choices': [{'delta': {'content': piece}}]})}\n\n".encode())
-        if server.hangs:
+        for mark in [] if server.hangs else server.marks:
+            self.wfile.write(mark)
+        if server.hangs or server.lingers:
             self.rfile.read(1)  # returns once the other side closes
             server.closed.set()
-        self.wfile.write(b"data: [DONE]\n\n")
 
 
 class ChatApiTest(BotCase):
@@ -303,6 +433,51 @@ class ChatApiTest(BotCase):
         support.until(self, lambda: self.tts.bodies)
         self.server.cancel_turn("stop")
         self.assertTrue(self.chat.closed.wait(5))
+
+    def test_a_new_question_closes_the_request_before_it(self):
+        self.chat.hangs = True
+        self.drive(self.bot)
+        with patch.object(self.server.boarded, "cut"):  # it comes after the next question
+            self.say("讲个长故事")
+            support.until(self, lambda: self.tts.bodies)
+            self.chat.hangs = False
+            self.say("几点了")
+            self.assertTrue(self.chat.closed.wait(5))
+
+    def test_an_answer_ends_with_its_mark_though_the_connection_stays_open(self):
+        self.chat.lingers = True
+        self.drive(self.bot)
+        self.say("你好")
+        support.until(self, lambda: not self.server._live_lines)
+        self.assertEqual(self.rows(), [("pilot", "你好", "你好呀。第二句。", "completed")])
+        self.assertTrue(self.chat.closed.wait(5))
+
+    def test_an_answer_that_breaks_off_ends_with_an_error(self):
+        finish = b'data: {"choices": [{"delta": {}, "finish_reason": "stop"}]}\n\n'
+        self.drive(self.bot)
+        for marks, error in (([], "pilot_failed"), ([finish], None)):
+            with self.subTest(error):
+                self.chat.marks = marks
+                self.say("你好")
+                line = self.server._line
+                support.until(self, lambda: not self.server._live_lines)
+                self.assertEqual(line.error, error)
+
+    def test_an_address_that_cannot_answer_is_not_taken(self):
+        for (status, body), model, reason in (((500, {}), "m", "unreachable"), ((302, {}), "m", "wrong_address"), ((404, {}), "m", None),
+                                              ((501, {}), "m", None), ((200, {"data": [{"id": 5}]}), "", "model_needed"),
+                                              ((200, {"data": [{"id": ""}]}), "", "model_needed")):
+            with self.subTest(status=status, body=body):
+                self.chat.listing = status, body
+                self.request("POST", "/pilots/bots", {"id": self.bot, "name": "小助手", "kind": "chat", "url": self.chat.url, "model": model})
+                self.assertEqual(self.drive(self.bot), {"accepted": True} if reason is None else {"accepted": False, "reason": reason})
+                self.request("POST", "/pilots/take-back")
+
+    def test_a_saved_key_that_is_gone_is_said_and_it_is_not_asked_without_one(self):
+        self.secrets._values.clear()
+        with patch("piloting.chat_api.httpx.get") as get:
+            self.assertEqual(self.drive(self.bot), {"accepted": False, "reason": "refused"})
+        get.assert_not_called()
 
     def test_a_refusal_and_an_empty_answer_end_the_turn_with_their_reason(self):
         self.drive(self.bot)

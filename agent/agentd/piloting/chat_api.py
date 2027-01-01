@@ -23,20 +23,30 @@ class ChatApi(Pilot):
 
     def connect(self):
         """Why it cannot be used, or None. An address without a model takes the first it lists."""
+        if self.bot["key_ref"] and not self._key:
+            return "refused"
         try:
             answer = httpx.get(self._url + "/models", headers=self._headers, timeout=10, trust_env=not is_loopback(self._url))
         except httpx.HTTPError:
             return "unreachable"
         if answer.status_code in (401, 403):
             return "refused"
+        if answer.is_redirect:
+            return "wrong_address"
+        if answer.is_server_error and answer.status_code != 501:  # 501, like 404, only says that it lists no models
+            return "unreachable"
         if not self._model:
             try:
-                self._model = answer.json()["data"][0]["id"]
+                model = answer.json()["data"][0]["id"]
             except (ValueError, LookupError, TypeError):
+                model = None
+            if not isinstance(model, str) or not model:
                 return "model_needed"
+            self._model = model
         return None
 
     def ask(self, turn, text, source, quote):
+        self._stop()  # the cut of the turn before can come after this one
         with self._lock:
             self._request = turn, None
         threading.Thread(target=self._fetch, args=(turn, quoting(quote, text)), daemon=True).start()
@@ -79,12 +89,23 @@ class ChatApi(Pilot):
                     answer.read()
                     raise HarnessError("pilot_refused" if answer.status_code in (401, 403) else "pilot_failed",
                                        failure=self._detail(f"HTTP {answer.status_code}: {answer.text}"))
-                said = False
+                said = ended = False
                 for line in answer.iter_lines():
-                    if line.startswith("data:") and (piece := self._piece(line[5:].strip())):
-                        said = self.reply(turn, piece)
+                    if not line.startswith("data:"):
+                        continue
+                    if (data := line[5:].strip()) == "[DONE]":
+                        ended = True
+                        break
+                    piece, finished = self._piece(data)
+                    ended = ended or finished
+                    if piece:
+                        said = True
+                        if not self.reply(turn, piece):
+                            return
             if not said:
                 raise HarnessError("pilot_silent")
+            if not ended:
+                raise HarnessError("pilot_failed", failure=self._detail("The answer ended without finish_reason or [DONE]"))
             self.reply(turn)
         except httpx.HTTPError as error:
             self.fail(turn, HarnessError("pilot_unreachable", failure=self._detail(f"{type(error).__name__}: {error}")))
@@ -95,14 +116,14 @@ class ChatApi(Pilot):
         return {"detail": failure_detail(text, (self._key,))}
 
     def _piece(self, data):
-        if data == "[DONE]":
-            return None
+        """(the text in it, whether it is marked as the last)"""
         try:
             event = json.loads(data)
             failed, choices = event.get("error"), event.get("choices")
-            piece = choices[0].get("delta", {}).get("content") if choices else None
-        except (ValueError, LookupError, AttributeError):
-            failed, piece = data, None
+            choice = choices[0] if choices else {}
+            piece, finished = choice.get("delta", {}).get("content"), choice.get("finish_reason") is not None
+        except (ValueError, LookupError, AttributeError, TypeError):
+            failed, piece, finished = data, None, False
         if failed:
             raise HarnessError("pilot_failed", failure=self._detail(json.dumps(failed, ensure_ascii=False)))
-        return piece
+        return piece, finished

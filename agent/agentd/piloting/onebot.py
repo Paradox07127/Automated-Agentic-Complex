@@ -28,7 +28,8 @@ def words(message):
     if isinstance(message, dict):
         message = [message]
     if isinstance(message, list):
-        return "".join(str((part.get("data") or {}).get("text", "")) for part in message if isinstance(part, dict) and part.get("type") == "text")
+        return "".join(str(part["data"].get("text", "")) for part in message
+                       if isinstance(part, dict) and part.get("type") == "text" and isinstance(part.get("data"), dict))
     text = CQ.sub("", str(message or ""))
     for code, char in ESCAPED:
         text = text.replace(code, char)
@@ -45,20 +46,30 @@ class OneBot(Pilot):
         self._url, self._key, self._user = bot["url"], key, bot["user_id"] or USER_ID
         self._say, self._busy, self._gone = say, busy, gone
         self._ws, self._cv = None, threading.Condition(self._lock)
-        self._events, self._own = [], []  # to send; (what it said of its own accord, when)
+        self._stopped = False
+        self._own = []  # (what it said of its own accord, when, the turn it was last sent): also a part that came after QUIET
         self._turn = None  # the turn that takes its messages
-        self._asked = self._last = 0.0  # when the user's words went out, and when its last message came, 0.0 before the first
-        self._drop = False  # the user stopped an answer that still comes
+        self._sent = None  # the last turn whose words it was sent
+        self._question = None  # the event with the user's words, until it is sent
+        self._asked = self._last = 0.0  # when they were sent, and when its last message came; 0.0 before that
+        self._stale = 0.0  # until when its messages are the rest of an answer the user cut; the next question waits for that
         self._message = 0
 
     def connect(self):
         """Why the framework cannot be reached, or None."""
         from websockets.exceptions import InvalidHandshake, InvalidStatus
-        from websockets.sync.client import connect
+        from websockets.sync.client import reconnect
+
+        class Direct(reconnect):
+            def process_redirect(self, exc):  # the address was checked, not where it leads
+                return exc
+
+        if self.bot["key_ref"] and not self._key:
+            return "refused"
         headers = {"X-Self-ID": str(SELF_ID), "X-Client-Role": "Universal", **({"Authorization": f"Bearer {self._key}"} if self._key else {})}
         try:
-            self._ws = connect(self._url, legacy=True, additional_headers=headers, open_timeout=CONNECT_TIMEOUT, close_timeout=1, max_size=MAX_FRAME,
-                               **({"proxy": None} if is_loopback(self._url) else {}))
+            self._ws = Direct(self._url, additional_headers=headers, open_timeout=CONNECT_TIMEOUT, close_timeout=1, max_size=MAX_FRAME,
+                              **({"proxy": None} if is_loopback(self._url) else {})).__enter__()  # connect() warns
         except InvalidStatus as error:
             LOG.info("bot refused the connection: HTTP %s", error.response.status_code)
             return "refused" if error.response.status_code in (401, 403) else "wrong_address"
@@ -69,30 +80,42 @@ class OneBot(Pilot):
         return None
 
     def begin(self):
-        self._event(post_type="meta_event", meta_event_type="lifecycle", sub_type="connect")
         for run in (self._read, self._write):
             threading.Thread(target=run, daemon=True).start()
 
     def ask(self, turn, text, source, quote):
-        with self._cv:
-            self._turn, self._asked, self._last, self._drop = turn, time.monotonic(), 0.0, False
-            self._message += 1
-            message = self._message
         text = quoting(quote, text)
-        self._event(post_type="message", message_type="private", sub_type="friend", message_id=message, user_id=self._user,
-                    message=[{"type": "text", "data": {"text": text}}], raw_message=text, font=0,
-                    sender={"user_id": self._user, "nickname": str(self._user)})
+        with self._cv:
+            self._abandon()  # the cut of the turn before can come after this one
+            self._message += 1
+            self._turn, self._asked, self._last = turn, 0.0, 0.0
+            self._question = dict(post_type="message", message_type="private", sub_type="friend", message_id=self._message, user_id=self._user,
+                                  message=[{"type": "text", "data": {"text": text}}], raw_message=text, font=0,
+                                  sender={"user_id": self._user, "nickname": str(self._user)})
+            self._cv.notify_all()
 
     def cut(self, turn, heard):
         with self._cv:
             if self._turn == turn:
-                self._turn, self._drop, self._last = None, True, 0.0
-            self._own.clear()
+                self._abandon()
+            rest = [own for own in self._own if own[2] != turn]
+            if len(rest) < len(self._own):
+                self._own = rest
+                if self._sent == turn:
+                    self._stale = time.monotonic() + QUIET
+
+    def _abandon(self):
+        """Under _cv: nobody waits for the answer to the last question any more, but it can still come."""
+        if self._turn is not None and self._asked:
+            self._stale = time.monotonic() + QUIET if self._last else self._asked + SILENT
+        self._turn = self._question = None
 
     def over(self, turn):
         with self._cv:
             if self._turn != turn:
                 return True
+            if not self._asked:
+                return False
             quiet = time.monotonic() - (self._last or self._asked)
             if quiet < (QUIET if self._last else SILENT):
                 return False
@@ -104,32 +127,34 @@ class OneBot(Pilot):
     def left(self):
         super().left()
         with self._cv:
-            self._events.clear()
+            self._stopped, self._question = True, None
+            self._own.clear()
         threading.Thread(target=self._ws.close, daemon=True).start()  # it waits for the framework
 
-    def _event(self, **event):
-        with self._cv:
-            self._events.append({"time": int(time.time()), "self_id": SELF_ID, **event})
-            self._cv.notify_all()
+    def _send(self, event):
+        self._ws.send(json.dumps({"time": int(time.time()), "self_id": SELF_ID, **event}, ensure_ascii=False))
 
     def _write(self):
-        """Sends the events, and has her say what the bot says of its own accord once she is free."""
+        """Sends the user's words, and has her say what the bot says of its own accord once she is free."""
         from websockets.exceptions import ConnectionClosed
-        while True:
-            free = not self._busy()  # outside _cv: it takes the daemon's locks, under which cut() runs
-            with self._cv:
-                self._cv.wait_for(lambda: self._events, TICK)
-                events, self._events = self._events, []
-                own = self._own.pop(0) if self._own and (free or time.monotonic() - self._own[0][1] > WAITS) else None
-            try:
-                for event in events:
-                    self._ws.send(json.dumps(event, ensure_ascii=False))
-            except ConnectionClosed:
-                return
-            if self._ws.close_code is not None:
-                return
-            if own is not None:
-                self._say(own[0])
+        try:
+            self._send(dict(post_type="meta_event", meta_event_type="lifecycle", sub_type="connect"))
+            while self._ws.close_code is None:
+                free = not self._busy()  # outside _cv: it takes the daemon's locks, under which cut() runs
+                with self._cv:
+                    self._cv.wait_for(lambda: self._question and time.monotonic() >= self._stale, TICK)
+                    if self._stopped:
+                        return
+                    now, question = time.monotonic(), None
+                    if self._question and now >= self._stale:
+                        question, self._question, self._asked, self._sent = self._question, None, now, self._turn
+                    own = self._own.pop(0) if self._own and (free or now - self._own[0][1] > WAITS) else None
+                if question is not None:
+                    self._send(question)
+                if own is not None:
+                    self._say(own[0])
+        except ConnectionClosed:
+            pass
 
     def _read(self):
         from websockets.exceptions import ConnectionClosed
@@ -145,7 +170,8 @@ class OneBot(Pilot):
                                               "data": data, **({"echo": action["echo"]} if "echo" in action else {})}, ensure_ascii=False))
         except ConnectionClosed:
             pass
-        self._gone(self)
+        finally:
+            self._gone(self)
 
     def _do(self, action, params):
         """The data of its answer, None for what agentd does not do."""
@@ -175,10 +201,11 @@ class OneBot(Pilot):
     def _said(self, text):
         with self._cv:
             now = time.monotonic()
-            if self._drop and self._last and now - self._last > QUIET:
-                self._drop = False
-            self._last = now
-            if self._drop:
-                return
-            if self._turn is None or not self.reply(self._turn, text + "\n"):
-                self._own.append((text, now))
+            if now < self._stale:
+                self._stale = now + QUIET
+            elif self._turn is None or not self._asked:
+                self._own.append((text, now, self._sent))
+            else:
+                self._last = now
+                if not self.reply(self._turn, text + "\n"):
+                    self._abandon()
