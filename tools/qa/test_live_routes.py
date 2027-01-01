@@ -1,4 +1,5 @@
 import contextlib
+import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
@@ -12,11 +13,26 @@ from unittest import mock
 import live_routes
 
 TOKEN = 'test-token'
-ROUTES = [
-    {'method': 'GET', 'path': '/ok', 'class': 'read', 'surfaces': ['main']},
-    {'method': 'GET', 'path': '/closed', 'class': 'read', 'surfaces': ['main']},
-    {'method': 'GET', 'path': '/broken', 'class': 'read', 'surfaces': ['stack']},
-]
+ROUTES = ['/ok', '/closed', '/garbled', '/broken', '/off', '/brief/day', '/brief/range', '/work', '^/work/([^/]{1,200})/steps$',
+          '^/conversations/([a-f0-9]{32})/turns$', '^/episodes/([^/]{1,64})/evidence$', '^/memory/([^/]{1,64})/notes$', '^/lists/([^/]{1,64})/rows$',
+          '^/items/([^/]{1,64})/rows$', '/character/models']
+CONVERSATION = '0123456789abcdef' * 2
+TODAY = datetime.date.today().isoformat()
+ANSWERS = {
+    '/ok': (200, {'ok': True}),
+    '/broken': (500, {'error': 'boom'}),
+    '/off': (409, {'error': 'plugin_off', 'plugin': 'dance'}),
+    f'/brief/day?date={TODAY}': (200, {}),
+    f'/brief/range?from={TODAY}&to={TODAY}': (200, {}),
+    '/work': (200, {'work': [{'id': 'task 1', 'session_id': 's'}]}),
+    '/work/task%201/steps': (200, {'steps': []}),
+    '/conversations': (200, {'conversations': [{'id': 'x'}, {'id': CONVERSATION}]}),
+    f'/conversations/{CONVERSATION}/turns': (200, {'turns': []}),
+    '/episodes': (500, {'error': 'boom'}),
+    '/memory': (200, {'facts': []}),
+    '/lists': (200, {}),
+    '/items': (200, {'items': [{'name': 'x'}]}),
+}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -40,9 +56,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == '/closed':
             self.close_connection = True
             return
-        if self.path == '/broken':
-            return self.reply(500, {'error': 'boom'})
-        return self.reply(200, {'ok': True})
+        if self.path == '/garbled':
+            self.close_connection = True
+            return self.wfile.write(b'garbled\r\n\r\n')
+        return self.reply(*ANSWERS.get(self.path, (400, {'error': 'unexpected'})))
 
 
 class Proxy(BaseHTTPRequestHandler):
@@ -82,17 +99,25 @@ class LiveRoutesTest(unittest.TestCase):
         self.enterContext(mock.patch.dict(os.environ, environ, clear=True))
 
     def run_script(self):
+        routes = self.runtime.with_name('routes.json')
+        routes.write_text(json.dumps([{'method': 'GET', 'path': path, 'surfaces': ['main']} for path in ROUTES]), encoding='utf-8')
         out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            code = live_routes.main(['--runtime', str(self.runtime)], routes=ROUTES)
+        with mock.patch.object(live_routes, 'ROUTES', routes), contextlib.redirect_stdout(out):
+            code = live_routes.main(['--runtime', str(self.runtime)])
         return code, out.getvalue().splitlines()
 
-    def test_closed_connection_and_server_error_fail_the_run(self):
+    def test_only_a_route_that_works_or_is_switched_off_keeps_the_run_green(self):
         code, lines = self.run_script()
         self.assertEqual(code, 1)
-        self.assertTrue(any(l.startswith('FAIL  /closed  连接被关') for l in lines), lines)
-        self.assertTrue(any(l.startswith('FAIL  /broken  500') for l in lines), lines)
-        self.assertTrue(any(l.startswith('PASS  /ok  200') for l in lines), lines)
+        # The result and the path of each line; a listing that fails fails the routes under it.
+        self.assertEqual([tuple(line.split()[:2]) for line in lines[:-1]], [
+            ('PASS', '/ok'), ('FAIL', '/closed'), ('FAIL', '/garbled'), ('FAIL', '/broken'), ('SKIP', '/off'),
+            ('PASS', f'/brief/day?date={TODAY}'), ('PASS', f'/brief/range?from={TODAY}&to={TODAY}'), ('PASS', '/work'),
+            ('PASS', '/work/task%201/steps'), ('PASS', f'/conversations/{CONVERSATION}/turns'),
+            ('FAIL', '^/episodes/([^/]{1,64})/evidence$'), ('SKIP', '^/memory/([^/]{1,64})/notes$'),
+            ('FAIL', '^/lists/([^/]{1,64})/rows$'), ('FAIL', '^/items/([^/]{1,64})/rows$'),
+            ('SKIP', '/character/models')], lines)
+        self.assertEqual(Handler.requests.count('/work'), 1)
 
     def test_the_proxy_variables_never_see_the_token(self):
         self.proxied()
