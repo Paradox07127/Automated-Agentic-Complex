@@ -213,7 +213,9 @@ class Store:
         with self._lock:
             job = worker.job
             if worker.stop.is_set() or job is None or job.reason not in UNFINISHED:
-                _remove(staging.parent)
+                _remove(staging)
+                with suppress(OSError):  # another process's download of another version lies there
+                    staging.parent.rmdir()
         self._on_end(id, job is not None and job.state == "done")
 
     def _setup(self, worker, payload, python):
