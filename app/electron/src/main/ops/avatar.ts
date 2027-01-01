@@ -179,7 +179,7 @@ class PlaylistHost {
       });
     }
     const state = this.seen();
-    if (!player.start({ ...state, speed: rate }, songs, id, true, { at, paused }).ok) return void this.begin();
+    if (!player.goOn({ ...state, speed: rate }, songs, id, { at, paused })) return void this.begin();
     player.setSpeed(state.speed);
     player.left = left;
     this.changed();

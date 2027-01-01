@@ -528,6 +528,23 @@ test('a dance cut by a restart that was asked for goes on from where it was once
   assert.equal(s.controls.length, 1);
 });
 
+test('a dance taken out of the queue while she does it goes on after such a restart too, and then the queue from its place', async () => {
+  for (const when of ['before', 'while'] as const) {
+    const s = show({ items: ['mmd_a', 'mmd_b', 'mmd_c'] });
+    await s.call('dances.play', { start: 'mmd_b' });
+    s.hears('started');
+    const out = () => s.call('dances.change', { op: 'remove', from: 'queue', ids: ['mmd_b'] });
+    if (when === 'before') await out();
+    s.restarts(41);
+    if (when === 'while') await out();
+    await s.comes();
+    assert.deepEqual([s.played, s.from.at(-1)], [['mmd_b', 'mmd_b'], 41.5], when);
+    s.hears('started');
+    s.hears('completed');
+    assert.deepEqual(s.played, ['mmd_b', 'mmd_b', 'mmd_c'], when);
+  }
+});
+
 test('a dance played alone goes on after such a restart too', async () => {
   const s = show({});
   await s.call('dances.onChange', 1);

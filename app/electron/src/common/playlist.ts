@@ -75,9 +75,17 @@ export class PlaylistPlayer {
       : queue.slice(at).find((id) => songs.has(id)) ?? (loop === 'all' || loop === 'shuffle' ? items[0] : undefined);
   }
 
-  start(shelf: DanceShelf, songs: Songs, start: string | undefined, resume: boolean, from?: PlayFrom): DancesPlayResult {
-    const { queue, speed, loop } = shelf, items = queue.filter((id) => songs.has(id)), first = this.first(shelf, songs, start);
-    if (first === undefined) return { ok: false, reason: 'empty' };
+  start(shelf: DanceShelf, songs: Songs, start: string | undefined, resume: boolean): DancesPlayResult {
+    const first = this.first(shelf, songs, start);
+    return first === undefined ? { ok: false, reason: 'empty' } : this.begin(shelf, songs, first, resume);
+  }
+
+  /** Goes on with `id`, which a restart cut, and then the queue, which may not have it any more. */
+  goOn(shelf: DanceShelf, songs: Songs, id: string, from: PlayFrom): boolean { return this.begin(shelf, songs, id, true, from).ok; }
+
+  private begin({ queue, speed, loop }: DanceShelf, songs: Songs, first: string, resume: boolean, from?: PlayFrom): DancesPlayResult {
+    const items = queue.filter((id) => songs.has(id));
+    if (!items.includes(first)) this.gap = this.place(first, items);
     this.songs = songs;
     this.lost.clear();
     this.items = items;
@@ -96,15 +104,8 @@ export class PlaylistPlayer {
     if (id === null) return;
     const before = this.after, items = shelf.queue.filter((item) => songs.has(item) && !this.lost.has(item));
     if (!items.includes(id)) {
-      const at = this.items.indexOf(id);
-      const following = this.items.slice(at < 0 ? this.gap : at + 1).find((item) => items.includes(item));
       const put = next ? items.findIndex((item) => next.includes(item)) : -1;
-      if (put >= 0) this.gap = put;
-      else if (following) this.gap = items.indexOf(following);
-      else {
-        const previous = this.items.slice(0, at < 0 ? this.gap : at).findLast((item) => items.includes(item));
-        this.gap = previous ? items.indexOf(previous) + 1 : 0;
-      }
+      this.gap = put >= 0 ? put : this.place(id, items);
     }
     if (this.loop !== shelf.loop) {
       this.danced = new Set([id]);
@@ -129,6 +130,15 @@ export class PlaylistPlayer {
     if (this.loop === 'shuffle') this.pick();
     const after = this.after;
     if (this.now && after !== before && after && after !== id) this.ports.ahead(after);
+  }
+
+  /** Where `items`, without `id`, go on after it. */
+  private place(id: string, items: string[]): number {
+    const at = this.items.indexOf(id);
+    const following = this.items.slice(at < 0 ? this.gap : at + 1).find((item) => items.includes(item));
+    if (following) return items.indexOf(following);
+    const previous = this.items.slice(0, at < 0 ? this.gap : at).findLast((item) => items.includes(item));
+    return previous ? items.indexOf(previous) + 1 : 0;
   }
 
   setSpeed(speed: number): void { this.speed = speed; }
