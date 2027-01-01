@@ -1092,6 +1092,8 @@ def import_outfit(package, mod_dir, name=None, progress=None):
     mod = eff_mod.load_eff(mod_dir) if (eff := is_eff(mod_dir)) else efmi_mod.load_mod(mod_dir)
     progress('read', 1); progress('compose', 0)
     copy = Copy(package)
+    # A character made from the user's own model: a mod replaces draws of the game's frame, which her graph has none of.
+    if 'frame_inputs' not in copy.graph:raise ValueError('not_this_character:'+package.id)
     if eff:return write_package(package, copy, *compose_eff(mod, copy, name), progress)
     source, graph, pack, palette = copy.source, copy.graph, copy.pack, copy.palette
     read_blob, rig_ids, put = copy.read_blob, copy.rig_ids, copy.put

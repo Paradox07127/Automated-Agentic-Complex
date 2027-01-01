@@ -67,6 +67,12 @@ class ImportOutfitTests(unittest.TestCase):
         outfit_compose.remove_appearance(dict(draws=[]), graph, dict(meshes=[]), pack, first['id'], None)
         self.assertEqual([a['id'] for a in pack['appearances']], ['default', second['id']])
 
+    def test_a_mod_is_not_for_a_character_of_the_user_s_own_model(self):
+        # Her graph has no frame of the game's whose draws a mod could replace.
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(import_outfit, 'Copy', lambda package: mock.Mock(source=dict(draws=[]), graph=dict(passes=[]))):
+            (Path(folder)/'mod.ini').write_text('[TextureOverrideBody]\nhash = 1111aaaa\n', encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, '^not_this_character'):import_outfit.import_outfit(SimpleNamespace(id='mine'), folder)
+
     def test_a_section_that_draws_without_a_component_id_replaces_the_mesh_of_its_hash(self):
         blobs = {'positions': struct.pack('<9f', *range(9)), 'indices': struct.pack('<3H', 0, 1, 2)}
         read_blob = lambda r: blobs[r['file']]
