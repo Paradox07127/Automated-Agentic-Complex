@@ -59,7 +59,7 @@ The Dance page has keys of its own, see [Dance](../character/mmd.en.md). While y
 ## Change a shortcut
 
 1. Find its row and click **Change**.
-2. Press the new combination within 15 seconds. Press Esc to cancel.
+2. Press the new combination within 15 seconds. Esc, leaving the page or switching to another window cancels.
 
 When the row shows **Saved**, you are done; it works at once. Click **Change** again if you got it wrong. **Clear** frees the key.
 

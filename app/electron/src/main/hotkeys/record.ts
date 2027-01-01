@@ -1,7 +1,7 @@
 // 录热键 for the settings page: the next hot key pressed in the main window, read from its
 // contents' `before-input-event`, one recording at a time. Right Option alone (and on Windows right Ctrl alone) counts once
 // it is released with no modifier down, as the platform helper's `input.modifiers` reads them.
-import type { Input, WebContents } from 'electron';
+import type { BrowserWindow, Input } from 'electron';
 import type { HotkeyRule } from '../../common/settings.ts';
 import { type KeyInput, pauseHotkeys, recordedHotkey } from '../../common/desktop-hotkey.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
@@ -31,10 +31,11 @@ export class HotkeyRecorder {
   }
 
   /** The config.json name of the next hot key; null on Esc, after 15 s, when another recording starts, when the page goes
-   *  (navigation, crash or close) and on `cancel`. A null `contents` records nothing. */
-  record(rule: HotkeyRule, contents: Pick<WebContents, 'on' | 'off' | 'isDestroyed'> | null): Promise<string | null> {
+   *  (navigation, crash or close), when `win` is hidden or another window takes the keys, and on `cancel`. */
+  record(rule: HotkeyRule, win: BrowserWindow | null): Promise<string | null> {
     this.cancel();
-    if (!contents || contents.isDestroyed()) return Promise.resolve(null);
+    if (!win || win.isDestroyed()) return Promise.resolve(null);
+    const contents = win.webContents;
     return new Promise((resolve) => {
       let pending: string | null = null;
       const finish = (name: string | null) => {
@@ -43,7 +44,9 @@ export class HotkeyRecorder {
         pauseHotkeys(false);
         this.o.pause(false);
         clearTimeout(timer);
-        if (!contents.isDestroyed()) {
+        if (!win.isDestroyed()) {
+          win.off('blur', gone);
+          win.off('hide', gone);
           contents.off('before-input-event', onInput);
           contents.off('did-start-navigation', onNavigation);
           contents.off('render-process-gone', gone);
@@ -74,27 +77,28 @@ export class HotkeyRecorder {
         }
         pending = null;
         if (input.type !== 'keyDown' || MODIFIER_CODES.has(input.code)) return false;
-        if (input.code === 'Escape') {
+        // A virtual keyboard can send a named key with no physical position.
+        if ((input.code || input.key) === 'Escape') {
           finish(null);
           return true;
         }
         // macOS's helper takes the talk key's letter as a place on the ANSI keyboard.
-        const recorded = recordedHotkey(rule === 'hold' && this.o.platform === 'mac' ? { ...input, key: '' } : input, rule);
+        const recorded = recordedHotkey(rule === 'hold' && this.o.platform === 'mac' && input.code ? { ...input, key: '' } : input, rule);
         if (recorded !== null) finish(recorded);
         return true;
       };
       const onInput = (e: { preventDefault(): void }, input: Input) => {
-        // A virtual keyboard can send a named key with no physical position. Only a physical key has a left or right side.
-        const key = input.code ? input : { ...input, code: input.key === ' ' ? 'Space' : input.key };
-        if (feed(key)) e.preventDefault();
+        if (feed(input)) e.preventDefault();
       };
-      const onNavigation = (d: { isMainFrame: boolean; isSameDocument: boolean }) => {
-        if (d.isMainFrame && !d.isSameDocument) finish(null);
+      const onNavigation = (d: { isMainFrame: boolean }) => {
+        if (d.isMainFrame) finish(null);
       };
       const gone = () => finish(null);
       this.finish = finish;
       pauseHotkeys(true);
       this.o.pause(true);
+      win.on('blur', gone);
+      win.on('hide', gone);
       contents.on('before-input-event', onInput);
       contents.on('did-start-navigation', onNavigation);
       contents.on('render-process-gone', gone);

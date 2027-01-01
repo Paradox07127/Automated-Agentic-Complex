@@ -1592,7 +1592,7 @@ function opsContext(surface: Surface): OpsContext {
     recordHotkey: surface !== 'stack' ? (rule, page) => {
       const sender = page && pageContents.get(page);
       const win = sender && !sender.isDestroyed() ? BrowserWindow.fromWebContents(sender) : null;
-      return hotkeyRecorder.record(rule, win?.webContents ?? mainWindow.window?.webContents ?? null);
+      return hotkeyRecorder.record(rule, win ?? mainWindow.window);
     } : null,
     runtime,
     look: context && (() => context.look(true)),
