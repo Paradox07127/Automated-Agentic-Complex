@@ -173,7 +173,7 @@ type SignKind = 'pilot' | 'collaboration' | 'watch' | 'listening';
 interface StatusColumn {
   /** Null while offline. */
   mood: MoodKey | null;
-  /** That she looks at the screen, whether or not the pointer is on her. */
+  /** That she looks at the screen, whether or not the pointer is on her; at most one. */
   eyes: Doing[];
   /** What else goes on now, first what matters most to the user; at most `DOING_MAX`, none unless `all`. */
   doing: Doing[];
@@ -283,13 +283,13 @@ export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number
     ...dailies,
     background.length > 0 && { key: 'jobs' as const, label: t('surfaces:chip.background', { count: background.length }), shape: 'job' as const, work: true },
     ...agents,
-    ...feature(eye === 'read' ? { ...ASKED, look: undefined } : ASKED),
+    ...feature(ASKED),
     downloads > 0 && { key: 'downloads' as const, label: t('surfaces:presence.downloads', { count: downloads }), shape: 'download' as const, work: true },
     !collaboration && looks && bodyOf('observe'),
     focus !== null && { key: 'focus' as const, label: focus, shape: 'timer' as const, work: false },
     ...feature(UPKEEP),
   ].filter((d) => d !== false && d.shape !== null) as Doing[];
-  const isEye = (d: Doing) => d.key === 'look' || d.key === 'body';
+  const isEye = (d: Doing) => d.shape === 'watching';
   const rest = all ? going.filter((d) => !isEye(d)) : [];
   const signs = ([
     p?.pilot != null && 'pilot',
@@ -298,7 +298,7 @@ export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number
     listening && 'listening',
   ] as const).filter((k) => k !== false);
   const marks = primary.slice(0, PRIMARY_MAX);
-  const eyes = going.filter(isEye).slice(0, Math.max(0, MARKS_MAX - marks.length - signs.length));
+  const eyes = going.filter(isEye).slice(0, marks.length + signs.length < MARKS_MAX ? 1 : 0);
 
   const bodyMood = role?.body.mood ?? 'normal';
   const mood: MoodKey =

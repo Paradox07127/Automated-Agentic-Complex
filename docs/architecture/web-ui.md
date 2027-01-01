@@ -384,7 +384,7 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 
 #### `chip`
 
-- 作用：她身边的状态列。最上面是她的脸，表示心情、思考、忙和睡着，悬停提示写她在做什么、免打扰、静音、专注、后台任务、手上任务的名字和第几步、显卡负载，有任务时点它打开任务页；下面是正在进行的事，最多三个标记，按 `tags/presence.ts` 的 `columnOf` 里 `going` 的先后排，放不下的写成最后一个标记旁的「+N」，编程智能体的标记点开它的会话，专注的秒表点一下加 5 分钟（`bridge/agentd.ts` 的 `extendFocus`）；再是等用户处理的图标，和录音、协作、一起看三种一直显示的标记。正在进行的事取自 agentd 快照的 `role`（她的任务、工具种类 `tool_kind`、后台任务；身体动作里只有看屏幕有图标，坐、走、喝茶、打牌这些用户看她就知道）、`agents`（在工作的编程智能体）、`tasks`（没有任务记录的功能）、`focus`、`dailies`（每个游戏的日常做到第几项），和外壳状态的 `playback`、`downloads`。加一个工具或功能时，在 `desktop_presence.py` 给它一个种类，再在 `presence.ts` 给它图形和文字；种类列在 `desktop-presence.json`，少一个就编译不过。断开时显示插头，点它打开「诊断」页（正在恢复时不可点）。
+- 作用：她身边的状态列。最上面是她的脸，表示心情、思考、忙和睡着，悬停提示写她在做什么、免打扰、静音、专注、后台任务、手上任务的名字和第几步、显卡负载，有任务时点它打开任务页；下面是正在进行的事，最多三个标记，按 `tags/presence.ts` 的 `columnOf` 里 `going` 的先后排，放不下的写成最后一个标记旁的「+N」，编程智能体的标记点开它的会话，专注的秒表点一下加 5 分钟（`bridge/agentd.ts` 的 `extendFocus`）；再是等用户处理的图标，录音、协作、一起看三种一直显示的标记，和她看屏幕时的眼睛：不管是读了一次屏、工具在看、在识图还是她自己在看，都只有一只，鼠标不在她身上也显示。正在进行的事取自 agentd 快照的 `role`（她的任务、工具种类 `tool_kind`、后台任务；身体动作里只有看屏幕有图标，坐、走、喝茶、打牌这些用户看她就知道）、`agents`（在工作的编程智能体）、`tasks`（没有任务记录的功能）、`focus`、`dailies`（每个游戏的日常做到第几项），和外壳状态的 `playback`、`downloads`。加一个工具或功能时，在 `desktop_presence.py` 给它一个种类，再在 `presence.ts` 给它图形和文字；种类列在 `desktop-presence.json`，少一个就编译不过。断开时显示插头，点它打开「诊断」页（正在恢复时不可点）。
 - 入口：`stack.html#/chip`，`ChipRoot.tsx`。
 - 数据：agentd `POST /focus/extend`；桥 `window.onPointer`、`window.setContentSize`、`window.openMain`、`open.jumpToSession`、`desktop.action`、`desktop.notice`、`desktop.onState`（`useDesktopState`）；`watchStack`（`bridge/stackWatch.ts`）读 agentd `/stack` 和桥 `stack.onCards`、`feed.subscribe`，给出录音标记和读屏时的眼睛；`useComm`、`usePlans` 也用 `feed.subscribe`；共用钩子 `usePresence` 收桥 `desktop.onPresence`；插件开关来自 `shell/plugins` 的 `usePlugins`。
 - 测试：单测 `status-chip`、`mood-plan`；e2e `desktop-panels`。
@@ -454,10 +454,10 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 
 #### `water`
 
-- 作用：射流无人机。整页是瞄准区：无人机跟着指针，按住左键喷水，上方只有一个关闭按钮。水是否落在她身上由外壳按她的轮廓判断，喷了多久也由外壳累计，渲染器据此让她变湿和躲闪。
+- 作用：射流无人机。整页是瞄准区：无人机跟着指针，按住左键喷水，上方只有一个关闭按钮。水是否落在她身上由外壳按她的轮廓判断，页面每报一个落点，外壳的回答只算在那个落点的水上；喷了多久也由外壳累计，渲染器据此让她变湿和躲闪。
 - 入口：`stack.html#/water`，`WaterRoot.tsx`；子目录 `water/`（`scene.ts` 管水流和无人机的运动，`hover.ts` 定无人机停在哪，`drone.ts` 画模型，`effects.ts` 画水，`sound.ts` 放声音）。
 - 数据：桥 `water.onState`、`water.spray`、`water.close`、`settings.read`。不调 agentd。
-- 测试：单测 `water-root`、`water-hover`；外壳 `water-overlay.test.ts`。
+- 测试：单测 `water-root`、`water-scene`、`water-sound`、`water-hover`；外壳 `water-overlay.test.ts`。
 
 #### `title`
 

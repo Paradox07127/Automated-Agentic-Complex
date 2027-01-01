@@ -268,6 +268,19 @@ it.each(['always', 'auto'] as const)('%s: shows without the pointer that she loo
   expect(marks()).toEqual(['录音中', '观察屏幕']);
 });
 
+it('has one eye, from whatever she reads the screen with: what she just read first, then her tool, then a picture', async () => {
+  const h = mount();
+  await h.push.presence(body(null, 'running_tool', 'look'));
+  expect(marks()).toEqual(['查看屏幕中']);
+  await h.push.presence({ ...body('observe', 'running_tool', 'look'), tasks: ['look'] });
+  expect(marks()).toEqual(['查看屏幕中']);
+  await h.push.state(state({ dock: over }));
+  expect(marks()).toEqual(['查看屏幕中']);
+  await h.push.state(state({}));
+  await h.push.cards({ id: 'look-1', kind: 'notice', variant: 'look', at: 1, title: '看了一眼屏幕' } as never);
+  expect([marks(), tipOf('look')]).toEqual([['观察屏幕'], ['看了一眼屏幕']]);
+});
+
 it('marks nothing while her bubble shows all that waits, else the whole count, as the menu bar', async () => {
   const h = mount();
   await h.push.presence({});
