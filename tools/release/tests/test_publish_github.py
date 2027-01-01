@@ -234,9 +234,12 @@ class PublishGithubTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             github, mac = GitHub(), self.releases(tmp, 'osx-arm64-stable')
             self.publish(github, [mac])
-            before, other = len(github.uploaded), self.releases(tmp, 'win-x64-stable', commit='d' * 40)
-            with self.assertRaisesRegex(ValueError, 'different commits'): self.publish(github, [other])
-            self.assertEqual(len(github.uploaded), before)
+            # The same platform too: its DMG in the draft would stay that of the first commit.
+            before, root = len(github.uploaded), Path(tmp) / 'other'
+            for channel in ('win-x64-stable', 'osx-arm64-stable'):
+                other = self.releases(root, channel, commit='d' * 40)
+                with self.subTest(channel), self.assertRaisesRegex(ValueError, 'different commits'): self.publish(github, [other])
+                self.assertEqual(len(github.uploaded), before)
 
     def test_a_run_stopped_while_it_replaced_the_index_loses_no_entry(self):
         with tempfile.TemporaryDirectory() as tmp:

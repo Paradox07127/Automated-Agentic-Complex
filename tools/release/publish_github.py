@@ -294,7 +294,7 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
         stable = any(name.endswith('-stable-full.nupkg') for name in packages)
         if stable and any(name.endswith('-beta-full.nupkg') for name in packages): raise ValueError(f'the draft {tag} would hold stable and beta packages; nothing was uploaded')
         if publish or apps:
-            commit = build_commit(published.values())
+            commit = build_commit([*uploaded.values(), *apps.values()])
             if missing := release.unpassed(ROOT, commit):
                 raise ValueError(f"{commit[:12]} has not passed {', '.join(missing)}; nothing was uploaded")
         if publish:
