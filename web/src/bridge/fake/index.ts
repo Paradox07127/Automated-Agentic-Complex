@@ -316,8 +316,12 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         const thought = demoThought(hashQuery().get('demo'));
         if (thought) queueMicrotask(() => listeners.has(onEvent) && onEvent(thought));
         const offTable = onTableChange((game) => onEvent({ event: TABLE_EVENT, id: null, data: JSON.stringify({ cause: 'timeout', game }) }));
+        // An e2e test sends her lines with it.
+        const pushed = (e: Event) => onEvent((e as CustomEvent<StreamEvent>).detail);
+        window.addEventListener('agentic-complex-fake-event', pushed);
         return () => {
           listeners.delete(onEvent);
+          window.removeEventListener('agentic-complex-fake-event', pushed);
           offTable();
         };
       },

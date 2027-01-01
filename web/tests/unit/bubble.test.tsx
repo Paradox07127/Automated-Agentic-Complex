@@ -764,6 +764,20 @@ describe('停止', () => {
     expect(said('谢谢，我很喜欢。')).toBeNull();
   });
 
+  it('fades away when her voice never reports its end: there is no lap to burst along', async () => {
+    const h = mount({});
+    vi.useFakeTimers();
+    await h.push.line('u1', '我在。', { speak: true, utterance_id: 'v1', final: true });
+    await h.push.state(state({ playback: { v1: 'playing' } }));
+    let left: Element | null = null;
+    for (let i = 0; i < 900 && !left; i++) {
+      await run(100);
+      left = document.querySelector('[inert][aria-hidden]');
+    }
+    expect(left).not.toBeNull();
+    expect(left!.hasAttribute('data-pops')).toBe(false);
+  });
+
   it('keeps the voice bars still before her first sound and after her last', async () => {
     const h = mount({});
     const bars = () => document.querySelector<HTMLElement>('[data-talk="bubble"] [data-stub="CommWave"]');

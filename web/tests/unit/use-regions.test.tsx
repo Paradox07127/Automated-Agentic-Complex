@@ -94,3 +94,21 @@ it('has the desktop blurred where the glass shows at each frame of an animation,
   await act(async () => {});
   expect(blur).toHaveBeenLastCalledWith(null);
 });
+
+// A card on its way out starts its clip by a timer, which changes nothing in the document.
+it('has the blur follow a leaving card whose clip starts later', async () => {
+  mount();
+  const blur = vi.spyOn(window.agenticComplex!.window, 'setBlur');
+  const { container, rerender } = render(<Panel><div><section><i data-blur="" /></section></div></Panel>);
+  const card = container.querySelector<HTMLElement>('section')!;
+  rerender(<Panel><div className="leaving" inert aria-hidden><section><i data-blur="" /></section></div></Panel>);
+  await act(async () => {});
+  await new Promise((r) => setTimeout(r, 50));
+  // The clip's first frame: its opacity comes without a mutation.
+  const real = window.getComputedStyle;
+  vi.spyOn(window, 'getComputedStyle').mockImplementation((e, p) => {
+    const style = real(e, p);
+    return e === card ? new Proxy(style, { get: (s, k) => (k === 'opacity' ? '0.5' : Reflect.get(s, k)) }) : style;
+  });
+  await vi.waitFor(() => expect(blur.mock.calls.at(-1)?.[0]?.alpha).toBe(0.5));
+});

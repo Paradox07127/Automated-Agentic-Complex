@@ -50,6 +50,8 @@
 /* Bursting: BubblePop cuts the hole with a `clip-path`. */
 .talk[data-torn] {
   transform: scale(var(--swell));
+  /* A new line may take the card: it does not grow to its width. */
+  transition: none;
   animation: none;
 }
 

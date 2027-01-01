@@ -81,7 +81,8 @@ export function useRegions(ref: RefObject<HTMLElement | null>) {
         blurred = blurKey;
         bridge.window.setBlur(blur);
       }
-      if (el && running.some((a) => (a.effect as KeyframeEffect).target?.contains(el))) nextFrame();
+      // A card on its way out starts its clip by a timer, which nothing here hears: it is followed until it is gone.
+      if (el && (el.closest('[inert][aria-hidden]') || running.some((a) => (a.effect as KeyframeEffect).target?.contains(el)))) nextFrame();
       const regions = collect(root);
       const glass = glassRects(root);
       const key = JSON.stringify([regions, glass]);

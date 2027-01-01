@@ -746,7 +746,8 @@ export function BubbleRoot() {
   // The subtitle says her line too, so the bubble does not stay beside it to fade.
   if ((removals.length || subtitled) && last.current?.card?.key === 'talk') last.current = null;
   const leaving = !card && !asked && last.current != null;
-  if (card || asked) last.current = { card, asked, mode: card && mode, askH: asked ? askH : 0, bubble: card?.key === 'talk' && mode === 'text' && !asked };
+  if (card || asked) last.current = { card, asked, mode: card && mode, askH: asked ? askH : 0, bubble: card?.key === 'talk' && mode === 'text' && !asked && !(said && line && playing) };
+  // `bubble`: it has the lap that a burst follows, which waits while her voice plays.
   // Only time runs out with a burst; what the user closes just fades. `collapsed` is true at the first render of the way out alone.
   else if (last.current) last.current.pops ??= collapsed && last.current.bubble && !fxCalm();
   const pops = leaving && last.current?.pops === true;

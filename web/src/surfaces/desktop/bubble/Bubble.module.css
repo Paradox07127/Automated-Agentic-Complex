@@ -62,6 +62,16 @@
   vertical-align: middle;
 }
 
+/* In the talk window her plate fits what it holds, the squares too. */
+:global([data-talk='window']) .main:is([data-phase='thinking'], [data-phase='streaming']) > .say {
+  margin-right: 0;
+  padding-right: 0;
+}
+
+:global([data-talk='window']) .dots {
+  margin-right: 0;
+}
+
 .dots > i {
   width: 4px;
   height: 4px;

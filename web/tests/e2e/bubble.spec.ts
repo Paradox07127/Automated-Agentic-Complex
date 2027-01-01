@@ -53,6 +53,50 @@ test('her words in the talk window are selected by a drag over them, its title a
   for (const el of [talk.locator('[data-drag]'), talk.getByRole('button').first()]) expect(await el.evaluate((e) => getComputedStyle(e).userSelect)).toBe('none');
 });
 
+test('the talk window shows the three squares while she thinks and after the words she writes', async ({ page }) => {
+  await open(page, { demo: 'passage' });
+  const talk = page.locator('[data-talk="window"]');
+  await expect(talk).toBeVisible();
+  const push = (event: string, data: object) => page.evaluate(([event, data]) => {
+    window.dispatchEvent(new CustomEvent('agentic-complex-fake-event', { detail: { event, id: null, data: JSON.stringify(data) } }));
+  }, [event, data] as const);
+  // The box round the squares is the plate, which fits what it holds.
+  const held = (phase: string) => talk.locator(`[data-phase="${phase}"] i`).first().evaluate((i) => {
+    const dots = i.parentElement!, plate = dots.closest('[data-say]')!;
+    return getComputedStyle(dots).visibility === 'visible' && dots.getBoundingClientRect().right <= plate.getBoundingClientRect().right;
+  });
+  await push('turn_accepted', { line_id: 'q', conversation_id: null, side: false });
+  await expect.poll(() => held('thinking')).toBe(true);
+  await push('line', { line_id: 'q', text_delta: '好的，我看看', final: false, cancelled: false, error: null, lane: 'character', reason: null });
+  await expect.poll(() => held('streaming')).toBe(true);
+});
+
+test('a line that comes while the last drops of a burst fly stands at its width at once', async ({ page }) => {
+  await page.goto('stack.html#/bubble');
+  await expect(page.locator('[data-surface-root="bubble"]')).toBeAttached();
+  const widths = await page.evaluate(async () => {
+    const say = (line_id: string, text_delta: string) => window.dispatchEvent(new CustomEvent('agentic-complex-fake-event', {
+      detail: { event: 'line', id: null, data: JSON.stringify({ line_id, text_delta, final: true, cancelled: false, error: null, lane: 'character', reason: null }) },
+    }));
+    const frame = () => new Promise(requestAnimationFrame);
+    const card = () => document.querySelector<HTMLElement>('[data-talk="bubble"]');
+    say('a', '早上好。');
+    while (!card()?.closest('[inert]')) await frame();
+    const left = performance.now();
+    // The talk is over (LEAVE_MS) and the card is still there for its drops.
+    while (performance.now() - left < 560) await frame();
+    if (card()?.dataset.torn !== 'gone') return 'no burst';
+    say('b', '新的一句，比前一句要长一些，看看宽度。');
+    const seen: number[] = [];
+    while (seen.length < 20) {
+      await frame();
+      if (card() && !card()!.closest('[inert]')) seen.push(card()!.offsetWidth);
+    }
+    return [...new Set(seen)];
+  });
+  expect(widths).toHaveLength(1);
+});
+
 test('a question card shows its keys and a long option whole', async ({ page }) => {
   await open(page, { demo: 'question', plugins: 'all' });
   const option = page.locator('[data-stub="RadioPill"]').last();
