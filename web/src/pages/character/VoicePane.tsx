@@ -47,7 +47,6 @@ const PARAMS: Array<{ key: Param; min: number; max: number; step: number }> = [
 const paramsOf = (provider: string | undefined) => (provider === 'gsv_cpp' ? PARAMS.slice(0, 2) : PARAMS);
 /** What a GPT-SoVITS /tts server uses when the request leaves a parameter out; steps and guidance differ by service, so they read 服务默认. */
 const API_DEFAULTS: Partial<Record<Param, number>> = { temperature: 1, top_k: 15 };
-const serviceDefault = () => [{ value: 'service', label: i18next.t('character:voice.serviceDefault') }];
 
 const API_EMPTY: WireGsvApiVoice = { gpt_weights: '', sovits_weights: '', ref_audio_path: '', prompt_text: '', prompt_lang: 'zh' };
 const OPENAI_EMPTY: WireOpenaiVoice = { model: '', voice: '' };
@@ -162,7 +161,8 @@ function VoiceBody({ character, voice, provider, volume, tab, toast }: VoiceBody
   });
   // Built-in Breeze speaks with the model 设置 › 语音 made current.
   const breezeModels = useQuery({ queryKey: MODELS_KEY, queryFn: readVoiceModels, enabled: provider === 'breeze_cpp' });
-  const noBreezeModel = breezeModels.data != null && breezeModels.data.current == null;
+  // 设置 fills the same query for its own list, whichever engine speaks here.
+  const noBreezeModel = provider === 'breeze_cpp' && breezeModels.data != null && breezeModels.data.current == null;
   const player = usePcmPlayer();
   /** An OpenAI 兼容接口 voice that still lacks its model: shown, not stored. */
   const [unsent, setUnsent] = useState<WireOpenaiVoice | null>(null);
@@ -174,6 +174,8 @@ function VoiceBody({ character, voice, provider, volume, tab, toast }: VoiceBody
   const [emotion, setEmotion] = useState<'calm' | (typeof EMOTIONS)[number]>('calm');
   const felt = breeze && emotion !== 'calm' ? emotion : undefined;
   const lineBox = useRef<HTMLInputElement>(null);
+  /** The line asked for last and its emotion: both change under the same id. */
+  const said = useRef<{ line: string; felt: typeof felt } | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const live = useRef(true);
   // Only the newest request plays.
@@ -254,7 +256,10 @@ function VoiceBody({ character, voice, provider, volume, tab, toast }: VoiceBody
   const prof = voice.service.profiles[0];
 
   const say = (id: string, line: string) => {
-    const playing = player.at === id;
+    const again = said.current?.line === line;
+    if (again && said.current?.felt === felt && busy === id) return;
+    said.current = { line, felt };
+    const playing = again && player.at === id;
     player.stop();
     if (playing) return;
     const hit = clips[clipKey(line)];
@@ -315,7 +320,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast }: VoiceBody
 
   const stat = dev ? last : null;
   const custom = text.trim();
-  const ask = () => (custom ? say('custom', custom) : lineBox.current?.focus());
+  const ask = () => (player.at === 'custom' ? player.stop() : custom ? say('custom', custom) : lineBox.current?.focus());
   const log = (
     <div className={styles.log} data-voice-log="">
       <div className={styles.ask}>
@@ -328,7 +333,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast }: VoiceBody
           inputRef={lineBox}
           onChange={setText}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && custom) say('custom', custom);
+            if (e.key === 'Enter' && !e.repeat && custom) say('custom', custom);
           }}
         />
         {breeze && (
@@ -456,7 +461,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast }: VoiceBody
                 fallback == null ? (
                   <PresetField
                     label={label}
-                    presets={serviceDefault()}
+                    presets={[{ value: 'service', label: t('voice.serviceDefault') }]}
                     value={value ?? 'service'}
                     min={x.min}
                     max={x.max}

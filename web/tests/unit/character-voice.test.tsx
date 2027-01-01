@@ -1,4 +1,4 @@
-import { QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -8,6 +8,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import type { WireVoiceTuning } from '../../src/domain/wire';
 import type { MockRoute } from '../../src/mock/types';
 import { VoicePane } from '../../src/pages/character/VoicePane';
+import { MODELS_KEY } from '../../src/pages/settings/groups/BreezeModels';
 import type { Toast } from '../../src/shell/feedback';
 import { toast as pushToast, ToastHost } from '../../src/shell/toast';
 import { setPlugins } from './plugins';
@@ -19,13 +20,13 @@ const sent = (method: string, path: string) =>
   vi.mocked(window.agenticComplex!.agentd.request).mock.calls.filter(([m, p]) => m === method && String(p).startsWith(path)).map(([, , body]) => body);
 
 /** The pane on `provider` (config.json's voiceProvider), the built-in GPT-SoVITS unless said. */
-async function open({ toast = noop, tab, provider = 'gsv_cpp', saved = {}, routes = [] }: { toast?: Toast; tab?: 'cfg'; provider?: string; saved?: Record<string, unknown>; routes?: MockRoute[] } = {}) {
+async function open({ toast = noop, tab, provider = 'gsv_cpp', saved = {}, routes = [], client = createQueryClient() }: { client?: QueryClient; toast?: Toast; tab?: 'cfg'; provider?: string; saved?: Record<string, unknown>; routes?: MockRoute[] } = {}) {
   window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes });
   await window.agenticComplex.settings.save({ voiceProvider: provider, ...saved } as Record<string, SettingValue>);
   vi.spyOn(window.agenticComplex.agentd, 'request');
   render(
     <StrictMode>
-      <QueryClientProvider client={createQueryClient()}>
+      <QueryClientProvider client={client}>
         <VoicePane character="si" toast={toast} {...(tab ? { tab } : {})} />
       </QueryClientProvider>
     </StrictMode>,
@@ -69,6 +70,47 @@ describe('试听', () => {
     await waitFor(() => expect(played).toHaveLength(1));
   });
 
+  it('stops the typed line though its box was emptied, and says a new one over it', async () => {
+    await open();
+    const typed = await screen.findByRole('textbox', { name: '试听台词' });
+    await change(typed, '第一句');
+    await act(async () => void fireEvent.keyDown(typed, { key: 'Enter' }));
+    await waitFor(() => expect(played).toHaveLength(1));
+    await change(typed, '第二句');
+    await act(async () => void fireEvent.keyDown(typed, { key: 'Enter' }));
+    await waitFor(() => expect(played).toHaveLength(2));
+    await change(typed, '');
+    await click(screen.getByRole('button', { name: '停止' }));
+    expect(screen.getByRole('button', { name: '试听' })).toBeTruthy();
+  });
+
+  it('synthesizes a typed line once while Enter is held or pressed again', async () => {
+    await open();
+    const typed = await screen.findByRole('textbox', { name: '试听台词' });
+    await change(typed, '第一句');
+    await act(async () => {
+      fireEvent.keyDown(typed, { key: 'Enter' });
+      fireEvent.keyDown(typed, { key: 'Enter', repeat: true });
+    });
+    await waitFor(() => expect(played).toHaveLength(1));
+    expect(sent('POST', '/voice/preview')).toHaveLength(1);
+    await act(async () => void fireEvent.keyDown(typed, { key: 'Enter', repeat: true }));
+    expect(screen.getByRole('button', { name: '停止' })).toBeTruthy();
+  });
+
+  it('says a line again in the emotion picked while it was being synthesized', async () => {
+    const held: MockRoute = { method: 'POST', path: '/voice/preview', handler: () => new Promise(() => {}) };
+    await open({ provider: 'breeze_cpp', routes: [held] });
+    await screen.findByRole('list', { name: '语音记录' });
+    await click(line('早安'));
+    await waitFor(() => expect(sent('POST', '/voice/preview')).toHaveLength(1));
+    await click(screen.getByRole('button', { name: /试听情绪/ }));
+    await click(screen.getByRole('option', { name: '开心' }));
+    await click(line('早安'));
+    await waitFor(() => expect(sent('POST', '/voice/preview')).toHaveLength(2));
+    expect(sent('POST', '/voice/preview')[1]).toMatchObject({ emotion: 'happy' });
+  });
+
   it('synthesizes a clicked line with the values shown and plays it once, then from the cache', async () => {
     await open();
     await toCfg();
@@ -103,6 +145,15 @@ describe('试听 that fails', () => {
 });
 
 describe('Breeze without its model', () => {
+  it('says nothing of it while another engine speaks, though the settings page has read the models', async () => {
+    const none: MockRoute = { method: 'GET', path: '/voice/models', handler: () => ({ status: 200, body: { models: [], current: null, job: null } }) };
+    const client = createQueryClient();
+    client.setQueryData(MODELS_KEY, { models: [], current: null, job: null });
+    await open({ routes: [none], client });
+    await toCfg();
+    expect(screen.queryByText('未下载模型')).toBeNull();
+  });
+
   it('says the model is not downloaded where it would say 可用, and in a preview that fails', async () => {
     const toast = vi.fn();
     const none: MockRoute = { method: 'GET', path: '/voice/models', handler: () => ({ status: 200, body: { models: [], current: null, job: null } }) };

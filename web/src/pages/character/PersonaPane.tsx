@@ -61,6 +61,8 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
 
   // A PUT replaces the overrides whole, so each waits for the one before and starts from what it saved.
   const queue = useRef<Promise<unknown>>(Promise.resolve());
+  /** What was typed in each field whose save failed, by character and field, until it is saved or dropped. */
+  const unsaved = useRef<Record<string, string>>({});
 
   /** Saves `next` of the saved overrides whole; none left clears the persona override. quiet: the control itself shows what was saved. */
   const save = (next: (saved: Overrides) => Overrides, quiet = false): Promise<boolean> => {
@@ -119,6 +121,8 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
       void save((saved) => {
         const { [k]: _gone, ...rest } = saved;
         return rest;
+      }).then((ok) => {
+        if (ok) delete unsaved.current[`${character}/${k}`];
       });
     },
   });
@@ -131,6 +135,7 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
         const lines = rules ? (p.overrides.tone_rules ?? defaults.tone_rules) : null;
         const value = lines ? lines.join('\n') : (p.overrides[k as Exclude<TextKey, 'tone_rules'>] ?? defaults[k as Exclude<TextKey, 'tone_rules'>]);
         const on = open === k;
+        const typed = `${character}/${k}`;
         return (
           <Fragment key={k}>
             <div data-row={`persona.${k}`} data-open={on || undefined} data-modified={changed(k) || undefined}>
@@ -146,8 +151,16 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
                       label={title}
                       line={k === 'name'}
                       value={value}
-                      onSave={(v) => (rules ? set('tone_rules', v.split('\n').map((l) => l.trim()).filter(Boolean)) : set(k, v))}
-                      onDone={() => setOpen((o) => (o === k ? null : o))}
+                      typed={unsaved.current[typed]}
+                      onSave={async (v) => {
+                        const ok = await (rules ? set('tone_rules', v.split('\n').map((l) => l.trim()).filter(Boolean)) : set(k, v));
+                        if (!ok) unsaved.current[typed] = v;
+                        return ok;
+                      }}
+                      onDone={() => {
+                        delete unsaved.current[typed];
+                        setOpen((o) => (o === k ? null : o));
+                      }}
                     />
                   ) : (
                     <button type="button" className={styles.v} data-value="line" aria-label={t('persona.edit', { label: title })} onClick={() => setOpen(k)}>
@@ -180,16 +193,16 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
   );
 }
 
-/** `line`: one line, which Enter saves. */
-function TextEdit({ label, line, value, onSave, onDone }: { label: string; line: boolean; value: string; onSave: (v: string) => Promise<boolean>; onDone: () => void }) {
+/** `line`: one line, which Enter saves. `typed`: what to start from in place of the saved `value`. */
+function TextEdit({ label, line, value, typed, onSave, onDone }: { label: string; line: boolean; value: string; typed: string | undefined; onSave: (v: string) => Promise<boolean>; onDone: () => void }) {
   const { t } = useTranslation('character');
-  const [draft, setDraft] = useState(value);
+  const [draft, setDraft] = useState(typed ?? value);
   const [saving, setSaving] = useState(false);
   const blank = draft.trim() === '';
   const empty = blank && value.trim() !== '';
   const leave = () => {
     if (empty || saving) return;
-    if (blank) return onDone();
+    if (blank || draft === value) return onDone();
     setSaving(true);
     void onSave(draft.trim()).then((ok) => {
       setSaving(false);

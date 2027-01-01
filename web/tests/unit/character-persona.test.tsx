@@ -217,6 +217,38 @@ describe('角色 › 设定', () => {
     expect(screen.getByRole('textbox', { name: '身份' })).toHaveProperty('value', '新的身份。');
   });
 
+  it('gives back the typed text of a field left for another before its save failed', async () => {
+    let release = () => {};
+    const failed = await openFailing(new Promise<void>((r) => (release = r)));
+    await edit(await opened('身份'), '新的身份。');
+    await opened('性格');
+    await act(async () => release());
+    await failed();
+    expect(await opened('身份')).toHaveProperty('value', '新的身份。');
+  });
+
+  it('drops the text of a refused save once the field is restored to her package', async () => {
+    let refuse = true;
+    const [get, put] = binding({ identity: '自设的身份。' });
+    await show([get!, { ...put!, handler: (r) => (refuse ? { status: 503, body: { error: 'unavailable' } } : put!.handler(r)) }]);
+    const box = await opened('身份');
+    await edit(box, '新的身份。');
+    await waitFor(() => expect(box).toHaveProperty('disabled', false));
+    refuse = false;
+    await opened('性格');
+    await restore('identity');
+    await waitFor(() => expect(puts().at(-1)).toEqual({ persona: null }));
+    expect(await opened('身份')).toHaveProperty('value', DEFAULTS.identity);
+  });
+
+  it('saves nothing when a field whose text ends in a blank line is opened and left', async () => {
+    await open({}, { ...DEFAULTS, identity: `${DEFAULTS.identity}\n` });
+    const box = await opened('身份');
+    await act(async () => void fireEvent.blur(box));
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: '身份' })).toBeNull());
+    expect(puts()).toEqual([]);
+  });
+
   it('keeps a field saved while an earlier field\'s save is still on its way', async () => {
     const [get, put] = binding({});
     let release = () => {};
