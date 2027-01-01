@@ -716,6 +716,19 @@ class MaterialLookTests(unittest.TestCase):
         [caster] = [e for e in casters if e['mesh'] == 'outfit:mod/Dress']
         self.assertEqual(self.blobs[next(r['file'] for r in caster['resources'] if r['names'] == ['_BaseMap'])], new.data)
 
+    def test_two_parts_over_the_same_triangles_are_each_drawn_at_their_own_values(self):
+        for raw in (self.blobs['part.idx'], struct.pack('<6H', 0, 1, 2, 2, 1, 0)):
+            with self.subTest(indices=len(raw)//2):
+                self.setUp()
+                groups = [outfit_compose.SegmentGroup(raw, 2, {}, condition=when) for when in (None, {'c': [1]}, {'c': [2]})]
+                clone = outfit_compose.clone_mesh(self.source, self.graph, self.palette, dict(appearances=[]), lambda data, name, like=None: self.put(data, data.hex()), lambda r: self.blobs[r['file']], 'Dress',
+                                                  [outfit_compose.GeometryReplacement('Dress', None, 3, {0: bytes(36)}, groups)], 'mod')
+                self.assertEqual([(s['indices'], s['visible_when']) for s in clone['segments']], [(clone['blocks'][0][1], {'c': [1]}), (clone['blocks'][0][2], {'c': [2]})])
+                def triangles(block):
+                    found = [struct.unpack_from('<3H', self.blobs[block], n) for n in range(0, len(raw), 6)]
+                    return sorted(min(t[n:]+t[:n] for n in range(3)) for t in found)
+                self.assertEqual([triangles(b) for b in clone['blocks'][0]], [triangles(clone['blocks'][0][0])]*3)
+
     def test_a_layer_over_the_material_that_the_part_has_no_channels_for_is_left_out(self):
         draws = self.source['draws']; draws.append(dict(copy.deepcopy(draws[1]), material='Lace')); self.graph['passes'][0]['draws'].append(3)
         draws[3]['attributes'].append(dict(source_channel=3, file='positions', stride=4, format='B4'))
@@ -837,6 +850,42 @@ class ModSettingsTests(unittest.TestCase):
         self.assertEqual(plan.used(), ['a', 'b'])
         # Drawn where exactly one of them is on: no condition of each switch's values apart.
         self.assertEqual(plan.warnings, ['condition_unsupported:TextureOverride_Component0'])
+
+    def test_a_count_of_the_switches_that_are_on_draws_under_all_of_their_values(self):
+        ini = ('[Constants]\nglobal persist $a = 0\nglobal persist $b = 0\nglobal $on = 0\n'+key('A', '$a')+key('B', '$b')+COMPONENT+'\n[CommandList_Draw0]\ndrawindexed = 3, 0, 0\n'
+               '$on = 0\nif $a == 1\n    $on = 1\nendif\nif $b == 1\n    $on = $on + 1\nendif\nif $on == 2\n    drawindexed = 3, 3, 0\nendif\n')
+        plan = self.plan(self.mod(ini))
+        self.assertEqual(({k: e[0] for k, e in plan.extras.items()}, plan.warnings), ({(0, (3, 3)): {'a': [1], 'b': [1]}}, []))
+
+    def test_a_part_added_in_another_texture_by_each_value_is_drawn_in_that_value_s_texture(self):
+        ini = ('[Constants]\nglobal persist $c = 0\n\n[KeyC]\nkey = c\ntype = cycle\n$c = 0,1,2,3\n'+COMPONENT+'\n[CommandList_Draw0]\ndrawindexed = 3, 0, 0\nif $c == 1 || $c == 3\n    ps-t0 = ResourceA\n'
+               '    drawindexed = 3, 3, 0\nendif\nif $c == 2\n    ps-t0 = ResourceB\n    drawindexed = 3, 3, 0\nendif\n\n[ResourceA]\nfilename = a.dds\n\n[ResourceB]\nfilename = b.dds\n')
+        plan = self.plan(self.mod(ini, {'a.dds': b'', 'b.dds': b''}))
+        self.assertEqual([(w, s.first, s.count, [c[0] for c in s.textures['ps-t0']]) for w, s in plan.extras.values()], [({'c': [1, 3]}, 3, 3, ['a.dds']), ({'c': [2]}, 3, 3, ['b.dds'])])
+
+    def test_a_draw_of_no_indices_is_no_part(self):
+        ini = ('[Constants]\nglobal persist $a = 0\n'+key('A', '$a')+COMPONENT+'\n[CommandList_Draw0]\ndrawindexed = 3, 0, 0\nif $a == 0\n    drawindexed = 0, 3, 0\nelse\n    drawindexed = 0, 6, 0\nendif\n')
+        plan = self.plan(self.mod(ini))
+        self.assertEqual((plan.controlled, plan.extras), ({}, {}))
+
+    def test_a_switch_after_many_that_change_nothing_is_a_setting(self):
+        names = [f'x{n}' for n in range(70)]+['last']
+        ini = ('[Constants]\nglobal $at = 0\n'+''.join(f'global persist ${n} = 0\n' for n in names)+'\n[KeyMenu]\nkey = m\nrun = CommandListMenu\n\n[CommandListMenu]\n'
+               +''.join(f'if $at == {k}\n    ${n} = 1 - ${n}\nendif\n' for k, n in enumerate(names, 1))+COMPONENT+'\n[CommandList_Draw0]\ndrawindexed = 3, 0, 0\nif $last == 1\n    drawindexed = 3, 3, 0\nendif\n')
+        self.assertEqual(self.plan(self.mod(ini)).used(), ['last'])
+
+    def test_a_list_a_key_runs_first_ties_the_switches_it_sets(self):
+        for phase in ('run', 'pre run'):
+            with self.subTest(phase=phase):
+                mod = self.mod(f'[Constants]\nglobal persist $a = 0\nglobal persist $b = 0\n\n[KeyBoth]\nkey = b\n{phase} = CommandListBoth\n\n[CommandListBoth]\n$a = 1 - $a\n$b = 1 - $b\n'+COMPONENT)
+                self.assertEqual([s.states for s in mod_settings.read(mod)], [[{}, {'$a': 1, '$b': 1}]])
+
+    def test_two_files_of_one_value_for_one_slot_are_one_variant(self):
+        blob = outfit_compose.TextureBlob(bytes(64), 4, 4, 'R8G8B8A8_UNORM', [dict(level=0, width=4, height=4, offset=0, size=64)])
+        slot = dict(category='separate_images', names=['_BaseMap'], texture=dict(rd_format_name='R8G8B8A8_UNORM', width=4, height=4, mip_count=1))
+        source, warned = dict(draws=[dict(mesh='m', indices=dict(file='b'), resources=[slot])]), []
+        entries, textures = mod_settings.place_variants('mod', source, [('c', 1, 'm', '_BaseMap', f, None) for f in ('a.dds', 'b.dds')], lambda f: blob, lambda data, name: dict(file=name), warned.append)
+        self.assertEqual((len(entries), [len(t['variants']) for t in textures], warned), (1, [1], ['variant_unplaced:b.dds']))
 
     def dressed(self, outfits, *others, more=''):
         """The Plan of a mod whose $outfit draws ten indices per value, and each (name, count) of `others` one line more of `count` with it."""

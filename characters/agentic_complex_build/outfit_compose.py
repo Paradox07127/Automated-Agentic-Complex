@@ -1,7 +1,7 @@
 """Clone one mesh into a new appearance with replaced bytes. Standard library, agentd and the package container only."""
 import array
 import copy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from character import pack_rows
 import container
@@ -123,6 +123,21 @@ def shift_indices(raw, width, offset, vertex_count):
     return out.tobytes(), out.itemsize
 
 
+def turned(raw, width, n):
+    """The triangles of `raw` in their n-th other order: each one's corners turn once all its starts are used."""
+    size = 3*width; count = len(raw)//size or 1; first, turn = n%count, n//count*width
+    return b''.join(raw[i*size+turn:(i+1)*size]+raw[i*size:i*size+turn] for i in [*range(first, count), *range(first)])+raw[count*size:]
+
+
+def own_blocks(groups):
+    """`groups`, those drawn under a condition each with indices no other has: a condition belongs to an index block."""
+    out, seen = [], {}
+    for g in groups:
+        n = seen[g.indices] = seen.get(g.indices, -1)+1
+        out.append(replace(g, indices=turned(g.indices, g.index_bytes, n)) if n and g.condition is not None else g)
+    return out
+
+
 def grow_skin(resources, bones, extra, put, read_blob, name):
     """A `_VertexSkinMatrices` record is a 48-byte header row, then one or two rows a bone."""
     for r in resources:
@@ -145,7 +160,7 @@ def clone_mesh(source, graph, palette, pack, put, read_blob, mesh, replacements,
 
     The clone holds the vertices of `replacements` (one a submesh) one after another, then the template's when a draw is left that
     none of them replaces. The result's `blocks` holds, per replacement, the indices entry of each group's draws."""
-    draws = source['draws']
+    draws, replacements = source['draws'], [replace(r, groups=own_blocks(r.groups)) for r in replacements]
     templates = [i for i, d in enumerate(draws) if d['mesh'] == mesh and 'material_effect' not in d]
     submeshes = [r.submesh for r in replacements]
     if len(set(submeshes)) < len(submeshes) or (None in submeshes and len(submeshes) > 1):raise ValueError('duplicate_submesh')

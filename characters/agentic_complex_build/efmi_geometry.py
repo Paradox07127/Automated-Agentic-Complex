@@ -191,7 +191,7 @@ def slot_files(textures):
 
 def kept_segments(mod, component):
     """The segments that draw geometry: an effect shader's draw only where no plain draw covers its range (a redraw)."""
-    real = [s for s in component.segments if s.first is not None and s.count is not None]
+    real = [s for s in component.segments if s.first is not None and s.count]
     plain = [(s.first, s.count) for s in real if s.custom_shader is None]
     return [s for s in real if s.custom_shader is None or
             (mod.custom_shaders.get(s.custom_shader) == 'pixel_effect' and not covered(plain, s.first, s.count))]

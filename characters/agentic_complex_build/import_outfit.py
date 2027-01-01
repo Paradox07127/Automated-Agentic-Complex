@@ -1133,7 +1133,7 @@ def import_outfit(package, mod_dir, name=None, progress=None):
     added = {}
     def marked(segment, when):
         return stated(dataclasses.replace(segment, condition=(mod_settings.MARK, tuple((i, tuple(v)) for i, v in when.items())), custom_shader=None))
-    for (cid, _), (when, segment) in plan.extras.items():added.setdefault(cid, []).append(marked(segment, when))
+    for (cid, *_), (when, segment) in plan.extras.items():added.setdefault(cid, []).append(marked(segment, when))
     for row in rows:
         if row.get('reason') == 'switch_only' and row['component'] in added:
             components[row['component']] = dataclasses.replace(components[row['component']], segments=added.pop(row['component']))

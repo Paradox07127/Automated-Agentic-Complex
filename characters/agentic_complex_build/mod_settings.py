@@ -110,8 +110,7 @@ class Plan:
 
 def label(text):
     text = ' '.join(text.split())
-    while len(text.encode()) > LABEL_BYTES:text = text[:-1]
-    return text or None
+    return text.encode()[:LABEL_BYTES].decode(errors='ignore') or None
 
 
 def setting_id(variable, taken):
@@ -130,7 +129,7 @@ def presses(scene, section, start):
         if not e.key.startswith('$'):continue
         try:lists[e.key] = [float(v) for v in e.value.split(',')]
         except ValueError:return [{}]
-    runs = [efmi_mod.resource_name(e.value) for e in section.entries if e.key == 'run']
+    runs = [efmi_mod.resource_name(e.value) for e in section.entries if e.key in ('run', 'pre run')]
     def press(state):
         now = dict(start, **state)
         for k, values in lists.items():
@@ -188,7 +187,7 @@ def read(mod):
     pictures = menu_pictures(mod, options)
     for variable, (where, values) in options.items():
         default = mod.defaults.get(variable, 0.0)
-        if variable in governed or default not in values or len(out) >= MAX_SETTINGS:continue
+        if variable in governed or default not in values:continue
         sid = setting_id(variable, taken); taken.add(sid)
         icon = found.get(variable)
         name = label(re.sub(r'^\d+[_\s]*', '', icon or '').replace('_', ' ')) or label(variable.lstrip('$').split('\\')[-1]) or sid
@@ -301,6 +300,10 @@ def key_lists(mod):
     return out
 
 
+def tests_of(entry):
+    return [t for earlier, test in entry.conditions for t in (*earlier, test) if t]
+
+
 def this_files(mod, values):
     resources = {s.name.lower(): f if (f := s.get('filename')) in mod.files else None for s in mod.sections if s.get('filename')}
     out = {}
@@ -373,13 +376,17 @@ class Switches:
         for section in self.mod.sections:
             if section.name.lower() in skip:continue
             # A variable computed earlier in the section stands for that line's switches, so a menu's scratch variable joins none.
-            local = {}
-            def reads(text):
-                return set().union(*({owner[v]} if v in owner else local.get(v, derived.get(v, set())) for v in efmi_mod.VARIABLE.findall(text.lower())))
+            local, under = {}, {}
+            def reads(variables):
+                return set().union(*({owner[v]} if v in owner else local.get(v, derived.get(v, set())) for v in variables))
             for e in section.entries:
-                if len(d := reads(' '.join(t for earlier, test in e.conditions for t in (*earlier, test) if t))) > 1:found.append(d)
+                tests = reads(v for t in tests_of(e) for v in efmi_mod.VARIABLE.findall(t.lower()))
+                if len(tests) > 1:found.append(tests)
                 if e.key.startswith('$') and e.key not in self.own:
-                    local[e.key] = reads(e.value)
+                    mine = efmi_mod.VARIABLE.findall(e.value.lower())
+                    under[e.key] = under.get(e.key, set()) | tests if tests else set()
+                    # A count (`$n = $n + 1`) depends on the tests around each line that set it.
+                    local[e.key] = reads(mine) | (under[e.key] if e.key in mine else set())
                     if len(local[e.key]) > 1:found.append(local[e.key])
         out = []
         for d in found:
@@ -438,7 +445,7 @@ class Switches:
         for o in mod.overrides:
             for e in o.lines if o.component in shown else ():
                 if not e.key.startswith('drawindexed'):continue
-                tests = [efmi_mod.VARIABLE.findall(t.lower()) for earlier, test in e.conditions for t in (*earlier, test) if t]
+                tests = [efmi_mod.VARIABLE.findall(t.lower()) for t in tests_of(e)]
                 reads.setdefault((o.component, efmi_mod.draw_call(e)), []).extend(
                     set().union(*({owner[v]} if v in owner else derived.get(v, set()) for v in found)) for found in tests)
         joint, out = self.fit(plan, reads)
@@ -465,10 +472,13 @@ class Switches:
             g = group[next(iter(point))]
             at = tuple(point.get(i, 0) for i in g)
             for k, seg in now.items():
+                # A range the defaults do not draw is one extra for each set of files it is drawn with: k, (*k, 1), (*k, 2), ...
+                files_of = efmi_geometry.slot_files(seg.textures)
+                if k not in start:k = next(i for n in itertools.count() if files_of == efmi_geometry.slot_files(found.get(i := (*k, n) if n else k, seg).textures))
                 seen.setdefault(k, {}).setdefault(g, set()).add(at); found.setdefault(k, seg)
             if len(point) > 1:
                 # A file only switches together bind has no single-switch condition to carry it.
-                for key in sorted(k for k, fs in bound(now).items() if fs - files.get(k, set()) - alone.get(k, set())):
+                for key in sorted(k for k, fs in bound({k: seg for k, seg in now.items() if k in start}).items() if fs - files.get(k, set()) - alone.get(k, set())):
                     plan.warn('condition_unsupported:'+sections[key[0]])
                 continue
             for key, fs in bound(now).items():alone.setdefault(key, set()).update(fs)
@@ -493,7 +503,7 @@ class Switches:
         groups = list(dict.fromkeys(group.values()))
         for k in sorted(set(start) | set(seen)):
             # A switch left out of the condition it shares with others counts there as at its default.
-            rests = {i for r in reads.get(k, ()) if len(r) > 1 for i in r & out}
+            rests = {i for r in reads.get(k[:2], ()) if len(r) > 1 for i in r & out}
             hit = {g: d for g in groups if not rests.issuperset(g) and (d := seen.get(k, {}).get(g, set()) | ({(0,)*len(g)} if k in start else set()))
                    and len(d) < math.prod(size[i] for i in g)}
             when, inexact = {}, False
@@ -512,12 +522,11 @@ class Switches:
         for o in mod.overrides:
             if o.component not in shown:continue
             for e in o.lines:
-                tests = [t for earlier, test in e.conditions for t in (*earlier, test) if t]
-                read = [{owner[x] for x in efmi_mod.VARIABLE.findall(t.lower()) if x in owner}-out for t in tests]
+                read = [{owner[x] for x in efmi_mod.VARIABLE.findall(t.lower()) if x in owner}-out for t in tests_of(e)]
                 if not e.key.startswith('drawindexed') or not any(len(r) > 1 and not any(r <= set(g) for g in joint) for r in read):continue
                 # A test of two switches not evaluated together is no condition: the segment stays as the defaults draw it.
                 key = (o.component, efmi_mod.draw_call(e))
-                plan.controlled.pop(key, None); plan.extras.pop(key, None); plan.warn('condition_unsupported:'+o.section)
+                plan.controlled.pop(key, None); plan.extras = {k: e for k, e in plan.extras.items() if k[:2] != key}; plan.warn('condition_unsupported:'+o.section)
         for key, changes in slots.items():
             before = files.get(key, set())
             for sid, v, fs, parts in changes:
@@ -561,8 +570,7 @@ def value_names(mod, setting, bound):
     for section in mod.sections:
         if section.get('filename'):by_file.setdefault(section.get('filename'), []).append(section.name)
         for e in section.entries:
-            tests = [t for earlier, test in e.conditions for t in (*earlier, test) if t]
-            if (e.key == 'this' or efmi_mod.SLOT.fullmatch(e.key)) and any(variables & set(efmi_mod.VARIABLE.findall(t.lower())) for t in tests):
+            if (e.key == 'this' or efmi_mod.SLOT.fullmatch(e.key)) and any(variables & set(efmi_mod.VARIABLE.findall(t.lower())) for t in tests_of(e)):
                 switched.add(efmi_mod.resource_name(e.value))
     out = {}
     for v, files in bound.items():
@@ -651,6 +659,8 @@ def place_variants(appearance, source, items, read, put, warn):
                 if spec is None or any({k: r['texture'].get(k) for k in ('rd_format_name', 'width', 'height', 'mip_count')} !=
                                        {k: spec[k] for k in ('rd_format_name', 'width', 'height', 'mip_count')} for r in slots):
                     warn('variant_unplaced:'+f); continue
+                # A slot takes one file at a value: the table with a second one is refused whole.
+                if any(m[:3] == (v, mesh, resource) and m[-1] == at for m in mine):warn('variant_unplaced:'+f); continue
                 mine.append((v, mesh, resource, (f, len(mips)), spec, slots[0]['names'], at)); files[f, len(mips)] = blob
         new = {f: x for f, x in files.items() if f not in stored}
         grown = sum(m['size'] for (_, n), b in new.items() for m in texture_mips.chain(b.rd_format_name, b.width, b.height, n))
