@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sessions.approvals import ApprovalBroker  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
+from support import clock_tick  # noqa: E402
 from api.hooks import session_grant  # noqa: E402
 from character_agent.services.approvals import Call, harness_call  # noqa: E402
 
@@ -170,3 +171,20 @@ class ApprovalBrokerTest(unittest.TestCase):
         self.assertEqual(b.decide(request.request_id, request.generation, "allow"), (False, "cancelled"))
         self.assertEqual([p["request_id"] for p in b.pending()], [other.request_id])
         self.assertEqual(b.granted, {("claude", "Z", "key")})
+
+    def test_a_yes_nobody_took_yet_ends_with_the_work(self):
+        b = broker(window=5.0)
+        taken, left = b.open("claude", "A"), b.open("claude", "A")
+        for request in (taken, left):
+            b.decide(request.request_id, request.generation, "allow")
+        self.assertEqual(b.wait(taken.request_id), "allow")
+        self.assertEqual(b.cancel_session("claude", "A"), [left.request_id])
+        self.assertIsNone(b.wait(left.request_id))
+
+    def test_recent_cards_come_in_the_order_they_ended(self):
+        b = broker(window=5.0)
+        first, second = b.open("claude", "A"), b.open("claude", "B")
+        for request in (second, first):
+            clock_tick()
+            b.decide(request.request_id, request.generation, "allow")
+        self.assertEqual([r["request_id"] for r in b.recent(9)], [second.request_id, first.request_id])

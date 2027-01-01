@@ -68,4 +68,3 @@ def remove_groups(data, url):
 
 def approval_installed(data, url):
     return any(is_approval(g, url) for g in groups(data))
-

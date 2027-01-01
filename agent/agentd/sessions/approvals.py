@@ -204,7 +204,7 @@ class ApprovalBroker:
         with self.cv:
             cancelled = []
             for request in self._requests.values():
-                if request.status == "pending" and match(request):
+                if request.status in ("pending", "decided") and match(request):
                     request.status = "cancelled"
                     self._report("approval.retired", request, reason=reason)
                     cancelled.append(request.request_id)
@@ -214,8 +214,9 @@ class ApprovalBroker:
     def recent(self, seconds):
         with self.cv:
             now = self.clock()
+            ended = [r for r in self._requests.values() if r.ended is not None and now - r.ended <= seconds]
             return [{**r.to_dict(now), "decision": r.decision, "ago_s": now - r.ended, "ended_by": r.ended_by}
-                    for r in self._requests.values() if r.ended is not None and now - r.ended <= seconds]
+                    for r in sorted(ended, key=lambda r: r.ended)]
 
     def _report(self, kind, request, **attrs):
         if kind != "approval.opened" and request.ended is None:
