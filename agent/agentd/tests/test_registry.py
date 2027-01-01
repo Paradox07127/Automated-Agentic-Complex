@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from observation.desktop_presence import snapshot  # noqa: E402
 from sessions.events import normalize_claude, normalize_codex  # noqa: E402
-from sessions.registry import COALESCE, SESSION_TTL, Registry, agent_state  # noqa: E402
+from sessions.registry import COALESCE, SESSION_TTL, Registry  # noqa: E402
 from sessions.titles import clean  # noqa: E402
 
 A = ("claude", "A")
@@ -263,7 +263,6 @@ class MultiSessionTest(unittest.TestCase):
     def test_an_expired_card_still_waits_in_the_terminal(self):
         reg = Registry(clock=lambda: 56.0)
         self.ask(reg, 1.0, "r1")
-        self.assertEqual(agent_state(reg.snapshot(2.0), [1.0], [], 2.0)["count"], 1)
         reg.approval_resolved(A, "r1", None, now=56.0)
         still = SimpleNamespace(doing=lambda: None, at_table=lambda: False, dancing=lambda: False, following=lambda: False)
         server = SimpleNamespace(spatial=still, usage=None, motion=None, mocap=None,
@@ -274,10 +273,6 @@ class MultiSessionTest(unittest.TestCase):
                                  mood=SimpleNamespace(why=lambda: None))
         desktop = snapshot(server, now=56.0)
         self.assertEqual((desktop["sessions"][0]["status"], desktop["pending"]["waiting"]), ("needs_you", 1))
-        self.assertEqual(desktop["agent"]["state"], "waiting_you")
-        self.ask(reg, 57.0, "r2", session="B")
-        self.assertEqual(agent_state(reg.snapshot(57.0), [57.0], [], 57.0),
-                         {"state": "waiting_you", "since": 1.0, "count": 2})
 
     def test_only_the_asking_agent_can_end_its_input_wait(self):
         reg = Registry()

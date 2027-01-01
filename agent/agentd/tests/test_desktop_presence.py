@@ -43,7 +43,6 @@ class DesktopPresenceTests(unittest.TestCase):
         status, value = self.request('GET', '/desktop/presence')
         self.assertEqual(status, 200)
         self.assertEqual({s['id']: s['status'] for s in value['sessions']}, {'claude:c': 'done'})
-        self.assertEqual(value['agent']['state'], 'working')
         encoded = json.dumps(value)
         for private in ('private prompt', 'SECRET_COMMAND', 'tool_input', 'last_line'):
             self.assertNotIn(private, encoded)

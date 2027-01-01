@@ -567,22 +567,3 @@ class Registry:
 
 
 BUSY = frozenset({"running_tool", "thinking", "compacting", "subagent"})
-DONE_FRESH = 60.0  # seconds a successful finish keeps the state done
-FAILED_FRESH = 120.0  # seconds an error keeps the state failed
-
-
-def agent_state(registry_snapshot, pending, recent_terminals, now):
-    sessions = registry_snapshot["sessions"]
-    # Desktop presence passes only state and time, and already counts each pending card.
-    waiting = [s["since"] for s in sessions if s["effective_state"] == "awaiting_input"
-               or s["effective_state"] == "awaiting_approval" and (not pending or s.get("pending_approvals") == [])]
-    causes = (
-        ("waiting_you", list(pending) + waiting),
-        ("failed", [ts for state, ts in recent_terminals if state == "error" and now - ts < FAILED_FRESH]),
-        ("working", [s["since"] for s in sessions if s["effective_state"] in BUSY]),
-        ("done", [ts for state, ts in recent_terminals if state == "done" and now - ts < DONE_FRESH]),
-    )
-    for state, times in causes:
-        if times:
-            return {"state": state, "since": min(times), "count": len(times)}
-    return {"state": "idle", "since": None, "count": 0}

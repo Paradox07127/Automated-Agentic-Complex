@@ -2,7 +2,6 @@ ACCOMPANY = ("thinking", "running_tool", "compacting", "subagent", "background")
 ATTEND = ("awaiting_approval", "awaiting_input", "error", "done")
 NEEDS_USER = ("awaiting_approval", "awaiting_input", "error")
 WORK = ("thinking", "running_tool", "compacting", "subagent")
-FAMILIES = {**{state: "accompany" for state in ACCOMPANY}, **{state: "attend" for state in ATTEND}}
 SETTLE = 1.5  # seconds another state holds before her body shows it
 MIN_HOLD = 3.0  # seconds a state her body shows holds before another state of the same session replaces it
 TAKE_AFTER = 30.0  # seconds another session stays busy before it takes the focus from one that is neither busy nor waiting
@@ -82,6 +81,6 @@ class SessionFocus:
         return shown["state"] if shown is not None else "idle"
 
     def _facts(self, session, state, current):
-        return {"session": session, "state": state, "family": FAMILIES.get(state), "current": current,
+        return {"session": session, "state": state, "current": current,
                 "busy_since": self._busy.get(session), "tool_since": self._tool.get(session),
                 "needs_user": current in NEEDS_USER}

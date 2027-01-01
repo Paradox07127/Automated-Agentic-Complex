@@ -129,7 +129,6 @@ export function createFakeDesktop(
       tasks: running ? ['brief', 'capture', 'check', 'habits', 'letter', 'memory', 'motion', 'screen_log', 'thought'] : [],
       sessions: [],
       pending,
-      agent: { state: 'working', since: null },
       focus: null, dailies: [],
       voice: { muted: false }, pilot: null, answering: null,
     };

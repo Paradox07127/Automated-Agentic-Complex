@@ -356,25 +356,6 @@
       ],
       "additionalProperties": false
     },
-    "agent": {
-      "type": "object",
-      "properties": {
-        "state": {
-          "type": "string"
-        },
-        "since": {
-          "type": [
-            "number",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "state",
-        "since"
-      ],
-      "additionalProperties": false
-    },
     "focus": {
       "type": [
         "object",
@@ -476,7 +457,6 @@
     "tasks",
     "sessions",
     "pending",
-    "agent",
     "focus",
     "dailies",
     "voice",

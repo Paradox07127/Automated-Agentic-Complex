@@ -5,7 +5,7 @@ import time
 from character import doing as doing_now
 from daemon.named_sessions import masked_names, session_state
 from sessions.events import tool_category
-from sessions.registry import BUSY, DESKTOP_DONE_SECONDS, agent_state, own_app_wait
+from sessions.registry import BUSY, DESKTOP_DONE_SECONDS, own_app_wait
 from infra.loop_failures import LoopFailures
 
 LOG = logging.getLogger(__name__)
@@ -141,7 +141,6 @@ def acknowledge(server, session_id, updated_at=None):
 def snapshot(server, now=None):
     now = time.time() if now is None else now
     sessions = _session_rows(server)
-    work = [{'effective_state': s['state'], 'since': s['updated_at']} for s in sessions]
     character_id = server.character
     role = {'state': 'idle', 'tool': None, 'run_id': None, 'since': None, 'background': [], 'failed': [],
             'body': {'activity': _activity(server), 'mood': server.registry.mood, 'mood_why': server.mood.why()}}
@@ -159,8 +158,6 @@ def snapshot(server, now=None):
                     background=[{'run_id': r['run_id'], 'title': ' '.join(titles.get(r['run_id'], '').split())[:80] or None,
                                  'tool': tool_kind(r['tool_name'])}
                                 for r in run['background']])
-        ended_at = controller.store.get(run['run_id'])['ended_at'] if run['state'] in ('done', 'error') else None
-        work.append({'effective_state': run['state'], 'since': ended_at or run['since']})
     elif server._mouth_lock.locked() or server._streaming_lines > 0:
         role['state'] = 'thinking'
     questions, approvals = [], []
@@ -181,22 +178,18 @@ def snapshot(server, now=None):
                 and now - row['updated_at'] < DESKTOP_DONE_SECONDS:
             shown.append({'id': row['id'], 'status': status, 'own_app': row['own_app'], 'updated_at': row['updated_at']})
     shown.sort(key=lambda s: (STATUSES.index(s['status']), -s['updated_at'], s['id']))
-    waiting = [row['since'] for row in questions + approvals]
     pending = {}
     for kind, rows in (('questions', questions), ('approvals', approvals)):
         pending[kind], pending[kind + '_more'] = _titled(rows)
     reminders = _reminders(server.timed, now) if server.timed is not None and not server._reminders_off() else []
     pending['reminders'] = reminders[:REMINDERS_SHOWN]
     # what is stuck until the user answers; an approval and the session it holds are one
-    pending['waiting'] = len(waiting) + sum(s['status'] == 'needs_you' and s['id'] not in asking for s in shown)
-    ended = [(row['effective_state'], row['since']) for row in work if row['effective_state'] in ('done', 'error')]
-    agent = agent_state({'sessions': work}, waiting, ended, now)
+    pending['waiting'] = len(questions) + len(approvals) + sum(s['status'] == 'needs_you' and s['id'] not in asking for s in shown)
+    boarded = server.boarded
     return {'sampled_at': now, 'role': role, 'agents': _agents(sessions), 'tasks': _tasks(server),
             'sessions': shown[:SESSIONS_SHOWN], 'pending': pending,
-            # The page tells one failure or end from the next by its time; another state's moves with every tool.
-            'agent': {'state': agent['state'], 'since': agent['since'] if agent['state'] in ('failed', 'done') else None},
             'focus': server.focus.presence(), 'dailies': _dailies(server), 'voice': {'muted': server.muted},
-            'pilot': server.boarded.name if server.boarded is not None else None,
+            'pilot': boarded.name if boarded is not None else None,
             'answering': getattr(server.pilot, 'name', None)}
 
 

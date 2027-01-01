@@ -383,8 +383,8 @@ describe('an error', () => {
   const run = { run_id: 'r1', job_id: null, at: 1, code: 'quota_exhausted', error: 'agent_run_failed' };
 
   it.each([
-    ['a session', { sessions: [{ id: 'claude:s1', status: 'error', own_app: false, updated_at: 1 }], agent: { state: 'failed', since: 1 } }, /会话/, /^\/tasks\?tab=sessions&sel=claude%3As1/],
-    ['a session of hers', { sessions: [{ id: 'own:s1', status: 'error', own_app: true, updated_at: 1 }], agent: { state: 'failed', since: 1 } }, /会话/, /^\/tasks\?sel=own%3As1/],
+    ['a session', { sessions: [{ id: 'claude:s1', status: 'error', own_app: false, updated_at: 1 }] }, /会话/, /^\/tasks\?tab=sessions&sel=claude%3As1/],
+    ['a session of hers', { sessions: [{ id: 'own:s1', status: 'error', own_app: true, updated_at: 1 }] }, /会话/, /^\/tasks\?sel=own%3As1/],
     ['a turn of hers', role([run]), /额度|用量/, /^\/diag\?.*turn=r1/],
     ['a background job', role([{ ...run, job_id: 'j1' }]), /额度|用量/, /^\/tasks\?.*sel=j1/],
     ['a turn whose cause no table knows', role([{ ...run, code: 'unknown', error: 'odd' }]), /没有回复完/, /^\/diag\?.*turn=r1/],

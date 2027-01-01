@@ -1233,7 +1233,6 @@ export interface DesktopPresenceResponse {
     reminders: Array<{ id: string; at: number; state: string }>;
     waiting: number;
   };
-  agent: { state: string; since: number | null };
   focus: { until: number; round: number; rounds: number; resting: boolean } | null;
   dailies: Array<{ game: 'endfield' | 'arknights'; task: string | null; done: number; total: number; stopping: boolean }>;
   voice: { muted: boolean };
