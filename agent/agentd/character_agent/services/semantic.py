@@ -302,6 +302,7 @@ class SemanticService:
                 output_parts.clear()
                 sdk_result = {}
                 requested_at = time.monotonic()
+                timing['adapter_ready_ms'] = timing['first_output_ms'] = None
                 if images and not session.takes_pictures(system, lambda: not current()):
                     images, tools, note = [], [IMAGE_TOOL], IMAGE
                     session.close()
@@ -310,8 +311,18 @@ class SemanticService:
                 for event in session.stream(json.dumps(request, ensure_ascii=False, allow_nan=False)+note, system_prompt=system, history=[],
                         cancelled=lambda:not current(), run_id=ident, tool_handler=call, images=images,
                         timeout=None if deadline is None else deadline-time.monotonic()):
-                    if tool_errors: raise ValueError(tool_errors[0])
                     kind = event.get('type')
+                    if kind == 'result':  # before the checks below: what it used is counted however the run ends
+                        sdk_result = event
+                        for key, amount in (sdk_result.get('usage') or {}).items():
+                            if isinstance(amount,(int,float)): reported_usage[key] = reported_usage.get(key,0)+amount
+                            elif isinstance(amount,dict):
+                                split = reported_usage.setdefault(key,{})
+                                for name, value in amount.items():
+                                    if isinstance(value,(int,float)): split[name] = split.get(name,0)+value
+                        if sdk_result.get('usage') or sdk_result.get('cost_usd') is not None:  # a run stopped early tells neither
+                            reported_costs.append(sdk_result.get('cost_usd'))
+                    if tool_errors: raise ValueError(tool_errors[0])
                     if kind == 'ready':
                         timing['adapter_ready_ms'] = round((time.monotonic()-requested_at)*1000)
                         self._window = engine, event.get('context_window')
@@ -321,15 +332,6 @@ class SemanticService:
                     if kind == 'text_delta':
                         chunk = event.get('text','')
                         output_parts.append(chunk)
-                    elif kind == 'result': sdk_result = event
-                    elif kind == 'error': raise ValueError(failure_code(event,event.get('code','semantic_failed')))
-                for key, amount in (sdk_result.get('usage') or {}).items():
-                    if isinstance(amount,(int,float)): reported_usage[key] = reported_usage.get(key,0)+amount
-                    elif isinstance(amount,dict):
-                        split = reported_usage.setdefault(key,{})
-                        for name, value in amount.items():
-                            if isinstance(value,(int,float)): split[name] = split.get(name,0)+value
-                reported_costs.append(sdk_result.get('cost_usd'))
                 if not sdk_result.get('success'): raise ValueError(failure_code(sdk_result,sdk_result.get('error') or 'semantic_incomplete'))
                 self._answered(engine, None)
                 output = sdk_result.get('text') or ''.join(output_parts)
@@ -356,9 +358,9 @@ class SemanticService:
             if code == 'auth_expired': c.engine.check_login()
             raise ValueError(code) from None
         finally:
-            if reported_usage: sdk_result['usage'] = reported_usage
-            if reported_costs: sdk_result['cost_usd'] = sum(reported_costs) if all(v is not None for v in reported_costs) else None
             try:
+                if reported_usage: sdk_result['usage'] = reported_usage
+                if reported_costs: sdk_result['cost_usd'] = sum(reported_costs) if all(v is not None for v in reported_costs) else None
                 # A cancelled run may have sent its whole prompt before any token came back, so it is recorded too.
                 if session and meter:
                     try:
@@ -366,8 +368,8 @@ class SemanticService:
                                               sdk_result.get('cost_usd'), round((time.monotonic()-started)*1000),
                                               counted=error_code not in AWAY)
                     except Exception:
-                        state = 'failed'
-                        raise ValueError('usage_meter_failed') from None
+                        state, error_code = 'failed', 'usage_meter_failed'
+                        raise ValueError(error_code) from None
             finally:
                 try:
                     c.store.finish(ident, state, model=sdk_result.get('model'), usage=sdk_result.get('usage'),

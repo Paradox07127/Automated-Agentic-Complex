@@ -107,6 +107,43 @@ class SemanticTests(unittest.TestCase):
         self.assertAlmostEqual(meter.today()['cost_usd'], .30)
         self.assertEqual([run['state'] for run in self.c.store.list()], ['completed'] * 2)
 
+    def test_what_a_request_used_is_counted_when_it_was_stopped_and_a_failed_count_is_named(self):
+        wanted = []
+
+        def factory(definitions):
+            def script(session, prompt, options):
+                wanted.clear()
+                yield {'type': 'result', 'success': False, 'subtype': 'cancelled', 'model': 'sdk-model',
+                       'usage': {'input_tokens': 100, 'output_tokens': 10}, 'cost_usd': .15}
+            return FakeSession(script)
+        self.c.engine.session_factory_override = factory
+        for broken, state, error in ((False, 'cancelled', 'semantic_cancelled'), (True, 'failed', 'usage_meter_failed')):
+            wanted.append(True)
+            with self.subTest(error), self.assertRaisesRegex(ValueError, error), \
+                    patch.object(self.c.semantic.usage, 'record', side_effect=OSError) if broken else suppress():
+                self.c.semantic.run('worklog_deep', '返回JSON', {}, valid=lambda: bool(wanted))
+            run = self.c.store.list()[0]
+            self.assertEqual((run['state'], run['result']['error'], run['usage']), (state, error, {'input_tokens': 100, 'output_tokens': 10}))
+        self.assertAlmostEqual(self.c.semantic.usage.today()['cost_usd'], .15)
+
+    def test_a_second_try_stopped_before_it_used_anything_keeps_the_price_of_the_first(self):
+        tries = []
+
+        def factory(definitions):
+            def script(session, prompt, options):
+                tries.append(prompt)
+                if len(tries) == 1:
+                    yield {'type': 'result', 'success': True, 'text': 'not json', 'model': 'sdk-model',
+                           'usage': {'input_tokens': 100, 'output_tokens': 10}, 'cost_usd': .15}
+                else:
+                    yield {'type': 'result', 'success': False, 'subtype': 'cancelled'}
+            return FakeSession(script)
+        self.c.engine.session_factory_override = factory
+        with self.assertRaisesRegex(ValueError, 'semantic_cancelled'):
+            self.c.semantic.run('worklog_deep', '返回JSON', {}, valid=lambda: len(tries) < 2)
+        today = self.c.semantic.usage.today()
+        self.assertEqual((len(tries), round(today['cost_usd'], 6)), (2, .15))
+
     def test_the_screen_summaries_are_long_enough_to_have_their_instructions_kept(self):
         self.c.semantic.run('observation_summary', summary.INSTRUCTIONS, {}, schema=summary.SCHEMA)
         self.assertGreaterEqual(len(self.sessions[-1].calls[-1]['system_prompt']), SHORTEST)

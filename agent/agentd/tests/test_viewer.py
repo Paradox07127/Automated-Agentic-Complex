@@ -57,15 +57,16 @@ class Engine:
     def route_error(self, config):
         return None
 
-    def _session_factory(self, *_, **__):
+    def _session_factory(self, _, config, **__):
         self.opened += 1
+        config["_pi_account"] = self.opened  # as a Pi session names its own
         return Session(self)
 
     def _model(self, config):
         return config["model"]
 
-    def meter(self, *_, **__):
-        self.metered += 1
+    def meter(self, _, config, *__):
+        self.metered, self.counted_under = self.metered + 1, config.get("_pi_account")
         if self.full:
             raise sqlite3.OperationalError("database or disk is full")
 
@@ -162,6 +163,15 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual(self.viewer.sees, "words")
         self.assertEqual({pictures for _, pictures in self.engine.asked}, {0})
         self.assertLessEqual(self.sends, 1, "no picture is made for it once that is known")
+
+    def test_once_a_model_is_known_to_take_no_pictures_its_next_conversation_starts_with_the_rules_it_runs_by(self):
+        self.engine.pictures, started = False, []
+        talk = WatchTalk(self.engine, self.engine)
+        for self.engine.backend in ("claude", "codex"):
+            talk.answer(lambda pictures: f"pictures: {pictures}", lambda: "", lambda pictures: "News.", None)
+            started.append(self.engine.rules)
+        self.assertEqual(started, ["pictures: True", "pictures: False"])
+        self.assertEqual(self.engine.counted_under, 2, "a look is counted under the account of the session that took it")
 
     def test_of_a_long_film_she_keeps_the_story_of_each_part_and_begins_a_new_conversation_from_it(self):
         self.engine.answers = ["seen: 开场的雨夜\nfeel: calm 0\nsay: -"] + [QUIET] * (LOOKS - 1) + ["林夏为了救弟弟，把信交给了老周。"]
@@ -315,7 +325,7 @@ class ViewerTest(unittest.TestCase):
 
         def factory(*args, **kwargs):
             self.viewer.end()
-            return ask()
+            return ask(*args, **kwargs)
         self.engine._session_factory = factory
         self.engine.answers = ["seen: c\nfeel: happy 3\nsay: 太好了！"]
         self.watch(int(LATEST))

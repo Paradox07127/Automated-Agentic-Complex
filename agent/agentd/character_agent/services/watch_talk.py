@@ -18,6 +18,7 @@ class WatchTalk:
     def __init__(self, engine, usage):
         self._engine, self._usage, self._over = engine, usage, threading.Event()
         self._session = self._route = self._rules = None
+        self._config = None  # the session's own: a Pi session writes the account it is counted under into it
         self._looks = 0
         self.takes_pictures = True  # until a model has said otherwise
 
@@ -29,9 +30,10 @@ class WatchTalk:
             if self._session is None or self._route != route or self._looks >= LOOKS or not self._session.running:
                 self._hang_up()
                 self._route, self._looks = route, 0
-                session = self._session = self._engine._session_factory([], {**config, "effort": "low"}, actor_id="watch-" + secrets.token_hex(8),
-                                                                        native_tools=False)
-                self.takes_pictures = session.takes_pictures(rules(True), self._over.is_set)
+                self._config = {**config, "effort": "low"}
+                session = self._session = self._engine._session_factory([], self._config, actor_id="watch-" + secrets.token_hex(8), native_tools=False)
+                # With the rules it most likely runs by: other ones in stream() start the engine a second time.
+                self.takes_pictures = session.takes_pictures(rules(self.takes_pictures), self._over.is_set)
                 self._rules = rules(self.takes_pictures)
                 told = recap() + news(self.takes_pictures)
             else:
@@ -85,8 +87,6 @@ class WatchTalk:
                 ran = True
                 if event["type"] == "text_delta":
                     said.append(event["text"])
-                elif event["type"] == "error":
-                    raise ValueError(failure_code(event, event.get("code", "incomplete")))
                 elif event["type"] == "result":
                     result = event
             if not result.get("success"):
@@ -95,7 +95,7 @@ class WatchTalk:
         finally:
             try:
                 if ran:
-                    engine.meter(PURPOSE, config, result.get("model") or engine._model(config), "completed" if result.get("success") else "failed",
+                    engine.meter(PURPOSE, self._config, result.get("model") or engine._model(self._config), "completed" if result.get("success") else "failed",
                                  result.get("usage"), result.get("cost_usd"), round((time.monotonic() - started) * 1000))
             finally:
                 self._usage.done(PURPOSE)
