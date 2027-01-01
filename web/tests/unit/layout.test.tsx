@@ -10,6 +10,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { FeaturesPage } from '../../src/pages/features/Page';
 import { Layout } from '../../src/shell/Layout';
 import { getPlugins } from '../../src/shell/plugins';
+import { MODAL_ROOT_ID } from '../../src/ui';
 import { stubMatchMedia } from './mediaStub';
 import { pluginsReset } from './plugins';
 
@@ -138,4 +139,13 @@ it('a page opened by a key press is named in its heading, which takes the focus 
   const title = screen.getByRole('heading', { level: 1, name: '记忆' });
   await waitFor(() => expect(document.activeElement).toBe(title));
   expect(document.title).toBe('记忆 — Agentic Complex');
+});
+
+it('the command palette lies in the modal layer, so what moves on the page below it stands still', async () => {
+  window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+  mount({ '/tasks': () => <p>正文</p> }, '/tasks');
+  await screen.findByText('正文');
+  act(() => void window.dispatchEvent(new Event('ac:open-palette')));
+  const palette = await screen.findByRole('dialog');
+  expect(document.getElementById(MODAL_ROOT_ID)!.contains(palette)).toBe(true);
 });

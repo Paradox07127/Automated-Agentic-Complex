@@ -31,8 +31,18 @@ export function useClipHover<T extends HTMLElement>(hoverClip: GameClip) {
   const clip = useGameClip(hoverClip, ref);
   // A press focuses the key after its pointerdown: that focus must not lift it while held.
   const held = useRef(false);
-  const on = () => void clip.play();
-  const off = () => void clip.reverse();
+  // A clip played from its end, or reversed from its start, would jump to the other end first.
+  const up = useRef(false);
+  const on = () => {
+    if (up.current) return;
+    up.current = true;
+    void clip.play();
+  };
+  const off = () => {
+    if (!up.current) return;
+    up.current = false;
+    void clip.reverse();
+  };
   return {
     ref,
     onPointerEnter: on,
@@ -46,6 +56,7 @@ export function useClipHover<T extends HTMLElement>(hoverClip: GameClip) {
     onBlur: off,
     onPointerDown: () => {
       held.current = true;
+      up.current = false;
       clip.rest();
     },
     onPointerUp: () => {

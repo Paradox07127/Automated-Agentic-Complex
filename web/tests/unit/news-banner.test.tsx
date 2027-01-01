@@ -37,3 +37,14 @@ it('the banner stays on its item while another window has the focus, and turns a
   act(() => void vi.advanceTimersByTime(6000));
   expect(screen.queryByRole('button', { name: /乙/ })).not.toBeNull();
 });
+
+it('the banner turns again after a focused step key goes away with the other items', () => {
+  const item = (id: string) => ({ id, kind: '任务', title: id, at: '10:00', go: () => {} });
+  const banner = (ids: string[]) => <NewsBanner box={{ width: 300, height: 80 }} items={ids.map(item)} />;
+  const { rerender } = render(banner(['甲', '乙']));
+  act(() => screen.getAllByRole('button').find((b) => !/甲/.test(b.textContent + b.getAttribute('aria-label')!))!.focus());
+  rerender(banner(['甲']));
+  rerender(banner(['甲', '乙']));
+  act(() => void vi.advanceTimersByTime(6000));
+  expect(screen.queryByRole('button', { name: /乙/ })).not.toBeNull();
+});

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fxCalm } from '../fx/motion';
 import { Icon } from '../Icon';
@@ -41,6 +41,11 @@ export function NewsBanner({ box, items, onReadAll, onAll }: NewsBannerProps) {
   const [press, setPress] = useState(false);
   const [focus, setFocus] = useState(false);
   const held = hover || press || focus;
+  const root = useRef<HTMLDivElement>(null);
+  // A focused key that goes away sends no blur.
+  useEffect(() => {
+    if (focus && !root.current!.contains(document.activeElement)) setFocus(false);
+  });
   useEffect(() => {
     if (!press) return;
     const up = () => setPress(false);
@@ -75,6 +80,7 @@ export function NewsBanner({ box, items, onReadAll, onAll }: NewsBannerProps) {
   const unread = !onReadAll ? null : items.length > 1 ? t('news.unreadOf', { index: at0 + 1, total: items.length }) : t('common:status.unread');
   return (
     <div
+      ref={root}
       className={styles.bannerNode}
       {...placeAt(box)}
       data-g="banner"

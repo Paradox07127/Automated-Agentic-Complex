@@ -2,7 +2,7 @@ import { lazy, startTransition, useEffect, useMemo, useRef, useState } from 'rea
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Outlet, rootRouteId, useRouterState } from '@tanstack/react-router';
 import { presses } from '../bridge/platformText';
-import { FindKey, MODAL_ROOT_ID, overlayOpen } from '../ui';
+import { FindKey, MODAL_ROOT_ID, overlayOpen, OverlayPortal } from '../ui';
 import { useHotkeyNames } from './hotkeys';
 import { DecoLayer } from '../ui/game';
 import { openTaskChat } from './chatInput';
@@ -214,7 +214,11 @@ export function Layout() {
             </div>
             <div ref={setBottom} className={styles.bottomBar} data-shell="bottom-bar" data-slot="bottom" />
           </main>
-          {palette && <CmdPalette routes={routes} onClose={() => setPalette(false)} onFlip={(f) => startTransition(() => setFlip(f))} />}
+          {palette && (
+            <OverlayPortal>
+              <CmdPalette routes={routes} onClose={() => setPalette(false)} onFlip={(f) => startTransition(() => setFlip(f))} />
+            </OverlayPortal>
+          )}
           {flip && <FlipHost request={flip} />}
         </div>
         {!bare && <CommandBar routes={routes} activeId={route?.id} title={route ? pageTitle(route.id) : ''} tabsRef={setTabs} rightRef={setRight} actionRef={setAction} onSearch={() => setPalette(true)} />}

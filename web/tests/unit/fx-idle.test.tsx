@@ -1,4 +1,4 @@
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +9,7 @@ import { Sway } from '../../src/pages/home/watchMotion';
 import { useClock } from '../../src/pages/character/useMotions';
 import { MODAL_ROOT_ID } from '../../src/ui';
 import { useGameClip } from '../../src/ui/fx/useGameClip';
+import { useClipHover } from '../../src/ui/game/WatchKey';
 import { StillReading } from '../../src/ui/PageIssues';
 import { useCountdown } from '../../src/ui/useCountdown';
 
@@ -168,6 +169,27 @@ it.each([
   } finally {
     vi.useRealTimers();
   }
+});
+
+it('a clicked key goes down once when the pointer leaves, not again when it loses the focus', () => {
+  const clip = gameClips.keyboardBtnHover;
+  function Key() {
+    return (
+      <button type="button" {...useClipHover<HTMLButtonElement>(clip)}>
+        <ClipNodes clip={clip} />
+      </button>
+    );
+  }
+  render(<Key />);
+  const key = screen.getByRole('button');
+  fireEvent.pointerEnter(key);
+  fireEvent.pointerDown(key);
+  act(() => key.focus());
+  fireEvent.pointerUp(key);
+  fireEvent.pointerLeave(key);
+  const play = vi.spyOn(FakeAnimation.prototype, 'play');
+  act(() => key.blur());
+  expect(play).not.toHaveBeenCalled();
 });
 
 describe("Home's clock", () => {

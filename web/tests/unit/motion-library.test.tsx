@@ -121,7 +121,7 @@ describe('motion library', () => {
 
   it('draws a row far down the list once it nears the view, and empties it when it is gone', async () => {
     let seen: IntersectionObserverCallback = () => {};
-    vi.stubGlobal('IntersectionObserver', class { constructor(cb: IntersectionObserverCallback) { seen = cb; } observe() {} unobserve() {} });
+    vi.stubGlobal('IntersectionObserver', class { constructor(cb: IntersectionObserverCallback) { seen = cb; } observe() {} unobserve() {} disconnect() {} });
     vi.resetModules();
     const { MotionTable: Table } = await import('../../src/pages/character/MotionTable');
     const groups: MotionGroup[] = [{ key: 'idle', name: '待机', rows: Array.from({ length: 60 }, (_, i) => ({ a: { id: `m${i}`, label: `动作 ${i}`, enabled: true }, no: i })) }];
@@ -131,6 +131,11 @@ describe('motion library', () => {
     expect(within(last as HTMLElement).queryByRole('switch')).toBeNull();
     await report(true);
     expect(within(last as HTMLElement).queryByRole('switch')).not.toBeNull();
+    const box = within(last as HTMLElement).getByRole('switch');
+    act(() => box.focus());
+    await report(false);
+    expect(document.activeElement).toBe(box);
+    act(() => box.blur());
     await report(false);
     expect(within(last as HTMLElement).queryByRole('switch')).toBeNull();
     // A jump: the scroll event comes in the frame that first shows the row, the observer's word only after it.

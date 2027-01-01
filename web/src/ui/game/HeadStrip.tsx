@@ -54,7 +54,7 @@ function useSideScroll(row: RefObject<HTMLDivElement | null>) {
       dragged = false;
     };
     const move = (e: PointerEvent) => {
-      if (!from || e.pointerId !== from.id) return;
+      if (!from || e.pointerId !== from.id || e.buttons === 0) return;
       const dx = e.clientX - from.x;
       if (!dragged && Math.abs(dx) < DRAG) return;
       if (!dragged) el.setPointerCapture(e.pointerId);
@@ -172,7 +172,7 @@ export function HeadStrip(p: HeadStripProps) {
             role={p.tabs ? 'tab' : undefined}
             aria-selected={p.tabs ? s.on : undefined}
             aria-current={!p.tabs && s.on ? 'true' : undefined}
-            tabIndex={p.tabs ? (i === (at >= 0 ? at : (enabled[0] ?? 0)) ? 0 : -1) : undefined}
+            tabIndex={p.tabs ? (i === (enabled.includes(at) ? at : (enabled[0] ?? Math.max(at, 0))) ? 0 : -1) : undefined}
             aria-label={h.ariaLabel ?? h.name}
             title={s.title}
             data-current={s.on || undefined}

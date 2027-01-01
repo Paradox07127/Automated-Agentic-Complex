@@ -25,8 +25,9 @@ export interface LoadBarProps {
 
 export function LoadBar({ fraction, name, variant = 'load', label, ok, thresholds = [], indeterminate, tone, onDone, bare }: LoadBarProps) {
   const { t } = useTranslation('game');
-  const pct = Math.round(Math.min(1, Math.max(0, fraction)) * 100);
-  const done = variant === 'load' && !indeterminate && pct >= 100;
+  const full = fraction >= 1;
+  const pct = full ? 100 : Math.min(99, Math.round(Math.max(0, fraction) * 100));
+  const done = variant === 'load' && !indeterminate && full;
   const barRef = useRef<HTMLDivElement>(null);
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
@@ -38,7 +39,7 @@ export function LoadBar({ fraction, name, variant = 'load', label, ok, threshold
   }, [done]);
   if (variant === 'port')
     return (
-      <span className={styles.port} data-stub="LoadBar" data-tone={tone} data-full={pct >= 100 || undefined} data-ok={ok || undefined} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+      <span className={styles.port} data-stub="LoadBar" data-tone={tone} data-full={full || undefined} data-ok={ok || undefined} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
         <i className={styles.portFill} style={{ width: `${pct}%` }} />
         {thresholds.map((t) => (
           <i key={t} className={styles.threshold} style={{ '--t': t } as CSSProperties} />

@@ -17,7 +17,7 @@ export function HudBrief({ heading, count, pulse, children }: HudBriefProps) {
       <span className={styles.head}>
         <span key={pulse} aria-hidden="true" className={styles.target} />
         <strong>{heading}</strong>
-        {count && <span className={styles.count} aria-hidden="true">{count}</span>}
+        {count && <span className={styles.count}>{count}</span>}
       </span>
       {children && <span className={styles.content} aria-live="polite">{children}</span>}
     </span>

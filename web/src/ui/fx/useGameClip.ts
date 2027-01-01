@@ -84,7 +84,8 @@ export function useGameClip(clip: GameClip, rootRef: RefObject<Element | null>, 
         if (calm) a.finish();
         else if (clip.loop && document.hidden) a.pause();
       }
-      done.current = Promise.all(anims.current.map((a) => a.finished.catch(() => a))).then(() => undefined);
+      // A loop's `finished` never settles.
+      if (!clip.loop) done.current = Promise.all(anims.current.map((a) => a.finished.catch(() => a))).then(() => undefined);
       return done.current;
     };
     return {

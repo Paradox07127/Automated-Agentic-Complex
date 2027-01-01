@@ -50,6 +50,16 @@ it.each([false, true])('LoadBar at 100 %% reports the end once, so the bar goes 
   expect(onDone).toHaveBeenCalledTimes(1);
 });
 
+it('LoadBar just short of the end neither reads 100 % nor reports it', () => {
+  vi.useFakeTimers();
+  const onDone = vi.fn();
+  render(<><LoadBar fraction={0.996} onDone={onDone} /><LoadBar variant="port" label="内存" fraction={0.996} /></>);
+  act(() => vi.advanceTimersByTime(2000));
+  expect(onDone).not.toHaveBeenCalled();
+  expect([screen.getByRole('progressbar'), screen.getByRole('meter')].map((b) => b.getAttribute('aria-valuenow'))).toEqual(['99', '99']);
+  expect(screen.getByRole('meter').hasAttribute('data-full')).toBe(false);
+});
+
 const ITEMS: GameWheelItem[] = ['对话页', '待处理', '免打扰', '点穿', '放回原位', '自由活动', '送礼物', '角色页'].map((label, i) => ({ id: `s${i}`, label, icon: 'file' }));
 
 /** The wheel, drawn again for each press the shell forwards. */

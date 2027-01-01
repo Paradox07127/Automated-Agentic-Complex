@@ -28,12 +28,27 @@ describe('HeadStrip', () => {
     render(<HeadStrip label="角色" heads={HEADS} current="a" onPick={onPick} />);
     Object.defineProperties(screen.getByRole('group', { name: '角色' }), { scrollWidth: { value: 900 }, clientWidth: { value: 300 } });
     fireEvent.pointerDown(head('乙'), { button: 0, pointerId: 1, clientX: 200 });
-    fireEvent.pointerMove(head('乙'), { pointerId: 1, clientX: 120 });
+    fireEvent.pointerMove(head('乙'), { buttons: 1, pointerId: 1, clientX: 120 });
     fireEvent.pointerUp(head('乙'), { pointerId: 1, clientX: 120 });
     fireEvent.click(head('乙'));
     expect(onPick).not.toHaveBeenCalled();
     fireEvent.click(head('乙'));
     expect(onPick).toHaveBeenCalledExactlyOnceWith('b');
+  });
+
+  it('a press released outside the row drags nothing when the pointer comes back', () => {
+    const onPick = vi.fn();
+    render(<HeadStrip label="角色" heads={HEADS} current="a" onPick={onPick} />);
+    Object.defineProperties(screen.getByRole('group', { name: '角色' }), { scrollWidth: { value: 900 }, clientWidth: { value: 300 } });
+    fireEvent.pointerDown(head('乙'), { button: 0, buttons: 1, pointerId: 1, clientX: 200 });
+    fireEvent.pointerMove(head('乙'), { buttons: 0, pointerId: 1, clientX: 120 });
+    fireEvent.click(head('乙'));
+    expect(onPick).toHaveBeenCalledExactlyOnceWith('b');
+  });
+
+  it('Tab reaches the row when the character in use is damaged', () => {
+    render(<HeadStrip label="角色" heads={[{ id: 'a', name: '甲', damaged: true }, { id: 'b', name: '乙' }]} current="a" onPick={() => {}} tabs />);
+    expect(screen.getAllByRole('tab').filter((t) => t.tabIndex === 0 && !isDisabled(t)).map((t) => t.getAttribute('aria-label'))).toEqual(['乙']);
   });
 });
 
