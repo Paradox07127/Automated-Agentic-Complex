@@ -525,7 +525,7 @@ class WorkspaceService:
         pages = None if first is None and last is None else (first or 1, first if last is None else last)
         clean = self.egress.observed
         try:
-            value = documents.extract(target, pages=pages, offset=offset, max_chars=MAX_TEXT, clean=clean)
+            value = documents.extract(target, pages=pages, offset=offset, max_chars=MAX_TEXT, clean=self.egress.observed_parts)
         except documents.DocumentError as error:
             raise WorkspaceError(error.code) from error
         return {**value, 'path': str(target), 'title': value['title'] and clean(value['title']),

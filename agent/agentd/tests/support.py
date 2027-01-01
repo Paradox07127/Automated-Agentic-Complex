@@ -953,3 +953,14 @@ class Program:
 
     def gone(self):
         self.reader.join(5)
+
+
+def pdf_of(*pages):
+    """A PDF with these pages, each a list of lines."""
+    objects = [b'<</Type/Catalog/Pages 2 0 R>>',
+               b'<</Type/Pages/Kids[%s]/Count %d>>' % (b' '.join(b'%d 0 R' % (3 + 2 * i) for i in range(len(pages))), len(pages))]
+    for lines in pages:
+        text = b'BT /F 1 Tf 1 TL 9 7990 Td ' + b''.join(b'(%s) Tj T* ' % line.encode() for line in lines) + b'ET'
+        objects += [b'<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 8000]/Contents %d 0 R/Resources<</Font<</F <</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>>>'
+                    % (len(objects) + 2), b'<</Length %d>>stream\n%s\nendstream' % (len(text), text)]
+    return b'%PDF-1.4\n' + b''.join(b'%d 0 obj%s endobj\n' % (i, o) for i, o in enumerate(objects, 1)) + b'trailer<</Root 1 0 R>>'

@@ -617,6 +617,30 @@ def _redact(text, contacts, tags):
     return (masked if any(counts.values()) else text), counts
 
 
+def _by_names(text):
+    """text masked by the names in it, when it is a JSON text and they tell of more to hide than its words do; None when not."""
+    if text.lstrip()[:1] in ('{', '['):
+        named = redact(text)
+        return named if named[0] not in (text, _redact_text(text)[0]) else None
+
+
+def _redact_parts(parts):
+    named = [_by_names(part) for part in parts]
+    parts = [found[0] if found else part for part, found in zip(parts, named)]
+    text = "\n".join(parts)
+    masked, counts = _redact_text(text)
+    counts = {kind: n + sum(found[1][kind] for found in named if found) for kind, n in counts.items()}
+    if masked == text:
+        return parts, counts
+    stretches, cuts, at = _line_up(text, masked), [0], 0
+    for part in parts[:-1]:
+        at += len(part) + 1
+        i = bisect.bisect_right(stretches, at, key=lambda found: found[2]) - 1
+        stretch, place, early, _ = stretches[i]
+        cuts.append(place + at - early if at <= early + len(stretch) else stretches[i + 1][1])
+    return [masked[a:b].removesuffix("\n") for a, b in zip(cuts, cuts[1:])] + [masked[cuts[-1]:]], counts
+
+
 _TREE_HEAD = re.compile(r"[~+-]?\t*(?:[0-9]+ )?")
 
 
@@ -717,16 +741,20 @@ class EgressPolicy:
         return redact(text)[0] if self.masks else text
 
     def observed(self, text):
-        return self._masked(text, True)
+        return self._masked(text, redact)
+
+    def observed_parts(self, parts):
+        """The parts of one text, which go on from line to line, masked as that text. A mask over several stands at its beginning."""
+        return self._masked(parts, _redact_parts) if len(parts) > 1 else [self.observed(part) for part in parts]
 
     def without_keys(self, text):
         # Text around the user's work, not from the screen: a command to allow, a tool's title, what an agent reports.
-        return self._masked(text, False)
+        return self._masked(text, lambda text: redact(text, False))
 
-    def _masked(self, text, contacts):
+    def _masked(self, text, hide):
         if not self.masks:
             return text
-        text, counts = redact(text, contacts)
+        text, counts = hide(text)
         with self._lock:
             for key, count in counts.items():
                 self.redactions[key] += count

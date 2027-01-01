@@ -5,12 +5,12 @@ import shutil
 import sys
 import tempfile
 import unittest
-from unittest import mock
+import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from brain.egress import EgressPolicy
 from character_agent.services.workspace import WorkspaceError, WorkspaceService
-from support import link_dir, link_file
+from support import link_dir, link_file, pdf_of
 
 FIXTURES = Path(__file__).resolve().parent / 'fixtures' / 'documents'
 
@@ -67,7 +67,37 @@ class DocumentReadTests(unittest.TestCase):
         self.workspace.revoke_scope(self.folder_scope)
         self.assertRefused('scope_revoked', self.folder_scope, path='sub/notes.pdf')
 
-    def test_the_text_passes_egress(self):
-        with mock.patch.object(self.egress, 'observed', side_effect=lambda text: text.replace('Bravo', '[masked]')):
-            result = self.read(self.folder_scope, path='sub/notes.pdf', first=2)
-        self.assertEqual(result['sections'][0]['text'], '[masked] page two')
+    def test_a_key_that_goes_on_over_a_page_is_masked_on_each(self):
+        key = ['-----BEGIN PRIVATE KEY-----', *['Zm9yZXN0'] * 30]
+        (self.folder / 'key.pdf').write_bytes(pdf_of(['Mail a@lake.example.', *key], ['Zm9yZXN0'] * 30, ['Zm9yZXN0', '-----END PRIVATE KEY-----', 'The end.'], ['Page four.']))
+        whole = {1: 'Mail [已遮蔽:邮箱].\n[已遮蔽:私钥]', 2: '', 3: 'The end.', 4: 'Page four.'}
+        for first, last in ((None, None), (2, 3), (3, 4)):
+            with self.subTest(first=first):
+                sections = self.read(self.folder_scope, path='key.pdf', **({'first': first, 'last': last} if first else {}))['sections']
+                self.assertEqual({section['index']: section['text'].strip() for section in sections},
+                                 {index: text for index, text in whole.items() if (first or 1) <= index <= (last or 4)})
+
+    def test_a_slide_is_read_after_one_that_is_damaged(self):
+        with zipfile.ZipFile(FIXTURES / 'two-slides.pptx') as good, zipfile.ZipFile(self.folder / 'damaged.pptx', 'w') as made:
+            # The deck shows slide2.xml first.
+            for entry in good.namelist(): made.writestr(entry, '<x' if entry == 'ppt/slides/slide2.xml' else good.read(entry))
+        shutil.copy(FIXTURES / 'two-slides.pptx', self.folder / 'good.pptx')
+        whole = self.read(self.folder_scope, path='good.pptx', first=2, last=2)['sections']
+        self.assertEqual(self.read(self.folder_scope, path='damaged.pptx', first=2, last=2)['sections'], whole)
+
+    def test_a_sheet_or_a_slide_is_masked_by_what_is_in_it_and_ahead_of_it(self):
+        ns = 'xmlns="http://schemas.openxmlformats.org/'
+        kinds = {'two-sheets.xlsx': ('xl/worksheets/sheet', f'<worksheet {ns}spreadsheetml/2006/main"><sheetData>%s</sheetData></worksheet>', '<row><c t="inlineStr"><is><t>%s</t></is></c></row>'),
+                 'two-slides.pptx': ('ppt/slides/slide', f'<x {ns}drawingml/2006/main">%s</x>', '<p><t>%s</t></p>')}
+        fields = ['{"token": {"value": "sample-three"}, "api_key": ["sample-one", "sample-two"]}'], ['Two']
+        key = ['-----BEGIN PRIVATE KEY-----', 'Zm9yZXN0'], ['Zm9yZXN0', '-----END PRIVATE KEY-----', 'The end.']
+        for name, (place, whole, line) in kinds.items():
+            for parts, masked in ((fields, ['{"token":"[已遮蔽:密钥]","api_key":"[已遮蔽:密钥]"}', 'Two']), (key, ['[已遮蔽:私钥]', 'The end.'])):
+                texts = iter(parts)
+                with zipfile.ZipFile(FIXTURES / name) as good, zipfile.ZipFile(self.folder / name, 'w') as made:
+                    for entry in good.namelist():
+                        made.writestr(entry, whole % ''.join(line % text for text in next(texts)) if entry.startswith(place) else good.read(entry))
+                for first in (1, 2):
+                    with self.subTest(name=name, masked=masked, first=first):
+                        sections = self.read(self.folder_scope, path=name, first=first, last=2)['sections']
+                        self.assertEqual([section['text'].strip() for section in sections], masked[first - 1:])

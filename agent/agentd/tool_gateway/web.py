@@ -358,7 +358,7 @@ class WebTurn(ToolSource):
         final, ctype, title, text, unseen = page
         final = self._shown(final)
         if ctype == PDF:
-            title, part, more, pages = _pdf(text, start, size, self.observed)
+            title, part, more, pages = _pdf(text, start, size, self.egress.observed_parts)
         else:
             part, more = text[start:start + size], start + size < len(text)
         if more:

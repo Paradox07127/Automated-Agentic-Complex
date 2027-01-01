@@ -19,6 +19,7 @@ import test_character_agent_integration as integration
 import test_net_guard
 from brain.egress import EgressPolicy
 from infra.secrets import MemorySecrets
+from support import pdf_of
 from tool_gateway import web
 from tool_gateway.net_guard import FetchResult
 from tool_gateway.page_text import page_text
@@ -187,17 +188,6 @@ class FetchTests(unittest.TestCase):
         turn(fetch=fetch).call('web_fetch', {'url': 'https://lake.example/a?' + KEY})
         self.assertNotIn('sk-aaaa', fetch.urls[0])
         self.assertIn('[已遮蔽:密钥]', fetch.urls[0])
-
-
-def pdf_of(*pages):
-    """A PDF with these pages, each a list of lines."""
-    objects = [b'<</Type/Catalog/Pages 2 0 R>>',
-               b'<</Type/Pages/Kids[%s]/Count %d>>' % (b' '.join(b'%d 0 R' % (3 + 2 * i) for i in range(len(pages))), len(pages))]
-    for lines in pages:
-        text = b'BT /F 1 Tf 1 TL 9 7990 Td ' + b''.join(b'(%s) Tj T* ' % line.encode() for line in lines) + b'ET'
-        objects += [b'<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 8000]/Contents %d 0 R/Resources<</Font<</F <</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>>>'
-                    % (len(objects) + 2), b'<</Length %d>>stream\n%s\nendstream' % (len(text), text)]
-    return b'%PDF-1.4\n' + b''.join(b'%d 0 obj%s endobj\n' % (i, o) for i, o in enumerate(objects, 1)) + b'trailer<</Root 1 0 R>>'
 
 
 def filler(topic, count=6):

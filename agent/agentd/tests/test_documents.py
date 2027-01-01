@@ -59,14 +59,14 @@ class DocumentsTest(unittest.TestCase):
                 self.assertEqual(read, {section['index']: section['text'] for section in whole['sections']})
 
     def test_a_mask_sees_the_whole_of_what_it_hides_when_the_cut_falls_inside(self):
-        clean = lambda text: text.replace('Pack the tent.', '[masked]')  # noqa: E731
+        clean = lambda texts: [text.replace('Pack the tent.', '[masked]') for text in texts]  # noqa: E731
         head = extract(FIXTURES / 'paragraphs-table.docx', max_chars=5, clean=clean)
         self.assertEqual((head['sections'][0]['text'], head['next_offset']), ('[mask', 5))
         self.assertTrue(extract(FIXTURES / 'paragraphs-table.docx', offset=5, clean=clean)['sections'][0]['text'].startswith('ed]\nDay'))
 
     def test_a_long_document_is_parsed_little_further_than_the_part_that_was_asked_for(self):
         rows = iter(range(1_000_000))
-        result = documents._result(0, 1000, str, 'xlsx', None, 'sheet', 1, [(1, None, map(str, rows))])
+        result = documents._result(0, 1000, list, 'xlsx', None, 'sheet', 1, [(1, None, map(str, rows))])
         self.assertEqual((len(result['sections'][0]['text']), result['next_offset']), (1000, 1000))
         self.assertLess(next(rows), 20_000)
 

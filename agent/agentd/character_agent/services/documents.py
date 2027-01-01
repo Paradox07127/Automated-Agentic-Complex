@@ -27,10 +27,10 @@ class DocumentError(ValueError):
         super().__init__(self.message)
 
 
-def extract(path, *, max_chars, pages=None, offset=0, clean=str, max_bytes=MAX_BYTES, joined=False):
-    """pages: the 1-based inclusive (first, last) pages, sheets or slides. offset: characters of their text to skip. clean(text)
-    masks a section before it is cut, since a mask must see the whole of what it hides; offset counts in the masked text.
-    joined: the pages of a PDF are one section, for a mask must also see what goes on over the end of a page."""
+def extract(path, *, max_chars, pages=None, offset=0, clean=list, max_bytes=MAX_BYTES, joined=False):
+    """pages: the 1-based inclusive (first, last) pages, sheets or slides. offset: characters of their text to skip. clean([text])
+    masks the sections together and before they are cut, since a mask must see the whole of what it hides; offset counts in the
+    masked text. joined: the pages of a PDF are one section."""
     path = Path(path)
     kind = FORMATS.get(path.suffix.lower())
     if kind is None: raise DocumentError('document_unsupported')
@@ -73,18 +73,40 @@ def _range(pages, count):
     return range(first - 1, min(last, count))
 
 
-def _result(begin, end, clean, kind, title, unit, count, sections):
-    """What lies from begin to end in the text of the sections, and next_offset, None when that is all of it."""
-    out, at, cut = [], 0, None  # at: where the section begins
-    for index, name, chunks in sections:
-        read, size, text, chunks = [], 0, '', iter(chunks)
-        while len(text) < end - at + AHEAD:  # a mask can make what was read much shorter
-            known, enough = len(read), size + max(size, end - at + AHEAD)
+def _before(indexes, chunks):
+    """The end of what stands ahead of the first of indexes, for the masks. chunks(index): the text of one page, sheet or slide."""
+    before = []
+    for index in reversed(range(indexes[0] if indexes else 0)):
+        if sum(map(len, before)) >= AHEAD: break
+        # A damaged part raises many types; it does not stop the reading of the good ones after it.
+        try: text = '\n'.join(chunks(index))
+        except Exception: text = ''
+        before.insert(0, text[-AHEAD:])
+    return before
+
+
+def _result(begin, end, clean, kind, title, unit, count, sections, before=()):
+    """What lies from begin to end in the text of the sections, and next_offset, None when that is all of it.
+    before: the texts ahead of the sections, for the masks only."""
+    found, size, texts, more = [], 0, [], True
+
+    def read():
+        for index, name, chunks in sections:
+            found.append((index, name, []))
             for chunk in chunks:
-                read.append(chunk); size += len(chunk) + 1
-                if size > enough: break
-            if len(read) == known: break
-            text = clean('\n'.join(read))
+                found[-1][2].append(chunk)
+                yield len(chunk) + 1
+
+    sizes = read()
+    while more and sum(map(len, texts)) < end + AHEAD:  # a mask can make what was read much shorter
+        enough = size + max(size, end + AHEAD)
+        for length in sizes:
+            size += length
+            if size > enough: break
+        else: more = False
+        texts = clean([*before, *('\n'.join(chunks) for _, _, chunks in found)])[len(before):]
+    out, at, cut = [], 0, None  # at: where the section begins
+    for (index, name, _), text in zip(found, texts):
         part = text[max(begin - at, 0):max(end - at, 0)]
         if part or not text and at >= begin: out.append({'index': index, 'name': name, 'text': part})
         at += len(text)
@@ -114,7 +136,7 @@ def _pdf(data, pages, result, joined):
 
         indexes = _range(pages, count)
         sections = [(1, None, map(text, indexes))] if joined else ((index + 1, None, map(text, [index])) for index in indexes)
-        return result('pdf', pdf.get_metadata_dict().get('Title'), 'page', count, sections)
+        return result('pdf', pdf.get_metadata_dict().get('Title'), 'page', count, sections, _before(indexes, lambda index: [text(index)]))
     finally:
         pdf.close()
 
@@ -142,14 +164,15 @@ def _xlsx(stream, pages, result):
     try:
         sheets = workbook.worksheets
 
-        def rows(sheet):
-            for row in sheet.iter_rows(values_only=True):
+        def rows(index):
+            for row in sheets[index].iter_rows(values_only=True):
                 cells = ['' if value is None else str(value) for value in row]
                 while cells and not cells[-1]: cells.pop()
                 if cells: yield '\t'.join(cells)
 
-        sections = ((index + 1, sheets[index].title, rows(sheets[index])) for index in _range(pages, len(sheets)))
-        return result('xlsx', workbook.properties.title, 'sheet', len(sheets), sections)
+        indexes = _range(pages, len(sheets))
+        sections = ((index + 1, sheets[index].title, rows(index)) for index in indexes)
+        return result('xlsx', workbook.properties.title, 'sheet', len(sheets), sections, _before(indexes, rows))
     finally:
         workbook.close()
 
@@ -164,10 +187,12 @@ def _pptx(stream, pages, result):
         names = set(archive.namelist())
         title = xml('docProps/core.xml').findtext('dc:title', namespaces=_NS) if 'docProps/core.xml' in names else None
 
-        def paragraphs(target):
+        def paragraphs(index):
+            target = slides[index]
             # A relationship target is relative to ppt/ unless it starts with a slash.
             for paragraph in xml(target[1:] if target.startswith('/') else 'ppt/' + target).iterfind('.//a:p', _NS):
                 yield ''.join(run.text or '' for run in paragraph.iterfind('.//a:t', _NS))
 
-        sections = ((index + 1, None, paragraphs(slides[index])) for index in _range(pages, len(slides)))
-        return result('pptx', title, 'slide', len(slides), sections)
+        indexes = _range(pages, len(slides))
+        sections = ((index + 1, None, paragraphs(index)) for index in indexes)
+        return result('pptx', title, 'slide', len(slides), sections, _before(indexes, paragraphs))
