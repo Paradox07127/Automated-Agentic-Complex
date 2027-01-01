@@ -103,9 +103,10 @@ class Run:
         return "".join((*parts, *([words["step_next"].format(name=now)] if now else ()))).strip()
 
     def public(self):
-        done = sum(item["state"] in ("succeeded", "failed", "cancelled") for item in self.items)
-        return {"config": self.config, "state": self.state, "stop_asked": self.stop, "done": done, "total": len(self.items),
-                "tasks": self.items}
+        items = self.items  # the thread that follows the run replaces them
+        done = sum(item["state"] in ("succeeded", "failed", "cancelled") for item in items)
+        return {"config": self.config, "state": self.state, "stop_asked": self.stop, "done": done, "total": len(items),
+                "tasks": items}
 
     def told(self, language):
         """(what a card says, every task that did not work or None)"""

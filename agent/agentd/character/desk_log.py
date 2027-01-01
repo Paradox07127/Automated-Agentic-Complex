@@ -28,7 +28,7 @@ class DeskLog:
                 self._purge(now)
                 self._start(now)
             else:
-                self.db.execute("UPDATE desk_log SET until = ? WHERE id = ?", (now, self._row))
+                self._until(now)
                 self._row = None
             self.db.commit()
 
@@ -39,7 +39,7 @@ class DeskLog:
             if self._row is None or self._ticked is not None and now - self._ticked < TICK:
                 return
             self._ticked = now
-            if not self.db.execute("UPDATE desk_log SET until = ? WHERE id = ?", (now, self._row)).rowcount:
+            if not self._until(now):
                 self._start(now)
             self.db.commit()
 
@@ -50,6 +50,10 @@ class DeskLog:
 
     def _start(self, now):
         self._row = self.db.execute("INSERT INTO desk_log (kind, at, until) VALUES ('visible', ?, ?)", (now, now)).lastrowid
+
+    def _until(self, now):
+        """0 when the span's row was deleted; its id may be a counted touch's by now."""
+        return self.db.execute("UPDATE desk_log SET until = ? WHERE id = ? AND kind = 'visible'", (now, self._row)).rowcount
 
     def _purge(self, now):
         if self._purged is not None and now - self._purged < PURGE_EVERY:

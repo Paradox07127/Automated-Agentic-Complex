@@ -34,6 +34,5 @@ def _strip_end(text):
 def parse_command(text, names):
     core = _prefix(tuple(names)).sub("", text.strip(), count=1)
     core = _strip_end(_COURTESY.sub("", _strip_end(core), count=1))
-    if core.lower() in _EXACT:
-        return {"action": _EXACT[core.lower()]}
-    return None
+    action = _EXACT.get(core.lower())
+    return {"action": action} if action else None

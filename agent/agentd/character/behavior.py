@@ -52,7 +52,7 @@ APPS = (
     ("chat", ("com.hnc.Discord",), ("discord.exe",)),
     ("chat", ("ru.keepcoder.Telegram", "org.telegram.desktop"), ("telegram.exe",)),
     ("chat", ("net.whatsapp.WhatsApp",), ("whatsapp.exe",)),
-    ("chat", ("com.apple.MobileSMS",), ("microsoft.yourphone",)),
+    ("chat", ("com.apple.MobileSMS",), ("microsoft.yourphone", "phoneexperiencehost.exe")),
     ("chat", ("com.apple.mail", "com.microsoft.Outlook"), ("outlook.exe", "olk.exe")),
     ("chat", ("org.mozilla.thunderbird",), ("thunderbird.exe",)),
     ("meeting", ("us.zoom.xos",), ("zoom.exe",)),
@@ -143,7 +143,7 @@ class Behavior:
                 return
             self._ends.append((happy, key))
             now = self.clock()
-            self._events.append((kind, now))
+            self._events = [e for e in self._events if now - e[1] <= EVENT_FRESH] + [(kind, now)]
             if kind == "session_done":
                 self.routine.after_celebration(now)
         if happy or served:

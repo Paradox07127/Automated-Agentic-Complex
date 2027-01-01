@@ -6,7 +6,7 @@ SYSTEM_RULE = ("Write everything the user will read or hear in the language name
 
 _FENCE = re.compile(r"```.*?(?:```|\Z)", re.S)
 _INLINE = re.compile(r"`[^`\n]*`")
-_URL = re.compile(r"\b[A-Za-z][A-Za-z0-9+.-]*://\S+|\bwww\.\S+")
+_URL = re.compile(r"\b[A-Za-z][A-Za-z0-9+.-]*://[^\s\u3000-\u303f\uff00-\uffef]+|\bwww\.[^\s\u3000-\u303f\uff00-\uffef]+")
 _KANA = re.compile(r"[぀-ヿ]")
 _HAN = re.compile(r"[㐀-䶿一-鿿豈-﫿]")
 _WORD = re.compile(r"(?<![\w./\\'’-])([A-Za-z]+)(?:['’][A-Za-z]+)?(?![\w/\\-]|\.\w)")

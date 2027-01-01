@@ -43,6 +43,21 @@ class DeskLogTest(unittest.TestCase):
         self.desk.tick()
         self.assertEqual(self.rows(), [('visible', self.at, self.at)])
 
+    def test_a_touch_after_the_running_span_is_deleted_is_not_taken_for_it(self):
+        for deleted in ('by age', 'by a reset'):
+            with self.subTest(deleted=deleted):
+                self.keep, self.desk = 7 * 86400, self.open()
+                self.desk.visible(True)
+                self.at += 8 * 86400
+                if deleted == 'by a reset':
+                    DataLifecycle([self.desk.db]).clear()
+                self.desk.count('pat')
+                touched = self.at
+                self.at += TICK
+                self.desk.tick()
+                self.assertEqual(self.rows(), [('pat', touched, None), ('visible', self.at, self.at)])
+                DataLifecycle([self.desk.db]).clear()
+
     def test_with_the_daily_brief_off_the_rows_are_kept_until_their_retention(self):
         began = self.at
         with patch.dict(plugins.resolved, daily_brief=False):

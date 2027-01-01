@@ -51,6 +51,11 @@ class ReplyLanguageTests(unittest.TestCase):
             lang.observe("auto", mixed)
             self.assertEqual(lang.current("auto"), "zh-Hans", mixed)
 
+    def test_what_follows_a_link_without_a_space_counts(self):
+        lang = ReplyLanguage("en")
+        lang.observe("auto", "https://example.com/，能帮我看看这个吗？")
+        self.assertEqual(lang.current("auto"), "zh-Hans")
+
     def test_speech_is_recognized_in_a_new_language_only_after_two_typed_messages_in_it(self):
         lang = ReplyLanguage()
         lang.observe("auto", "How are you today?")
