@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .humanoid_map import canonical_arrays, finger_arrays, map_skeleton
+from .humanoid_map import on_canonical
 from .take import MotionTake, bad_source
 
 MAX_JOINTS = 512
@@ -107,26 +107,20 @@ def _read(path, take):
     return parse(Path(path).read_text(encoding='utf-8-sig', errors='replace'))
 
 
-def _canonical(joints, xyz, R):
-    """map_skeleton, canonical_arrays with the neutral pose as frame 0, and the take's fingers."""
-    mapping, chain, unmapped = map_skeleton([j['name'] for j in joints], [j['parent'] for j in joints])
-    xyz = np.concatenate([_neutral(joints)[None], xyz]); R = np.concatenate([np.tile(np.eye(3), (1, len(joints), 1, 1)), R])
-    xyz_c, R_c = canonical_arrays(mapping, chain, xyz, R)
-    return xyz_c, R_c, finger_arrays(mapping, xyz, R), unmapped
-
-
 def probe(path, take=0):
     """The source's take, as the file states it: load maps the skeleton."""
     joints, frame_time, motion = _read(path, take)
     return {'takes': [{'index': 0, 'name': Path(path).name, 'duration_s': (len(motion) - 1) * frame_time,
-                       'frames': len(motion), 'frame_rate': 1 / frame_time}],
-            'has_face': False, 'has_camera': False, 'warnings': []}
+                       'frames': len(motion), 'frame_rate': 1 / frame_time}]}
 
 
 def load(path, take=0):
     joints, frame_time, motion = _read(path, take)
     xyz, R = fk(joints, motion)
-    xyz_c, R_c, fingers, unmapped = _canonical(joints, xyz, R)
+
+    def poses(used):
+        return np.concatenate([_neutral(joints)[None], xyz])[:, used], np.concatenate([np.tile(np.eye(3), (1, len(joints), 1, 1)), R])[:, used]
+    xyz_c, R_c, fingers, unmapped = on_canonical([j['name'] for j in joints], [j['parent'] for j in joints], poses)
     return MotionTake(format='bvh', source_name=Path(path).name, frame_rate=1 / frame_time,
                       neutral=xyz_c[0], xyz=xyz_c[1:], R=R_c[1:], take=0, takes=1, source_frames=len(motion),
-                      fingers=fingers, contacts=None, unmapped=unmapped)
+                      fingers=fingers, unmapped=unmapped)

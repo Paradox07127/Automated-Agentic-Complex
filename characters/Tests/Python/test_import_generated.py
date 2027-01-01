@@ -104,14 +104,14 @@ class GeneratedImportTests(unittest.TestCase):
         self.assertNotIn(ids['leftLowerArm'],changed)
     def testAFootHeldAheadOfAnImportedBodyKeepsTheKneeForward(self):
         """The hips move back over planted feet: the knee must not turn over to bend backward."""
-        frames=30;at={n:i for i,n in enumerate(CANONICAL)};neutral=self.neutral[[self.si.get(n,self.si['Hips'])for n in CANONICAL]]
+        frames=120;at={n:i for i,n in enumerate(CANONICAL)};neutral=self.neutral[[self.si.get(n,self.si['Hips'])for n in CANONICAL]]
         for word in ('Left','Right'):neutral[at[word+'HandTip']]=self.neutral[self.si[word+'HandMiddleEnd']]
         rot=np.broadcast_to(np.eye(3),(frames,len(CANONICAL),3,3)).copy();rot[:,[at['LeftLeg'],at['RightLeg']]]=rotvec_matrix([-.2,0,0])
         rot[:,[at['LeftShin'],at['RightShin']]]=rotvec_matrix([.8,0,0]);xyz=np.repeat(neutral[None],frames,0)
         for j,p in enumerate(CANONICAL_PARENTS):
             if p>=0:xyz[:,j]=xyz[:,p]+np.einsum('fij,j->fi',rot[:,p],neutral[j]-neutral[p])
         xyz[:,:,2]-=np.linspace(0,.5,frames)[:,None]
-        take=MotionTake('bvh','back.bvh',30,neutral,xyz,rot,contacts=np.ones((frames,2),bool))
+        take=MotionTake('bvh','back.bvh',30,neutral,xyz,rot)
         Q,T=HumanoidToRig(self.rig,take).bake();worlds=self.rig.fk(Q,T)[...,:3,3]
         for side in 'LR':
             hip,knee,ankle=(worlds[:,self.rig.ids[f'Bip001_{side}_{n}']]for n in ('Thigh','Calf','Foot'))

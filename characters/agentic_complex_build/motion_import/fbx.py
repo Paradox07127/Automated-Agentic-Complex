@@ -11,7 +11,7 @@ import numpy as np
 
 from .. import native_library
 from .gltf import rotations
-from .humanoid_map import canonical_arrays, finger_arrays, map_skeleton
+from .humanoid_map import on_canonical
 from .take import FPS, MotionTake, bad_source, frame_count, moving
 
 TIMEOUT_S = 120
@@ -39,7 +39,7 @@ def probe(path, take=0):
         takes = json.loads(out.read_bytes())
     if not 0 <= take < len(takes): raise bad_source('take')
     return {'takes': moving({'index': i, 'name': t['name'], 'duration_s': t['duration'], 'frames': frame_count(t['duration']), 'frame_rate': float(FPS)}
-                            for i, t in enumerate(takes)), 'has_face': False, 'has_camera': False, 'warnings': []}
+                            for i, t in enumerate(takes))}
 
 
 def sample(path, take):
@@ -57,11 +57,10 @@ def sample(path, take):
 def load(path, take=0):
     """The take on the canonical joints, its nodes mapped by name."""
     takes, names, parents, G = sample(path, take)
-    mapping, chain, unmapped = map_skeleton(names, parents)
-    used = sorted(set(mapping.values()) | set(chain)); column = {k: c for c, k in enumerate(used)}
-    G = G[:, used]; xyz = G[..., :3, 3]; R = rotations(G) @ np.swapaxes(rotations(G[:1]), -1, -2)
-    columns = {name: column[k] for name, k in mapping.items()}; fingers = finger_arrays(columns, xyz, R)
-    xyz, R = canonical_arrays(columns, [column[k] for k in chain], xyz, R)
+
+    def poses(used):
+        M = G[:, used]; R = rotations(M); return M[..., :3, 3], R @ np.swapaxes(R[:1], -1, -2)
+    xyz, R, fingers, unmapped = on_canonical(names, parents, poses)
     return MotionTake(format='fbx', source_name=Path(path).name, frame_rate=float(FPS),
                       neutral=xyz[0], xyz=xyz[1:], R=R[1:], take=take, takes=takes, source_frames=len(G) - 1,
                       fingers=fingers, unmapped=unmapped)

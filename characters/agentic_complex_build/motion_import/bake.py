@@ -1,6 +1,4 @@
 """A humanoid take on the canonical joints baked onto a package's native rig and installed as an imported action."""
-from dataclasses import replace
-
 import numpy as np
 
 from ..import_generated import contact_intervals, despike, lock_ankles
@@ -71,19 +69,10 @@ class HumanoidToRig:
         Q, T, worlds = ret.frames(xyz, rot, xyz[0, self.hips])
         self.bake_fingers(Q, worlds)
         if foot_lock:
-            contacts = take.contacts
-            if contacts is None: contacts = derive_contacts({side: worlds[:, self.leg[side][2], :3, 3] for side in 'LR'}, FPS)
+            contacts = derive_contacts({side: worlds[:, self.leg[side][2], :3, 3] for side in 'LR'}, FPS)
             lock_ankles(r, Q, T, worlds, self.leg, {side: contact_intervals(contacts[:, k]) for k, side in enumerate('LR')})
         spread_twists(r, self.twist, Q)
         return Q, T
-
-
-def resample_fingers(take, fps=FPS):
-    """take.fingers at fps, the rotations resampled as resample() does the body's."""
-    if not take.fingers: return take.fingers
-    names = list(take.fingers); R = np.stack([np.asarray(take.fingers[name][1], float) for name in names], 1)
-    moved = resample(replace(take, xyz=np.zeros(R.shape[:2]+(3,)), R=R, contacts=None, expressions=()), fps)
-    return {name: (take.fingers[name][0], moved.R[:, k]) for k, name in enumerate(names)}
 
 
 def import_take(package, take, stage, *, title, bgm=None, bgm_start=None, foot_lock=True, progress=None, identity=None, reserved=()):
@@ -95,7 +84,7 @@ def import_take(package, take, stage, *, title, bgm=None, bgm_start=None, foot_l
     progress = progress or (lambda stage, fraction: None)
     take.validate()
     progress('retarget', 0)
-    source_rate = take.frame_rate; take = replace(resample(take, FPS), fingers=resample_fingers(take, FPS))
+    source_rate = take.frame_rate; take = resample(take, FPS)
     if len(take.xyz) < 2: raise ValueError('no_animation')
     taken = taken_names(package).union(reserved)
     identity = unique(identity or slug(take.source_name.rpartition('.')[0] or take.source_name, take.format),

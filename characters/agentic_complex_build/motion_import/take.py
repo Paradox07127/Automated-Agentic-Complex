@@ -48,7 +48,6 @@ class MotionTake:
     takes: int = 1
     source_frames: int = 0
     fingers: object = None
-    contacts: np.ndarray = None  # (F, 2) bool: left, right
     expressions: tuple = ()
     unmapped: list = field(default_factory=list)
     warnings: list = field(default_factory=list)
@@ -60,7 +59,6 @@ class MotionTake:
     def validate(self):
         J = len(CANONICAL); F = len(self.xyz) if np.ndim(self.xyz) else -1
         shaped = (np.shape(self.neutral) == (J, 3) and np.shape(self.xyz) == (F, J, 3) and np.shape(self.R) == (F, J, 3, 3)
-                  and (self.contacts is None or np.shape(self.contacts) == (F, 2) and np.asarray(self.contacts).dtype == bool)
                   and all(np.shape(e.weights) == (F,) for e in self.expressions))
         if not shaped or self.frame_rate <= 0: raise ValueError('invalid_take_shape')
         arrays = [self.neutral, self.xyz, self.R, self.frame_rate, *(e.weights for e in self.expressions)]
@@ -99,9 +97,9 @@ def resample(take, fps=FPS):
         values = np.asarray(values, float); weight = w.reshape((-1,) + (1,) * (values.ndim - 1))
         return values[i] * (1 - weight) + values[i + 1] * weight
     R = np.asarray(take.R, float)
-    contacts = None if take.contacts is None else np.asarray(take.contacts)[np.clip(np.rint(s).astype(int), 0, F - 1)]
     return replace(take, frame_rate=fps, xyz=lerp(take.xyz), R=rotation.slerp(R[i], R[i + 1], w[:, None, None]),
-                   contacts=contacts, expressions=tuple(Expression(e.name, lerp(e.weights)) for e in take.expressions),
+                   fingers={name: (neutral, rotation.slerp(r[i], r[i + 1], w[:, None])) for name, (neutral, r) in (take.fingers or {}).items()},
+                   expressions=tuple(Expression(e.name, lerp(e.weights)) for e in take.expressions),
                    unmapped=list(take.unmapped), warnings=list(take.warnings))
 
 

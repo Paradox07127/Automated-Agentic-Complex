@@ -35,7 +35,7 @@ def probe(path, take=0):
     meta, _ = _read(path)
     frames = round(meta['length'] * meta['frame_rate']) + 1
     return {'takes': [{'index': 0, 'name': Path(path).name, 'duration_s': meta['length'], 'frames': frames,
-                       'frame_rate': meta['frame_rate']}], 'has_face': False, 'has_camera': False, 'warnings': []}
+                       'frame_rate': meta['frame_rate']}]}
 
 
 def samples(meta, keys, nodes):
