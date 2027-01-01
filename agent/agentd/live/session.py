@@ -389,6 +389,7 @@ class LiveSessions:
         now = None if not turn or live.provisional() else {"stage": "reconnect", "since": live.lost_at} if live.reopening else turn.doing
         if now and now != live.step:
             live.steps += 1
+            live.reactor.stage(now["stage"], None if turn.unseen else live.view)
         live.step = now
         return {"step": {"n": live.steps, **now}} if now else {}
 
@@ -513,16 +514,15 @@ class LiveSessions:
                     threading.Thread(target=self._preview, args=(live, text, live.draft_at, data.get("activity"), live.drafts), name="live-draft", daemon=True).start()
                 return accepted()
             if phase in ("draft_ready", "draft_discard"):
-                if live.drafting:
-                    live.drafting = False
-                    self._guide.glance(live.reactor, None)
+                live.drafting = False
                 if phase == "draft_discard":
                     if live.provisional():
                         self._interrupt(live, reason="discarded")
                         self._notice(live, "ready")
                     if live.turn:
                         live.heard = None  # she says more before the next request
-                    live.reactor.rest()
+                    if not working:
+                        live.reactor.rest()
                     live.drop_draft()
                     self._frames.notify_all()
                 self._report_jobs(live)
@@ -556,7 +556,7 @@ class LiveSessions:
                         return accepted()
                     cue = live.reactor.cue() if draft else None
                     live.drop_draft()
-                    self._interrupt(live, reason="revoked")
+                    self._interrupt(live, reason="words")
                     live.request_id = request
                     self._request(live, text, spoken=spoken, recent=data.get("activity"))
                     if live.reactor.acknowledge(cue):
@@ -572,6 +572,7 @@ class LiveSessions:
                 if turn:
                     self._interrupt(live, keep_notes=False, reason="stopped")
                 live.drop_draft()
+                live.reactor.rest()
                 if not stop_word(text):
                     self._notice(live, "interrupted")
                     return accepted()
@@ -622,7 +623,7 @@ class LiveSessions:
         return relay is not None and relay.busy()
 
     def _interrupt(self, live, *, keep_notes=True, reason="revoked"):
-        """Under _lock: the request at work ends, and what she says."""
+        """Under _lock: the request at work ends, and what she says. reason "words": the user's words go on or are asked now."""
         live.active = self._clock()
         live.notice = None
         turn, live.turn = live.turn, None
@@ -634,7 +635,7 @@ class LiveSessions:
                     live.stopped = turn
             turn.cancel(reason)
         self._cut_answer(live)
-        live.reactor.close(keep_notes=keep_notes)
+        live.reactor.close(keep_notes=keep_notes, looking=reason == "words")
         live.answer = live.request_id = live.need = None
         live.revision += 1
         live.session.cut()
@@ -655,6 +656,8 @@ class LiveSessions:
         journal.step("input", source="voice" if spoken is not None else "text", model=live.model)
         self._acquire_view(live)
         unseen = no_view(text)
+        if unseen:
+            live.reactor.rest()
         told = "" if unseen else self._activity(live, recent)
         if live.unsaid:
             live.unsaid = False
@@ -709,6 +712,7 @@ class LiveSessions:
             # Decided and done under one lock hold: an action arriving meanwhile wakes it again.
             live.dormant = True
             live.dormancies += 1
+            live.reactor.rest()
             if live.provisional():
                 self._interrupt(live, reason="idle")
             if live.notice and "transfer" in live.notice:

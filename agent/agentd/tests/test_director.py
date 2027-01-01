@@ -433,6 +433,106 @@ class GuideUnitTest(DirectedCase):
                 reactor.drag(self.shared(), *start, *end, landed=True)
                 self.assertEqual(went + self.went(y_down), [(kind, *at, 1) for at in (start, end) for kind in ("observe", "dispatch_unit")])
 
+    def eyes(self):
+        """What her eyes are on, as (type, x and y or the kind of its target)."""
+        return [(b["type"], (t["x"], t["y"]) if t["kind"] == "point" else t["kind"]) for r in self.spatial.active.values()
+                if not r.get("exiting") and (b := r["behavior"])["type"] in ("observe", "listen") and (t := b["target"])]
+
+    def units(self):
+        return [r["behavior"]["act"] for r in self.spatial.active.values() if r["behavior"]["type"] == "dispatch_unit" and not r.get("exiting")]
+
+    def staged(self, stage, reactor, frame):
+        reactor.stage(stage, frame)
+        self.step(.1)
+        return self.eyes(), self.units()
+
+    def test_her_eyes_and_her_unit_follow_what_a_request_is_at(self):
+        self.guide.unmark(self)
+        reactor, frame = self.reactor(), self.shared()
+        window, place, user = ("observe", (700, 250)), ("observe", (600, 200)), ("listen", "user")
+        for stage in ("think", "search", "think", "act", "view", "look"):  # she types or presses keys before she clicked anywhere
+            with self.subTest("no place yet", stage=stage):
+                self.assertEqual(self.staged(stage, reactor, frame), ([window], []))
+        reactor.press(frame, 600, 200)
+        for stage in ("act", "think", "act", "view", "look", "think", "reconnect"):
+            with self.subTest("clicked", stage=stage):
+                self.assertEqual(self.staged(stage, reactor, frame), ([place], ["press"]))
+        self.assertEqual([m["type"] for m in self.sent].count("observe"), 2, "one look a place")
+        self.assertEqual(self.staged("user", reactor, frame), ([user], []))
+        for stage in ("view", "look", "act"):
+            with self.subTest("after the user's hands", stage=stage):
+                self.assertEqual(self.staged(stage, reactor, frame), ([place], []))
+        reactor.close()
+        self.step(.1)
+        self.assertEqual((self.eyes(), self.units()), ([], []))
+        self.assertValid()
+
+    def test_after_a_countdown_she_still_looks_at_its_place_and_her_unit_is_back(self):
+        self.guide.unmark(self)
+        reactor, frame = self.reactor(), self.shared()
+        self.staged("count", reactor, frame)
+        reactor.hold(frame, 600, 200, 5)
+        self.step(.1)
+        self.assertEqual((self.eyes(), self.units()), ([("observe", (600, 200))], ["hover"]))
+        reactor.unmark(("action", "hold"))
+        self.assertEqual(self.staged("think", reactor, frame), ([("observe", (600, 200))], []))
+        reactor.press(frame, 600, 200)
+        self.assertEqual(self.staged("act", reactor, frame), ([("observe", (600, 200))], ["press"]))
+
+    def test_in_a_fullscreen_app_her_eyes_leave_the_work_for_the_users_hands(self):
+        self.guide.unmark(self)
+        self.s.update(fullscreen=True)
+        reactor, frame = self.reactor(), self.shared()
+        self.assertEqual(self.staged("think", reactor, frame), ([], []))
+        reactor.press(frame, 600, 200)
+        self.assertEqual(self.staged("act", reactor, frame), ([("observe", (600, 200))], ["press"]))
+        self.assertEqual(self.staged("user", reactor, frame), ([], []))
+
+
+class ThinkingTest(DirectedCase):
+    """What her package has for thinking shows while she works out the first step, and only once that takes a moment."""
+
+    def thinks(self, seconds, activities=True):
+        """The clips of her thinking chain that began while she thought for `seconds`, and then while she acted."""
+        self.setUp()
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        pack = acting_pack(root)
+        edit(pack, "animation/intent-motion-map.json", lambda d: d.update(activities={"think": {"*": ["doze_start"]}} if activities else {}))
+        self.connect("demo", {"perform": True})
+        self.wear(MotionChooser(pack))
+        self.spatial._enter = False  # no entrance
+        self.directed()
+        self.scene({"display_id": 1, "y_down": True, "body": {"x": 20, "y": 500, "w": 60, "h": 160}, "windows": []})
+        self.run_clock(3)
+        self.step(0)
+        guide = Guide(lambda event, data: None)
+        guide.on_change(self.spatial.director.guided)
+        reactor = Reactor(lambda: None, guide, lambda *_: None, "en", None, lambda: 0, False, None, lambda: False, None)
+        frame = GuideUnitTest.shared()
+        self.sent.clear()
+        reactor.stage("think", frame)
+        self.step(0)
+        self.run_clock(seconds)
+        self.step(0)
+        self.run_clock(.1)
+        thought = [m["clip"]["id"] for m in self.performs() if "doze" in m["clip"]["id"]]
+        self.assertNotEqual(self.registry.activity, "think", "a collaboration is no run of hers")
+        reactor.press(frame, 600, 200)
+        reactor.stage("act", frame)
+        self.sent.clear()
+        for _ in range(8):
+            self.step(0)
+            self.run_clock(1)
+        self.assertNotIn("doze", self.spatial.chooser.clip, "she still thinks while she acts")
+        self.assertValid()
+        return thought, [m["clip"]["id"] for m in self.performs() if "doze" in m["clip"]["id"]]
+
+    def test_her_thinking_motion_waits_for_a_stage_that_lasts_and_ends_with_it(self):
+        self.assertEqual(self.thinks(1), (["doze_start"], []))
+        self.assertEqual(self.thinks(.3), ([], []))
+        self.assertEqual(self.thinks(1, activities=False), ([], []))
+
 
 class WindowTopTest(DirectedCase):
     def test_from_behind_a_window_she_goes_up_as_soon_as_the_renderer_tells_that_her_walk_there_is_over(self):

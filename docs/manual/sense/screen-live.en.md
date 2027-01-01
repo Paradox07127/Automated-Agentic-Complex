@@ -40,7 +40,7 @@ From then on, right-click her and choose “Features › Collaborate” to start
 
 You can keep talking while she works. Starting to speak cuts her voice, and the work goes on. Ask a question and she answers it, then goes on with what she was doing. Say “Not that one, the one on the left” and she drops the remaining steps and follows your correction. Say “Never mind, do … instead” and she does the new thing.
 
-She uses the mouse and the keyboard as you do, and can click whatever is visible on the screen: any app, menus, the Dock or the taskbar, dialogs. After a few steps she looks at the new picture, and tells you it is done only when she sees that it is. When a step does not work out, she goes on another way. If she really cannot go on, she tells you why. You can stop her at any time.
+She uses the mouse and the keyboard as you do, and can click whatever is visible on the screen: any app, menus, the Dock or the taskbar, dialogs. After a few steps she looks at the new picture, and tells you it is done only when she sees that it is. When a step does not work out, she goes on another way. If she really cannot go on, she tells you why. You can stop her at any time. Her eyes tell what she is at, too: she looks at the window while she works out a step, at the place she last clicked while she acts, and at you when you take over.
 
 > [!WARNING]
 > Clicks, typing, formatting, saving, drags and shortcuts **do not ask you first**. When you have her change a field, what was in it is replaced.

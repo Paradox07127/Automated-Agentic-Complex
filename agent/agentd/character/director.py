@@ -59,6 +59,7 @@ GUIDE_PRIORITY = 2
 GUIDE_EXITS = ("target_gone", "user_drag")
 GUIDE_LOOK = 600.0  # seconds a look at the pointed place lasts; one that ran out goes again while the place holds
 GUIDE_WALK = 60.0  # seconds a walk to the pointed window's side lasts at most
+THINK_AFTER = 0.4  # seconds a collaboration is at working out a step before she takes up her thinking motion
 # seconds a new place's window may stay out of her scene before she points from where she is
 GUIDE_SCENE = 1.0
 # her walk to a pointed place: NEAR in body widths, FAR and STAY in shares of the width she can walk
@@ -224,6 +225,7 @@ class Director:
         # {place, since, first: of this pointing, walked, pointed, beyond, unit: its id, None untried, False none}
         self._guiding = None
         self._no_unit = False
+        self._pondering = False  # her thinking motion is on for a collaboration
         self._rose = None
         self._ink = None
         self._stand_until = -math.inf  # clock time until which no seated behavior starts (GUIDE_STAND)
@@ -243,7 +245,7 @@ class Director:
 
     def guide_scene(self, previous, scene):
         place = self._asked
-        if not place or not place.get("gesture") or scene is None:
+        if not place or not place.get("gesture") or "rect" not in place or scene is None:
             return
         found = _spot(scene, place)
         if found and not _moved(scene, found[1], place):
@@ -645,7 +647,11 @@ class Director:
             if not shot["detour"]:
                 given = (name, shot["clip"])
         label = (name, mood, face)
-        if given != self._given and self.level in MOVES:
+        pondered, self._pondering = self._pondering, self.level == "guide" and self._guiding["place"].get("gesture") == "think" \
+            and now - self._guiding["since"] >= THINK_AFTER
+        if self._pondering:
+            given = "think", mood
+        if given != self._given and (self.level in MOVES or self._pondering or pondered):
             self._given = given
             self.port.set_activity(*given)
         if label != self._shown:
@@ -731,8 +737,13 @@ class Director:
         place, guiding = self._asked, self._guiding
         if place == (guiding and guiding["place"]):
             return
+        at_user = place is not None and place.get("gesture") == "user"
+        if place is None or at_user:
+            ink, self._ink = self._running(self._ink), None
+            if ink is not None:
+                self.port.request_end(ink, "_follow_guide")
         if place is not None:
-            self._end_guided("replaced", "dispatch_unit")
+            self._end_guided("replaced", "dispatch_unit", "listen", *(("observe",) if at_user else ()))
             if guiding is not None and _same_place(place, guiding["place"]):
                 guiding.update(place=place, unit=None)
                 return
@@ -741,12 +752,9 @@ class Director:
                              "pointed": False, "beyond": False, "unit": None}
             return
         self._guiding = None
-        ink, self._ink = self._running(self._ink), None
-        if ink is not None:
-            self.port.request_end(ink, "_follow_guide")
         if self._rose is not None:
             self._rose, self._stand_until = None, now + GUIDE_STAND
-        self._end_guided("expired", "observe", "short_walk", "dispatch_unit")
+        self._end_guided("expired", "observe", "listen", "short_walk", "dispatch_unit")
 
     def _end_guided(self, reason, *kinds):
         for record in list(self.port.active.values()):
@@ -755,6 +763,9 @@ class Director:
 
     def _guide(self, s, now):
         guiding = self._guiding
+        if guiding["place"].get("gesture") == "user":
+            self._offer(_spec("listen", {"kind": "user"}, *GUIDE, GUIDE_PRIORITY, EYES, ("user_drag",), GUIDE_LOOK), s, now)
+            return
         look, scene, found = self._guide_look(s, now)
         if self._ink is not None:
             self._draw(s, now)
@@ -764,7 +775,7 @@ class Director:
         if found is None and now - guiding["since"] < GUIDE_SCENE:
             return
         gesture = guiding["place"].get("gesture")
-        if gesture == "look" or gesture and found is None:
+        if gesture in ("look", "think") or gesture and found is None:
             return
         if gesture in ("live", "unit") and found[0]["display_id"] != scene["display_id"]:
             return

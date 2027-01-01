@@ -255,6 +255,104 @@ class MarksTest(Companion):
         self.assertEqual((middle(start), middle(end)), ((200, 120), (600, 320)))
 
 
+class LookTest(Companion):
+    """What her body is told of a request: where to look, and how."""
+
+    WINDOW = dict(x=100, y=40, width=1000, height=700)
+
+    def setUp(self):
+        super().setUp()
+        self.c, self.looks = Collaboration(self), []
+        self.c.frame(focus=self.WINDOW)
+        self.c.guide.on_change(self.looks.append)
+
+    def told(self):
+        """Each look once, as (gesture, x of its place): a place in the window runs from its left edge, one of a press too."""
+        found = [(look.get("gesture"), look.get("rect") and look["rect"]["x"]) if look else None for look in self.looks]
+        return [look for look, before in zip(found, [None, *found]) if look != before]
+
+    def over(self):
+        self.c.over(focus=self.WINDOW)
+
+    def test_typed_words_turn_her_to_the_window_until_the_answer_is_over(self):
+        self.c.say("这是什么", '["say","一张表。"]\n')
+        self.over()
+        self.assertEqual(self.told(), [("think", 0), None])
+
+    def test_spoken_words_keep_her_at_the_window_from_the_first_one_until_she_acts(self):
+        for ahead in (True, False):  # whether the model was asked before the last word
+            with self.subTest(ahead=ahead):
+                self.setUp()
+                c = self.c
+                self.draft(c, "draft_begin")
+                if ahead:
+                    self.draft(c, "draft_words", text="点一下")
+                    until(lambda: c.talk.asked)
+                    self.draft(c, "draft_words", text="点一下保存")
+                    until(lambda: len(c.talk.asked) == 2)
+                self.draft(c, "draft_ready")
+                self.assertEqual(self.told(), [("look", 0)])
+                c.say("点一下保存", '["click",100,50]\n', DONE, draft_id="d")
+                self.over()
+                self.assertEqual(self.told()[:3], [("look", 0), ("think", 0), ("live", 72)])
+
+    def test_words_that_come_to_nothing_bring_her_back_to_the_user(self):
+        def sleep(c):
+            self.draft(c, "draft_ready")
+            c.live._live.active -= 61
+            c.live.expire()
+        ends = {"dropped": lambda c: self.draft(c, "draft_discard"), "left on the bar": sleep,
+                "a wait": lambda c: (self.draft(c, "draft_ready"), c.input("text", draft_id="d", text="等等"))}
+        for name, end in ends.items():
+            with self.subTest(name):
+                self.setUp()
+                self.draft(self.c, "draft_begin")
+                end(self.c)
+                self.assertEqual(self.told(), [("look", 0), None])
+
+    def test_she_does_not_turn_to_the_screen_when_the_user_does_not_want_it_looked_at(self):
+        for spoken in (False, True):
+            with self.subTest(spoken=spoken):
+                self.setUp()
+                if spoken:
+                    self.draft(self.c, "draft_begin")
+                    self.draft(self.c, "draft_ready")
+                self.c.say("不用看屏幕，帮我把这句话说短一点", held('["say","好。"]\n'), **({"draft_id": "d"} if spoken else {}))
+                until(lambda: self.c.lines)
+                self.assertEqual(self.told(), [("look", 0), None] if spoken else [])
+
+    def test_typing_and_keys_keep_her_where_she_last_clicked_or_at_the_window(self):
+        keys = '["type","好"]\n["key","enter"]\n'
+        self.c.say("填上", '["click",100,50]\n' + keys, DONE)
+        until(lambda: len(self.c.desktop.inputs) == 3)
+        self.assertEqual(self.told(), [("think", 0), ("live", 72)])
+        self.over()
+        self.setUp()
+        self.c.say("按一下", keys, DONE)
+        self.over()
+        *looks, end = self.told()
+        self.assertEqual(({x for _, x in looks}, looks[0][0], end), ({0}, "think", None))
+
+    def test_a_recording_dropped_during_her_work_leaves_her_eyes_on_it(self):
+        self.c.say("按一下", held('["key","enter"]\n'))
+        until(lambda: self.c.turn._sent)
+        self.draft(self.c, "draft_begin")
+        self.draft(self.c, "draft_discard")
+        self.assertNotIn(None, self.told())
+
+    def test_for_the_hands_of_the_user_she_looks_at_them_and_then_at_her_last_place_again(self):
+        c, call, still = self.c, self.c.desktop.call, threading.Event()
+        self.addCleanup(still.set)
+        c.desktop.call = lambda run, name, args, **options: (args == {"aside": True} and still.wait(3), call(run, name, args, **options))[1]
+        c.say("保存", held('["click",100,50]\n'), DONE)
+        until(lambda: c.turn.doing and c.turn.doing["stage"] == "think" and c.desktop.inputs)
+        c.input("aside", token="character:" + c.turn.run_id)
+        self.assertEqual(self.told(), [("think", 0), ("live", 72), ("user", None)])
+        still.set()
+        self.over()
+        self.assertEqual(self.told()[3:], [("look", 172), None])  # on the screen: the user may have moved the window
+
+
 class DisplaysTest(Companion):
     NEAR, FAR = dict(x=0, y=0, width=1920, height=1080), dict(x=-1280, y=100, width=1280, height=800)
 

@@ -37,6 +37,7 @@ class Reactor:
         self._cued = {}
         self._drawn = set()  # the ids of this request's own marks
         self._screen = None  # the display her marks are on
+        self._at = None  # the rect on the screen around the last place of this request she clicked, dragged to or counted down at
         self._listening = self._prepared = None
         self.result = None  # what the last request came to: one of turn.KINDS, handed_off, failed, stopped, taken_over; None when not known
 
@@ -45,11 +46,11 @@ class Reactor:
 
     def bind(self, journal):
         self._journal, self._first_clause = journal, None
+        self._at = None
         self._drawn.clear()
 
     def listen(self, frame, current):
-        if frame and frame["pid"] and frame["window_id"]:
-            self._guide.glance(self, _window(frame))
+        self._face(frame, "look")
         relay = self._voice()
         if not isinstance(relay, SpeechRelay) or not ENGINE_INFO[relay.engine.provider].local:
             return
@@ -89,6 +90,24 @@ class Reactor:
     def rest(self):
         self._listening = self._prepared = None
         self._guide.glance(self, None)
+
+    def stage(self, stage, frame):
+        """What the request is at now, as live.notice tells it. frame: the newest picture's, None without one."""
+        if stage == "reconnect":
+            return
+        if stage == "user":
+            self._guide.glance(self, {"window_id": None, "target": None, "gesture": "user"})
+        elif self._at:
+            self._guide.glance(self, {"window_id": None, "target": None, "rect": self._at, "gesture": "look"})
+        else:
+            self._face(frame, "think" if stage in ("think", "search") else "look")
+
+    def _face(self, frame, gesture):
+        """She looks at the whole window in front, where there is one."""
+        if frame and frame["pid"] and frame["window_id"]:
+            size = frame["focus"]
+            self._guide.glance(self, {"window_id": frame["window_id"], "target": _window(frame), "gesture": gesture,
+                                      "rect": dict(x=0, y=0, width=size["width"], height=size["height"])})
 
     def _begin(self, relay):
         self._line = f"live-{secrets.token_hex(6)}"
@@ -145,9 +164,10 @@ class Reactor:
         def around(at, side):
             return {"x": at["x"] - side / 2, "y": at["y"] - side / 2, "width": side, "height": side}
         self._turn_to(frame, x, y)
+        self._at = _on_screen(frame, *((end_x, end_y) if landed else (x, y)))
         # On the screen, as the drag may move the window.
         self._guide.mark(self, ("action", "press"), "arrow", None, around(end, 2), start=start, duration=480, gesture="live",
-                         act="press", look=around(end if landed else start, 28 * sx), moved=landed)
+                         act="press", look=self._at, moved=landed)
 
     def hold(self, frame, x, y, seconds):
         """The countdown on the control her next steps begin with."""
@@ -158,6 +178,7 @@ class Reactor:
         if placed:
             window_id, _, rect, _ = placed
             self._turn_to(frame, x, y)
+            self._at = _on_screen(frame, x, y)
             self._guide.mark(self, ("action", name), kind, window_id, rect, duration=duration, gesture="live",
                              target=_window(frame) if window_id else None, act=act, moved=landed)
 
@@ -306,9 +327,13 @@ class Reactor:
                 self._speech_cancelled(cut, "client_cancel")
         return heard
 
-    def close(self, *, keep_notes=False):
+    def close(self, *, keep_notes=False, looking=False):
+        """looking: the user's words go on, and she keeps looking where she does."""
         self.bind(None)
-        self.rest()
+        if looking:
+            self._listening = self._prepared = None
+        else:
+            self.rest()
         heard = self.interrupt()
         self.unmark_all(("note", "sketch", "label", "hand") if keep_notes else ())
         return heard
@@ -336,6 +361,12 @@ class Reactor:
 
 def _window(frame):
     return {"pid": frame["pid"], "window_id": frame["window_id"], "bounds": frame["focus"]}
+
+
+def _on_screen(frame, x, y):
+    """28 pixels of the picture around x, y as a rect on the screen."""
+    ox, oy, sx, sy = projection(frame, x, y)
+    return {"x": ox + (x - 14) * sx, "y": oy + (y - 14) * sy, "width": 28 * sx, "height": 28 * sy}
 
 
 def _around(frame, x, y, side):

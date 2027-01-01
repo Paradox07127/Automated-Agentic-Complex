@@ -55,7 +55,8 @@ class Guide:
 
     def on_change(self, callback):
         """callback({window_id, rect (window-local), target, act: press or hover for an act's place} or None) at each change. For a place
-        in no window window_id and target are None and rect is on the screen, from the main display's top left."""
+        in no window window_id and target are None and rect is on the screen, from the main display's top left. With the
+        gesture "user" she looks at the user, and there is no rect."""
         self._listeners.append(callback)
 
     def listen(self, callback):
@@ -134,16 +135,15 @@ class Guide:
         found = client.element_rect(snapshot_id, element_id) if client is not None else None
         return self._frame(found, text, snapshot_id, element_id) is not None
 
-    def glance(self, owner, target):
+    def glance(self, owner, place):
+        """place: as on_change tells it, None ends the glance. What is pointed at goes before one, but not before one at the user."""
         with self._lock:
-            if target is None:
+            if place is None:
                 if self._glance_owner is not owner:
                     return
                 self._change(None)
-            elif not self._places and not self._pointed_mark:
-                size = target["bounds"]
-                self._change({"window_id": target["window_id"], "target": target, "gesture": "look",
-                              "rect": dict(x=0, y=0, width=size["width"], height=size["height"])})
+            elif place["gesture"] == "user" or not self._places and not self._pointed_mark:
+                self._change(place)
                 self._glance_owner = owner
         self._tell()
 
