@@ -169,7 +169,7 @@ import { SERVICE_IDS, type ServiceId, UPDATE_MESSAGE } from '../../../../protoco
 const windowsLauncher = installedWindowsLauncher();
 let velopackFailure = await velopackStartup(undefined, windowsLauncher
   ? () => forgetLoginItem(app, windowsLauncher)
-  : undefined, false);
+  : undefined);
 
 /** Put in by build.mjs: the checkout's commit, the release profile's UI art and game UI art directories relative to the
  *  checkout, and the GitHub repository whose releases update the app. */
@@ -265,8 +265,8 @@ if (!singleInstance({ requestLock: () => app.requestSingleInstanceLock(),
 recordCrashes(supportDir, app, crashReporter, BUILD_ID);
 const childFaults = new ChildFaults(supportDir);
 // Sole instance for this support dir: now safe to apply any downloaded update waiting for next launch.
-if (velopackFailure === null && !explicitConfig) {
-  velopackFailure = await velopackStartup(undefined, undefined, true);
+if (velopackFailure === null && !explicitConfig && PACKED !== null) {
+  velopackFailure = await velopackStartup(undefined, undefined, settingsNow().update_channel as UpdateChannel);
 }
 companionLog(`STARTED pid=${process.pid} app=${app.getAppPath()} config=${configPath}`);
 if (velopackFailure !== null) companionLog(`velopack startup failed: ${velopackFailure}`);
