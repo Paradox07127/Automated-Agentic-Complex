@@ -121,6 +121,18 @@ class ModelImport(unittest.TestCase):
     def model(self, legacy=False, **options):
         with tempfile.TemporaryDirectory() as folder:return formats.read(write_vrm(Path(folder)/'box.vrm', legacy, **options))
 
+    def test_a_thumbnail_is_a_picture_or_none(self):
+        def vertices(doc):doc['images'].append(dict(doc['images'][0], bufferView=0)); doc['textures'].append(dict(source=len(doc['images'])-1)); self.named(doc, len(doc['images'])-1)
+        for legacy in (False, True):
+            with self.subTest(legacy):
+                self.assertEqual(self.model(legacy, edit=lambda doc: self.named(doc, 0)).info.thumbnail, png(SKIN)); self.assertIsNone(self.model(legacy, edit=vertices).info.thumbnail)
+
+    def named(self, doc, image):
+        """Names the image as the document's thumbnail."""
+        x = doc['extensions']
+        if 'VRM' in x:x['VRM']['meta']['texture'] = next(i for i, t in enumerate(doc['textures']) if t['source'] == image)
+        else:x['VRMC_vrm']['meta']['thumbnailImage'] = image
+
     def test_both_vrm_versions_read_as_one_model(self):
         new, old = self.model(), self.model(legacy=True)
         for a, b in zip(new.meshes, old.meshes):

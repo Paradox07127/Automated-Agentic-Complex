@@ -1,5 +1,6 @@
 """A glTF document's geometry, materials and bones as a Model's."""
 import contextlib
+import ctypes
 
 import numpy as np
 
@@ -259,5 +260,7 @@ class Scene:
 
     def image(self, source, index):
         """None when it is no PNG or JPEG of the file's own."""
+        size = ctypes.c_int(), ctypes.c_int()
         found = self.doc['images'][index] if type(index) is int and 0 <= index < len(self.doc.get('images', [])) else {}
-        return bytes(stored(source, found['bufferView'])) if 'bufferView' in found and found.get('mimeType') in ('image/png', 'image/jpeg') else None
+        data = bytes(stored(source, found['bufferView'])) if 'bufferView' in found and found.get('mimeType') in ('image/png', 'image/jpeg') else b''
+        return data if images.library().image_info(data, len(data), *map(ctypes.byref, size)) else None

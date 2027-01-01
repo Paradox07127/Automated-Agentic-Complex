@@ -76,7 +76,7 @@ def view(source, data):
 
 
 def pictures(source, files, member, left_out):
-    """Take a document's images into it; its materials do without the ones that are missing or no PNG or JPEG."""
+    """Take a document's images into it; its materials do without the ones that are missing or that images cannot read."""
     doc, seen, held = source['json'], {}, {}; size = ctypes.c_int(), ctypes.c_int()
     def usable(texture):
         image = doc['textures'][texture].get('source')
@@ -178,7 +178,7 @@ def model(source, files, member):
                 while new in own or new != name and new in given.values():new = f'{new}/{k}'
                 own[new] = moves
             s.meshes[i].morphs = own
-    meshes = [m for m in s.meshes if len(m.positions)]; weight = np.zeros(len(s.bones))
+    meshes = s.meshes; weight = np.zeros(len(s.bones))
     if not meshes:raise bad_model('no_mesh')
     for m in meshes:np.add.at(weight, m.joints, m.weights)
     _, slots, missing = humanoid.body(s.bones, usable, weight)

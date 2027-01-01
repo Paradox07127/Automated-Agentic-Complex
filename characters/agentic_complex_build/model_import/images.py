@@ -42,11 +42,20 @@ def library():
     lib.image_bc7_init(); return lib
 
 
-def blank(h, w, label):
-    """An empty picture, counted against MAX_PIXELS while it is in use."""
+def room(size, label):
+    """Refuse `size` more pixels than MAX_PIXELS leaves."""
     HELD[:] = [r for r in HELD if r() is not None]
-    if w*h+sum(a.size//4 for r in HELD if (a := r()) is not None) > MAX_PIXELS:raise bad_model('images_too_large', label)
-    out = np.empty((h, w, 4), np.uint8); HELD.append(weakref.ref(out)); return out
+    if size+sum(a.size//4 for r in HELD if (a := r()) is not None) > MAX_PIXELS:raise bad_model('images_too_large', label)
+
+
+def hold(a, label):
+    """Count a picture against MAX_PIXELS while it is in use."""
+    room(a.size//4, label); HELD.append(weakref.ref(a)); return a
+
+
+def blank(h, w, label):
+    """An empty picture, refused before it takes memory."""
+    room(w*h, label); return hold(np.empty((h, w, 4), np.uint8), label)
 
 
 def decoder(data, label):

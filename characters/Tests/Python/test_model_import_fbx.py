@@ -9,7 +9,7 @@ import numpy as np
 from test_model_import import CLOTH
 from test_model_import_formats import figure
 from test_model_import_images import tga
-from agentic_complex_build.model_import import fbx, formats
+from agentic_complex_build.model_import import fbx, formats, images
 from agentic_complex_build.motion_import import fbx as motion
 
 PHONG, NOT_DRAWN = 'ShadingModel: "phong"\n', (('TransparentColor', 1, 1, 1), ('TransparencyFactor', 1))
@@ -62,6 +62,11 @@ class Fbx(unittest.TestCase):
                 self.assertEqual(np.unique(m.color.reshape(-1, 4), axis=0).tolist(), [[*CLOTH, alpha]])
         m = self.suit((), maps={'TransparentColor': 'own.tga'}); self.assertEqual((m.alpha, m.color[0, 0].tolist()), ('mask', [255, 255, 255, 40]))
         model = self.read(changed((), maps={**color, 'TransparentColor': 'gone.tga'})); m = model.materials[0]; self.assertEqual((m.alpha, m.color[0, 0].tolist(), model.left_out), ('opaque', [*CLOTH, 255], ['missing_texture:gone.tga']))
+
+    def test_maps_that_are_joined_count_as_pictures(self):
+        given = dict(pictures=dict(cloth=flat(*CLOTH, 255, size=(64, 1)), veil=flat(9, 9, 9, 255, size=(1, 64))), maps=dict(DiffuseColor='cloth.tga', TransparentColor='veil.tga'))
+        self.assertEqual(self.suit(**given).color.shape, (64, 64, 4))
+        with mock.patch.object(images, 'MAX_PIXELS', 2048), self.assertRaisesRegex(ValueError, 'images_too_large'):self.suit(**given)
 
     def test_what_the_file_hides_is_left_out(self):
         """A hidden box, one in a hidden group, and a face that is a hole; not her body when her bones are hidden."""
