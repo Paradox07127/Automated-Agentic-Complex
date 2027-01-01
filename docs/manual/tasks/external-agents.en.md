@@ -88,7 +88,7 @@ While it drives her:
 - Your conversation with it is kept in its own topic. It does not go into her memory and does not change her mood or the Daily Report.
 - When you click a button with a suggestion of hers or answer a question she asked you, she answers that herself; the bot does not get it.
 - In any other topic she answers you herself. Go back to its topic and it answers again.
-- When you click Stop or speak over her, she stops at once. The bot may still finish writing that answer, which counts toward its own usage. With a chatbot framework, what you say next goes out once that answer is finished, or at the latest three minutes after you asked, so that an old answer is not taken for the answer to a new question.
+- When you click Stop or speak over her, she stops at once. The bot may still finish writing that answer, which counts toward its own usage. With a chatbot framework, what you say next goes out once that answer is finished: when the bot has added nothing for five seconds or, if it has not answered at all, three minutes after you asked. This is so that an old answer is not taken for the answer to a new question.
 - She needs no chat model of her own for this. The bot uses its own model and quota.
 
 To have her back, click “Take back” on the chat page, in the feature’s details, or on the link icon beside her. She is also herself again when the bot disconnects, when you hide her, when you change the Operator, and when you archive or delete the bot’s topic; “Let it drive” does not work while she is hidden. Unless you delete it, the bot’s topic stays, but nobody answers there while the bot is not connected. It does not connect by itself after you restart the app; click “Let it drive” again.
@@ -265,7 +265,7 @@ Each message is one JSON-RPC 2.0 object. What happens to her has no `id`; its `m
 
 #### Drive her
 
-The program gives its name with `hello`, then calls `pilot`. You see a card, and the program gets its answer once you have decided: when `accepted` is true it drives her, otherwise `reason` says why not. If you chose not to be asked again, the answer also holds a `key`. Keep it and send it next time, and no card appears. Without a `key` in the answer, a card appears next time too.
+The program gives its name with `hello`, then calls `pilot`. You see a card, and the program gets its answer once you have decided: when `accepted` is true it drives her, otherwise `reason` says why not. If you chose not to be asked again, the answer also holds a `key`. Keep it and send it next time, and no card appears. If you allowed it this once only, there is no `key`, and a card appears next time too. When the program connects with a valid `key`, the answer holds no new one; the old one stays valid.
 
 While it drives her, the program gets two more notifications:
 
