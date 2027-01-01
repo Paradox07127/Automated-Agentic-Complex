@@ -25,8 +25,7 @@ SEATED_ACTIVITIES = {"think": "session.thinking", "sleep": "rest.sleep"}
 REACTION_EVENTS = {"click": "click.single", "pat": "pat.head", "pinch": "pinch.cheek", "drag_lift": "drag.lift",
                    "present": "present.snap", "hover": "user.hover", "click_repeat": "click.repeat",
                    "pinch_annoyed": "pinch.annoyed", "drop": "drag.land"}
-REGION_KEYS = {"cheek_l": ["click.cheek", "click.face"], "cheek_r": ["click.cheek", "click.face"],
-               "head_top": ["click.head"], "hand_l": ["click.hand"], "hand_r": ["click.hand"]}
+REGION_KEYS = {"cheek_l": ["click.cheek", "click.face"], "head_top": ["click.head"], "hand_l": ["click.hand"]}
 REACTIONS = frozenset([*REACTION_EVENTS.values(), *(key for keys in REGION_KEYS.values() for key in keys)])
 # She comes from nowhere, every time and the first time: the renderer fades her out of what shows before a clip that begins elsewhere.
 ENTER = "character.enter"
@@ -70,10 +69,6 @@ MOOD_CHANCE, MOOD_GAP_S = 0.5, 300.0  # that an idle clip is one of these, and t
 AUTHORED = frozenset(["auto_return", "exit", "next"])
 OTHER_FAMILY = "other"
 NAME_BYTES = 64  # the most a clip's name has in C1: the renderer refuses the whole message that holds a longer one
-
-
-def lcg(x):
-    return (1664525 * x + 1013904223) & 0xFFFFFFFF
 
 
 def _read(path):
@@ -363,8 +358,8 @@ class Pack:
         return s if s in POSTURES else "stand"
 
     def event_key(self, event, posture):
-        keys = [event, event + "@stand"] if posture == "stand" else [event + "@" + posture]
-        return next((k for k in keys if k in self.events), None)
+        key = event if posture == "stand" else event + "@" + posture
+        return key if key in self.events else None
 
     def family(self, clip):
         """What counts as the same motion where none shall follow itself. The game has a relax motion twice, the one of its menu
@@ -1567,7 +1562,7 @@ class MotionChooser:
         clip = self._draw(clips, weights, t.no_repeat, "tier")
         if clip is not None:
             return clip, interval
-        self.tier_at[i] = self.now + interval
+        self.tier_at[i] = self.now + self._paced(interval)
         return None
 
     def due(self, now):
