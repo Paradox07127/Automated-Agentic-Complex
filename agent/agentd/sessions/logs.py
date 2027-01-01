@@ -58,7 +58,6 @@ class SessionLogs:
         self._hidden = set()
         self.on_hide = None
         self._found = []
-        self._threaded = False
         self._thread = None
         self._stopped = threading.Event()
 
@@ -93,9 +92,8 @@ class SessionLogs:
         with self._lock:
             if self._tailers:
                 return
-            if not self._threaded:
+            if self._thread is None:
                 self._thread = self._spawn(self._run)
-                self._threaded = True
             self._on_title, self._on_stop = on_title, on_stop
             codex = os.path.join(codex_home(), "sessions")
             self._tailers = [Tailer([claude_projects()], "*.jsonl", ACTIVE_S, self._claude_line, self._clock, self._stat),
@@ -127,7 +125,7 @@ class SessionLogs:
         while True:
             with self._lock:
                 if not self._tailers:
-                    self._threaded = False
+                    self._thread = None
                     return
             try:
                 self.poll_once()

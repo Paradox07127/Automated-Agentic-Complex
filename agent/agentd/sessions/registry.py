@@ -217,7 +217,7 @@ class Registry:
                 answer = answers.get(session.session_id) if current else None
                 status, origin = answer or (None, None)
                 known = session.origin
-                if origin and not (known and known["pid"] == origin["pid"]):
+                if origin:
                     kind = known["kind"] if known and known["kind"] != "unknown" else origin["kind"]
                     session.origin = {**(known or origin), "kind": kind, "pid": origin["pid"]}
                 session.claude_status = status
@@ -273,18 +273,13 @@ class Registry:
             self._refocus(now)
 
     def _show_wait(self, session):
-        if session.approvals:
-            _, since, tool = next(reversed(session.approvals.values()))
-            self._set(session, "awaiting_approval", since, *tool)
-        elif session.asked:
-            since, tool = next(reversed(session.asked.values()))
-            self._set(session, "awaiting_approval", since, *tool)
-        elif session.inputs:
-            since, tool = next(reversed(session.inputs.values()))
-            self._set(session, "awaiting_input", since, *tool)
-        else:
-            return False
-        return True
+        for state, waits in (("awaiting_approval", session.approvals), ("awaiting_approval", session.asked),
+                             ("awaiting_input", session.inputs)):
+            if waits:
+                *_, since, tool = next(reversed(waits.values()))
+                self._set(session, state, since, *tool)
+                return True
+        return False
 
     def is_replay(self, event):
         if event.kind not in ("stop", "permission_request"):

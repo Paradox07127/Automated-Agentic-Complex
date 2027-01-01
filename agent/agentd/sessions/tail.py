@@ -41,15 +41,14 @@ class Tailer:
 
     def poll_once(self):
         now = self._clock()
-        seen = set()
         if self._discover_at is None or now >= self._discover_at:
-            self._discover(now, seen)
+            self._discover(now)
             self._discover_at = now + DISCOVER_S
         for path, entry in list(self._files.items()):
-            if entry.active and path not in seen:
+            if entry.active:
                 self._check(path, entry, now)
 
-    def _discover(self, now, seen):
+    def _discover(self, now):
         found, listed, failed = {}, set(), set()
         for root in self._roots:
             self._scan(os.path.realpath(os.path.expanduser(root)), False, found, listed, failed)
@@ -62,11 +61,9 @@ class Tailer:
                 del self._files[path]
         for path, fresh in sorted(found.items()):
             entry = self._files.get(path)
-            if entry is not None and entry.active:
-                continue
             if entry is not None:
-                seen.add(path)
-                self._check(path, entry, now)
+                if not entry.active:
+                    self._check(path, entry, now)
                 continue
             try:
                 info = self._stat(path)
@@ -81,8 +78,7 @@ class Tailer:
         try:
             folders, files = self._list(directory)
         except FileNotFoundError:
-            listed.add(directory)
-            return
+            folders, files = [], []
         except OSError:
             failed.add(directory)
             return

@@ -870,20 +870,15 @@ class SessionManager:
     def read(self, session, text):
         """The engine has given its model this message of the user's: words that joined, or a turn's first with the unread before them."""
         with self.lock:
-            run, heard = session.run, []
-            if run.replayed is not None or session.target == "codex":
-                if run.replayed is not None:  # a turn's first message comes back first
-                    count, run.replayed, heard = run.replayed, None, [run.heard]
-                else:
-                    count = read_count(text, (words for words, _ in session.unread))
-                read = session.unread[:count]
-                del session.unread[:count]
+            run, heard, unread, at, count = session.run, [], session.unread, 0, 1
+            if run.replayed is not None:  # a turn's first message comes back first
+                count, run.replayed, heard = run.replayed, None, [run.heard]
+            elif session.target == "codex":
+                count = read_count(text, (words for words, _ in unread))
             else:
-                read = []
-                for i in range(len(session.unread)):
-                    if session.unread[i][0].strip() == text.strip():
-                        read.append(session.unread.pop(i))
-                        break
+                at = next((i for i, (words, _) in enumerate(unread) if words.strip() == text.strip()), len(unread))
+            read = unread[at:at + count]
+            del unread[at:at + count]
             self._not_unread(session, read)
         for tell in (*heard, *(tell for _, tell in read)): tell()
 
@@ -978,9 +973,7 @@ class SessionManager:
                         session.backend = None
                     ours = not backend.exit_reported
                 backend.stop(0)
-                if ours:
-                    tail = backend.stderr_tail()
-                if tail:
+                if ours and (tail := backend.stderr_tail()):
                     log.warning("own session %s failed during start: %s", session.session_id, tail)
             with self.lock:
                 if not self.run_current(session, run):
@@ -988,7 +981,6 @@ class SessionManager:
                         return "failed"
                     self.turn_ended(session, "interrupted", None, run=run)
                     return "interrupted"
-                session.backend = None
                 cause = e.__cause__ or e
                 # On POSIX a cwd that is gone gives this error too.
                 missing = isinstance(cause, FileNotFoundError) and Path(session.cwd).is_dir()
