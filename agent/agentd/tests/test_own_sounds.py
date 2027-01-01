@@ -8,6 +8,8 @@ import support
 import test_c6_fixtures as c6
 import test_server
 from character.gifts import FITS
+from character.proactive_log import ProactiveLog
+from daemon import start_behavior
 from daemon.speech_control import HOLD_S
 from voice import own_sounds
 from voice.own_sounds import OwnSounds
@@ -124,6 +126,20 @@ class OwnSoundsTest(test_server.FeedServerCase):
         gate.set_muted(())
         back()
         self.assertEqual(self.heard(), ["positive_01"])
+
+    def test_lines_about_resting_are_counted_with_chat_off(self):
+        store = self.server.memory.db
+        self.server.proactive_log = ProactiveLog(store)
+        with patch("daemon.start_behavior.plugins.on", return_value=False), patch("daemon.start_behavior.threading.Thread"):
+            start_behavior.start(self.server, store)
+        self.server.spatial.director.routine.plan = {"name": "quiet_sit"}
+        self.server.gate.enabled = True
+        for n in range(4):
+            self.server._act = None
+            self.server.proactive_log.shown(f"rest-{n}", "line", "rest", None, LINES["rest"], None, None, self.server.clock())
+            with patch.object(self.server, "claim_line") as said:
+                self.server.sit_to_rest()
+            self.assertEqual(said.called, n < 2, n)
 
     def test_without_a_character_nobody_greets(self):
         self.server.character = None

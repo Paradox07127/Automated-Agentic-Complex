@@ -3,9 +3,8 @@ import random
 import secrets
 import time
 
-from brain import persona
-from brain.language import localized
-from brain.persona import BASE_LANGUAGE, cue
+from brain.persona import BASE_LANGUAGE, cue, localized
+from character.returning import LONG
 from daemon.line import TEXT_HOLD_MAX_MS
 from observation.privacy import saved_switch
 from observation.user_now import ABSENT
@@ -17,7 +16,6 @@ TOUCH_FELT = {"pat": "happy", "pinch": "surprised", "drag": "surprised", "splash
 TOUCH_FACE = {"splash", "splash_annoyed"}
 RECORDED = "recorded."  # the event of a recorded line is this and what it answers
 RESTS = 3  # lines about resting in a day
-AWAY = 600.0  # seconds away from which she greets the user's return
 
 
 class RecordedMixin:
@@ -41,7 +39,7 @@ class RecordedMixin:
     def _hers_for_user(self):
         """What her recordings call the user, "" while the user goes by it."""
         title = self.memory.title()
-        hers = persona.localized(self.characters.load_card(self.character), BASE_LANGUAGE).get("user_title", "")
+        hers = localized(self.characters.load_card(self.character), BASE_LANGUAGE).get("user_title", "")
         return hers if title not in (None, hers) else ""
 
     def sounding(self):
@@ -99,7 +97,7 @@ class RecordedMixin:
 
     def returned(self, record):
         """record: Return.returned()'s."""
-        if record["why"] is None and record["away_s"] >= AWAY and not self.greeting_owed() and self.gate.check("back") is None:
+        if record["why"] is None and record["away_s"] >= LONG and not self.greeting_owed() and self.gate.check("back") is None:
             self.sound_of_greeting()
 
     def sit_to_rest(self):

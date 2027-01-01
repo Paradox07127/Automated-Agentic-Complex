@@ -34,14 +34,10 @@ def start_thoughts(server):
         lines += [f"Still open: {loop}" for loop in body.get("open_loops", [])[:2]]
         return "\n".join(lines)[:400]
 
-    def said_today(group):
-        return server.proactive_log.count([kind for kind, of in GROUPS.items() if of == group] or [group], midnight(server.clock()))
-
     def greeting():
         scripted = server._scripted_line("greeting_back") or server.recorded_line("greeting")
         return scripted and scripted[1]
 
-    server.gate.said_today = said_today
     server.thoughts = Thoughts(server.gate, server._proactive_publish, server.character_agent.semantic,
                                scene=server.activity, context=server._attention_context,
                                sessions=lambda: named_sessions(server),
@@ -71,6 +67,10 @@ def start_thoughts(server):
 
 
 def start(server, store_db):
+    def said_today(group):
+        return server.proactive_log.count([kind for kind, of in GROUPS.items() if of == group] or [group], midnight(server.clock()))
+
+    server.gate.said_today = said_today
     server.rituals = Rituals(store_db, memory=server.memory, character=lambda: server.character)
     server.letters = Letters(store_db, server.inbox.letters)
     if plugins.on("light_ai"):

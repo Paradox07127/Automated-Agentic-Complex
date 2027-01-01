@@ -218,3 +218,6 @@ class BindingRoutesTest(BindingCase):
         self.assertEqual(title(), ({"text": packaged, "fact_id": None}, packaged))
         fact = memory.add("小林", "confirmed_by_user", kind="name")
         self.assertEqual(title(), ({"text": "小林", "fact_id": fact}, "小林"))
+        lines = {"gift": [{"zh-Hans": f"谢谢你，{packaged}。", "en": None}]}
+        with mock.patch.object(self.server.characters, "load_card", return_value={"user_title": packaged, "lines": lines}):
+            self.assertEqual(self.server._scripted_line("gift"), ("gift", "谢谢你，小林。"))

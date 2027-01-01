@@ -62,8 +62,8 @@ class RitualsGlueMixin:
         title = self.memory.title()
         own = persona.localized(card, language).get("user_title", "")
         if title is not None and len(own) >= 2:
-            card = {**card, "lines": {event: [{code: text.replace(own, title) for code, text in entry.items()}
-                                              for entry in card.get("lines", {}).get(event, [])]}}
+            card = {**card, "lines": {event: [{language: entry[language].replace(own, title)}
+                                              for entry in card.get("lines", {}).get(event, []) if language in entry]}}
         text = pick_line(card, event, language, self._last_scripted.get((self.character, event)))
         return (event, text) if text is not None else None
 
