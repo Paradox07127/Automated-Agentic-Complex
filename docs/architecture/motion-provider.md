@@ -12,7 +12,7 @@
 
 应用内置的服务用哪个动作模型由 config.json 的 `motion_model` 决定（`ardy`、`hymotion-lite`、`hymotion`）；改了以后 agentd 停下服务，下次用到时以新模型启动。后两个的权重是单独的组件，没装时服务不启动，请求以 `no_service` 结束。
 
-应用内置的服务在聊天轮次开始、试做动作或「测试连接」时启动，连续 5 分钟（`components/service.py` 的 `IDLE_S`）没人用就退出，模型占的内存随之释放。角色隐藏、关掉 `motion_realtime` 时它立即退出，正在用时除外；关掉 `motion_generation` 时一律退出。角色自己走动时服务没在运行就不启动它，用角色自己的动作。
+应用内置的服务在聊天轮次开始、试做动作或「测试连接」时启动，连续 5 分钟（`components/service.py` 的 `IDLE_S`）没人用就退出，模型占的内存随之释放。角色隐藏、关掉 `motion_realtime` 时它立即退出，还在启动也一样；用户试做的动作或「测试连接」在等它时除外，正在做一段动作时也除外，角色隐藏后，她自己的那一段一结束它就退出，用户试做的则再等满 5 分钟；关掉 `motion_generation` 时一律退出。角色自己走动时服务没在运行就不启动它，用角色自己的动作。
 
 用户选的生成参数是 config.json 的 `motion_steps`、`motion_text_weight`、`motion_path_weight`，空字符串或没有就用服务的默认值；对话实时动作生成的开关是 `motion_realtime`。agentd 收到 `POST /settings/changed` 就读到新值，发送时把参数夹到服务声明的范围内。`GET /motion/settings` 返回令牌的状态和 `ranges`，即服务最近一次 health 声明的 `parameters`，服务答复过才有；还没答复过时会去问一次，应用内置的服务只在运行时才问。`PUT /motion/settings` 只存令牌。
 

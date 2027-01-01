@@ -143,6 +143,28 @@ class InstalledMotionTest(base.MotionCase):
         self.server.set_avatar(False, "user")
         support.until(self, lambda: not running())
 
+    def test_hiding_her_ends_a_start_at_once_and_a_motion_being_made_keeps_it_no_longer(self):
+        self.install()
+        motion = self.server.motion = Performer(self.settings, lambda *args: None, lambda: base.fixture_package(self.state / "pkg"),
+                                                self.state / "cache", offer=lambda spec: (True, None), client=self.provider, trace=self.trace,
+                                                retarget=base.FakeRetarget, installed=self.installed, service_url=COMPONENT,
+                                                generation=lambda: 4)
+        gone = lambda: self.installed._thread is None  # noqa: E731
+        (self.state / "server.py").write_text(SCRIPT.replace("time.sleep(0.3)", "time.sleep(60)"), encoding="utf-8")
+        for ask in (lambda: motion.prewarm("generated"), lambda: motion.start([("waves", 2.0)], 4, "trace-1")):
+            motion.show(True)
+            ask()
+            support.until(self, lambda: self.installed.status().server_pid is not None)
+            motion.show(False)
+            support.until(self, gone, timeout=3)
+        (self.state / "server.py").write_text(SCRIPT, encoding="utf-8")
+        motion.show(True)
+        with mock.patch("motion.performer.PERFORM_BUDGET", 20.0):
+            motion.start([("bows", 2.0)], 4, "trace-2")
+            support.until(self, lambda: motion._sending and self.installed._streams)
+            motion.show(False)
+            support.until(self, gone)
+
     def test_its_text_encoder_loads_as_it_starts_unless_it_is_to_leave_the_card_free(self):
         self.installed.root.mkdir()
         for platform, warms, told in (("windows-x64", True, True), ("windows-x64", False, False), ("macos-arm64", True, False)):

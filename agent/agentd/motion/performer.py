@@ -30,7 +30,7 @@ from motion.catalog import prompt_key
 from motion.provider import HttpMotionProvider
 from character.director import ONE_SHOT_WAIT, POSTURE, _spec
 from traces.trace_store import new_trace_id
-from voice.providers.local_proc import READY
+from voice.providers.local_proc import FAILED, READY
 
 LOG = logging.getLogger(__name__)
 PERFORM_BUDGET = 4.0  # s from a reply's marker to the publish; the clause's authored gesture plays meanwhile
@@ -159,7 +159,11 @@ class Performer:
                 return
             self._ended = Ended(self._ended.off, self._ended.hidden + 1)
             self._stop_automatic()
-        if self.installed is not None:
+        self._leave()
+
+    def _leave(self):
+        """The service does not stay for a hidden character; what still uses it calls this once it is over."""
+        if self.installed is not None and not self._shown:
             self.installed.rest()
 
     def _stop_automatic(self):
@@ -388,6 +392,7 @@ class Performer:
                 self._varying = False
                 if owed is not None and reason != "busy" and self._owed.get(owed) is draft:
                     del self._owed[owed]
+            self._leave()
             self._changed()
 
     def _made(self, parts, retarget, model, generate, left):
@@ -622,6 +627,7 @@ class Performer:
                     self._requesting = False
                     self._service.notify_all()
             if job is None:
+                self._leave()
                 return self._changed()
             try:
                 self._generate(*job)
@@ -648,6 +654,7 @@ class Performer:
                     self._busy = False
                     self._service.notify_all()
             if job is None:
+                self._leave()
                 return self._changed()
             try:
                 self._perform(*job)
@@ -671,9 +678,19 @@ class Performer:
         """Waits for an installed service to run, which takes longer than a request to it may; seconds None: all a start gets.
         ServiceError when there is none or it does not run."""
         self._url(ended)
-        if self.installed is not None:
+        if self.installed is None:
+            return
+        if ended.hidden is None:
             with self.installed.ready(seconds):
                 self._still_asked(ended)
+            return
+        # Waits without a stream: rest() ends no start that a stream waits for, and hiding her is to end this one.
+        self.installed.start()
+        status = self.installed.wait_for(lambda s: s.state in (READY, FAILED) or self.installed._off() or not self._active(ended),
+                                         self.installed.READY_S if seconds is None else seconds)
+        self._still_asked(ended)
+        if status is None or status.state != READY:
+            raise ServiceError("ensure_failed" if status is not None and status.state == FAILED else "timeout")
 
     def _fit(self, package):
         """package's LiveRetarget, which takes seconds to build the first time she moves; called under _fit_lock."""
@@ -715,6 +732,7 @@ class Performer:
             except Exception as error:
                 if self._active(ended):
                     LOG.warning("motion prewarm failed: %s", _reason(error, repr(error)))
+            self._leave()
         for step in (fit, warm):
             threading.Thread(target=run, args=(step,), name="motion-prewarm", daemon=True).start()
 
