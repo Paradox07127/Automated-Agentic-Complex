@@ -129,9 +129,7 @@ Locks taken together are taken in the order `runs.sqlite`, `agentd.sqlite`, `act
 
 Usage is recorded per day, model, and purpose in `model_usage` in `agentd.sqlite`, with a channel breakdown per row; a background task is `background_job`. The daily caps of the background purposes count the day's calls in this table plus the calls under way. `budget.model` in `GET /diag/state` gives totals, `by_call`, and `by_channel`.
 
-- Direct Anthropic API: a call is priced only when the model rate is known, usage and cache writes are complete, and the response confirms the standard service tier, standard speed, and the global or us region; the us region costs 1.1 times as much.
-- Direct DeepSeek API: with complete usage, a call is priced at the Flash or Pro rates for input, cache hits, and output; on weekdays from 01 to 04 and from 06 to 10 UTC the price doubles.
-- Catalog cost estimates reported by the Pi AI Engine are used as given. Subscriptions, proxies, and other unknown rates are not priced.
+A call costs what its AI engine reported: Claude Code and Pi give an amount, and Pi gives 0 where a plan pays. A call that reports none and does not run on this machine is estimated from its tokens at the rates in `UNPRICED_USD_PER_MTOK` (`models/usage.py`); the estimate is kept apart as `estimated_usd` and counts toward the daily limit.
 
 The amounts estimate what agentd can verify; they are not provider bills. External CLI sessions are not counted.
 

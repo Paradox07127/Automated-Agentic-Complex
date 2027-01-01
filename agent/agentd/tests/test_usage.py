@@ -7,19 +7,14 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-MODEL = "claude-haiku-5-5"  # priced in models.usage.PRICES
+MODEL = "claude-haiku-5-5"
 from infra.store import open_store  # noqa: E402
 from models.usage import NO_LIMITS, PURPOSES, UsageMeter  # noqa: E402
 
 NOON = time.mktime((2026, 10, 19, 12, 0, 0, 0, 0, -1))  # local noon: a day boundary is far either way
-def usage(input_tokens=0, output_tokens=0, cache_creation_input_tokens=0, cache_read_input_tokens=0, split=None):
-    """An SDK-shaped usage; split=(5m, 1h) adds the cache_creation breakdown."""
-    split = (cache_creation_input_tokens, 0) if split is None else split
-    breakdown = SimpleNamespace(ephemeral_5m_input_tokens=split[0], ephemeral_1h_input_tokens=split[1])
+def usage(input_tokens=0, output_tokens=0, cache_creation_input_tokens=0, cache_read_input_tokens=0):
     return SimpleNamespace(input_tokens=input_tokens, output_tokens=output_tokens,
-                           cache_creation_input_tokens=cache_creation_input_tokens,
-                           cache_read_input_tokens=cache_read_input_tokens, cache_creation=breakdown, provider="anthropic",
-                           service_tier="standard", inference_geo="global", speed="standard")
+                           cache_creation_input_tokens=cache_creation_input_tokens, cache_read_input_tokens=cache_read_input_tokens)
 
 
 class UsageMeterTest(unittest.TestCase):
@@ -37,10 +32,10 @@ class UsageMeterTest(unittest.TestCase):
 
     def test_daily_budget_stops_background_calls_and_only_marks_the_foreground(self):
         meter = self.meter(daily_budget_usd=0.001)
-        meter.record(MODEL, "mouth", usage(1000, 500))  # 0.00035
+        meter.record(MODEL, "mouth", usage(1000, 500), cost_usd=0.0004)
         self.assertIsNone(meter.refusal("memory_extract"))
         self.assertFalse(meter.today()["over_daily_cap"])
-        meter.record(MODEL, "character_agent", usage(10000, 0))  # 0.001
+        meter.record(MODEL, "character_agent", usage(10000, 0), cost_usd=0.0006)
         self.assertEqual(meter.refusal("memory_extract"), "usage_cap")
         self.assertEqual(meter.start("memory_extract"), "usage_cap")
         self.assertIsNone(meter.refusal("character_agent"))
@@ -49,7 +44,7 @@ class UsageMeterTest(unittest.TestCase):
 
     def test_daily_token_cap_counts_every_token_of_every_call(self):
         meter = self.meter(daily_token_cap=1000)
-        meter.record(MODEL, "character_agent", usage(400, 100, 200, 200, split=(200, 0)))
+        meter.record(MODEL, "character_agent", usage(400, 100, 200, 200))
         meter.record("elephant-1", "memory_extract", usage(0, 99), local=True)
         self.assertIsNone(meter.refusal("worklog_deep"))
         meter.record("gateway-model", "review", usage(1, 0), provider="compatible")
@@ -67,7 +62,7 @@ class UsageMeterTest(unittest.TestCase):
         rate = UNPRICED_USD_PER_MTOK  # cached tokens at a tenth of the input rate, cache writes at the full one
         self.assertAlmostEqual(today["estimated_usd"], rate["input"] * .91 + rate["output"] / 10)
         self.assertEqual(today["by_channel"]["compatible_api"]["estimated_usd"], today["estimated_usd"])
-        meter.record(MODEL, "mouth", usage(1000, 500))  # priced: no estimate
+        meter.record(MODEL, "mouth", usage(1000, 500), cost_usd=0.0004)  # priced: no estimate
         meter.record("elephant-1", "decision", usage(1000, 500), local=True)
         self.assertAlmostEqual(meter.today()["estimated_usd"], today["estimated_usd"])
         self.assertIsNone(self.meter(daily_budget_usd=5).refusal("memory_extract"))
@@ -86,14 +81,14 @@ class UsageMeterTest(unittest.TestCase):
         self.assertIsNone(meter.refusal("memory_extract"))
         self.assertEqual((meter.today()["calls"], meter.today()["over_daily_cap"]), (0, False))
 
-    def test_cache_writes_are_priced_by_ttl(self):
+    def test_a_cap_that_changes_while_a_call_is_counted_warns_once(self):
+        caps, told = iter((4000, 2000, 2000, 2000)), []
         meter = self.meter()
-        # (100 * 0.10 + 1000 * 0.125 + 2000 * 0.20) / 1e6 = (10 + 125 + 400) / 1e6; all at 5m would be 385e-6
-        meter.record(MODEL, "mouth", usage(100, 0, 3000, 0, split=(1000, 2000)))
-        self.assertAlmostEqual(meter.today()["cost_usd"], 0.000535, places=12)
-        # long prompt: (100 * 0.50 + 1000 * 0.625 + 199000 * 1) / 1e6 = (50 + 625 + 199000) / 1e6
-        meter.record(MODEL, "mouth", usage(100, 0, 200000, 0, split=(1000, 199000)))
-        self.assertAlmostEqual(meter.today()["cost_usd"], 0.000535 + 0.199675, places=12)
+        meter.limits = lambda: {**NO_LIMITS, "daily_token_cap": next(caps)}
+        meter.on_near_cap = told.append
+        meter.record(MODEL, "character_agent", usage(1700))
+        meter.record(MODEL, "character_agent", usage(1))
+        self.assertEqual(len(told), 1)
 
     def test_a_running_call_counts_toward_the_daily_cap_before_it_is_recorded(self):
         meter = self.meter()

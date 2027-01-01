@@ -7,13 +7,6 @@ from typing import NamedTuple
 from brain.language import localized
 
 TOKENS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
-LONG_PROMPT = 100_000  # prompt tokens (input + cache writes + cache reads) above which the long-prompt rates apply
-# USD per million tokens: https://platform.claude.com/docs/en/about-claude/pricing (read 2026-10-19).
-# (input, 5-minute cache write, 1-hour cache write, cache read, output) for short and long prompts.
-PRICES = {
-    "claude-haiku-5-5": {"short": (0.10, 0.125, 0.20, 0.01, 0.50), "long": (0.50, 0.625, 1.0, 0.05, 2.50)},
-    "claude-sonnet-5-5": {"short": (2, 2.5, 4, 0.10, 10), "long": (2, 2.5, 4, 0.10, 10)},
-}
 CAPS = frozenset(("usage_cap", "day_cap"))  # the user's own daily limit; the purpose's runs for one day
 # The engine is away: out of quota, offline, busy, signed out, missing or not set up. What it was given is not at fault.
 AWAY = frozenset((
@@ -63,35 +56,14 @@ UNPRICED_USD_PER_MTOK = {"input": 3.0, "cache_read": 0.3, "output": 15.0}  # a c
 NO_LIMITS = {"daily_budget_usd": None, "daily_token_cap": None}
 
 
-def _raw(usage, name):
-    value = usage.get(name) if isinstance(usage, dict) else getattr(usage, name, None)
-    if name == "cache_creation_input_tokens" and value is None:
-        value = getattr(usage, "cache_creation", None)
-    if isinstance(value, dict) and name == "cache_creation_input_tokens":
-        value = sum(value.values()) if all(type(v) is int and v >= 0 for v in value.values()) else None
-    return value if type(value) is int and value >= 0 else None
+def _count(usage, name):
+    value = getattr(usage, name, None)
+    return value if type(value) is int and value >= 0 else 0
 
 
 def _tokens(n):
     value, unit = (n / 1e6, "M") if n >= 1_000_000 else (n / 1e3, "k")
     return f"{value:.1f}".rstrip("0").rstrip(".") + unit
-
-
-def cost(model, tokens, breakdown, at=None):
-    """USD for one call, or None when the model has no price."""
-    inputs, written, read, output = tokens
-    if model in ("deepseek-flash", "deepseek-v4-pro"):
-        utc = time.gmtime(at)
-        peak = utc.tm_wday < 5 and (1 <= utc.tm_hour < 4 or 6 <= utc.tm_hour < 10)
-        base, hit, out = (.15, .003, .60) if model == "deepseek-flash" else (.66, .022, 1.98)
-        return (inputs * base + read * hit + output * out) * (2 if peak else 1) / 1e6
-    prices = PRICES.get(model)
-    if prices is None:
-        return None
-    short_ttl, long_ttl = breakdown
-    prompt = inputs + written + read
-    base, write_5m, write_1h, hit, out = prices["long" if prompt > LONG_PROMPT else "short"]
-    return (inputs * base + short_ttl * write_5m + long_ttl * write_1h + read * hit + output * out) / 1e6
 
 
 NEAR_CAP = {'zh-Hans': {'cost': '今日费用 {used} / {cap}，已到上限的 {percent}%', 'tokens': '今日 Token {used} / {cap}，已到上限的 {percent}%'},
@@ -110,40 +82,16 @@ class UsageMeter:
         self._running = collections.Counter()
 
     def record(self, model, call, usage, local=False, *, provider=None, channel=None, cost_usd=None, counted=True):
-        """counted: whether the call takes one of its purpose's runs for the day."""
-        model = getattr(usage, "model", model)
-        provider = provider or getattr(usage, "provider", None) or "unknown"
-        channel = channel or getattr(usage, "channel", None) or {"anthropic": "anthropic_api", "openai": "openai_api",
-                              "chatgpt": "chatgpt_subscription",
-                              "deepseek": "deepseek_api", "compatible": "compatible_api"}.get(provider, "unknown")
-        values = [_raw(usage, name) for name in TOKENS]
-        tokens = [value or 0 for value in values]
-        missing = None in values
-        breakdown = getattr(usage, "cache_creation", None)
-        short, long = _raw(breakdown, "ephemeral_5m_input_tokens"), _raw(breakdown, "ephemeral_1h_input_tokens")
-        direct_pricing = not local and provider == "anthropic" and channel == "anthropic_api" and model in PRICES
-        # Cache writes are charged by TTL, so an inconsistent breakdown is no price.
-        if direct_pricing and not missing and tokens[1] > 0:
-            missing = short is None or long is None or short + long != tokens[1]
-        split = (short or 0, long or 0) if breakdown is not None else (tokens[1], 0)
-        tier = getattr(usage, "service_tier", None)
-        geo = getattr(usage, "inference_geo", None)
-        speed = getattr(usage, "speed", None)
-        # Priority, batch and fast calls have other rates.
-        factors_known = tier == "standard" and speed == "standard" and geo in ("global", "us")
-        price = cost(model, tokens, split) if direct_pricing and not missing and factors_known else None
-        if not local and provider == "deepseek" and channel == "deepseek_api" and not missing:
-            price = cost(model, tokens, split, self.clock())
-        if price is not None and direct_pricing and geo == "us":
-            price *= 1.1
-        if cost_usd is not None:
-            price = cost_usd
+        """counted: whether the call takes one of its purpose's runs for the day. cost_usd: None when the engine told no price."""
+        provider = provider or "unknown"
+        channel = channel or f"{provider}_api"
+        tokens = [_count(usage, name) for name in TOKENS]
         limits = self.limits()
         rate = UNPRICED_USD_PER_MTOK
         watch = self.on_near_cap is not None and (limits["daily_budget_usd"] is not None or limits["daily_token_cap"] is not None)
         caps = (limits["daily_budget_usd"], limits["daily_token_cap"])
         estimate = ((tokens[0] + tokens[1]) * rate["input"] + tokens[2] * rate["cache_read"]
-                    + tokens[3] * rate["output"]) / 1e6 if not local and price is None else 0.0
+                    + tokens[3] * rate["output"]) / 1e6 if not local and cost_usd is None else 0.0
         day = self._day()
         with self.lock:
             changed = self._caps not in (None, caps)
@@ -157,14 +105,14 @@ class UsageMeter:
                 item = details.setdefault(key, self._zero())
                 item["calls"] += 1
                 for name, value in zip((*TOKENS, "cost_usd", "estimated_usd"),
-                                       (*tokens, price if price is not None else 0.0, estimate)):
+                                       (*tokens, cost_usd or 0.0, estimate)):
                     item[name] += value
                 self.db.execute(
                     f"INSERT INTO model_usage (day, model, call, calls, {', '.join(TOKENS)}, cost_usd, channel_json)"
                     " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                     "ON CONFLICT(day, model, call) DO UPDATE SET calls = calls + excluded.calls, channel_json = excluded.channel_json, "
                     + ", ".join(f"{name} = {name} + excluded.{name}" for name in (*TOKENS, "cost_usd")),
-                    (day, model, call, int(counted), *tokens, price if price is not None else 0.0,
+                    (day, model, call, int(counted), *tokens, cost_usd or 0.0,
                      json.dumps(details, separators=(",", ":"))))
                 after = self._total()[0] if watch else None
                 self.db.commit()
@@ -173,14 +121,12 @@ class UsageMeter:
                 raise
             self._caps = caps
         if watch:
-            headline = self._near_cap(before, after, changed)
+            headline = self._near_cap(before, after, changed, *caps)
             if headline is not None:
                 self.on_near_cap(headline)
 
-    def _near_cap(self, before, after, changed):
+    def _near_cap(self, before, after, changed, budget, tokens):
         """None once a cap's 80% was crossed today, unless the caps changed since the last call."""
-        limits = self.limits()
-        budget, tokens = limits["daily_budget_usd"], limits["daily_token_cap"]
         spent = [total["cost_usd"] + total["estimated_usd"] for total in (before, after)]
         used = [sum(total[name] for name in TOKENS) for total in (before, after)]
         caps = [(name, cap, value) for name, cap, value in (("cost", budget, spent), ("tokens", tokens, used)) if cap is not None]
