@@ -4,10 +4,7 @@ import i18next from '../../i18n';
 import { hostReason, motionFormatLabel, motionWarnings, quoted } from '../../features/character/labels';
 import { labelTable } from '../../features/labelTable';
 
-export const SECTIONS: Record<string, { name: string; note: string }> = labelTable(['talk', 'react', 'idle', 'move', 'touch', 'battle'] as const, (id) => ({
-  name: i18next.t(`features:character.section.${id}.name`),
-  note: i18next.t(`features:character.section.${id}.note`),
-}));
+export const SECTIONS: Record<string, string> = labelTable(['talk', 'react', 'idle', 'move', 'touch', 'battle'] as const, (id) => i18next.t(`features:character.section.${id}.name`));
 
 type Lang = 'zh' | 'en' | 'ja';
 const LANGS: ReadonlySet<string> = new Set<Lang>(['zh', 'en', 'ja']);

@@ -145,28 +145,22 @@
     },
     "section": {
       "talk": {
-        "name": "对话",
-        "note": "语音或对话期间随机触发"
+        "name": "对话"
       },
       "react": {
-        "name": "反应",
-        "note": "由事件触发"
+        "name": "反应"
       },
       "idle": {
-        "name": "待机",
-        "note": "空闲时轮换播放"
+        "name": "待机"
       },
       "move": {
-        "name": "移动与姿态",
-        "note": "在全屏层移动"
+        "name": "移动与姿态"
       },
       "touch": {
-        "name": "招呼与回应",
-        "note": "打招呼、回应或任务完成时触发"
+        "name": "招呼与回应"
       },
       "battle": {
-        "name": "动作展示",
-        "note": "待机时偶发展示动作"
+        "name": "动作展示"
       }
     },
     "motionWarning": {

@@ -147,28 +147,22 @@
     },
     "section": {
       "talk": {
-        "name": "Talk",
-        "note": "Plays at random during voice or chat"
+        "name": "Talk"
       },
       "react": {
-        "name": "Reactions",
-        "note": "Plays on events"
+        "name": "Reactions"
       },
       "idle": {
-        "name": "Idle",
-        "note": "Rotates while idle"
+        "name": "Idle"
       },
       "move": {
-        "name": "Movement & Poses",
-        "note": "Moves across the full-screen layer"
+        "name": "Movement & Poses"
       },
       "touch": {
-        "name": "Greetings & Responses",
-        "note": "Plays when greeting, responding or finishing a task"
+        "name": "Greetings & Responses"
       },
       "battle": {
-        "name": "Showcase",
-        "note": "Shows off a move now and then while idle"
+        "name": "Showcase"
       }
     },
     "motionWarning": {

@@ -22,7 +22,7 @@ export function groupMotions(actions: AvatarAction[]): MotionGroup[] {
   const at = new Map(actions.map((a, i) => [a, i + 1]));
   return keys.map((key) => ({
     key,
-    name: SECTIONS[key]?.name ?? (key || i18next.t('character:sections.other')),
+    name: SECTIONS[key] ?? (key || i18next.t('character:sections.other')),
     rows: actions.filter((a) => (a.section ?? '') === key).map((a) => ({ a, no: at.get(a)! })),
   }));
 }

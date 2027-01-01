@@ -22,7 +22,6 @@ import { freedOf } from './Manage';
 import { isPane, Operator, OperatorSkel } from './Operator';
 import { needsModel, type SceneReport } from './operatorScene';
 import { currentOf, RUNTIME_DOWN, useHostCharacter } from '../../features/character/useHostCharacter';
-import { PER_CHARACTER } from '../../data/characterSwitch';
 import { FACTS_KEY } from '../../data/memory';
 import { ROSTER_KEY, useRoster } from '../../data/roster';
 import { useMotionLibrary } from '../../features/character/useMotionLibrary';
@@ -90,7 +89,7 @@ export function CharacterPage() {
   const pane = !canRender && needsModel(requested) ? 'overview' : requested;
   const mmd = pane === 'mmd';
   const cur = her?.id ?? '';
-  const name = roster?.find((c) => c.id === cur)?.name ?? '';
+  const name = her?.name ?? '';
   const motions = useQuery({ queryKey: ['character', 'motions', cur], queryFn: () => getBridge().avatar.actions(), enabled: canRender && cur !== '' && host.shown === cur });
   const qc = useQueryClient();
   // On removal only reread the roster. The previous profile and motions can still be mounted after their package is gone.
@@ -112,7 +111,6 @@ export function CharacterPage() {
     ask: fb.ask,
     onDone: (c) => {
       host.confirm(c.id);
-      for (const queryKey of PER_CHARACTER) void qc.invalidateQueries({ queryKey });
       fb.toast(t('page.switched', { name: c.name }));
     },
   });

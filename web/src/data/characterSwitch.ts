@@ -8,7 +8,7 @@ import { reread } from './queryClient';
 import { ROSTER_KEY } from './roster';
 
 /** What a switch changes: the roster's active one and her appearances, her actions, history, imported motions and the dances she cannot do, and what she does. */
-export const PER_CHARACTER = [ROSTER_KEY, ['character', 'motions'], ['character', 'history'], ['character', 'importedMotions'], ['mmd', 'list'], DIAG_STATE_KEY];
+const PER_CHARACTER = [ROSTER_KEY, ['character', 'motions'], ['character', 'history'], ['character', 'importedMotions'], ['mmd', 'list'], DIAG_STATE_KEY];
 
 /**
  * Each time the host's character changes, re-reads what the pages read of her. A switch from the tray, the desktop or the API happens with no page open on it.
