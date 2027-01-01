@@ -146,7 +146,7 @@ export function captureFailure(code: string): 'permission_denied' | 'window_gone
 }
 
 /** `event: request` on `GET /feed`: agentd asks for the text, OCR text or screenshot of a window. */
-export interface FeedRequest { seq: number; requestId: string; windowId: number; mode: string; reason: string }
+export interface FeedRequest { requestId: string; windowId: number; mode: string; reason: string }
 
 /** The user's own look, which a pause of observation does not hold back. */
 export const userAsked = (reason: string) => reason === 'look' || reason === 'look_window';
@@ -155,9 +155,9 @@ export function feedRequest(e: { event: string; data: string }): FeedRequest | n
   if (e.event !== 'request') return null;
   const o = asObject(parseJson(e.data));
   if (!o) return null;
-  const seq = int(o.seq), windowId = int(o.window_id), requestId = str(o.request_id), mode = str(o.mode), reason = str(o.reason);
-  if (seq === null || windowId === null || requestId === null || mode === null || reason === null) return null;
-  return { seq, requestId, windowId, mode, reason };
+  const windowId = int(o.window_id), requestId = str(o.request_id), mode = str(o.mode), reason = str(o.reason);
+  if (windowId === null || requestId === null || mode === null || reason === null) return null;
+  return { requestId, windowId, mode, reason };
 }
 
 /** `POST /context/text` and the signature an automatic read is deduplicated by; null when the window has no id or is
@@ -169,7 +169,7 @@ export function contextTextBody(w: CaptureWindow, source: 'ax' | 'ocr', requestI
   const title = w.window.title;
   const body: Obj = {
     window_id: windowId, app: w.window.app ?? '', bundle_id: observationAppId(w.window), title, text, source,
-    secure_input: w.secureInput, incognito: w.incognito ?? true, url_host: w.window.urlHost, request_id: requestId,
+    secure_input: w.secureInput, incognito: w.incognito, url_host: w.window.urlHost, request_id: requestId,
   };
   if (w.window.pid !== null) body.pid = w.window.pid;
   return { body, signature: `${title ?? ''}\u0000${text}` };

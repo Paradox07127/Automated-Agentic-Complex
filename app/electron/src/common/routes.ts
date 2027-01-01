@@ -67,7 +67,7 @@ export function checkRequest(table: RouteTable, surface: Surface, method: unknow
   if (!route.surfaces.includes(surface)) return no('surface_not_allowed', surface);
   if (body != null && !isObject(body)) return no('invalid_body', 'body must be a JSON object');
   if (method === 'POST' && routePath === '/agent/scopes' && body != null && Array.isArray(body.files) && body.files.length > MAX_SCOPE_FILES) {
-    return no('invalid_files', 'at most 16 files per scope');
+    return no('invalid_files', `at most ${MAX_SCOPE_FILES} files per scope`);
   }
   return { ok: true, method, path, route, body: body == null ? undefined : body };
 }
