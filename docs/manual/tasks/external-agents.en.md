@@ -31,7 +31,6 @@ For example, when Claude Code finishes a long task, it can have her come over an
 | Search what she remembers about you | At most 10 results at a time | No |
 | Suggest something to remember | A card pops up; once you allow it, it is on the [Memory](../talk/memory.en.md) page | Yes |
 | Look up which apps you used recently | See below | No |
-
 | Talk with you in her place | What you say goes to it and it answers; see [Let a bot drive her](#let-a-bot-drive-her) | Yes; not again for a bot you added yourself |
 
 Except for what you say while one drives her, they cannot read your chats with her. They cannot control your computer or change settings either.
