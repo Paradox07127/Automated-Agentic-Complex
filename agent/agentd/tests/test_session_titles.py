@@ -556,6 +556,15 @@ class SessionLogTitleTest(unittest.TestCase):
                                                                     {"command": 'pytest -k "a|b"', "result": "passed"},
                                                                     {"command": "pytest -q sub", "result": "passed"}], "interrupted"))
 
+    def test_a_password_in_an_argument_is_masked_before_the_shell_quotes_break_it(self):
+        body = json.dumps({"password": "it's-sample-pass"})
+        self.write(self.codex_dir / "rollout-y.jsonl", codex_meta("y"), *codex_prompt("t", "Test it"),
+                   completed("CommandExecution", id="d", command=["pytest", "--body", body], aggregated_output="1 passed", exit_code=0,
+                             status="completed"))
+        told = self.read(id="codex:y")
+        self.assertIn("已遮蔽", told["turn"]["checks"][0]["command"])
+        self.assertNotIn("sample", json.dumps(told))
+
     def test_what_the_app_or_a_plugin_says_begins_no_turn_and_work_after_an_end_goes_on(self):
         path = self.claude_dir / "n.jsonl"
         self.write(path, claude("n", "Fix the upload", origin={"kind": "human"}), stop("n"),

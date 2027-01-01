@@ -98,13 +98,14 @@ def approval_targets(tool_name, tool_input):
     return [target] if target is not None else None
 
 
-def command_text(tool_input, tool_name=None):
+def command_text(tool_input, tool_name=None, mask=str):
     """The whole command, an argv list joined as the shell would read it. A file tool has none: its path is what it acts
-    on, whatever other fields its input carries."""
+    on, whatever other fields its input carries. mask hides what is secret in each argument, as a quote of the shell's inside a
+    secret would end it."""
     if tool_name and tool_name.lower() in _FILE_TOOLS:
         return None
     value = _command_field(tool_input) if isinstance(tool_input, dict) else None
-    return shlex.join(value) if isinstance(value, list) else value
+    return shlex.join(map(mask, value)) if isinstance(value, list) else value
 
 
 def _command_field(tool_input):

@@ -145,8 +145,9 @@ def _ends(text, kept):
 
 def _said(part, mask):
     """What a step says. Its tool's name stays out of the mask, which finds a secret by its field only in whole JSON."""
-    text = mask(part["text"])
-    return f'{part["name"]}: {text}' if part["role"] == "tool" else text
+    if part["role"] == "tool":
+        return f'{part["name"]}: {mask(command_text(part["input"], mask=mask) or part["text"])}'
+    return mask(part["text"])
 
 
 def records(path, source, spans, excluded=lambda cwd: False):

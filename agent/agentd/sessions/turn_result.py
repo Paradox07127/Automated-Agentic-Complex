@@ -37,7 +37,7 @@ def last_turn(records, cwd, mask, *, until=None):
         name, given = call["name"], call["input"]
         result = results.get(call["id"])
         category = tool_category(name)
-        if category == "command" and (command := _test_command(command_text(given) or "")):
+        if category == "command" and (command := _test_command(command_text(given, mask=mask) or "")):
             checks[command] = "unknown"
             if not result:
                 continue
