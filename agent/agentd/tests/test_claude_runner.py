@@ -159,7 +159,7 @@ class ClaudeRunnerTest(unittest.TestCase):
                 runner.next("ready")
                 runner.query()
                 request, _ = runner.next("permission_request")
-                self.assertEqual((request["title"], request["raw_input"], request["refused"]), ("Bash: touch a", {"command": "touch a"}, True))
+                self.assertEqual((request["title"], request["raw_input"]), ("Bash: touch a", {"command": "touch a"}))
                 runner.permit(request, option_id)
                 result, before = runner.next("result")
                 self.assertEqual((result["success"], result["text"], result["usage"]["output_tokens"]), (True, said, 8 * turns))

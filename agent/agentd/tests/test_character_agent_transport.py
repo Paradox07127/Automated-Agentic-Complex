@@ -43,6 +43,8 @@ for raw in sys.stdin:
  m=json.loads(raw)
  if m['type']=='init':
   if m['system_prompt']=='held-ready': time.sleep(5)
+  if m['system_prompt']=='unstartable':
+   send(dict(type='error',code='ProcessError',message='Character harness could not start',failure=dict(code='auth_expired')))
   send(dict(type='ready',session_id=None,tool_names=[x['name'] for x in m['tools']],prompt_images=m['system_prompt']!='text-only'))
  elif m['type']=='query':
   queries+=1
@@ -312,7 +314,6 @@ else:
 
     def test_permission_without_handler_is_answered_null(self):
         events = list(self.session().stream("permission", system_prompt="persona", run_id="run-p"))
-        self.assertIn({"type": "permission_requested", **self.PERMISSION}, events)
         self.assertIsNone(json.loads(next(e["text"] for e in events if e["type"] == "text_delta"))["option_id"])
 
     def test_an_engine_that_works_on_without_a_run_is_heard_and_kept(self):
@@ -407,6 +408,11 @@ else:
                 _, run, events = self.silent_run(timeout=.1)
                 run.join(5)
                 self.assertEqual(events[-1], "run_timeout")
+
+    def test_an_engine_that_cannot_start_tells_why(self):
+        with self.assertRaises(HarnessError) as raised:
+            list(self.session().stream("hello", system_prompt="unstartable"))
+        self.assertEqual((raised.exception.code, raised.exception.failure), ("ProcessError", {"code": "auth_expired"}))
 
     def test_a_cancel_during_startup_ends_the_wait_for_ready(self):
         cancel = threading.Event()

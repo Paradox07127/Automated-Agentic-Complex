@@ -46,7 +46,7 @@ def serve_stdio(source, output, name, tools, call, max_request, on_initialize=la
         if method == "tools/list":
             return {"tools": tools}
         if method == "tools/call":
-            return call(params.get("name"), params.get("arguments", {}))
+            return call(params.get("name"), params.get("arguments") or {})
         raise RpcError(-32601, "Method not found")
 
     def write(request_id, **outcome):

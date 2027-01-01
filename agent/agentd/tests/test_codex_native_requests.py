@@ -119,8 +119,8 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
                     self.client.events.put_nowait(event)
                 await asyncio.sleep(0.01)
                 [frame] = [event for event in self.events if event['type'] == 'permission_request']
-                self.assertEqual((frame['title'], frame['kind'], frame['raw_input'], frame['refused']),
-                                 ('git push', 'execute', {'command': 'git push'}, True))
+                self.assertEqual((frame['title'], frame['kind'], frame['raw_input']),
+                                 ('git push', 'execute', {'command': 'git push'}))
                 if option_id is None:
                     self.runner.cancel_active('run')
                 else:
@@ -374,7 +374,7 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.sleep(0)
         card = self.events[-1]
         self.assertEqual(card['type'], 'permission_request')
-        self.assertEqual((card['title'], card['refused']), ('make report', True))
+        self.assertEqual(card['title'], 'make report')
         self.runner.permissions[card['request_id']][1].set_result(('reject_once', None))
         await asyncio.wait_for(task, 5)
         self.assertEqual((self.events[-1]['subtype'], self.events[-1]['text']), ('success', 'Written'))

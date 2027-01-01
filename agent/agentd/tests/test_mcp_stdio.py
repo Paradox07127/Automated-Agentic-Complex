@@ -27,6 +27,10 @@ class ServeStdioTest(unittest.TestCase):
         self.assertEqual([reply.get("error", reply.get("result")) for reply in answers],
                          [{"code": -32603, "message": "Internal error"}, "ok"])
 
+    def test_a_call_without_arguments_gives_the_tool_none(self):
+        answers = replies([request({"name": "x"}, 1), request({"name": "x", "arguments": None}, 2)], lambda name, arguments: {"got": arguments})
+        self.assertEqual([reply["result"] for reply in answers], [{"got": {}}] * 2)
+
     def test_a_malformed_request_is_the_clients_error_and_a_failing_tool_the_servers(self):
         def call(name, arguments):
             if name == "rpc":

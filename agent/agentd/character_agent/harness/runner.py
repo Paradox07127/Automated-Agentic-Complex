@@ -200,7 +200,7 @@ class Runner:
         for call, card in refused.items():
             if call not in asked and not run["cancelled"]:
                 asked.add(call)
-                option_id, _ = await self.permission_answer(run, {**card, "options": PERMISSION_OPTIONS, "refused": True})
+                option_id, _ = await self.permission_answer(run, {**card, "options": PERMISSION_OPTIONS})
                 if option_id == "allow_once":
                     allowed.append(call)
         return allowed_words(allowed) if allowed and not run["cancelled"] else None

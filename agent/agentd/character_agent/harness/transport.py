@@ -371,7 +371,7 @@ class ManagedRunnerSession:
         if kind == "tool_request":
             self._dispatch_tool(link, events, message)
         elif kind == "permission_request":
-            self._dispatch_permission(link, events, message)
+            self._dispatch_permission(link, message)
         elif kind == "extra_tools":
             logging.getLogger(__name__).info("%s lists more than the app's tools: %s", type(self).__name__,
                                              ", ".join(message["names"]))
@@ -448,12 +448,12 @@ class ManagedRunnerSession:
 
         self._serve(active, work)
 
-    def _dispatch_permission(self, link, events, message):
+    def _dispatch_permission(self, link, message):
         """beside: the engine asks for what it does without a run, or beside the one under way; its card outlives the run it names."""
         request = {key: message.get(key) for key in
                    ("run_id", "request_id", "title", "kind", "locations", "raw_input", "options")}
-        # refused: the engine's own check did; outside: it leaves the Workspace or reads a private file; for_user: an MCP server asks them
-        request.update({key: True for key in ("refused", "outside", "for_user", "beside") if message.get(key)})
+        # outside: it leaves the Workspace or reads a private file; for_user: an MCP server asks them
+        request.update({key: True for key in ("outside", "for_user", "beside") if message.get(key)})
         reply = {"type": "permission_result", "run_id": request["run_id"], "request_id": request["request_id"]}
         beside = request.get("beside")
         active = {"context": contextvars.Context(), "cancel_signal": None} if beside else self._admit(link, message, request["request_id"])
@@ -461,8 +461,6 @@ class ManagedRunnerSession:
             self._reply(link, {**reply, "option_id": None})
             return
         request["raw_input"] = preview_input(request["raw_input"])
-        if not beside:
-            self._queue({"type": "permission_requested", **request}, events)
 
         def asked():
             """Whether the engine still waits for the answer."""
@@ -541,7 +539,7 @@ class ManagedRunnerSession:
                         self.on_ready(event)
                     return event
                 if event["type"] in ("error", "eof"):
-                    raise HarnessError(event.get("code", self.UNAVAILABLE), event.get("message"))
+                    raise HarnessError(event.get("code", self.UNAVAILABLE), event.get("message"), event.get("failure"))
             raise HarnessError("sdk_startup_timeout")
         except BaseException:
             self.close()
