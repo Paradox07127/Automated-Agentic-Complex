@@ -974,7 +974,7 @@ class WorkToolTests(unittest.TestCase):
                 def stop_now(backend, session):
                     session.run.backend = backend
                     jobs.cancel(next(job['job_id'] for job in jobs.store.list(limit=None) if job['state'] == 'running'))
-                    at_once.extend(told)
+                    at_once.append(list(told))
 
                 def starts(backend, manager, session):
                     opened(backend, manager, session)
@@ -987,8 +987,8 @@ class WorkToolTests(unittest.TestCase):
                         patch.object(FakeProcess, 'stop', lambda _, timeout=0: told.append('starting')), \
                         patch.object(FakeProcess, 'interrupt', lambda _: told.append('sent')):
                     ident = self.start(engine='codex', folder=str(self.project))['work_id']
-                    until(self, lambda: jobs.store.get(ident)['state'] == 'cancelled')
-                    self.assertEqual(at_once, [when])
+                    until(self, lambda: at_once, HANG)  # the state says cancelled before the engine is told
+                    self.assertEqual((at_once, jobs.store.get(ident)['state']), ([[when]], 'cancelled'))
 
     def test_a_proactive_line_needs_no_web_credentials(self):
         self.controller.follow_choices({'web_access': 'search_and_fetch'})
