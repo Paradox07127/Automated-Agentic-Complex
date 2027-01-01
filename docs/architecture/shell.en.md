@@ -282,6 +282,8 @@ TTS (`tts_api` the GPT-SoVITS interface, `tts_openai` the OpenAI-compatible inte
 
 Each SIGTERM and SIGINT calls `app.quit()`, the same path as the tray's **Quit Agentic Complex**: `will-quit` first stops the renderer, agentd and the helper (`src/main/index.ts`). Electron's own handler takes only the first signal and then restores the default action, so a second signal while the children stop would kill the main process at once. Electron installs its handler after the main script's first run, so the shell installs its own after `app.whenReady()`. Windows has no SIGTERM to catch.
 
+A file exported to a place the user chose (`saveAt` in `src/main/files.ts`) is written beside it first and replaces the old one only when it is whole; the quit waits for the ones being written.
+
 ## Windows differences
 
 - The renderer is `efw.exe`. Windows has no app bundle, so a launch from the repository needs `avatar_executable` in config.json to draw characters. The shell connects to the named pipe the renderer creates and tells it the pipe name with `--agentic-complex-host-socket`.

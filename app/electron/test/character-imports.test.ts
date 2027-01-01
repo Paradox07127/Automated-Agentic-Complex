@@ -913,6 +913,16 @@ over('character.exportPackage replaces the chosen file only once the export succ
   }
 });
 
+over('an export whose name the panel left without .acchar replaces no file the user did not choose', async (f) => {
+  catalog(f, ['si']);
+  const picked = join(f.dir, 'backup.zip');
+  writeFileSync(`${picked}.acchar`, 'another');
+  f.tool = (_script, args) => (writeFileSync(arg(args, '--output'), 'new'), done({}));
+  f.picks = [picked];
+  assert.deepEqual(await f.call('character.exportPackage', 'si', []), { ok: true, file: `${picked} 2.acchar` });
+  assert.deepEqual([readFileSync(`${picked}.acchar`, 'utf8'), readFileSync(`${picked} 2.acchar`, 'utf8')], ['another', 'new']);
+});
+
 over('an export leaves out what the user unticked and nothing a page makes up', async (f) => {
   catalog(f, ['si']);
   const items = [{ kind: 'outfit', id: 'mod_1', name: '夏装' }, { kind: 'music', id: 'mmd_1', name: '极乐净土' }];

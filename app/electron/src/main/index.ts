@@ -7,6 +7,7 @@ import {
 } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import { constants, cpus, homedir, release, totalmem } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import routes from '../../../../protocol/ui-bridge/routes.json' with { type: 'json' };
@@ -77,7 +78,7 @@ import { DesktopAssembly } from './desktop/assembly.ts';
 import { type GroupPorts, PanelGroup } from './desktop/group.ts';
 import { trayClick } from './desktop/tray.ts';
 import { devWebResponse } from './dev-web.ts';
-import { saveAt } from './files.ts';
+import { saveAt, savesDone } from './files.ts';
 import { DropHandover, opsDance } from './handover/drop.ts';
 import { dragRelease } from './handover/window.ts';
 import { HotkeyRecorder } from './hotkeys/record.ts';
@@ -1531,7 +1532,7 @@ function opsContext(surface: Surface): OpsContext {
         const options = { defaultPath: suggestedName };
         const result = mainWindow.window?.isVisible() ? await dialog.showSaveDialog(mainWindow.window, options) : await dialog.showSaveDialog(options);
         if (result.canceled || !result.filePath) return false;
-        await saveAt(result.filePath, data);
+        await saveAt(result.filePath, (temp) => writeFile(temp, data, { mode: 0o600 }));
         return true;
       },
     },
@@ -1996,6 +1997,7 @@ app.on('will-quit', (e) => {
     await Promise.all([...services].map(([id, s]) => stop(`service ${id}`, () => s.stop())));
     await controlStopped;
     await stop('helper', () => helper.stop());
+    await stop('saved files', savesDone);
     await stop('part errors', async () => childFaults.collect());
     await flushLogs();
     childrenStopped = true;

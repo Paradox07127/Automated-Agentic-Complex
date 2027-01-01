@@ -2,7 +2,7 @@
 // and `mocap.*`.
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 import { letters, type MmdScan, type MmdSong, NAME_MAX } from '../../../../../protocol/ui-bridge/motion.mts';
 import { i18n } from '../../common/i18n.ts';
@@ -42,7 +42,7 @@ import type { ImportedMotion, MmdDetail, ModelOrigin, MotionFileResult } from '.
 import { watch } from './events.ts';
 import { reloadAvatar } from './holding.ts';
 import { configStore } from '../config-store.ts';
-import { writeJson } from '../files.ts';
+import { saveAt, writeJson } from '../files.ts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 import { agentdError } from '../../../../../protocol/ui-bridge/shell.mts';
 
@@ -1016,23 +1016,14 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (found === undefined) return { ok: false, reason: 'unknown_character', detail: id };
       const picked = await picker.saveAs({ title: i18n.t('appMain:character.exportPack'), name: `${id}-${found.version}.acchar`, extensions: ['acchar'] });
       if (picked === null) return CANCELLED;
-      // Windows's panel keeps another suffix the user typed.
-      const file = /\.acchar$/i.test(picked) ? picked : `${picked}.acchar`;
-      // character_tool refuses an existing output, and a failed export must not cost the file already there.
-      const partial = join(dirname(file), `.${randomUUID()}.acchar`);
+      const named = /\.acchar$/i.test(picked), taken = (path: string) => stat(path).then(() => true, () => false);
+      let file = named ? picked : `${picked}.acchar`;
+      // Windows's panel keeps another suffix the user typed and asked about that name only: a file that has the whole one stays.
+      for (let n = 2; !named && await taken(file); n++) file = `${picked} ${n}.acchar`;
       // An install over her package while the export reads it would delete files under it.
       return answered(ctx.switcher.hold(async () => {
-        try {
-          await run(ctx, 'character_tool', ['export', id, '--library', dirname(catalog), '--output', partial, ...without as string[]], undefined, quitting.signal);
-          await rename(partial, file);
-          return { ok: true as const, file };
-        } finally {
-          try {
-            await rm(partial, { force: true });
-          } catch (error) {
-            ctx.log(`character export temporary package cleanup failed: ${(error as NodeJS.ErrnoException).code}`);
-          }
-        }
+        await saveAt(file, (temp) => run(ctx, 'character_tool', ['export', id, '--library', dirname(catalog), '--output', temp, ...without as string[]], undefined, quitting.signal));
+        return { ok: true as const, file };
       }));
     },
     'character.addHerMotion': ([of, id, title]) => {

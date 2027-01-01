@@ -282,6 +282,8 @@ TTS（`tts_api` GPT-SoVITS 接口、`tts_openai` OpenAI 兼容接口、`tts_bree
 
 SIGTERM 和 SIGINT 每次收到都调 `app.quit()`，和托盘的「退出 Agentic Complex」走同一条路：`will-quit` 先停渲染器、agentd 和 helper（`src/main/index.ts`）。Electron 自己的处理器只接第一次信号，之后恢复默认动作，子进程还没停完时第二个信号会直接杀掉主进程。Electron 的处理器在主脚本第一次运行之后才装上，所以外壳在 `app.whenReady()` 之后再装自己的。Windows 上没有可接的 SIGTERM。
 
+导出到用户选的位置的文件（`src/main/files.ts` 的 `saveAt`）先写在它旁边，写完整才换掉原来的；退出时等正在写的写完。
+
 ## Windows 差异
 
 - 渲染器是 `efw.exe`。Windows 上没有 app 包，从仓库启动时要显示角色画面，config.json 必须写 `avatar_executable`。外壳连渲染器建的命名管道，经 `--agentic-complex-host-socket` 告诉它管道名。
