@@ -92,6 +92,30 @@ describe('TimeField', () => {
     expect(onChange).toHaveBeenCalledExactlyOnceWith(10 * 60);
   });
 
+  it('a digit after Home or End starts a new number', () => {
+    const onChange = vi.fn();
+    render(<TimeField label="开始" value={9 * 60} onChange={onChange} />);
+    const h = screen.getByRole('spinbutton', { name: '开始 时' });
+    h.focus();
+    for (const key of ['1', 'Home', '5', 'Enter']) fireEvent.keyDown(h, { key });
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(5 * 60);
+  });
+
+  it.each(['click', 'Enter'])('a minute picked by %s before the hour waits for the hour', (how) => {
+    const onChange = vi.fn();
+    render(<TimeField label="开始" value={null} onChange={onChange} />);
+    fireEvent.click(screen.getByRole('button', { name: '选择开始' }));
+    const minutes = within(screen.getByRole('listbox', { name: '开始 分' }));
+    if (how === 'click') fireEvent.click(minutes.getByRole('option', { name: '30' }));
+    else {
+      const list = screen.getByRole('listbox', { name: '开始 分' });
+      for (const key of ['End', 'ArrowUp', 'Enter']) fireEvent.keyDown(list, { key });
+    }
+    fireEvent.click(within(screen.getByRole('listbox', { name: '开始 时' })).getByRole('option', { name: '08' }));
+    fireEvent.keyDown(screen.getByRole('listbox', { name: '开始 时' }), { key: 'Enter' });
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(8 * 60 + (how === 'click' ? 30 : 58));
+  });
+
   it('does not offer the minute that would make the time the other end of the span', () => {
     const onChange = vi.fn();
     render(<TimeField label="开始" value={12 * 60} exclude={13 * 60} onChange={onChange} />);

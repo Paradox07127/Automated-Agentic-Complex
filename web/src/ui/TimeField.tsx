@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ClipboardEvent, t
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Btn } from './Btn';
+import { pad2 } from '../../../protocol/ui-bridge/time.mts';
 import { ExitFade } from './overlay';
 import { placePopup, useAway, usePopupLayer } from './popup';
 import fieldStyles from './Field.module.css';
@@ -10,7 +11,7 @@ import styles from './TimeField.module.css';
 type Part = 'h' | 'm';
 type Parts = { h: number | null; m: number | null };
 
-const pad = (n: number | null) => (n == null ? '--' : String(n).padStart(2, '0'));
+const pad = (n: number | null) => (n == null ? '--' : pad2(n));
 const LIMIT: Record<Part, number> = { h: 23, m: 59 };
 /** A first digit above this cannot start a two-digit value: the part is complete. */
 const FIRST_MAX: Record<Part, number> = { h: 2, m: 5 };
@@ -47,7 +48,10 @@ export function TimeField({ label, value, exclude, disabled, onChange, onInput }
   const [draft, setDraftState] = useState<Parts | null>(null);
   // onInput may have written the draft into `value`; canceling gives the form back this time from before the edit.
   const before = useRef<number | null>(null);
+  // Whatever sets the time ends the number being typed; `type` keeps its first digit after this.
+  const typed = useRef('');
   const setDraft = (next: Parts | null) => {
+    typed.current = '';
     if (draft === null && next !== null) before.current = value;
     if (next === null) before.current = null;
     setDraftState(next);
@@ -55,7 +59,6 @@ export function TimeField({ label, value, exclude, disabled, onChange, onInput }
   };
   const parts = draft ?? split(value);
   const [open, setOpen] = useState(false);
-  const typed = useRef('');
   const root = useRef<HTMLSpanElement>(null);
   const box = useRef<HTMLSpanElement>(null);
   const seg = { h: useRef<HTMLSpanElement>(null), m: useRef<HTMLSpanElement>(null) };
@@ -73,7 +76,6 @@ export function TimeField({ label, value, exclude, disabled, onChange, onInput }
   /** Saves `next` when it is a whole time and differs; either way the field shows the saved value again. */
   const commit = (next: Parts = parts) => {
     setDraft(null);
-    typed.current = '';
     if (disabled || next.h == null) return;
     const v = next.h * 60 + (next.m ?? 0);
     if (v !== value && v !== exclude) onChange?.(v);
@@ -84,14 +86,12 @@ export function TimeField({ label, value, exclude, disabled, onChange, onInput }
     else {
       if (draft !== null && before.current != null) onInput?.(before.current);
       setDraft(null);
-      typed.current = '';
     }
   };
 
   const bump = (part: Part, by: number) => {
     const n = LIMIT[part] + 1;
     const from = parts[part] ?? 0;
-    typed.current = '';
     setDraft({ ...parts, [part]: (((from + by) % n) + n) % n });
   };
 
@@ -132,8 +132,8 @@ export function TimeField({ label, value, exclude, disabled, onChange, onInput }
     const n = Number(s);
     const next = { ...parts, [part]: n };
     const done = s.length === 2 || n > FIRST_MAX[part];
-    typed.current = done ? '' : s;
     setDraft(next);
+    if (!done) typed.current = s;
     if (done && part === 'h') seg.m.current?.focus();
   };
 
@@ -159,7 +159,6 @@ export function TimeField({ label, value, exclude, disabled, onChange, onInput }
   const onPaste = (e: ClipboardEvent) => {
     e.preventDefault();
     const v = parseTime(e.clipboardData.getData('text'));
-    typed.current = '';
     if (v !== null) setDraft(split(v));
   };
 
@@ -190,6 +189,8 @@ export function TimeField({ label, value, exclude, disabled, onChange, onInput }
   const minutes = Array.from({ length: 60 }, (_, m) => m).filter((m) => exclude === undefined || parts.h == null || parts.h * 60 + m !== exclude);
   /** A picked hour that would make the time the other end moves the minute on by one: the field never shows a time it cannot save. */
   const avoid = (next: Parts): Parts => (next.h != null && next.h * 60 + (next.m ?? 0) === exclude ? { ...next, m: ((next.m ?? 0) + 1) % 60 } : next);
+  /** A minute alone is no time to save yet: the lists stay open for its hour. */
+  const noHour = (next: Parts) => next.h == null && next.m != null;
   const listKey = (p: Part, values: number[]) => (e: KeyboardEvent<HTMLUListElement>) => {
     const cur = parts[p] ?? values[0]!;
     // A typed value the list leaves out sits between its neighbours.
@@ -201,6 +202,7 @@ export function TimeField({ label, value, exclude, disabled, onChange, onInput }
       setDraft(avoid({ ...parts, [p]: values[move[e.key]!]! }));
     } else if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
+      if (noHour(parts)) return hourList.current?.focus();
       close(true);
       seg[p].current?.focus();
     } else if (e.key === 'Escape') {
@@ -230,7 +232,7 @@ export function TimeField({ label, value, exclude, disabled, onChange, onInput }
           aria-selected={parts[p] === n}
           onClick={() => {
             const next = { ...parts, [p]: n };
-            if (p === 'm') {
+            if (p === 'm' && !noHour(next)) {
               close(true, next);
               seg.h.current?.focus();
             } else setDraft(avoid(next));
