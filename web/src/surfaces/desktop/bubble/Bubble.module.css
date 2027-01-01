@@ -44,10 +44,20 @@
   background: var(--ef-overlay-hover);
 }
 
-/* While she thinks or streams: three 4 px squares right after the last word, lighting up in turn once a second. */
+/* While she thinks or streams the box takes in half of the card's side padding, for the squares after a nearly full row. */
+.main:is([data-phase='thinking'], [data-phase='streaming']) > .say {
+  align-self: stretch;
+  margin-right: -8px;
+  padding-right: 8px;
+  overflow-x: hidden;
+}
+
+/* While she thinks or streams: three 4 px squares right after the last word, lighting up in turn once a second. They take no
+   width, else a full last row sends them to a row of their own, which goes again when the line ends. */
 .dots {
   display: inline-flex;
   gap: 3px;
+  margin-right: -22px;
   margin-left: 4px;
   vertical-align: middle;
 }

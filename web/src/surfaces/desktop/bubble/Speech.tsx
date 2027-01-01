@@ -89,7 +89,12 @@ export function Speech({ bar, thinks, onOpen, go, retry, onRead }: { bar: Bar; t
     // The pass that ends a stream still scrolls to its end.
     if (bar.phase === 'streaming' || streamed.current) el.scrollTop = el.scrollHeight;
     streamed.current = bar.phase === 'streaming';
-    const measure = () => setClamped(el.scrollHeight > el.clientHeight + 1);
+    const dots = el.querySelector<HTMLElement>(`.${styles.dots}`);
+    const measure = () => {
+      setClamped(el.scrollHeight > el.clientHeight + 1);
+      // Where the last row leaves the squares no room, they wait for the next word.
+      if (dots) dots.style.visibility = dots.getBoundingClientRect().right > el.getBoundingClientRect().right ? 'hidden' : '';
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
