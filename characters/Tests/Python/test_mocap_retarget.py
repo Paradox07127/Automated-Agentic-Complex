@@ -135,7 +135,7 @@ class MocapRetargetTests(unittest.TestCase):
     def _world(self, meta, keys, frames):
         """World matrices (F, N, 4, 4) of the written clip, in the rig solver's coordinates."""
         root = Path(self.tmp.name) / 'written'
-        root.mkdir()
+        root.mkdir(exist_ok=True)
         (root / meta['keys']['file']).write_bytes(keys)
         nodes = self.rt.rig_doc['nodes']
         rest = np.array([n['position'] + n['rotation'] + n['scale'] for n in nodes], float)
@@ -466,18 +466,41 @@ class MocapRetargetTests(unittest.TestCase):
             hers = world[:, rig.humanoid[side + 'Foot'], 2, 3] - world[:, rig.hips, 2, 3]
             np.testing.assert_allclose(np.diff(hers)[12:-12], scale * np.diff(joints[:, ankle, 2])[12:-12], atol=0.06, err_msg=side)
 
+    def _clip(self, joints, cuts, motion_id):
+        """World matrices of the clip of joints (F, 70, 3) with every foot down."""
+        buffer = io.BytesIO()
+        np.savez(buffer, fps=30, joints3d=joints, foot_contacts=np.ones((len(joints), 4)), cuts=cuts)
+        return self._world(*self.rt.retarget_npz(buffer.getvalue(), motion_id, include_hands=True), len(joints))
+
     def test_she_goes_over_to_another_shot_of_a_clip_and_does_not_leap_there(self):
         joints = _synthetic_mhr70(40).astype(float)
         other = joints[20:]
         for wrist, elbow, shoulder, side in ((62, 7, 5, 1), (41, 8, 6, -1)):
             other[:, [elbow, wrist]] = other[:, [shoulder]] + np.array([[side * 0.3, 0, 0], [side * 0.55, 0, 0]])
-        buffer = io.BytesIO()
-        np.savez(buffer, fps=30, joints3d=joints, foot_contacts=np.ones((40, 4)), cuts=[20])
-        world = self._world(*self.rt.retarget_npz(buffer.getvalue(), 'gm-4455667788990011', include_hands=True), 40)
+        world = self._clip(joints, [20], 'gm-4455667788990011')
         hand = world[:, self.rt.rig.humanoid['leftHand'], :3, 3]
         self.assertGreater(np.linalg.norm(hand[-1] - hand[0]), 0.4)
         self.assertLess(np.linalg.norm(np.diff(hand, axis=0), axis=1).max(), 0.15)
         np.testing.assert_allclose(hand[32:], hand[[-1] * 8], atol=1e-3)
+
+    def test_nobody_in_one_shot_of_a_clip_moves_whoever_is_in_another(self):
+        """The second person is larger, stands a metre away and faces another way."""
+        joints = _synthetic_mhr70(40).astype(float)
+        joints[20:] = 1.4 * joints[20:] @ rotation.as_matrix(rotation.from_rotvec([0, 1.2, 0])).T + [1, 0, 0]
+        world = self._clip(joints, [0, 20], 'gm-5566778899001122')  # a cut at the first frame is its start
+        alone = [self._clip(shot, [], f'gm-556677889900112{k}') for k, shot in enumerate((joints[:20], joints[20:]), 3)]
+        np.testing.assert_allclose(world[:20], alone[0], atol=1e-4)
+        np.testing.assert_allclose(world[20 + mocap_retarget.JOIN_FRAMES:], alone[1][mocap_retarget.JOIN_FRAMES:], atol=1e-4)
+
+    def test_a_cut_outside_the_clip_is_refused(self):
+        for cut in (-1, 6):
+            with self.subTest(cut), self.assertRaisesRegex(ValueError, 'invalid_mocap_npz'):
+                self._clip(_synthetic_mhr70(6), [cut], 'gm-6677889900112233')
+
+    def test_a_capture_without_arms_still_gives_a_pose(self):
+        joints = _synthetic_mhr70()[0].astype(float)
+        joints[[7, 62]], joints[[8, 41]] = joints[5], joints[6]
+        self.assertTrue(np.isfinite(self._stands(joints)[0]).all())
 
     def test_walking_on_after_standing_keeps_the_standing_feet_and_hips_still_and_ends_in_place(self):
         npz, F = _stand_then_walk()

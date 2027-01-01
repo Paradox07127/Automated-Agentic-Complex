@@ -491,7 +491,7 @@ class MocapRetarget:
         shoulders, elbows, hands, knees = (np.stack([pts[bone(side, part)] for side in 'LR'], 1) for part in ('UpperArm', 'LowerArm', 'Hand', 'LowerLeg'))
         upper, _, ends = self.body.limbs[ARMS].T
         now = X[:, ends]
-        size = self.rig_arm / (np.linalg.norm(elbows - shoulders, axis=-1) + np.linalg.norm(hands - elbows, axis=-1)).mean(1)[:, None, None]
+        size = self.rig_arm / np.maximum((np.linalg.norm(elbows - shoulders, axis=-1) + np.linalg.norm(hands - elbows, axis=-1)).mean(1), 0.2)[:, None, None]
         trunk = np.linalg.norm(hands - style_retarget.segment_closest(hands, pts['hips'][:, None], pts['neck'][:, None]), axis=-1)
         apart = np.linalg.norm(hands[:, :1] - hands[:, 1:], axis=-1)
         near = lambda far, reach: np.clip((reach[1] - far) / (reach[1] - reach[0]), 0.0, 1.0)
@@ -525,6 +525,33 @@ class MocapRetarget:
             apart = units(between[frames]) * (0.068 - distance[frames])[:, None] * 0.5
             self.body.reach(W, X, frames[:, None], ARMS, X[frames[:, None], hands] + np.stack([apart, -apart], 1))
 
+    def _solve_shot(self, joints, touching, include_hands):
+        """(local rotations (F, N, 4), local positions (F, N, 3)) of one person without a cut, who starts at her place; joints (F, 70, 3) are
+        smoothed in place, touching (F, 4) are the left heel and toe and the right ones that touch the floor."""
+        rig = self.rig
+        scale = self.rig_leg / max(float(np.median(_source_leg(_body_points(joints)))), 0.2)
+        lower = [*range(9, 21)]
+        joints[:, lower] = _smooth(joints[:, lower])
+
+        contacts = np.column_stack([_clean_contacts(touching[:, k] | touching[:, k + 1]) for k in (0, 2)])
+        # The averaged contacts ramp a foot in and out of its hold.
+        weights = np.column_stack([np.clip(_average(x, 5), 0.0, 1.0) for x in contacts.T])
+        Q, T, _ = self._solve_frames(joints, contacts, weights, np.ones((len(joints), 2)), scale, LiveRetargetState(), 1 / FPS, include_hands)
+
+        # Keep her near the stage anchor: the hips lose their travel and each foot holds where it touched down.
+        hips = rig.hips
+        if np.hypot(*(T[-1, hips, [0, 2]] - T[0, hips, [0, 2]])) > 0.25:
+            T[:, hips, [0, 2]] -= _travel(T[:, hips, [0, 2]])
+            # A rig without toes gives its foot for them: the ankle still locks, without the knee's forward nudge.
+            legs = {side: (*(rig.humanoid[bone(side, x)] for x in ('UpperLeg', 'LowerLeg', 'Foot')),
+                           rig.humanoid.get(bone(side, 'Toes'), rig.humanoid[bone(side, 'Foot')])) for side in 'LR'}
+            worlds, intervals = rig.fk(Q, T, sum(legs.values(), ())), {}
+            for side, x in zip('LR', contacts.T):
+                ankle = worlds[:, legs[side][2], :3, 3][:, [0, 2]]
+                intervals[side] = [(a, b) for a, b in contact_intervals(x) if np.linalg.norm(ankle[b] - ankle[a]) * FPS < RUNS * (b - a)]
+            lock_ankles(rig, Q, T, worlds, legs, intervals)
+        return Q, T
+
     def retarget_npz(self, npz_bytes, motion_id, *, include_hands):
         """(clip document, keys bytes) of an endfield-mocap-sequence/v1 NPZ."""
         _check_npz_bytes(npz_bytes)
@@ -539,36 +566,16 @@ class MocapRetarget:
             touching = data['foot_contacts'] > 0.5
             need(touching.shape == (F, 4), 'invalid_mocap_npz')
             cuts = data['cuts'].tolist()
+            need(all(0 <= f < F for f in cuts), 'invalid_mocap_npz')
 
-        rig = self.rig
-        scale = self.rig_leg / max(float(np.median(_source_leg(_body_points(joints)))), 0.2)
-        lower = [*range(9, 21)]
-        joints[:, lower] = _smooth(joints[:, lower])
-
-        # The left heel and toe, then the right.
-        contacts = np.column_stack([_clean_contacts(touching[:, k] | touching[:, k + 1]) for k in (0, 2)])
-        # The averaged contacts ramp a foot in and out of its hold.
-        weights = np.column_stack([np.clip(_average(x, 5), 0.0, 1.0) for x in contacts.T])
-        Q, T, _ = self._solve_frames(joints, contacts, weights, np.ones((F, 2)), scale, LiveRetargetState(), 1 / FPS, include_hands)
-
-        # Keep her near the stage anchor: the hips lose their travel and each foot holds where it touched down.
-        hips = rig.hips
-        if np.hypot(*(T[-1, hips, [0, 2]] - T[0, hips, [0, 2]])) > 0.25:
-            T[:, hips, [0, 2]] -= _travel(T[:, hips, [0, 2]])
-            # A rig without toes gives its foot for them: the ankle still locks, without the knee's forward nudge.
-            legs = {side: (*(rig.humanoid[bone(side, x)] for x in ('UpperLeg', 'LowerLeg', 'Foot')),
-                           rig.humanoid.get(bone(side, 'Toes'), rig.humanoid[bone(side, 'Foot')])) for side in 'LR'}
-            worlds, intervals = rig.fk(Q, T, sum(legs.values(), ())), {}
-            for side, x in zip('LR', contacts.T):
-                ankle = worlds[:, legs[side][2], :3, 3][:, [0, 2]]
-                intervals[side] = [(a, b) for a, b in contact_intervals(x) if np.linalg.norm(ankle[b] - ankle[a]) * FPS < RUNS * (b - a)]
-            lock_ankles(rig, Q, T, worlds, legs, intervals)
-        for f in cuts:
+        shots = sorted({0, *cuts})
+        Q, T = map(np.concatenate, zip(*(self._solve_shot(joints[a:b], touching[a:b], include_hands) for a, b in zip(shots, [*shots[1:], F]))))
+        for f in shots[1:]:
             before = 1 - style_retarget.smoothstep(np.arange(1, JOIN_FRAMES + 1) / (JOIN_FRAMES + 1))[:F - f]
             after = slice(f, f + len(before))
             Q[after] = rotation.slerp_quat(Q[after], Q[f - 1], before[:, None, None])
             T[after] += before[:, None, None] * (T[f - 1] - T[after])
-        q, t = rig.unity_pose(Q, T)
+        q, t = self.rig.unity_pose(Q, T)
         names = secondary_fit.node_names(self.rig_doc)
         q, t = secondary_fit.follow(self.secondary, self.rig_doc, q, t, {names[j] for j in self.shared})
         meta, keys = encode_clip(self.rig_doc, motion_id, q, t, FPS, dict(kind=CLIP_KIND, rig_package=self.rig_package))
