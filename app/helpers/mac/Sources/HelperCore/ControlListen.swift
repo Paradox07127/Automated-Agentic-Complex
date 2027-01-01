@@ -66,7 +66,7 @@ enum ControlListen {
         let bound = withAddress(endpoint) { bind(fd, $0, $1) == 0 }
         guard bound, chmod(endpoint, 0o600) == 0, Darwin.listen(fd, Int32(maxConnections)) == 0 else {
             close(fd)
-            unlink(endpoint)
+            if bound { unlink(endpoint) }
             throw unavailable("the endpoint could not be bound")
         }
         let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
@@ -197,7 +197,10 @@ enum ControlListen {
             if lock.withLock({ waiting.removeValue(forKey: conn) }) != nil { hangUp.cancel() }
         }
         hangUp.resume()
-        Events.emit("control.request", ["conn": conn, "request": request], live: { lock.withLock { listener === from } })
+        // agentd waits 2 s for a cancel or release and does not send it again, so these go out for a client that is gone too.
+        let ends = ["desktop_cancel", "desktop_release"].contains(request["method"] as? String)
+        Events.emit("control.request", ["conn": conn, "request": request],
+                    live: { lock.withLock { ends ? listener === from : waiting[conn] != nil } })
     }
 
     /// One line of at most `most` bytes before its newline; nil on a longer line, a timeout or the end of the stream.

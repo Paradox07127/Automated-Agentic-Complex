@@ -664,6 +664,41 @@ final class ControlTests: XCTestCase {
         ControlListen.stop()
     }
 
+    /// A client that gave up while its request waits for the session's lock must not have it carried out, but its cancel
+    /// and release must still arrive: agentd does not send them again.
+    func testOfAClientThatIsGoneOnlyTheCancelAndReleaseAreSent() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("gone-\(getpid())").path
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let endpoint = "\(dir)/cc.sock", methods = ["desktop_act", "desktop_cancel", "desktop_release"], sent = SentEvents()
+        let reached = expectation(description: "the requests reached the session"), hungUp = DispatchSemaphore(value: 0)
+        let written = expectation(description: "the session wrote")
+        reached.expectedFulfillmentCount = methods.count
+        written.expectedFulfillmentCount = methods.count
+        Events.connect { name, data, live in
+            reached.fulfill()
+            hungUp.wait()
+            if live() { sent.add(name, data) }
+            written.fulfill()
+        }
+        defer { Events.connect { _, _, _ in } }
+        _ = try ControlListen.listen(["endpoint": endpoint], liveRequest)
+        defer { ControlListen.stop() }
+        ControlListen.answered([:])
+        let clients = methods.map { method in
+            let client = socket(AF_UNIX, SOCK_STREAM, 0)
+            XCTAssertEqual(ControlListen.withAddress(endpoint) { connect(client, $0, $1) }, 0)
+            XCTAssertTrue(writeAll(client, Data("{\"method\":\"\(method)\"}\n".utf8)))
+            return client
+        }
+        wait(for: [reached], timeout: 5)
+        clients.forEach { close($0) }
+        Thread.sleep(forTimeInterval: 0.2)
+        methods.forEach { _ in hungUp.signal() }
+        wait(for: [written], timeout: 5)
+        XCTAssertEqual(sent.all.compactMap { ($0.data["request"] as? [String: Any])?["method"] as? String }.sorted(),
+                       ["desktop_cancel", "desktop_release"])
+    }
+
     func testAWatchHoldsItsEventsUntilItsAnswerIsOut() {
         let sent = SentEvents()
         Events.connect { name, data, live in if live() { sent.add(name, data) } }
