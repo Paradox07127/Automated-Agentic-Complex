@@ -25,7 +25,7 @@ New-Item -ItemType Directory -Force -Path $dir | Out-Null
 function Get-Pinned([string]$url, [string]$file, [string]$sha256) {
     if (-not (Test-Path -LiteralPath $file)) {
         $part = "$file.part"
-        & curl.exe --fail --silent --show-error --location --retry 3 --output $part $url
+        & curl.exe --fail --silent --show-error --location --retry 3 --connect-timeout 30 --speed-limit 1024 --speed-time 60 --output $part $url
         if ($LASTEXITCODE -ne 0) { throw "third_party.ps1: downloading $url failed ($LASTEXITCODE)" }
         Move-Item -LiteralPath $part -Destination $file -Force
     }

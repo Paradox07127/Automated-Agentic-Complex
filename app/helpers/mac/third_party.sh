@@ -18,7 +18,7 @@ work=$(mktemp -d "$1/.speech-XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
 pinned() {  # <url> <file> <sha256>
-    curl --fail --silent --show-error --location --retry 3 --output "$2" "$1"
+    curl --fail --silent --show-error --location --retry 3 --connect-timeout 30 --speed-limit 1024 --speed-time 60 --output "$2" "$1"
     echo "$3  $2" | shasum -a 256 --check --quiet
 }
 

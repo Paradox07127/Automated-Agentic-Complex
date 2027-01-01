@@ -53,4 +53,4 @@ if /i "%~1"=="--test" (
 set "CODE=%errorlevel%"
 popd
 if not "%CODE%"=="0" (echo build.bat: build or test failed with %CODE% & exit /b 1)
-echo build.bat: built %OUT%\ac-helper.exe
+echo build.bat: built "%OUT%\ac-helper.exe"
