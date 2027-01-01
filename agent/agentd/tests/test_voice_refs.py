@@ -199,6 +199,9 @@ class RoutesTest(Case):
                           ["references"]], ["first", "second", entry["id"]])
         status, reply = fetch(self.server, "GET", f"/voice/reference?character=fixture&id={entry['id']}")
         self.assertEqual((status, reply["sample_rate"], len(base64.b64decode(reply["pcm_base64"]))), (200, 24000, 144000))
+        with mock.patch.object(Path, "read_bytes", side_effect=FileNotFoundError):  # deleted between its lookup and its read
+            self.assertEqual(fetch(self.server, "GET", f"/voice/reference?character=fixture&id={entry['id']}"),
+                             (404, {"error": "no_reference"}))
         self.assertEqual(fetch(self.server, "PUT", "/characters/fixture/voice/breeze",
                                       {"tuning": {**EMPTY_BREEZE, "reference_id": entry["id"]}})[0], 200)
         self.assertEqual(fetch(self.server, "DELETE", f"/characters/fixture/voice/references/{entry['id']}"),

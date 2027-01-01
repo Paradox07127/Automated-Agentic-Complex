@@ -2,6 +2,7 @@
 import json
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -117,7 +118,8 @@ class CredentialStorageTest(unittest.TestCase):
         path = self.state / "tts-token"
         handler = SpeechMixin()
         handler.json = Mock()
-        handler.server = SimpleNamespace(tts_credentials={"tts_api": TtsCredential(path, self.store)}, speech=SimpleNamespace(), voice_kind="gsv_api")
+        handler.server = SimpleNamespace(tts_credentials={"tts_api": TtsCredential(path, self.store)}, speech=SimpleNamespace(), voice_kind="gsv_api",
+                                         _voice_lock=threading.Lock())
         handler._voice_token({"token": "old-service", "service": "tts_api"})
         self.assertEqual(handler.server.speech.token, "old-service")
         self.assert_private("old-service")

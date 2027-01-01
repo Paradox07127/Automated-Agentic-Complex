@@ -7,9 +7,7 @@ from voice.references import References, Refused
 class VoiceRefsMixin:
     def _references(self, cid):
         """None for a character the library does not have."""
-        try:
-            self.server.bindings.voice(cid)
-        except ValueError:
+        if not self.server.bindings.repository.available(cid):
             return None
         return References(self.server.bindings.repository, self.server.voice_tuning)
 

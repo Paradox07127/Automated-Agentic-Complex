@@ -181,7 +181,8 @@ export const appAction = (notify: SettingsModel['notify'], name: AppActionName, 
     },
   );
 
-const OWN = labelTable(['runtime_missing', 'plugin_off', 'runtime_discovery_pending'] as const, (id) => i18next.t(`settings:runtimeError.${id}`));
+const OWN = labelTable(['runtime_missing', 'plugin_off', 'runtime_discovery_pending', 'invalid_token'] as const, (id) =>
+  id === 'invalid_token' ? i18next.t('settingsGroups:shared.testFail.badToken') : i18next.t(`settings:runtimeError.${id}`));
 
 /** The reason for a failed call, then the cause as the service reported it; `unknown`: the reason for a code nothing here names. */
 export function failure(e: unknown, unknown: string = i18next.t('settings:api.refused')): { text: string; reason: string } {

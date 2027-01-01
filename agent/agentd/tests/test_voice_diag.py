@@ -2,6 +2,7 @@
 from pathlib import Path
 import sys
 import tempfile
+import threading
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -26,7 +27,7 @@ class CredentialTest(unittest.TestCase):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         credential = TtsCredential(root / "tts-token", MemorySecrets())
         handler.server = SimpleNamespace(tts_credentials={"tts_api": credential}, speech=SimpleNamespace(),
-                                         voice_kind="gsv_api")
+                                         voice_kind="gsv_api", _voice_lock=threading.Lock())
         for token in ("new-token", ""):
             with self.subTest(token=token):
                 credential.put("old-token")
@@ -38,6 +39,18 @@ class CredentialTest(unittest.TestCase):
                 self.assertEqual(credential.get(), token or None)
                 self.assertNotIn(b"old-token", credential.secrets._values.values())
                 self.assertFalse(credential.revoked.exists())
+
+    def test_a_key_that_cannot_be_a_header_is_not_kept(self):
+        handler = SpeechMixin()
+        handler.json = Mock()
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        credential = TtsCredential(root / "tts-token", MemorySecrets())
+        credential.put("old-token")
+        handler.server = SimpleNamespace(tts_credentials={"tts_api": credential}, speech=SimpleNamespace(token="old-token"),
+                                         voice_kind="gsv_api", _voice_lock=threading.Lock())
+        handler._voice_token({"token": "sk-中文", "service": "tts_api"})
+        handler.json.assert_called_once_with(400, {"error": "invalid_token"})
+        self.assertEqual((credential.get(), handler.server.speech.token), ("old-token", "old-token"))
 
 
 class VoiceSettingsTest(unittest.TestCase):

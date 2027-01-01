@@ -4,6 +4,7 @@ import io
 import json
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -13,8 +14,9 @@ import support  # noqa: E402
 from support import fetch, serve_in_thread  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from test_gsv_api_engine import FakeService as FakeGsv  # noqa: E402
-from test_openai_speech_engine import FakeService  # noqa: E402
+from test_openai_speech_engine import FakeService, VOICE  # noqa: E402
 from test_speech import FakeTTS, ServiceEngine  # noqa: E402
+from voice.tuning import VoiceTuning  # noqa: E402
 from voice.voice_provider import make_provider  # noqa: E402
 
 class Case(unittest.TestCase):
@@ -58,7 +60,7 @@ class OpenAiRouteTest(Case):
         super().setUp()
         self.service = self.serve(FakeService())
         self.url = f"http://127.0.0.1:{self.service.server_port}/kokoro"
-        bindings = Namespace(voice_provider="openai_speech", voice_url=self.url, voice=lambda c: ("voice_a", "zh"), package=lambda c: c,
+        bindings = Namespace(voice_provider="openai_speech", voice_url=self.url, voice=lambda c: ("voice_a", "zh"), package=lambda c: c, repository=None,
                              interface=lambda c, name: None)
         voice = make_provider(Namespace(), bindings, "aster", 1, "saved-token")
         self.server.bindings, self.server.character, self.server.voice = bindings, "aster", voice
@@ -82,6 +84,14 @@ class OpenAiRouteTest(Case):
                                                    "reason": "invalid_token"}))
                     self.assertNotIn(secret, json.dumps(reply, ensure_ascii=False) + stderr.getvalue())
         self.assertEqual(self.service.requests, [])
+
+    def test_another_character_can_be_heard_while_she_has_no_voice_there(self):
+        self.server.bindings.interface = lambda c, name: {"birch": VOICE}.get(c)
+        self.server.voice_tuning = VoiceTuning(self.enterContext(tempfile.TemporaryDirectory()))
+        status, reply = fetch(self.server, "POST", "/voice/preview", {"character": "birch", "text": "你好", "tuning": self.server.voice_tuning.get("birch")})
+        self.assertEqual((status, reply.get("ok")), (200, True), reply)
+        self.assertEqual([(body["voice"], key) for _, path, body, key in self.service.requests if path.endswith("speech")],
+                         [(VOICE["voice"], "Bearer saved-token")])
 
 
 class GsvApiRouteTest(Case):

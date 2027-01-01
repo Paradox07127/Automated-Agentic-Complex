@@ -10,6 +10,7 @@ from daemon.constants import MAX_MESSAGE, say_text
 from daemon.line import Message
 from infra import plugins
 from infra.secrets import ModelError
+from infra.token_settings import header_token
 from voice.providers.gsv_api import GsvApiEngine
 from voice.providers.gsv_cpp import package_profile, voice_clip
 from voice.providers.openai_speech import OpenAiSpeechEngine, voices
@@ -18,8 +19,8 @@ from voice.references import USER_ID, References
 from voice.speech import TEXT_LANGUAGES, Endpoint, endpoint
 from api.views import _incomplete
 from voice.tuning import EMOTION_STRENGTH, request_fields, wav_reply
-from voice.voice_provider import ENGINE_INFO, SERVICES, EngineVoice, NoVoice, base_wire, unsupported
-from voice.voice_test import engine_preview, failed, header_token, hello, synthesized
+from voice.voice_provider import ENGINE_INFO, SERVICES, EngineVoice, NoVoice, base_wire, make_provider, unsupported
+from voice.voice_test import engine_preview, failed, hello, synthesized
 
 PREVIEW = ("ok", "reason", "first_audio_ms", "total_ms", "audio_ms", "rtf", "sample_rate", "pcm_base64")
 # Why a service runs no relay before she has a voice there -> the engine that checks its address all the same.
@@ -256,13 +257,16 @@ class SpeechMixin:
 
     def _voice_token(self, body):
         token, service = body["token"].strip() or None, body["service"]
+        if not header_token(token):
+            return self.json(400, {"error": "invalid_token"})
         credential = self.server.tts_credentials[service]
-        if token is None:
-            credential.remove()
-        else:
-            credential.put(token)
-        if self.server.speech is not None and SERVICES.get(self.server.voice_kind) == service:
-            self.server.speech.token = token
+        with self.server._voice_lock:  # a voice being rebuilt reads the credential for its own relay
+            if token is None:
+                credential.remove()
+            else:
+                credential.put(token)
+            if self.server.speech is not None and SERVICES.get(self.server.voice_kind) == service:
+                self.server.speech.token = token
         self.json(200, {"ok": True})
 
     def _character_voice_get(self, cid):
@@ -337,6 +341,13 @@ class SpeechMixin:
         except ValueError:
             return self.json(404, {"error": "unknown_character"})
         reason = unsupported(bindings, cid)
+        if reason is None and relay is None and provider in SERVICES:
+            # A relay runs only for a character on screen who has a voice there; another one can still be heard.
+            try:
+                token = self.server.tts_credentials[SERVICES[provider]].get()
+            except ModelError as error:
+                return self.json(200, {**dict.fromkeys(PREVIEW), "ok": False, "reason": str(error)})
+            relay = make_provider(None, bindings, cid, self.server.registry.epoch, token, tuning=self.server.voice_tuning).relay()
         if reason is None and relay is None:
             return self.json(503, {"error": "no_tts"})
         if reason is None and ENGINE_INFO[provider].model == "gsv_base" \
@@ -368,14 +379,16 @@ class SpeechMixin:
             found = References(bindings.repository, self.server.voice_tuning).clip(cid, bindings.package(cid), voice[1], ref_id)
             if found is None:
                 return self.json(404, {"error": "no_reference"})
-            error, reply = wav_reply(found[0].read_bytes())
         elif provider == "gsv_cpp":
             found = voice_clip(bindings.repository, bindings.package(cid), voice[1], ref_id)
             if found is None or found[0].stem != ref_id:
                 return self.json(404, {"error": "no_reference"})
-            error, reply = wav_reply(found[0].read_bytes())
         else:
             return self.json(409, {"error": "local_engine"})
+        try:
+            error, reply = wav_reply(found[0].read_bytes())
+        except FileNotFoundError:  # deleted since its lookup
+            return self.json(404, {"error": "no_reference"})
         if error is not None:
             return self.json(502, {"error": error})
         self.json(200, reply)

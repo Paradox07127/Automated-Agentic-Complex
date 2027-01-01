@@ -12,6 +12,12 @@ MAX_TOKEN = 4096
 _UNREAD = object()
 
 
+def header_token(token):
+    """Whether token can go in an Authorization header as it is: None or printable ASCII. http.client's refusal of
+    anything else quotes the whole header."""
+    return token is None or token.isascii() and token.isprintable()
+
+
 class TokenSettings:
     """A service's settings with its token, which goes only to the origin it was saved for."""
 
@@ -32,7 +38,7 @@ class TokenSettings:
     def _bad_token(body):
         token = body.get("token")
         return "token" in body and (not isinstance(token, str) or len(token) > MAX_TOKEN
-                                    or not (token.strip().isascii() and token.strip().isprintable()))
+                                    or not header_token(token.strip()))
 
     def _said(self):
         """What the pages show of the token: whether one is in use, and whether one is kept for another address."""

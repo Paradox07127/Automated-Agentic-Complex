@@ -18,12 +18,6 @@ def hello(language):
     return {"en": "Hello.", "ja": "こんにちは。"}.get(language, "你好。")
 
 
-def header_token(token):
-    """Whether token can go in an Authorization header as it is: None or printable ASCII. http.client's refusal of
-    anything else quotes the whole header."""
-    return token is None or token.isascii() and token.isprintable()
-
-
 def synthesized(engine, request, chunks=None):
     """request synthesized by engine: ok once a whole stream with audio came. chunks: the list that gets each audio line's
     PCM bytes."""
