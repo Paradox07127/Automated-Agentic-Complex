@@ -805,6 +805,7 @@ const tellDance = async (): Promise<void> => {
   overlays.dance?.plays({ id: now.id, title, ...playlistSides(mainCtx!), lyrics: lyrics && { ...lyrics, offsetS: from + lyrics.offsetS } });
 };
 hostLink.on((e) => {
+  if (e.kind === 'hello') void dances?.resume();
   if (e.kind !== 'actionProgress') return;
   const now = e.progress !== null && isDance(e.progress.id) ? e.progress : null;
   if (now?.playId === dancing?.playId) return;

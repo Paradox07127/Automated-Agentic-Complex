@@ -152,13 +152,29 @@ over('new songs are made one after another for whoever is on, past one that fail
   assert.equal(runs.length, 3);
 });
 
-over('while she is hidden no song is made ahead, and one somebody waits for goes on', async ({ dances, runs, logs }) => {
-  const all = dances.imported(() => 'si', ['mmd_1', 'mmd_2']);
+over('while she is hidden no song is made ahead, and one somebody waits for goes on; new songs are made once she is back', async ({ dances, runs, logs }) => {
+  let her: string | null = 'si';
+  const actions = () => runs.map((r) => r.args.find((a) => a.startsWith('--action='))!.slice(9));
+  void dances.imported(() => her, ['mmd_1', 'mmd_2']);
   void dances.folder('si', 'mmd_3', patience().signal);
   await settle();
+  her = null;
   dances.hidden();
-  await all;
-  assert.deepEqual([runs.map((r) => r.signal.aborted), logs], [[true, false], []]);
+  await settle();
+  await dances.imported(() => her, ['mmd_4']);
+  assert.deepEqual([actions(), runs.map((r) => r.signal.aborted), logs], [['mmd_1', 'mmd_3'], [true, false], []]);
+  her = 'si';
+  void dances.resume();
+  await settle();
+  runs[2]!.made('/1');
+  await settle();
+  // Gone and back before the song being made has ended.
+  dances.hidden();
+  void dances.resume();
+  await settle();
+  runs[4]!.made('/2');
+  await settle();
+  assert.deepEqual([actions().slice(2), logs], [['mmd_1', 'mmd_2', 'mmd_2', 'mmd_4'], []]);
 });
 
 over('turning Dance off cancels the next song and the timeline read without logging a bake failure', async ({ library, dances, runs, logs }) => {

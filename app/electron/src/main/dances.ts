@@ -55,6 +55,10 @@ export class Dances {
   private readonly bakes = new Map<string, Bake>();
   /** Ends the wait of the last `detail`. */
   private reading: AbortController | null = null;
+  /** New songs still to be made ahead, for `her`. */
+  private coming: string[] = [];
+  private her: () => string | null = () => null;
+  private making: Promise<void> | null = null;
   private listed: Promise<Record<string, unknown>> | null = null;
 
   constructor(options: DancesOptions) {
@@ -174,12 +178,20 @@ export class Dances {
     return true;
   }
 
-  /** `ahead` for new songs, one at a time, each for the character on then; ends when there is none. */
-  async imported(character: () => string | null, ids: string[]): Promise<void> {
-    for (const id of ids) {
-      const her = character();
-      if (her === null || !danceOn(this.options) || !await this.ahead(her, id)) return;
-    }
+  /** `ahead` for new songs, one at a time, each for the character on then; while there is none they wait for `resume`. */
+  imported(character: () => string | null, ids: string[]): Promise<void> {
+    this.her = character;
+    this.coming.push(...ids);
+    return this.resume();
+  }
+
+  /** She is on screen: makes the new songs that wait. */
+  resume(): Promise<void> {
+    return this.making ??= (async () => {
+      for (let her = this.her(); this.coming.length > 0 && her !== null && danceOn(this.options); her = this.her()) {
+        if (await this.ahead(her, this.coming[0]!)) this.coming.shift();
+      }
+    })().finally(() => { this.making = null; });
   }
 
   private bake(character: string, id: string, ahead: boolean): Bake {
@@ -218,6 +230,7 @@ export class Dances {
 
   /** When Dance is switched off or the app quits. */
   stop(): void {
+    this.coming = [];
     this.reading?.abort();
     for (const b of this.bakes.values()) b.stop.abort();
   }
