@@ -37,6 +37,7 @@ EVEN_DB = 3.0  # the most it turns speech up or down
 EVEN_RATE = 2.0  # dB a second it does so by
 EVEN_AFTER_S = 0.4  # seconds of speech it hears first, counted by FADE: about 0.47 s of sound
 FADE = 0.5 ** (1 / 100)  # a frame of speech counts half as much once 1 s more was heard
+ONSET_DB = -60.0  # what the first frame rises from: the model may start in the middle of a sound, which would click
 KNEE = 0.9 * 32768  # samples above it are bent to stay below full scale
 
 
@@ -105,7 +106,7 @@ class Even:
 
     def __init__(self):
         self.tail = b""  # the end of the audio so far that does not fill a frame
-        self.gains = [0.0, 0.0]  # dB where that frame begins and where it ends
+        self.gains = [ONSET_DB, 0.0]  # dB where that frame begins and where it ends
         self.power = self.frames = 0.0  # sums over the frames of speech heard, each times its FADE
 
     def feed(self, pcm):

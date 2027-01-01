@@ -361,7 +361,7 @@ class BreezeEngineTest(unittest.TestCase):
                 server.direct = reply
                 self.speak(engine)
         server.direct = (None, None, server.pcm)
-        self.assertEqual(self.speak(engine), server.pcm)
+        self.assertEqual(self.speak(engine)[480:], server.pcm[480:])  # past its onset
 
     def test_a_connection_that_fails_is_told_as_the_engine_s_own_stop_and_as_a_service_out_of_reach(self):
         server = BreezeServer(self, "secret")
@@ -377,9 +377,9 @@ class BreezeEngineTest(unittest.TestCase):
         engine = support.speech_relay(server.url, 1, token="secret",
                              engine=lambda relay: BreezeApiEngine(relay, self.tuning, self.resolver)).engine
         self.addCleanup(engine._drop)
-        self.assertEqual(self.speak(engine), server.pcm)
+        self.assertEqual(self.speak(engine)[480:], server.pcm[480:])  # past its onset
         server.forget()
-        self.assertEqual(self.speak(engine), server.pcm)
+        self.assertEqual(self.speak(engine)[480:], server.pcm[480:])  # past its onset
         self.assertEqual(server.voices, [("参考文本。", self.clip.read_bytes())] * 2)
 
     def test_a_test_with_a_token_not_yet_saved_sends_that_token_and_leaves_her_next_line_alone(self):
@@ -434,9 +434,9 @@ class BreezeEngineTest(unittest.TestCase):
                 self.assertEqual([len(chunk) for chunk in chunks], splits, "a piece waits for the next")
                 said.append(b"".join(chunks))
             self.assertEqual(said, said[:1] * 3, "the pieces it comes in are heard")
-            gain = turned(pcm, said[0])
+            gain = turned(pcm[480:], said[0][480:])
             with self.subTest(peak=peak):
-                self.assertEqual(said[0][:19200], pcm[:19200], "0.4 s are heard first")
+                self.assertEqual(said[0][480:19200], pcm[480:19200], "0.4 s are heard first")
                 self.assertAlmostEqual(gain[-1], end, delta=0.02)
                 self.assertLessEqual(max(map(abs, gain)), 3.01)
                 self.assertLess(max(abs(b - a) for a, b in zip(gain, gain[1:])), 0.012, "a step")
@@ -466,6 +466,12 @@ class BreezeEngineTest(unittest.TestCase):
             said = array("h", b"".join(base64.b64decode(line["pcm_base64"]) for line in lines if line["event"] == "audio"))
             peaks = [max(said[at:at + 4800]) for at in (4800, len(said) - 9600)]
             self.assertAlmostEqual(20 * math.log10(peaks[1] / peaks[0]), 3, delta=0.1)
+
+    def test_a_line_that_starts_in_the_middle_of_a_sound_starts_without_a_step(self):
+        loud = square(0.3, 6000)
+        heard = array("h", self.speak(self.engine(BreezeServer(self, pcm=loud), self.resolver)))
+        self.assertLess(abs(heard[0]), 50)
+        self.assertEqual(heard[240:].tobytes(), loud[2 * 240:])
 
     def test_the_text_ends_in_a_line_break_that_lets_the_last_sound_finish(self):
         server = BreezeServer(self, TOKEN)
