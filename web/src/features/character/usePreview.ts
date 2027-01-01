@@ -50,7 +50,7 @@ interface LivePreviewWant {
   blocked: boolean;
 }
 
-type PreviewPhase = { phase: 'idle' | 'loading' } | { phase: 'live'; what: string } | { phase: 'failed'; message: string; failure: Failure };
+type PreviewPhase = { phase: 'idle' | 'loading' } | { phase: 'live'; what: string } | { phase: 'failed'; what: string; message: string; failure: Failure };
 
 /** What a show puts on the stage, but for its place and the render settings. */
 const whatOf = ({ character, action, loop, stage, appearance, request }: LivePreviewWant) =>
@@ -95,10 +95,10 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
     let active = '';
     let seq = 0;
     const self = {};
-    const hide = (failure?: Failure) => {
+    const hide = (fault?: { what: string; failure: Failure }) => {
       seq++;
       active = '';
-      setStatus(failure ? { phase: 'failed', message: failureLine(failure, 'preview'), failure } : { phase: 'idle' });
+      setStatus(fault ? { phase: 'failed', message: failureLine(fault.failure, 'preview'), ...fault } : { phase: 'idle' });
       if (!sent) return;
       sent = '';
       if (owner !== self) return;
@@ -115,14 +115,14 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
       // A failed show is tried again once her look or a render setting changes.
       const drawing = `${what}|${lookRevision}|${render.current}`;
       if (failed === drawing) return;
-      if (blocked || document.hidden || s.width <= 0 || s.height <= 0 || !layer || !r || r.width <= 0 || r.height <= 0 || clipped(layer, r)) {
+      if (blocked || document.hidden || s.width <= 0 || s.height <= 0 || !layer || !r || r.width < 0.5 || r.height < 0.5 || clipped(layer, r)) {
         if (sent) hide();
         return;
       }
       // Her stance is the page's own ask, an action one the user picked.
       if (agentdDown && !sent && !action && !pressed && !known.has(character)) {
         failed = drawing;
-        hide({ code: 'offline' });
+        hide({ what, failure: { code: 'offline' } });
         return;
       }
       pressed = false;
@@ -136,14 +136,14 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
         ...(request != null && { request }),
         ...(asStage && { stage: true }),
       };
-      const key = `${drawing}|${at.x},${at.y},${at.w},${at.h}`;
+      const key = `${drawing}|${at.x},${at.y},${at.w},${at.h}@${window.devicePixelRatio}`;
       if (key === sent) return;
       sent = key;
       if (active !== what) {
         active = what;
         failed = '';
         setStatus({ phase: 'loading' });
-        setReport((r) => ({ ...r, seen: false }));
+        setReport({ fraction: null, seen: false });
       }
       const n = ++seq;
       owner = self;
@@ -151,7 +151,7 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
         if (n !== seq) return;
         failed = drawing;
         const { code, detail } = bridgeFailure(e);
-        hide({ code: code ?? '', detail: detail || undefined });
+        hide({ what, failure: { code: code ?? '', detail: detail || undefined } });
         // agentd came back while the answer was on its way.
         if (code === 'offline' && !linked && latest.current.linked) retry.current();
       };
@@ -213,7 +213,8 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
   const placed = status.phase === 'loading' || status.phase === 'live';
   // A service that reports no progress: the first show on this stage counts 0 until her first frame.
   const progress = !placed ? null : (report.fraction ?? (status.phase === 'loading' && !drawn && !report.seen ? 0 : null));
-  // The page has asked for another since: that one is loading.
-  const shown: PreviewPhase = status.phase === 'live' && status.what !== whatOf(next) ? { phase: 'loading' } : status;
+  // The page has asked for another since: that one is loading, or waits while the stage is blocked.
+  const shown: PreviewPhase = (status.phase === 'live' || status.phase === 'failed') && status.what !== whatOf(next)
+    ? { phase: status.phase === 'failed' && want.blocked ? 'idle' : 'loading' } : status;
   return { ...shown, progress, retry: () => retry.current() };
 }

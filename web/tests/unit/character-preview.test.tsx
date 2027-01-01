@@ -92,6 +92,51 @@ describe('useLivePreview', () => {
     }
   });
 
+  it('starts another selection without the progress and the failure of the one before it', async () => {
+    let tell: (p: { fraction: number } | null) => void = () => {};
+    const { avatar } = window.agenticComplex!;
+    vi.spyOn(avatar.preview, 'onProgress').mockImplementation((l) => (tell = l as typeof tell, () => {}));
+    let end: { no(e: unknown): void } | null = null;
+    show.mockImplementation(() => new Promise((_done, no) => { end = { no }; }));
+    let seen: ReturnType<typeof useLivePreview> | null = null;
+    function Pick({ action, blocked }: { action: string; blocked: boolean }) {
+      const [el, setEl] = useState<HTMLDivElement | null>(null);
+      seen = useLivePreview(el, { character: 'si', action, blocked });
+      return <div ref={setEl} data-testid="stage" data-preview-layer="" />;
+    }
+    fakeFrames();
+    const { rerender } = render(<Pick action="a" blocked={false} />, { wrapper: WithQuery });
+    await frames(2);
+    act(() => tell({ fraction: 0.7 }));
+    expect(seen!.progress).toBe(0.7);
+    rerender(<Pick action="b" blocked={false} />);
+    await frames(2);
+    expect(seen!.progress).toBe(0);
+    await act(async () => end!.no(new Error('failed')));
+    expect(seen!.phase).toBe('failed');
+    rerender(<Pick action="c" blocked />);
+    await frames(2);
+    expect(seen!.phase).toBe('idle');
+  });
+
+  it('asks for no size that rounds to nothing, and again on a screen of another scale', async () => {
+    let height = 0.3;
+    vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockImplementation(() => ({ ...RECT, height, bottom: RECT.top + height }));
+    fakeFrames();
+    render(<Probe />, { wrapper: WithQuery });
+    await frames(3);
+    expect(show).not.toHaveBeenCalled();
+    height = RECT.height;
+    act(() => void window.dispatchEvent(new Event('resize')));
+    await frames(3);
+    expect(show).toHaveBeenCalledTimes(1);
+    vi.stubGlobal('devicePixelRatio', window.devicePixelRatio + 1);
+    act(() => void window.dispatchEvent(new Event('resize')));
+    await frames(3);
+    vi.unstubAllGlobals();
+    expect(show).toHaveBeenCalledTimes(2);
+  });
+
   it('hides at once with the document, shows again with it, and hides on unmount', async () => {
     fakeFrames();
     const { unmount } = render(<Probe />, { wrapper: WithQuery });
