@@ -28,6 +28,7 @@ import type { OpsContext } from '../src/main/ops/context.ts';
 import { CharacterSwitch } from '../src/common/switch.ts';
 import { linkSwitchPorts } from '../src/main/renderer/looks.ts';
 import { HelperSupervisor } from '../src/main/helper/supervisor.ts';
+import { flushLogs } from '../src/main/log.ts';
 import { helperExecutable } from '../src/main/platform/index.ts';
 import { HostLink, hostPipePath, hostSocketPath } from '../src/main/renderer/link.ts';
 import { RendererSupervisor } from '../src/main/renderer/supervisor.ts';
@@ -184,6 +185,7 @@ class Stack {
       try { execFileSync('/usr/bin/pkill', ['-9', '-f', `${script}.*${this.dir}`], { timeout: 30_000 }); } catch { /* none left */ }
     }
     delete process.env.AGENTD_DEV_CATALOG;
+    await flushLogs();
     rmSync(this.dir, { recursive: true, force: true });
   }
 }

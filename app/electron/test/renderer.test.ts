@@ -14,6 +14,7 @@ import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdSupervisor } from '../src/main/agentd/supervisor.ts';
 import { loadConfig } from '../src/main/config.ts';
+import { flushLogs } from '../src/main/log.ts';
 import { avatarOps } from '../src/main/ops/avatar.ts';
 import { supervisorOps } from '../src/main/ops/supervisor.ts';
 import { HostLink, type LinkEvent } from '../src/main/renderer/link.ts';
@@ -46,10 +47,13 @@ function setup(body: string) {
   const supervisor = (timeScale = 0.01, startupTimeScale = 1) => new RendererSupervisor({ config, settings: () => ({}), state: () => ({}), platform: 'mac',
     character: () => 'aster', link: fakeLink(dir).link, captureDir: join(dir, 'captures'), timeScale, startupTimeScale, prefix,
     onStatus: (s: ChildState) => states.push(stateText(s)) });
-  return { dir, config, states, count, supervisor, prefix, done: () => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }) };
+  return { dir, config, states, count, supervisor, prefix, done: async () => {
+    await flushLogs();
+    rmSync(dir, { recursive: true, force: true });
+  } };
 }
 
-test('on Windows the renderer hides on a screen capture only where the setting says so; a switch saved on or off before still counts', () => {
+test('on Windows the renderer hides on a screen capture only where the setting says so; a switch saved on or off before still counts', async () => {
   const s = setup('');
   try {
     const value = (settings: Record<string, unknown>) => {
@@ -60,7 +64,7 @@ test('on Windows the renderer hides on a screen capture only where the setting s
     assert.deepEqual([value({}), value({ hide_on_screen_capture: true }), value({ hide_on_screen_capture: false }), value({ hide_on_screen_capture: 'together' }), value({ hide_on_screen_capture: 'never' })], ['0', '1', '0', '0', '0']);
     assert.deepEqual([true, false, 'together'].map((hide_on_screen_capture) => captureMode({ hide_on_screen_capture }, 'mac')), ['always', 'never', 'never']);
   } finally {
-    s.done();
+    await s.done();
   }
 });
 
@@ -88,7 +92,7 @@ test('a restart starts her with the new config when she is hidden and shown agai
       assert.deepEqual(launched, [s.config, next]);
     } finally {
       await r.stop();
-      s.done();
+      await s.done();
     }
   }
 });
@@ -111,7 +115,7 @@ test('a page that asks for a restart of her hears once she runs again, and hears
     assert.equal(s.count(), 2);
   } finally {
     await r.stop();
-    s.done();
+    await s.done();
   }
 });
 
@@ -145,7 +149,7 @@ test('a renderer that cannot start says why in its error line: the user and the 
       assert.deepEqual({ code: (last as Failure).code, detail: (last as Failure).detail }, failure);
     } finally {
       await r.stop();
-      s.done();
+      await s.done();
     }
   }
 });
@@ -176,7 +180,7 @@ test('two restarts at once start one renderer; after stop, the shell\'s quit, no
     assert.deepEqual([r.state.kind, s.count()], ['stopped', 2]);
   } finally {
     for (const pid of pids().filter(alive)) process.kill(pid, 'SIGKILL');
-    s.done();
+    await s.done();
   }
 });
 
@@ -195,7 +199,7 @@ setInterval(() => { if (existsSync(beside('quit'))) setTimeout(() => { writeFile
     assert.ok(existsSync(join(s.dir, 'saved')));
   } finally {
     await r.stop();
-    s.done();
+    await s.done();
   }
 });
 
@@ -212,7 +216,7 @@ test('a renderer starting after a crash waits for the service to replace the old
     assert.ok(await until(5, () => s.count() === 1));
   } finally {
     await r.stop();
-    s.done();
+    await s.done();
   }
 });
 
@@ -240,7 +244,7 @@ test('after a kill she appears though agentd cannot start, whether it fails befo
       } finally {
         await agentd.stop();
         await r.stop();
-        s.done();
+        await s.done();
       }
     }
   }
@@ -259,7 +263,7 @@ test('starting again or selecting the first import before its hello keeps the or
     assert.equal(s.count(), 1);
   } finally {
     await r.stop();
-    s.done();
+    await s.done();
   }
 });
 
@@ -272,7 +276,7 @@ test('a renderer that says no hello within the startup deadline is killed, shown
     assert.ok(await until(10, () => s.count() >= 2), `count=${s.count()} ${s.states}`);
   } finally {
     await r.stop();
-    s.done();
+    await s.done();
   }
 });
 
@@ -301,11 +305,11 @@ setInterval(() => { if (existsSync(new URL('fail', import.meta.url))) process.st
   } finally {
     await r.stop();
     await other.stop();
-    s.done();
+    await s.done();
   }
 });
 
-test('any renderer or agentd exit nobody asked for waits to restart or fails naming why, and a start that cannot run says why at once', () => {
+test('any renderer or agentd exit nobody asked for waits to restart or fails naming why, and a start that cannot run says why at once', async () => {
   /** The state after an exit: a backoff that restarts, or a failure with its reason and code that restarts unless a restart
    *  cannot help; after a start (`restarts` absent), a failure with its reason. */
   const holds = (next: ChildState, at: string, restarts?: boolean) => {
@@ -370,7 +374,7 @@ test('any renderer or agentd exit nobody asked for waits to restart or fails nam
     }
     assert.equal(s.count(), 0);
   } finally {
-    s.done();
+    await s.done();
   }
 });
 
@@ -528,6 +532,6 @@ test('hiding reaps the renderer and screens out restarts until shown', async () 
     assert.match(readFileSync(join(s.dir, 'launches'), 'utf8').trim().split('\n').at(-1)!, /--character-catalog new-library\/current\.json/);
   } finally {
     await renderer.stop();
-    s.done();
+    await s.done();
   }
 });

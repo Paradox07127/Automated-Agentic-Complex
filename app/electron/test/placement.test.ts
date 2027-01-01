@@ -26,12 +26,15 @@ import type { CommandResult, LinkEvent } from '../src/main/renderer/link.ts';
 
 const main: ScreenInfo = { id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 70, w: 1440, h: 805 } };
 const side: ScreenInfo = { id: 2, frame: { x: 1440, y: 0, w: 1920, h: 1080 }, visibleFrame: { x: 1440, y: 0, w: 1920, h: 1055 } };
-function tempDir(): { dir: string; done: () => void } {
+function tempDir(): { dir: string; done: () => Promise<void> } {
   const dir = mkdtempSync(join(tmpdir(), 'e2b-p-'));
-  return { dir, done: () => rmSync(dir, { recursive: true, force: true }) };
+  return { dir, done: async () => {
+    await flushLogs();
+    rmSync(dir, { recursive: true, force: true });
+  } };
 }
 
-test('one malformed place drops only itself; a file that is no JSON is set aside, so a save does not write over it', () => {
+test('one malformed place drops only itself; a file that is no JSON is set aside, so a save does not write over it', async () => {
   const t = tempDir();
   try {
     writeFileSync(join(t.dir, 'state.json'), '{"last_character":');
@@ -44,16 +47,13 @@ test('one malformed place drops only itself; a file that is no JSON is set aside
     assert.deepEqual(readPlaces(t.dir), { si });
     assert.equal(readState(t.dir).last_character, 'aster');
   } finally {
-    t.done();
+    await t.done();
   }
 });
 
 test('a save preserves an unreadable original when moving it aside failed', (t) => {
   const { dir, done } = tempDir();
-  t.after(async () => {
-    await flushLogs();
-    done();
-  });
+  t.after(done);
   const files = ['state.json', 'offsets.json', 'component-wishes.json'].map((name) => join(dir, name));
   for (const file of files) {
     writeFileSync(file, '{"unfinished":');
@@ -66,7 +66,7 @@ test('a save preserves an unreadable original when moving it aside failed', (t) 
   for (const file of files) assert.equal(readFileSync(file, 'utf8'), '{"unfinished":');
 });
 
-test('state.json keeps who was out, newest first and each once', () => {
+test('state.json keeps who was out, newest first and each once', async () => {
   const t = tempDir();
   try {
     for (const id of ['aster', 'birch', 'cedar', 'aster']) saveLastCharacter(t.dir, id);
@@ -76,11 +76,11 @@ test('state.json keeps who was out, newest first and each once', () => {
     forgetRemovedCharacter(t.dir, ['birch']);
     assert.deepEqual(readState(t.dir), { recent_characters: ['birch'] });
   } finally {
-    t.done();
+    await t.done();
   }
 });
 
-test('a state.json that cannot be read now is not written over', { skip: process.platform === 'win32' && 'no file modes' }, () => {
+test('a state.json that cannot be read now is not written over', { skip: process.platform === 'win32' && 'no file modes' }, async () => {
   const t = tempDir(), path = join(t.dir, 'state.json');
   try {
     saveLastCharacter(t.dir, 'aster');
@@ -89,7 +89,7 @@ test('a state.json that cannot be read now is not written over', { skip: process
     chmodSync(path, 0o600);
     assert.equal(readState(t.dir).last_character, 'aster');
   } finally {
-    t.done();
+    await t.done();
   }
 });
 
@@ -125,7 +125,7 @@ function placer(space: PlacementSpace, unitAt: (p: Point) => number = () => 1, k
   const p = new AvatarPlacer({ link, supportDir: t.dir, space, stayInPlace: () => false, keyIdle, unitAt,
     mainWindow: () => main.visibleFrame, keepClearSources: () => [], groundChanged: (g) => { lines.push(g); }, log: () => {} });
   p.start();
-  return { p, link, lines, dir: t.dir, done: () => { p.stop(); t.done(); } };
+  return { p, link, lines, dir: t.dir, done: () => { p.stop(); return t.done(); } };
 }
 
 test('地面高度: saved per character on 完成, told to every new renderer and at every switch, again after a busy one', async () => {
@@ -157,7 +157,7 @@ test('地面高度: saved per character on 完成, told to every new renderer an
       assert.deepEqual(grounds(), [ground]);
     }
   } finally {
-    s.done();
+    await s.done();
   }
 });
 
@@ -186,7 +186,7 @@ test('地面高度 from 设置: refused without her figure, else kept within her
     screens.pop();
     assert.deepEqual(s.p.resizeStart()?.visible, main.visibleFrame);
   } finally {
-    s.done();
+    await s.done();
   }
 });
 
@@ -245,7 +245,7 @@ test('a hidden character stops polling for idle input until she is shown again',
   assert.ok(reads > hidden[0]!);
 });
 
-test('an outline that does not change stays good while her renderer is heard, for her buttons and her bubbles', (t) => {
+test('an outline that does not change stays good while her renderer is heard, for her buttons and her bubbles', async (t) => {
   let now = 0;
   t.mock.method(performance, 'now', () => now * 1000);
   const s = placer({ fromDip: () => ({ x: 0, y: 0, w: 0, h: 0 }), rectFromC3: (r) => r, rectToC3: (r) => r, pointFromC3: (p) => p,
@@ -266,11 +266,11 @@ test('an outline that does not change stays good while her renderer is heard, fo
     now += 3;
     assert.deepEqual(seen(), [false, true], 'no heartbeat any more');
   } finally {
-    s.done();
+    await s.done();
   }
 });
 
-test('in the half-body view the bubble and the buttons stand by her head, whatever her legs do below the screen', (t) => {
+test('in the half-body view the bubble and the buttons stand by her head, whatever her legs do below the screen', async (t) => {
   let now = 0;
   t.mock.method(performance, 'now', () => now * 1000);
   const screen: ScreenInfo = { id: 1, frame: { x: 0, y: 0, w: 1920, h: 1080 }, visibleFrame: { x: 0, y: 40, w: 1920, h: 1040 } };
@@ -300,7 +300,7 @@ test('in the half-body view the bubble and the buttons stand by her head, whatev
     beside('bubble', 380, 60);
     beside('dock', 180, 160);
   } finally {
-    s.done();
+    await s.done();
   }
 });
 
@@ -319,7 +319,7 @@ test('a size she did not take is not kept: the same one goes out again', async (
     await set();
     assert.deepEqual(s.link.take(), [1.5, 1.5].map((scale) => ({ v: 1, type: 'set_placement', scale })));
   } finally {
-    s.done();
+    await s.done();
   }
 });
 
@@ -335,7 +335,7 @@ test('macOS: a second display left of and above the main one; she and a panel go
   assert.deepEqual(dipRect(screen, 'mac')({ x: -1900, y: 1000, w: 300, h: 100 }), { x: -1900, y: -200, width: 300, height: 100 });
 });
 
-test('Windows: DIPs go to physical pixels by dipToScreenRect, then y up; C3 (physical, y down) maps to the same space', () => {
+test('Windows: DIPs go to physical pixels by dipToScreenRect, then y up; C3 (physical, y down) maps to the same space', async () => {
   const scale = (r: Rectangle): Rectangle => ({ x: r.x * 1.5, y: r.y * 1.5, width: r.width * 1.5, height: r.height * 1.5 });
   const primary = display(7, { x: 0, y: 0, width: 1280, height: 720 }, { x: 0, y: 0, width: 1280, height: 690 });
   const space = placementSpace({ getAllDisplays: () => [primary], getPrimaryDisplay: () => primary, dipToScreenRect: (_w, r) => scale(r) }, 'windows');
@@ -353,7 +353,7 @@ test('Windows: DIPs go to physical pixels by dipToScreenRect, then y up; C3 (phy
     s.p.resetPosition();
     assert.deepEqual(s.link.take(), [{ v: 1, type: 'set_placement', x: 1720, y: 1035 }]);
   } finally {
-    s.done();
+    await s.done();
   }
 });
 
@@ -412,7 +412,7 @@ test('macOS: places state.json keeps by display number move to the displays\' ow
     assert.equal(second.p.launchPlacement('aster'), '2600.0,100.0,1.400', 'the second display, now number 1');
   } finally {
     for (const p of boots) p.stop();
-    t.done();
+    await t.done();
   }
 });
 
@@ -440,7 +440,7 @@ test('Windows: across a restart, when Electron numbers the same displays anew, h
     assert.equal(early.p.launchPlacement('birch'), null, 'no saved place: nothing to wait for');
   } finally {
     for (const p of boots) p.stop();
-    t.done();
+    await t.done();
   }
 });
 
