@@ -35,21 +35,25 @@ class CodingLog:
         self.floor = float("-inf")  # clock time of the last delete; nothing from before it is stored
         self.revision = 0  # +1 at each change
         self._span = None  # only this process's open row can reach past its last heartbeat
+        self._ended = None  # when that row ended, until this is stored
         self.on_forget = self.on_hide = None
 
     def follow(self, running, until=float("inf")):
         """until: the time up to which what was said may be read, when it is before now."""
         with self.lock:
             now = self.clock()
+            if self._span is not None and not running and self._ended is None:
+                self._ended = min(now, until)
+            if self._ended is not None or self._span is not None and now - self._through >= 60:
+                with self.db:
+                    self.db.execute("UPDATE coding_spans SET through = ? WHERE rowid = ?",
+                                    (now if self._ended is None else self._ended, self._span))
+                self._through = now
+                if self._ended is not None:
+                    self._span = self._ended = None
             if running and self._span is None:
                 with self.db:
                     self._start_span(now)
-            elif self._span is not None and (not running or now - self._through >= 60):
-                with self.db:
-                    self.db.execute("UPDATE coding_spans SET through = ? WHERE rowid = ?", (min(now, until), self._span))
-                self._through = now
-                if not running:
-                    self._span = None
 
     def _start_span(self, now):
         self._span = self.db.execute("INSERT INTO coding_spans VALUES (?, ?)", (now + CLOCK_TICK, now)).lastrowid
@@ -61,7 +65,7 @@ class CodingLog:
             now = self.clock()
             return self.db.execute("SELECT max(started, ?1), CASE WHEN rowid = ?2 THEN ?3 ELSE through END"
                                    " FROM coding_spans WHERE through >= ?1 OR rowid = ?2 ORDER BY started",
-                                   (max(since, now - KEEP_S), self._span, now + 1e-6)).fetchall()
+                                   (max(since, now - KEEP_S), self._span, now + 1e-6 if self._ended is None else self._ended)).fetchall()
 
     def has_prompt(self, key):
         with self.lock:

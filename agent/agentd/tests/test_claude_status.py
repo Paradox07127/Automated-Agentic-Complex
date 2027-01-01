@@ -63,7 +63,7 @@ class ClaudeStatusTest(unittest.TestCase):
                          {"mine": "thinking", "a": "awaiting_approval", "b": "awaiting_input",
                           "c": "awaiting_approval", "d": "awaiting_input", "e": "thinking"})
         self.assertEqual([(r["origin"]["kind"], r["origin"]["pid"]) for r in rows.values() if r["origin"]],
-                         [("unknown", 11), ("terminal", 42), ("desktop", 13), ("terminal", 14)])
+                         [("unknown", 11), ("terminal", 12), ("desktop", 13), ("terminal", 14)])
         self.assertEqual(rows["d"]["origin"]["bundle_id"], "org.terminal")
         self.poked.clear()
         self.logs.stop()

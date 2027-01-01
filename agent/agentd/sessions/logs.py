@@ -1,4 +1,4 @@
-"""Offsets, per-file state and the names live in memory only and go with stop()."""
+"""Offsets, per-file state and the names live in memory only and go with stop(); what hides a session, with forget_hidden()."""
 from collections import OrderedDict
 import json
 import logging
@@ -53,7 +53,7 @@ class SessionLogs:
         self._new_codex = set()
         self._titles = {}
         self._custom = set()  # a user-given Claude name takes precedence over an automatic one
-        self._previous = {}
+        self._previous = {}  # every name it had; a pause keeps them, so one an exclusion names stays hidden after it
         self._renamed = set()
         self._hidden = set()
         self.on_hide = None
@@ -87,35 +87,36 @@ class SessionLogs:
     def forget_hidden(self):
         with self._lock:
             self._hidden.clear()
+            self._previous.clear()
 
     def start(self, on_title, on_stop):
         with self._lock:
             if self._tailers:
                 return
+            if not self._threaded:
+                self._thread = self._spawn(self._run)
+                self._threaded = True
             self._on_title, self._on_stop = on_title, on_stop
             codex = os.path.join(codex_home(), "sessions")
             self._tailers = [Tailer([claude_projects()], "*.jsonl", ACTIVE_S, self._claude_line, self._clock, self._stat),
                              Tailer([codex], "rollout-*.jsonl", ACTIVE_S, self._codex_line, self._clock, self._stat),
                              _FileTailer([codex_home()], INDEX, ACTIVE_S, self._index_line, self._clock, self._stat)]
             self._stopped.clear()
-            if not self._threaded:
-                self._threaded = True
-                self._thread = self._spawn(self._run)
 
     def stop(self):
         if not self.running:
             return
-        self._on_stop()
-        with self._lock:
-            for tailer in self._tailers:
-                tailer.stop()
-            self._tailers, self._claude, self._codex, self._titles = [], OrderedDict(), OrderedDict(), {}
-            self._custom.clear()
-            self._previous.clear()
-            self._renamed.clear()
-            self._new_codex.clear()
-            self._found.clear()
-            self._stopped.set()
+        try:
+            self._on_stop()
+        finally:
+            with self._lock:
+                for key, name in self._titles.items():
+                    self._previous.setdefault(key, set()).add(name)
+                self._tailers, self._claude, self._codex, self._titles = [], OrderedDict(), OrderedDict(), {}
+                self._custom.clear()
+                self._renamed.clear()
+                self._new_codex.clear()
+                self._stopped.set()
 
     def join(self, timeout):
         thread = self._thread
@@ -156,7 +157,10 @@ class SessionLogs:
             with self._lock:
                 if tailers is not self._tailers:
                     return
-            self._on_event(event, payload)
+            try:
+                self._on_event(event, payload)
+            except Exception:
+                log.exception("a step of a coding session was not taken")
         for key in renamed:
             if tailers is not self._tailers:
                 return
@@ -200,12 +204,13 @@ class SessionLogs:
         first = mapper is None
         if first:
             mapper = CodexLog()
-            remember(self._codex, path, mapper, MAPPERS)
             if record.get("type") != "session_meta":
                 mapper.feed(_first_line(path))
         found = mapper.feed(record)
-        if first and isinstance(mapper.session_id, str):
-            self._new_codex.add(mapper.session_id)
+        if first and isinstance(mapper.session_id, str):  # else the first line is read again with the next one
+            remember(self._codex, path, mapper, MAPPERS)
+            if not mapper.own:
+                self._new_codex.add(mapper.session_id)
         if not mapper.own:
             self._found += found
 

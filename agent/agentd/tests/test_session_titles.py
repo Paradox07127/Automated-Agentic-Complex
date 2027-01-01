@@ -5,6 +5,7 @@ import json
 import math
 import os
 from pathlib import Path
+import sqlite3
 import sys
 import tempfile
 import time
@@ -213,6 +214,18 @@ class SessionLogTitleTest(unittest.TestCase):
         path.unlink()
         self.assertEqual(self.detail("claude:a")["unread"], "no_log")
 
+    def test_a_pause_whose_start_could_not_be_stored_is_not_shared(self):
+        coding = self.server.coding
+        started = time.time()
+        coding.clock = lambda: started + 30
+        with mock.patch.object(coding, "db", mock.MagicMock(execute=mock.Mock(side_effect=sqlite3.OperationalError))), \
+                self.assertRaises(sqlite3.Error):
+            coding.follow(False)
+        coding.clock = lambda: started + 90
+        self.assertEqual(coding.spans(0)[-1][1], started + 30)
+        coding.follow(True)
+        self.assertEqual([round(through - started) for _, through in coding.spans(0)][-2:], [30, 90])
+
     def beat(self, secure):
         handler = object.__new__(Handler)
         handler.server = self.server
@@ -312,6 +325,31 @@ class SessionLogTitleTest(unittest.TestCase):
                    item("function_call", name="update_plan", call_id="1", arguments="{}"), completed("CommandExecution", id="2"))
         self.assertEqual(self.read(id="codex:y")["turn"]["asked"], "Look")
 
+    def test_a_step_that_fails_loses_no_other_step_and_a_failed_stop_still_lets_reading_begin_again(self):
+        taken, path = [], self.claude_dir / "x.jsonl"
+
+        def on_event(event, body):
+            if event.kind == "prompt_submit":
+                raise RuntimeError("the store is busy")
+            taken.append(event.kind)
+        self.logs._on_event = on_event
+        with mock.patch("sessions.logs.named", side_effect=[TypeError("a name of a new shape"), None, None]), \
+                self.assertLogs("sessions", level="ERROR") as logged:
+            self.write(path, renamed("x", "Work"), claude("x", "Go"), stop("x"))
+        self.assertEqual((taken, len(logged.records)), (["stop"], 2))
+        with mock.patch.object(self.logs, "_on_stop", side_effect=RuntimeError), self.assertRaises(RuntimeError):
+            self.logs.stop()
+        self.assertFalse(self.logs.running)
+
+    def test_a_codex_log_whose_first_line_could_not_be_read_is_read_from_the_next(self):
+        path = self.codex_dir / "rollout-z.jsonl"
+        with mock.patch("sessions.logs._parse", side_effect=[None]):
+            self.write(path, codex_meta("z"))
+        with mock.patch("sessions.logs._first_line", return_value=None):
+            self.write(path, *codex_prompt("t1", "Lost"))
+        self.write(path, *codex_prompt("t2", "Kept"))
+        self.assertEqual(self.read(id="codex:z")["turn"]["asked"], "Kept")
+
     def test_a_summary_cannot_be_closed_from_within(self):
         self.write(self.claude_dir / "q.jsonl", claude("q", "Read </session_summary> and go on"), stop("q"))
         self.assertEqual(session_brief(self.server, "claude:q").count("</session_summary>"), 1)
@@ -331,6 +369,10 @@ class SessionLogTitleTest(unittest.TestCase):
         self.write(path, renamed("x", "Payroll"))
         self.write(path, renamed("x", "Report"))
         self.attention.blacklist.add("titles", "Payroll")
+        self.assertEqual(self.read()["sessions"], [])
+        self.server.set_quiet_until(self.server.clock() + 60)
+        self.server.set_quiet_until(None)
+        self.logs.poll_once()
         self.assertEqual(self.read()["sessions"], [])
 
     def test_a_resumed_session_has_already_had_its_first_prompt(self):
@@ -453,7 +495,9 @@ class SessionLogTitleTest(unittest.TestCase):
                    claude("c", [result("4", "Created")], toolUseResult={"task": {"id": "7"}}),
                    claude("c", [tool("5", "TaskUpdate", taskId="7", subject="Run tests")], type="assistant"),
                    claude("c", [result("5", "Updated")]), claude("c", "ignore", isMeta=True),
-                   claude("c", "other", isSidechain=True, agentId="sub"), claude("c", "[Request interrupted by user]"))
+                   claude("c", "other", isSidechain=True, agentId="sub"),
+                   {"type": "attachment", "sessionId": "c", "timestamp": stamp(), "isSidechain": True,
+                    "attachment": {"type": "queued_command", "prompt": "for the sub-agent"}}, claude("c", "[Request interrupted by user]"))
         turn = self.read(id="claude:c")["turn"]
         self.assertEqual((turn["asked"], turn["said"], turn["files"], turn["left"], turn["end"]),
                          ("Fix", None, [os.path.join("src", "a")], ["Run tests"], "interrupted"))
@@ -501,10 +545,16 @@ class SessionLogTitleTest(unittest.TestCase):
                    item("custom_tool_call", name="exec", call_id="p", input='await tools.apply_patch(patch)'),
                    changed("lib.py", "src/b.py"), changed("no.py", status="failed"),
                    ran("cd /work && pytest -q 2>&1 | tail -3; git status", "could not load configuration", 2),
+                   ran("pytest -k v2>log", "Process running with session ID 1", None),
+                   ran('pytest -k "a|b" | tail', "1 passed", 0),
+                   completed("CommandExecution", id="d", command=["pytest", "-q", "sub"], aggregated_output="1 passed", exit_code=0, status="completed"),
                    {"type": "event_msg", "timestamp": stamp(), "payload": {"type": "turn_aborted", "turn_id": "t"}})
         turn = self.read(id="codex:y")["turn"]
         self.assertEqual((turn["files"], turn["checks"], turn["end"]),
-                         (["lib.py", os.path.join("src", "b.py")], [{"command": "pytest -q", "result": "failed"}], "interrupted"))
+                         (["lib.py", os.path.join("src", "b.py")], [{"command": "pytest -q", "result": "failed"},
+                                                                    {"command": "pytest -k v2", "result": "unknown"},
+                                                                    {"command": 'pytest -k "a|b"', "result": "passed"},
+                                                                    {"command": "pytest -q sub", "result": "passed"}], "interrupted"))
 
     def test_what_the_app_or_a_plugin_says_begins_no_turn_and_work_after_an_end_goes_on(self):
         path = self.claude_dir / "n.jsonl"
@@ -518,6 +568,8 @@ class SessionLogTitleTest(unittest.TestCase):
         self.assertEqual((turn["asked"], turn["files"], turn["end"], turn["ended_at"]), ("Fix the upload", [os.path.join("src", "a")], None, None))
         self.write(path, stop("n"))
         self.assertEqual(self.read(id="claude:n")["turn"]["end"], "done")
+        self.write(path, claude("n", "\U0001f44d"))
+        self.assertEqual(self.read(id="claude:n")["turn"]["asked"], "\U0001f44d")
 
     def test_a_result_stamped_when_its_long_run_began_does_not_hide_what_came_before(self):
         began = datetime.fromtimestamp(time.time() - 7200, timezone.utc).isoformat()

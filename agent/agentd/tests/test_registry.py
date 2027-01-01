@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from observation.desktop_presence import snapshot  # noqa: E402
 from sessions.events import normalize_claude, normalize_codex  # noqa: E402
-from sessions.registry import SESSION_TTL, Registry, agent_state  # noqa: E402
+from sessions.registry import COALESCE, SESSION_TTL, Registry, agent_state  # noqa: E402
 from sessions.titles import clean  # noqa: E402
 
 A = ("claude", "A")
@@ -95,6 +95,8 @@ class ClaudeStatusTest(unittest.TestCase):
         self.reg.tick(182)
         row = self.observe(185, "busy")
         self.assertEqual((row["state"], row["effective_state"], row["since"]), ("stale", "thinking", 185))
+        self.assertEqual(self.observe(185, "idle")["effective_state"], "idle")
+        self.observe(185, "busy")
         self.now += SESSION_TTL
         self.assertEqual(self.reg.snapshot()["sessions"][0]["since"], 185)
         for end in ("Stop", "StopFailure", "Interrupt"):
@@ -103,6 +105,19 @@ class ClaudeStatusTest(unittest.TestCase):
                 self.reg.ingest(claude(end, self.now + 2))
                 self.reg.tick(self.now + 40)
                 self.assertEqual(self.observe(self.now + 45, "busy")["effective_state"], "idle")
+
+
+    def test_a_compaction_keeps_the_tool_waiting_to_be_shown_and_its_time(self):
+        self.reg.ingest(claude("PostToolUse", 1.01, tool_name="Bash"))
+        self.reg.ingest(claude("PreToolUse", 1.02, tool_name="Edit"))
+        self.reg.ingest(claude("PostCompact", 1.03))
+        row, = self.reg.snapshot(60)["sessions"]
+        self.assertEqual((row["state"], row["tool_name"], row["since"]), ("running_tool", "Edit", 1 + COALESCE))
+
+    def test_a_session_opened_again_is_found_in_its_new_program(self):
+        for pid in (10, 20):
+            self.reg.observe_claude(self.reg.claude_sessions({}), {"A": ("busy", {"kind": "terminal", "pid": pid})})
+            self.assertEqual(self.reg.sessions[A].origin["pid"], pid)
 
 
 class MultiSessionTest(unittest.TestCase):

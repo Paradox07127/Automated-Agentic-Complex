@@ -10,7 +10,7 @@ from sessions.claude_log import _texts, epoch
 from sessions.codex_log import CodexLog, _output, _prompt
 from sessions.events import _blocks, command_text
 from sessions.logs import _parse, claude_projects, codex_home
-from sessions.titles import INTERRUPTED, clean
+from sessions.titles import INTERRUPTED, MACHINE_BLOCK
 from sessions.turn_result import last_turn
 
 CHUNK = 1 << 20  # bytes read at a time
@@ -38,18 +38,20 @@ def _call(ident, name, given):
 def _typed(record, text):
     """Claude Code also writes its notices, a plug-in's prompt and a command's output as the user's."""
     human = (record.get("origin") or {}).get("kind", "human") == "human"
-    return [{"role": "user", "text": REMINDER.sub("", text)}] if human and clean(text) else []
+    text = REMINDER.sub("", text)
+    return [{"role": "user", "text": text}] if human and MACHINE_BLOCK.sub("", text).strip() else []
 
 
 def _claude(record):
+    if any(record.get(key) is True for key in ("isSidechain", "isMeta", "isCompactSummary")):
+        return []
     added = record.get("attachment")
     if isinstance(added, dict) and added.get("type") == "queued_command":  # written while the agent worked
         prompt = added["prompt"]
         said = _typed(added, prompt if isinstance(prompt, str) else _texts(prompt))
         return [{**part, "added": True} for part in said]
     message = record.get("message")
-    if record.get("type") not in ("user", "assistant") or not isinstance(message, dict) \
-            or any(record.get(key) is True for key in ("isSidechain", "isMeta", "isCompactSummary")):
+    if record.get("type") not in ("user", "assistant") or not isinstance(message, dict):
         return []
     content, said = message.get("content"), []
     blocks = _blocks(content)
@@ -106,9 +108,10 @@ def _codex(record):
 def _codex_item(item):
     """The calls themselves are JavaScript that may run several tools; each tool's end has a record of its own."""
     if item["type"] == "CommandExecution":
-        code = item["exit_code"]
-        return [_call(item["id"], "exec_command", {"cmd": item["command"][-1]}),
-                {"role": "result", "id": item["id"], "text": item["aggregated_output"], "ok": code == 0, "exit_code": code}]
+        code, argv = item["exit_code"], item["command"]
+        line = argv[-1] if argv[-2:-1] and argv[-2].lower() in ("-c", "-lc", "-command", "/c") else argv
+        return [_call(item["id"], "exec_command", {"cmd": line}),
+                {"role": "result", "id": item["id"], "text": item["aggregated_output"], "ok": code in (0, None), "exit_code": code}]
     if item["type"] == "FileChange":
         paths = list(item["changes"])
         return [{"role": "tool", "text": ", ".join(paths), "id": item["id"], "name": "apply_patch", "input": {"paths": paths}},

@@ -102,6 +102,8 @@ class Session:
             return self.claude_status
         if self.state in ("idle", "done", "stale") and self.subagents:
             return "subagent"
+        if self.state == "stale" and self.claude_status == "idle":
+            return "idle"
         if self.claude_status == "busy" and (self.state == "stale" or self.state == "idle" and not self.turn_ended):
             return "thinking"
         return self.state
@@ -215,7 +217,7 @@ class Registry:
                 answer = answers.get(session.session_id) if current else None
                 status, origin = answer or (None, None)
                 known = session.origin
-                if origin and not (known and known["pid"]):
+                if origin and not (known and known["pid"] == origin["pid"]):
                     kind = known["kind"] if known and known["kind"] != "unknown" else origin["kind"]
                     session.origin = {**(known or origin), "kind": kind, "pid": origin["pid"]}
                 session.claude_status = status
@@ -353,10 +355,10 @@ class Registry:
         session = self.sessions.get(key)
         if event.kind == "session_end":
             if session is not None:
-                if session.completed_at is not None:
-                    self.desktop_retired[key] = {**session.to_dict(), 'effective_state': 'done', 'since': session.completed_at}
-                elif session.failed_at is not None:
-                    self.desktop_retired[key] = {**session.to_dict(), 'effective_state': 'error', 'since': session.failed_at}
+                ended = "done" if session.completed_at is not None else "error"
+                since = session.failed_at if ended == "error" else session.completed_at
+                if since is not None:
+                    self.desktop_retired[key] = {**session.to_dict(), "effective_state": ended, "since": since}
                 self._record(session, "ended", now)
                 del self.sessions[key]
             return
@@ -391,6 +393,10 @@ class Registry:
             return
         if event.kind in ("notification", "other", "subagent_stop"):
             return
+        if event.kind == "compact_end":
+            ttl = TTL[session.state]
+            session.expires_at = None if ttl is None else now + ttl
+            return
         session.pending_tool = None
         kind = event.kind
         if kind in TURN_END_KINDS and not event.agent_id:
@@ -424,9 +430,6 @@ class Registry:
         elif kind == "interrupt":
             self._set(session, "idle", now)
             self._record(session, "interrupted", now)
-        elif kind == "compact_end":
-            ttl = TTL[session.state]
-            session.expires_at = None if ttl is None else now + ttl
 
     def _turn_ended(self, event):
         return bool(event.turn_id) and (event.source, event.session_id, event.turn_id) in self._ended_turns
@@ -494,7 +497,7 @@ class Registry:
                 del self.desktop_retired[key]
         for key, session in list(self.sessions.items()):
             if session.pending_tool is not None and now >= session.tool_window_until:
-                self._apply_tool(session, session.pending_tool, now)
+                self._apply_tool(session, session.pending_tool, session.tool_window_until)
             if session.expires_at is not None and now >= session.expires_at and not (
                     session.state == "running_tool" and session.claude_status == "busy"):
                 if session.state == "awaiting_input":

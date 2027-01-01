@@ -84,4 +84,5 @@ def _test_command(command):
     """The part of a shell line that runs the tests, without its variables and redirects; None when none does."""
     command = command.replace("\\\n", " ")
     match = check_result.TEST_CMD.search(command)
-    return match and re.split(r"\s*(?:[;|\n]|&&|\d?>)", re.sub(r"^[;&|(\s]*(?:\w+=\S*\s+)*", "", command[match.start():]))[0]
+    return match and re.match(r"""(?:'[^']*'|"(?:\\.|[^"\\])*"|(?!\s*(?:[;|\n]|&&|(?:(?<=\s)\d)?>)).)*""",
+                              re.sub(r"^[;&|(\s]*(?:\w+=\S*\s+)*", "", command[match.start():]), re.S)[0]

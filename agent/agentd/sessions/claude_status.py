@@ -53,10 +53,12 @@ class ClientLogs(SessionLogs):
         self._status_thread.start()
 
     def stop(self):
-        super().stop()
-        self.knows_open = False
-        if self.server.registry.observe_claude({}, {}):
-            self.server.presence_feed.poke()
+        try:
+            super().stop()
+        finally:
+            self.knows_open = False
+            if self.server.registry.observe_claude({}, {}):
+                self.server.presence_feed.poke()
 
     def join(self, timeout):
         super().join(timeout)

@@ -25,7 +25,6 @@ class TailerTest(unittest.TestCase):
         self.lines = []
         self.tailer = Tailer([self.root], "*.jsonl", WINDOW, lambda path, line: self.lines.append((path, line)),
                              clock=lambda: self.now)
-        self.addCleanup(self.tailer.stop)
 
     def write(self, path, data, mode="ab"):
         with open(path, mode) as stream:

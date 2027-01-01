@@ -1,8 +1,11 @@
 import fnmatch
+import logging
 import os
 import time
 
 from infra.platform import open_private_file
+
+log = logging.getLogger(__name__)
 
 TICK_S = 1.0
 DISCOVER_S = 15.0
@@ -36,11 +39,6 @@ class Tailer:
         self._folders = {}  # folder: what tells a change of it, whether a listing found that same, its folders and its files
         self._discover_at = None
 
-    def stop(self):
-        self._files, self._folders = {}, {}
-        self._listed, self._known = set(), set()
-        self._discover_at = None
-
     def poll_once(self):
         now = self._clock()
         seen = set()
@@ -66,8 +64,8 @@ class Tailer:
             entry = self._files.get(path)
             if entry is not None and entry.active:
                 continue
-            seen.add(path)
             if entry is not None:
+                seen.add(path)
                 self._check(path, entry, now)
                 continue
             try:
@@ -144,4 +142,7 @@ class Tailer:
         entry.offset += len(data)
         *lines, entry.pending = (entry.pending + data).split(b"\n")
         for line in lines:
-            self._on_line(path, line)
+            try:
+                self._on_line(path, line)
+            except Exception:
+                log.exception("a line of a session log was not read")
