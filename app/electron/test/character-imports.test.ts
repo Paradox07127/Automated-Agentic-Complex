@@ -1071,6 +1071,24 @@ over('a record of an undo that could not be deleted is not put back again', asyn
   assert.deepEqual([has(), existsSync(join(folder, 'undone.json'))], [[{ si: { mod_1: { hat: 3 } } }, { si: 'mod_1' }], false]);
 }, {}, process.platform === 'win32' && 'no read-only folders');
 
+over('no library change drops a record of an undo that cannot be read just now', async (f) => {
+  const config = join(f.dir, 'config.json'), undone = join(f.library, '.undo', '3', 'undone.json'), ran: string[] = [];
+  changedLibrary(f, 2, [{ id: 'si' }]);
+  writeFileSync(join(f.library, '.undo', '2', 'looks.json'), JSON.stringify([{ character: 'si', look: { id: 'mod_1', switches: { hat: 1 }, wears: 'mod_1' }, wore: 'swim' }]));
+  undoneLibrary(f, 3, [{ id: 'si' }]);
+  writeFileSync(config, JSON.stringify({ mod_settings: { si: { mod_1: { hat: 2 } } } }));
+  f.tool = (_script, [name]) => { ran.push(name!); return done({}); };
+  chmodSync(undone, 0);
+  try {
+    assert.deepEqual([(await f.call('character.removeMotion', 'si', 'wave') as { ok: boolean }).ok, ran], [false, []]);
+  } finally {
+    chmodSync(undone, 0o600);
+  }
+  f.switcher.held = false;
+  await f.call('character.removeMotion', 'si', 'wave');
+  assert.deepEqual([ran, (JSON.parse(readFileSync(config, 'utf8')) as { mod_settings: unknown }).mod_settings], [['remove'], { si: { mod_1: { hat: 1 } } }]);
+}, {}, process.platform === 'win32' && 'no unreadable files');
+
 over('a motion imported again is on, and one deleted keeps its switch for undo', async (f) => {
   const put: unknown[] = [];
   f.ctx.agentd = { json: async (method: string, path: string, body: unknown) => (method === 'PUT' && put.push([path, body]), { status: 200, body: { character: 'si' } }) } as unknown as OpsContext['agentd'];

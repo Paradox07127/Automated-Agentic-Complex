@@ -119,10 +119,16 @@ const keptLooks = (root: string, of: 'looks' | 'undone' = 'looks') =>
 
 /** False when undo can take the change back but `kept` was not written for it. */
 function keepLook(ctx: OpsContext, root: string, kept: KeptLook): boolean {
-  const file = keptLooks(root), { character, look } = kept;
+  const { character, look } = kept;
   const switches = look && storedModSettings(configStore.read(ctx.config.path) ?? {}, character)[look.id];
-  // A change taken back together with the last one starts with what that one kept.
-  return !existsSync(dirname(file)) || writeJson(file, [...readDoc(file) as KeptLook[] | null ?? [], { ...kept, ...(look && { look: { ...look, switches } }) }], ctx.log);
+  try {
+    const file = keptLooks(root);
+    // A change taken back together with the last one starts with what that one kept.
+    return !existsSync(dirname(file)) || writeJson(file, [...readDoc(file) as KeptLook[] | null ?? [], { ...kept, ...(look && { look: { ...look, switches } }) }], ctx.log);
+  } catch (e) {
+    ctx.log(`the look for undo was not kept: ${errorText(e)}`);
+    return false;
+  }
 }
 
 /** Config.json with `switches` as the ones of `character`'s look; undefined drops them. */
@@ -131,8 +137,8 @@ function withSwitches(config: Json, character: string, appearance: string, switc
   return withModSettings(config, character, switches === undefined ? others : { ...others, [appearance]: switches });
 }
 
-/** Puts back the switches and the looks worn before the change that the last undo took back, each once; throws while one of the
- *  two files cannot take its part. The characters whose look changed. */
+/** Puts back the switches and the looks worn before the change that the last undo took back, each once; throws while the
+ *  record cannot be read or one of the two files cannot take its part. The characters whose look changed. */
 export function finishUndo(config: { path: string; supportDir: string }, catalog: string): string[] {
   const file = keptLooks(dirname(catalog), 'undone'), kept = (readDoc(file) as KeptLook[] | null ?? []).reverse();
   if (kept.length === 0) return [];
@@ -410,12 +416,17 @@ function libraryDir(ctx: OpsContext): string {
   return dirname(ctx.library.catalog);
 }
 
-/** A library file's JSON: undefined without the file, null when it cannot be read. */
+/** A library file's JSON: undefined without the file, null when it is not JSON; throws when it cannot be read. */
 function readDoc(...parts: string[]): unknown {
-  const file = join(...parts);
-  if (!existsSync(file)) return undefined;
+  let text: string;
   try {
-    return JSON.parse(readFileSync(file, 'utf8'));
+    text = readFileSync(join(...parts), 'utf8');
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw e;
+  }
+  try {
+    return JSON.parse(text);
   } catch {
     return null;
   }
