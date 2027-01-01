@@ -24,12 +24,17 @@ _KEY_NAMES = {"enter": "return", "esc": "escape", "del": "delete", "arrowup": "u
 GAME_TEXT = """["box" or "ring",id,x,y,width,height,"optional text"], ["label" or "hand",id,x,y,width,height,"text"],
 ["line" or "arrow",id,x1,y1,x2,y2], ["arc",id,x,y,width,height,startDegrees,endDegrees],
 ["path" or "ink" or "highlight",id,speed,[[x,y],[x,y],...]], ["sketch",id,speed,[[[x,y],[x,y]],[[x,y],[x,y]]]] with one inner list a stroke,
-["note",id,x,y,width,height,"title\\nreminder"] for a sticky note beside a target (up to 160 characters, four lines)."""
+["note",id,x,y,width,height,"title\\nreminder"] for a sticky note beside a target (up to 160 characters, four lines). Example:
+["note","a",580,210,200,60,"Deposit\\nBack within 30 days"]
+["done","They return the deposit within 30 days.","answer"]"""
 PAGE_TEXT = """["box" or "ring",id,x,y,width,height,"optional text"], ["hand",id,x,y,width,height,"text"],
 ["line" or "arrow",id,x1,y1,x2,y2], ["arc",id,x,y,width,height,startDegrees,endDegrees],
 ["path" or "ink" or "highlight",id,speed,[[x,y],[x,y],...]], ["sketch",id,speed,[[[x,y],[x,y]],[[x,y],[x,y]]]] with one inner list a stroke.
 Written notes: ["inline" or "aside" or "card",id,x,y,"text","sans" or "serif" or "mono",size 12-28,weight 400-700 in hundreds,"#ink","#paper"],
-from the top left of empty space, in the size and colors of the text around it (up to 160 characters, four lines)."""
+from the top left of empty space, in the size and colors of the text around it (up to 160 characters, four lines). All of it has to fit there:
+a line is 1.5 x size high and wraps after 36 digits' width, half as many full-width characters, and a card adds 24 to both. Example:
+["inline","a",580,210,"Deposit: back within 30 days","sans",16,400,"#222222","#FFFFFF"]
+["done","They return the deposit within 30 days.","answer"]"""
 INSTRUCTIONS = """You share the user's computer: you see their screen in pictures and use their real mouse and keyboard.
 Write only JSON arrays, one per line, nothing else. Each line is carried out as soon as it is written, so put the first step first.
 
@@ -49,6 +54,9 @@ To the user:
 How to work:
 - Do what the user wants to have in the end, also when they only hint at it ("too small to read" means make it larger). Choose the way yourself.
 - A question is answered with say. Do not touch the computer for it unless the answer needs that.
+- Three answers are also written on the screen: a translation, what a table or a passage means, and where to do something. First a note
+  in the free space beside it, then one short say. Never over content, never like an alert or a control. No note between steps of work,
+  only with the reply that ends it: text on the screen makes the next picture wait.
 - Write all steps you are sure of in one go: click a field, type, press return. Stop where the next step depends on how the screen reacts:
   end the reply there and you get a new picture by itself, with the steps that were carried out.
 - Look at that picture. If a step had no effect, do something else instead of the same again. If something is in the way, clear it.

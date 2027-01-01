@@ -12,6 +12,7 @@ import threading
 import time
 
 from brain.markers import EMOTIONS
+from character.guide import MARKS
 from infra import plugins
 from infra.platform.launch import launch
 from live import sites
@@ -60,7 +61,10 @@ WHY = {
     "unseen": "the user does not want you to look at the screen, so you cannot work on it. Tell them",
     "background_off": "background tasks are switched off or have no model. They are on the Features page, under Tasks & Schedules. Tell the user",
     "invalid": "it could not be read",
+    "unplaced": "that place is not in the large view",
+    "full": f"{MARKS} marks are up. Use the id of one again, or erase one first",
 }
+UNDRAWN = ("unplaced", "full")  # why a mark is not there; what comes after it is carried out all the same
 SEARCH_OFF = {"search_disabled": "Web search is switched off", "search_unavailable": "The search service cannot be used now",
               "search_failed": "The search did not go through", "search_empty": "The search found nothing"}
 _MESSAGES = {
@@ -173,6 +177,7 @@ class Turn:
         self._sent = self._sent_then = 0  # inputs that went out, and those before she was last asked
         self._unusable = ""  # why the last reply was of no use: it broke off, or had nothing in it to carry out or to say
         self._steps = []  # of the reply under way: the step in words, None or why it was not carried out
+        self._drew = False  # whether that reply changed what is drawn
         self._report = ""  # what became of the last reply, until she has begun to answer it
         self._unsure = False  # whether the step that was not may have been, as no answer tells
         self._done = []
@@ -288,7 +293,7 @@ class Turn:
                         self.journal.step("round", "ok" if reason == "completed" else "failed", reason=reason, steps=len(self._steps),
                                           first_ms=round((first - self._asked) * 1000), reply_ms=round((last - self._asked) * 1000))
                 refused = [why for _, why in self._steps if why]
-                misses = misses + 1 if self._unusable or refused and len(refused) == len(self._steps) else 0
+                misses = misses + 1 if self._unusable or refused and len(refused) == len(self._steps) and not self._drew else 0
                 if misses == MISSES:
                     raise Refused(refused[-1] if refused and refused[-1] in _MESSAGES | _SAME else self._unusable or "missed")
         except Refused as refused:
@@ -361,8 +366,8 @@ class Turn:
 
     def _round(self):
         """Carries out one reply as it comes. What to ask next; None when the request is over."""
-        dropping, drawn, again, said = False, False, None, ""
-        self._result = None
+        dropping, again, said = False, None, ""
+        self._result, self._drew = None, False
         while True:
             event = self._queue.get()
             self._final()
@@ -393,8 +398,10 @@ class Turn:
                     raise Refused(event.reason)
                 if again or self._steps:
                     self._reminded = False
+                    if not again and all(why in UNDRAWN for _, why in self._steps):
+                        self.answer = said or self.answer
                     return self._look(again or "")
-                self.answer, self._unusable = said, "" if said or drawn else "invalid"
+                self.answer, self._unusable = said or self.answer, "" if said or self._drew else "invalid"
                 if said and (self.acts or self._asked_more) and not self._reminded:  # she answered a question in between, or told what she is about to do
                     self._reminded = True
                     return "Go on if something the user asked for is still left. If not, or if you asked them something, write done alone. "
@@ -433,7 +440,7 @@ class Turn:
                     self._steps.append((f"line {event.line}" + (f" ({args[0]})" if args else ""), "invalid"))
                     dropping = True
                 elif op == "erase" or op in MARKED:
-                    drawn = self._draw(event) or drawn
+                    self._draw(event)
                 elif op == "wait":
                     with self._held():
                         self._stage("view")
@@ -478,12 +485,14 @@ class Turn:
 
     def _told(self):
         """What became of the steps of the last reply."""
-        missed = next(((step, why) for step, why in self._steps if why), None)
-        if missed is None:
-            return "All those steps were carried out. " if self._steps else ""
-        step, why = missed
+        missed = next(((step, why) for step, why in self._steps if why and why not in UNDRAWN), None)
         done = [step for step, why in self._steps if not why]
-        return ("Carried out: " + "; ".join(done) + ". " if done else "") + \
+        undrawn = "".join(f"Not drawn: {', '.join(names)}, as {WHY[code]}. " for code in UNDRAWN
+                          if (names := [step for step, why in self._steps if why == code]))
+        if missed is None:
+            return ("All those steps were carried out. " if done else "") + undrawn
+        step, why = missed
+        return ("Carried out: " + "; ".join(done) + ". " if done else "") + undrawn + \
             (self._maybe() or f"Not carried out: {step}, as {WHY.get(why, why)}. ") + "What came after it was dropped. "
 
     def _maybe(self):
@@ -731,14 +740,15 @@ class Turn:
         return ("sad", "apologize") if result in ("could_not", "failed") and self._tried != 1 else ()
 
     def _draw(self, command):
-        """Whether it changed what is drawn."""
         with self._held():
-            if command.op == "erase":
-                self.live.reactor.unmark(command.args[0])
-            elif not self.live.reactor.draw(command, self.frame, with_speech=not self.acts):
-                self.journal.step("ignored", reason="mark", op=command.op)
-                return False
-            return True
+            op, a = command.op, command.args
+            if op == "erase":
+                self.live.reactor.unmark(a[0])
+            elif not (drawn := self.live.reactor.draw(command, self.frame, with_speech=not self.acts)):
+                self.journal.step("ignored", reason="mark", op=op)
+                self._steps.append((f"{op} {a[0]}" if isinstance(a[0], str) else op, "full" if drawn is None else "unplaced"))
+                return
+            self._drew = True
 
     def _hold(self, command):
         """The mouse waits on the control where her next steps begin, so that the user can stop them."""

@@ -34,9 +34,12 @@ From then on, right-click her and choose “Features › Collaborate” to start
 | Ask about what is on the screen | “How far apart are forecast and actual in this table?” |
 | Ask about text only, without the screen | “No need to look at the screen. Make this sentence shorter” |
 | Have her show the way while you click | “How do I make this row bold?” |
+| Have her explain beside it | “Which month in this table cost the most? Walk me through it” |
 | Have her do it | “Make the selected row bold, center it, then save” |
 | Open an app or website | “Open Calculator”, “Open github.com” |
 | Mark up the screen | “Draw a line under the total and put a to-check note next to it” |
+
+When she translates, explains a table or a passage, or tells you where to do something, she writes the main points in the free space beside it on the screen and says one sentence. Move the pointer onto the text and click ✕ to close it. Other answers are only spoken and shown in the collaboration bar. She judges herself where to write and can be wrong.
 
 You can keep talking while she works. Starting to speak cuts her voice, and the work goes on. Ask a question and she answers it, then goes on with what she was doing. Say “Not that one, the one on the left” and she drops the remaining steps and follows your correction. Say “Never mind, do … instead” and she does the new thing.
 

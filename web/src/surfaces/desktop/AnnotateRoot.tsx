@@ -543,7 +543,7 @@ function Label({ a, calm, ink, pointer }: { a: PageAnnotation; calm: boolean; in
   // An ink loop lies wider round its control than a plain line: the label goes beside the loop.
   const room = ink !== undefined && (a.kind === 'box' || a.kind === 'ring') ? INK_PAD + inkWidth(a.rect) * 2 + 4 : 0;
   const r = { x: a.rect.x - room, y: a.rect.y - room, width: a.rect.width + 2 * room, height: a.rect.height + 2 * room };
-  const at = a.kind === 'hand' || a.typography?.layout === 'inline' ? { left: clamp(r.x, 0, window.innerWidth - size.w), top: clamp(r.y, 0, window.innerHeight - size.h) }
+  const at = a.kind === 'hand' || a.kind === 'note' && a.typography ? { left: clamp(r.x, 0, window.innerWidth - size.w), top: clamp(r.y, 0, window.innerHeight - size.h) }
     : labelPosition(r, size.w, size.h);
   const style = { ...at, '--draw-ms': `${a.kind === 'label' ? 0 : a.drawMs}ms` } as CSSProperties;
   const close = <CloseOver id={a.id} rect={{ x: at.left, y: at.top, width: size.w, height: size.h }} pointer={pointer} />;

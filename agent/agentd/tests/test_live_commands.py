@@ -4,8 +4,9 @@ import unittest
 from unittest.mock import patch
 
 import support  # noqa: F401
-from live.commands import Lines, key_of
+from live.commands import GAME_TEXT, PAGE_TEXT, Lines, key_of
 from live.intent import launch_target
+from live.turn import KINDS
 
 
 def read(text, pieces=1, size=(800, 450)):
@@ -47,6 +48,13 @@ class LinesTest(unittest.TestCase):
 
     def test_a_hold_needs_its_place_and_what_is_done_there(self):
         self.assertEqual([c[0] for c in read('["hold",10,20,"付款"]\n["hold",10,20,""]\n["hold",900,20,"付款"]\n["hold","付款"]')], ["hold"] + ["invalid"] * 3)
+
+    def test_the_example_of_a_written_answer_is_one_she_can_write(self):
+        for text, op in ((PAGE_TEXT, "inline"), (GAME_TEXT, "note")):
+            with self.subTest(op):
+                note, end = read(text.partition("Example:\n")[2])
+                self.assertEqual((note[0], end[0]), (op, "done"))
+                self.assertIn(end[2], KINDS)
 
     def test_an_end_is_read_with_any_kind_or_none(self):
         for args in ([], ["好"], ["好", "did"], ["好", "other"], ["好", ["did"]], ["好", None]):

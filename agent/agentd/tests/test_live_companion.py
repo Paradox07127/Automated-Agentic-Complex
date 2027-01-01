@@ -198,18 +198,34 @@ class MarksTest(Companion):
         c.guide.gone(mark["id"], "user")
         self.assertIsNotNone(c.turn)
 
-    def test_a_drawing_that_fits_nowhere_is_asked_for_again(self):
+    def test_a_mark_that_fits_nowhere_is_told_with_the_steps_and_drops_none_of_them(self):
         c = Collaboration(self)
         with patch("live.reactor.Reactor.draw", return_value=False):
-            c.say("框出来", '["box","a",10,10,20,20]\n', '["say","没找到。"]\n')
+            c.say("点确定", '["box","a",10,10,20,20]\n["point",10,10,20,20,"确定"]\n["click",15,15,"确定"]\n', DONE)
             c.over()
-        self.assertIn("no line that could be used", c.talk.asked[1])
+        self.assertEqual(len(c.desktop.inputs), 1)
+        self.assertIn('All those steps were carried out. Not drawn: box a, point, as that place is not in the large view', c.talk.asked[1])
+
+    def test_marks_past_the_most_that_stay_up_are_told_and_what_she_said_stays_the_answer(self):
+        c = Collaboration(self)
+        c.say("标出这些按钮", "".join(f'["label","m{n}",100,{40 * n + 5},80,30,"第{n}"]\n' for n in range(MARKS + 2)) + '["say","都在这里。"]\n', '["done"]\n', request_id="a")
+        c.over()
+        self.assertIn(f"Not drawn: label m{MARKS}, label m{MARKS + 1}, as {MARKS} marks are up", c.talk.asked[1])
+        self.assertNotIn("carried out", c.talk.asked[1])
+        self.assertEqual((c.lines, c.panel()["label"]), (["都在这里。"], "都在这里。"))
 
     def test_a_drawing_with_more_marks_than_stay_up_keeps_its_first(self):
         c = Collaboration(self)
         c.say("标出这些按钮", held(*(f'["label","m{n}",100,{40 * n + 5},80,30,"第{n}"]\n' for n in range(MARKS + 2)), '["label","m0",100,5,80,30,"改过"]\n'))
         until(lambda: any(a["text"] == "改过" for a in self.shown(c)))
         self.assertEqual({a["text"] for a in self.shown(c)}, {"改过", *(f"第{n}" for n in range(1, MARKS))})
+
+    def test_replies_that_draw_some_of_their_marks_do_not_end_the_request_as_unreadable(self):
+        c = Collaboration(self)
+        many = "".join(f'["label","m{n}",100,{40 * n + 5},80,30,"第{n}"]\n' for n in range(MARKS + 1))
+        c.say("标出这些按钮", many, many, many, '["done","标好了。","answer"]\n')
+        c.over()
+        self.assertEqual(c.lines, ["标好了。"])
 
     def test_marks_that_answer_a_question_stay_after_the_answer(self):
         c = Collaboration(self)
@@ -499,6 +515,13 @@ class DisplaysTest(Companion):
         until(lambda: any(a.get("text") == "完" for a in self.shown(c)))
         self.assertIn(dict(x=200, y=100, width=40, height=20), [a["rect"] for event, data in c.events if event == "annotations" for a in data["annotations"]])
         self.assertEqual([a["rect"] for a in self.shown(c)][:-1], [dict(x=-1200, y=180, width=40, height=40)])
+
+    def test_an_answer_whose_note_lies_on_no_display_waits_until_she_knows(self):
+        c = self.c
+        c.say("这是什么", '["label","gap",1000,400,5,5,"表"]\n["done","一张表。","answer"]\n', '["label","gap",100,50,40,20,"表"]\n["done","一张表。","answer"]\n')
+        c.over()
+        self.assertIn("Not drawn: label gap, as", c.talk.asked[1])
+        self.assertEqual((c.lines, [a["text"] for a in self.shown(c)]), (["一张表。"], ["表"]))
 
     def test_asking_for_the_display_that_is_large_already_changes_nothing(self):
         c = self.c

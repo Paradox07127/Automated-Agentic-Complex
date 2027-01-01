@@ -122,3 +122,11 @@ it('takes the mouse pointer to the start of a drag, presses there and goes on to
   expect(at()).toEqual([900, 120]);
   vi.useRealTimers();
 });
+
+it('puts what she writes on a page with its top left where she said, in each layout', () => {
+  const { container, show } = open({ stroke: 'ink', color: '#102030' });
+  show((['inline', 'aside', 'card'] as const).map((layout, i) => ({ id: layout, kind: 'note', rect: { x: 300, y: 100 * i + 50, width: 1, height: 1 }, drawMs: 300, text: 'June',
+    typography: { family: 'sans', size: 16, weight: 400, ink: '#222222', paper: '#ffffff', layout } })));
+  expect([...container.querySelectorAll<HTMLElement>('[data-layout]')].map((n) => [n.dataset.layout, n.style.left, n.style.top]))
+    .toEqual([['inline', '300px', '50px'], ['aside', '300px', '150px'], ['card', '300px', '250px']]);
+});
