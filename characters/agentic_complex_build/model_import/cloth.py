@@ -319,8 +319,8 @@ def drivers(model, fit, moves, skirts):
     held = {p for b in moves if (p := model.bones[b].parent) in fit.own}-set(moves); swung = set(moves) | held
     for c in sorted(model.constraints, key=lambda c: c.bone):
         if c.bone in slots:model.left_out.append('constraint:'+model.bones[c.bone].name); continue
-        # A bone that swings goes by its spring; one that moves nothing has no node.
-        if c.bone in moves or c.bone not in fit.own or c.bone in fit.follows:continue
+        # A bone that swings goes by its spring; one that moves nothing has no node, and only a Rigid's bodies move a source.
+        if not c.turns or c.bone in moves or c.bone not in fit.own or c.bone in fit.follows:continue
         if c.axis is not None:model.left_out.append('constraint:'+model.bones[c.bone].name); continue
         node, slot = fit.own[c.bone], slots.get(c.source, '')
         # Her own turn on the spot is in the hips' too.
@@ -363,7 +363,7 @@ def record(name, group, kind, joined, team, colliders, fit):
 def grouped(model, fit, all_trees, moves):
     """[(kind, its trees in order, how they are joined, its numbers)] of each team."""
     rings, rest = {}, []; kinds = [kind_of(t, model, fit, moves) for t in all_trees]; breasts = {b for t, kind in zip(all_trees, kinds) if kind == 'Bust' for b in (t.first, *t.bones) if b in fit.own}
-    while more := {c.bone for c in model.constraints if c.source in breasts and c.bone in fit.own}-breasts:breasts |= more
+    while more := {c.bone for c in model.constraints if c.turns and c.source in breasts and c.bone in fit.own}-breasts:breasts |= more
     for t, kind in zip(all_trees, kinds):
         b = t.first
         while b >= 0 and b not in breasts:b = model.bones[b].parent

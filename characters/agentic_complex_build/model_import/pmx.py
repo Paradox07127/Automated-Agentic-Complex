@@ -1,5 +1,6 @@
 """Read a PMX 2.0 or 2.1 file (MikuMikuDance) into a Model."""
 from dataclasses import dataclass
+import hashlib
 import heapq
 from importlib import resources
 from itertools import combinations
@@ -147,7 +148,8 @@ class File:
     def rest(self):
         d = self.d
         self.materials = [self.read_material() for _ in range(d.count(80))]; self.bones = [self.read_bone() for _ in range(d.count(26))]; self.damaged = []
-        self.morphs, self.bodies, self.joined, self.ties, self.soft = [], [], [], [], []; self.panels = {}
+        self.morphs, self.bodies, self.joined, self.ties, self.soft, self.panels = [], [], [], [], [], []
+        if sum(m[5] for m in self.materials) < 3*len(self.triangles):self.damaged.append(self.name or 'pmx')
         # Her body is whole here; a file cut short after it goes without the rest.
         try:self.extras()
         except ValueError:self.damaged.append(self.name or 'pmx')
@@ -224,7 +226,7 @@ class File:
         if kind > 10:raise bad_model('morph', name)
         row = {0: [('i', self.morph), ('w', '<f4')], 1: [('i', self.vertex), ('v', '<f4', 3)], 2: [('i', self.bone), ('v', '<f4', 3), ('q', '<f4', 4)], 8: [('i', self.material), ('adds', 'u1'), ('v', '<f4', 28)],
                9: [('i', self.morph), ('w', '<f4')], 10: [('i', self.body), ('v', 'V25')]}.get(kind, [('i', self.vertex), ('v', '<f4', 4)])
-        self.panels.setdefault(name or english, PANELS.get(panel, 'brow')); return name or english, kind, self.d.rows(row, self.d.count(np.dtype(row).itemsize))
+        self.panels.append(PANELS.get(panel, 'brow')); return name or english, kind, self.d.rows(row, self.d.count(np.dtype(row).itemsize))
 
     def read_body(self):
         d = self.d; name = self.text(); self.text(); bone, (group, mask, shape) = self.index(self.bone), d.one('BHB'); size, place, turn = (np.array(d.one('3f')) for _ in range(3))
@@ -270,8 +272,9 @@ def same(bones, a, b):return np.linalg.norm(bones[a].head-bones[b].head) < .02
 
 
 def copies(bones):
-    """Bone -> the bone at its place whose whole turn it takes: the legs' skin hangs on such copies of the leg bones."""
-    return {i: b.append[0] for i, b in enumerate(bones) if b.flags & APPEND_TURN and b.append[0] >= 0 and abs(b.append[1]-1) < 1e-3 and same(bones, i, b.append[0])}
+    """Bone -> the bone at its place whose whole turn it takes, once: the legs' skin hangs on such copies of the leg bones."""
+    parent = [b.parent for b in bones]
+    return {i: b.append[0] for i, b in enumerate(bones) if b.flags & APPEND_TURN and b.append[0] >= 0 and abs(b.append[1]-1) < 1e-3 and same(bones, i, b.append[0]) and b.append[0] not in ancestors(parent, i)}
 
 
 def humanoid(bones, weight):
@@ -312,7 +315,10 @@ class Skeleton:
             while into[b] != b:b = into[b]
             return b
         def join(b, other):
-            if b not in body and b not in driven and last(other) != b and b not in ancestors(parent, other):into[b] = other
+            # What `other` hangs from once the bones joined so far stand for each other: two branches may hold copies of each other's bones.
+            at = other
+            while at >= 0 and at != b:at = into[at] if into[at] != at else parent[at]
+            if at != b and b not in body and b not in driven:into[b] = other
         for i, source in copies(raw).items():join(i, source)
         for i, b in enumerate(raw):
             # A sleeve's or a cape's bones that IK keeps along the arm, whose bones lie at the same places.
@@ -324,10 +330,7 @@ class Skeleton:
             if last(i) != i:weight[last(i)] += weight[i]; weight[i] = 0
         on = {last(b.bone) for b in file.bodies if b.bone >= 0}; gone = {i for i, b in enumerate(raw) if b.flags & IK and weight[i] <= 0 and i not in body and i not in on}
         def kept(b):
-            passed = set()
-            while b >= 0 and (last(b) != b or b in gone):
-                if b in passed:raise bad_model('skeleton', raw[b].name)
-                passed.add(b); b = last(b) if last(b) != b else parent[b]
+            while b >= 0 and (last(b) != b or b in gone):b = last(b) if last(b) != b else parent[b]
             return b
         up = [kept(p) for p in parent]; hips = self.slots.get('hips')
         for slot in ('spine', 'leftUpperLeg', 'rightUpperLeg') if hips is not None else ():
@@ -346,10 +349,10 @@ class Skeleton:
         self.constraints = []; waiting = np.flatnonzero(self.carries).tolist()
         while waiting:
             i = waiting.pop(); b = raw[order[i]]
-            if not b.flags & APPEND_TURN or b.append[0] < 0 or i in self.body or i in self.above:continue
+            if not b.flags & (APPEND_TURN | APPEND_MOVE) or b.append[0] < 0 or i in self.body or i in self.above:continue
             source = int(self.to[b.append[0]])
             if source in (i, -1) or not b.append[1]:continue
-            self.constraints.append(Constraint(i, source, float(b.append[1]), moves=bool(b.flags & APPEND_MOVE)))
+            self.constraints.append(Constraint(i, source, float(b.append[1]), turns=bool(b.flags & APPEND_TURN), moves=bool(b.flags & APPEND_MOVE)))
             # What moves skin only through another bone's share swings too.
             while source >= 0 and not self.carries[source]:self.carries[source] = True; waiting.append(source); source = parents[source]
 
@@ -406,8 +409,8 @@ def spread(morphs, i):
 
 
 def displacements(file, left_out):
-    """Name -> (vertices, moves) of each morph that moves some, in the file's axes."""
-    out, rows_left = {}, MAX_SPREAD; total = np.zeros_like(file.positions)
+    """Name -> (vertices, moves, the part of the face it is listed under) of each morph that moves some, in the file's axes."""
+    out, rows_left, names = {}, MAX_SPREAD, {m[0] for m in file.morphs}; total = np.zeros_like(file.positions)
     for i, (name, kind, rows) in enumerate(file.morphs):
         if kind == 8:continue
         # Those of a picture's places are switches.
@@ -426,8 +429,8 @@ def displacements(file, left_out):
         moves = total[at]; total[indices] = 0
         if not len(at):continue
         base, k = name, 2
-        while name in out:name, k = f'{base}_{k}', k+1
-        out[name] = at, moves
+        while name in out or k > 2 and name in names:name, k = f'{base}_{k}', k+1
+        out[name] = at, moves, file.panels[i]
     return out
 
 
@@ -489,7 +492,7 @@ def repainted(pixels, factor, added):
     return np.concatenate([np.rint(255*out.clip(0, 1)).astype(np.uint8), pixels[..., 3:]], -1)
 
 
-def switches(file, left_out, held=(frozenset(), frozenset())):
+def switches(file, left_out, held):
     """(the Switches of the morphs that show, hide or repaint materials, material -> what the switch that shows it changes of it,
     material -> [(the number of a switch that repaints it, what that changes of it or None, changes()' places or None, stance()'s shape or None, whether it
     shows it by itself, whether it is a set of changes that have switches of their own)], those that raise her first and the sets last). held: carriers()."""
@@ -528,7 +531,7 @@ def switches(file, left_out, held=(frozenset(), frozenset())):
         # The sets come last: they may not take the place of what they are made of.
         if (late := whole or not up and len(shows) < len(all_shown)) and n < count:found.append(found[n]); continue
         ways = {i: look[:3] for i, look in looks.items()}; same = hides, up, [(i, seen(i, marks[i]).tolist() if i in all_shown else ways[i][0] and [n.tolist() for n in ways[i][0]],
-                                                                              *(t and [n.tobytes() for n in t] for t in ways.get(i, (None,)*3)[1:])) for i in sorted({*all_shown, *ways})]
+                                                                              *(t and [hashlib.blake2b(n.tobytes()).digest() for n in t] for t in ways.get(i, (None,)*3)[1:])) for i in sorted({*all_shown, *ways})]
         if same in taken:continue
         if not (shows or hides or looks):
             # One of nothing is a heading of the list.
@@ -778,7 +781,7 @@ def model(source, member, data):
     file.materials = [dressed(m, [waiting[i]])[0] if i in waiting else m for i, m in enumerate(original)]
     decoded, errors = pictures(file, source, member)
     found = changes.result(); left_out.extend(skipped); called = expressions(found)
-    moves = {called[n]: (at, place(way)) for n, (at, way) in found.items()}; positions, uvs = place(file.positions), known(file.uvs); joints = skeleton.to[np.maximum(file.joints, 0)]
+    moves = {called[n]: (at, place(way)) for n, (at, way, _) in found.items()}; positions, uvs = place(file.positions), known(file.uvs); joints = skeleton.to[np.maximum(file.joints, 0)]
     # A bone left out moves nothing, and what it holds stays with the root.
     joints = np.maximum(joints, 0)
     materials, meshes, variants = [], [], []
@@ -791,7 +794,6 @@ def model(source, member, data):
         if m.alpha == 'opaque' and m.color is not None:m.alpha = seen_through(m, uvs, triangles)
         # What waits to be shown is painted over what is always there, up to its soft edge.
         if i in waiting and m.alpha == 'mask':m.alpha = 'blend'
-        return m
     for i, (name, *_) in enumerate(file.materials):
         # The mirror to the Model's axes turns the triangles over.
         triangles = parts[i][:, ::-1]; m = painted(i); materials.append(m)
@@ -817,7 +819,7 @@ def model(source, member, data):
     shapes = {n: Expression(binds, blocks(moves, n, len(positions))) for n, binds in shown.items() if binds}
     return Model(Info(name=file.name.strip() or None, comment=file.comment.strip() or None), skeleton.bones, skeleton.humanoid, materials, meshes,
                  shapes, None, springs, colliders, skeleton.constraints, turned_on, variants, left_out,
-                 {n: (called[n], file.panels.get(n, 'brow')) for n in found if called[n] in shapes}, rigid(file, skeleton, place, unit))
+                 {n: (called[n], panel) for n, (*_, panel) in found.items() if called[n] in shapes}, rigid(file, skeleton, place, unit))
 
 
 def read(source, member, data=None):

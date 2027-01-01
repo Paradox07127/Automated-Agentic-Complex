@@ -164,6 +164,7 @@ class Constraint:
     weight: float
     # The direction, in the rest pose, of the axis it turns about; None for the whole turn.
     axis: np.ndarray | None = None
+    turns: bool = True
     # It takes the same share of how the source moves; only a Rigid's bodies move one.
     moves: bool = False
 
@@ -240,7 +241,7 @@ def shares(model, sources):
     """Bone -> its share of the turn of one of the bones `sources`, those that take one alone; none takes a share about one axis."""
     out, takes = {}, {}
     for c in model.constraints:
-        if c.axis is None:takes.setdefault(c.source, []).append(c)
+        if c.turns and c.axis is None:takes.setdefault(c.source, []).append(c)
     waiting = [(b, 1.) for b in sources]
     for b, share in waiting:
         for c in takes.get(b, ()):

@@ -40,6 +40,8 @@ class Figure:
         self.iks = {}
         # (name, triangles, alpha) of materials that take the last triangles, and what is set of all.
         self.more = []; self.flags = 1
+        # How many of the last triangles no material has.
+        self.bare = 0
         for slot, (parent, place) in BODY.items():
             # The torso hangs beside the pelvis in the file.
             self.bone(NAMES[slot], np.array(place)*(1, 1, -1)/.08, NAMES[parent] if parent not in (None, 'hips') or slot.endswith('Leg') else 'センター')
@@ -51,7 +53,9 @@ class Figure:
 
     def vertex(self, i):return struct.pack(('<B', '<H', '<I')[self.widths[0].bit_length()-1], i)
 
-    def bone(self, name, place, parent, append=None):self.names.append(name); self.bones.append((name, tuple(place), self.names.index(parent), append))
+    def bone(self, name, place, parent, append=None):
+        """append: (the bone it takes a share of, the share, its flags when that is not of the turn alone)."""
+        self.names.append(name); self.bones.append((name, tuple(place), self.names.index(parent), append))
 
     def box(self, name):
         """A box at a bone."""
@@ -69,15 +73,15 @@ class Figure:
         out = b'PMX '+struct.pack('<f9B', 2., 8, 0, 0, *self.widths)+text('箱')+text('')+text('注释\r\n第二行')+text('')+struct.pack('<i', len(self.vertices))
         out += b''.join(struct.pack('<8f', *p, 0, 1, 0, .5, .5)+bytes([kind])+held+struct.pack('<f', 1) for p, (kind, held) in self.vertices)
         out += struct.pack('<i', 3*len(self.triangles))+b''.join(self.vertex(i) for t in self.triangles for i in t)+struct.pack('<i', len(self.textures))+b''.join(map(text, self.textures))
-        rows = [('服', len(self.triangles)-sum(n for _, n, _ in self.more), 1), *self.more]; out += struct.pack('<i', len(rows))
+        rows = [('服', len(self.triangles)-self.bare-sum(n for _, n, _ in self.more), 1), *self.more]; out += struct.pack('<i', len(rows))
         for name, n, alpha in rows:out += text(name)+text('')+struct.pack('<4f3ff3fB4ff', 1, 1, 1, alpha, 0, 0, 0, 5, .5, .5, .5, self.flags, 0, 0, 0, 1, 1)+self.index(0, 1)+self.index(-1, 1)+b'\0\1\0'+text('')+struct.pack('<i', 3*n)
         out += struct.pack('<i', len(self.bones))
         for name, place, parent, append in self.bones:
             ik = self.iks.get(name); out += text(name)+text('')+struct.pack('<3f', *place)+self.index(parent, 3)
-            out += struct.pack('<iH', 0, 0x1a | (0x100 if append else 0) | (0x20 if ik else 0))+struct.pack('<3f', 0, -1, 0)
+            out += struct.pack('<iH', 0, 0x1a | (append[2] if append and len(append) > 2 else 0x100 if append else 0) | (0x20 if ik else 0))+struct.pack('<3f', 0, -1, 0)
             if append:out += self.index(self.names.index(append[0]), 3)+struct.pack('<f', append[1])
             if ik:out += self.index(self.names.index(ik[0]), 3)+struct.pack('<ifi', 1, 1, len(ik[1]))+b''.join(self.index(self.names.index(n), 3)+b'\0' for n in ik[1])
-        out += struct.pack('<i', len(self.morphs))+b''.join(text(name)+text('')+bytes([1, kind])+struct.pack('<i', len(rows))+b''.join(rows) for name, kind, rows in self.morphs)
+        out += struct.pack('<i', len(self.morphs))+b''.join(text(name)+text('')+bytes([*(panel or [1]), kind])+struct.pack('<i', len(rows))+b''.join(rows) for name, kind, rows, *panel in self.morphs)
         out += struct.pack('<i', 1)+text('Root')+text('')+b'\1'+struct.pack('<i', 1)+b'\0'+self.index(0, 3)+struct.pack('<i', len(self.bodies))
         for bone, group, mask, shape, size, place, damping, mode in self.bodies:
             out += text('b')+text('')+self.index(bone, 3)+struct.pack('<BHB9f5fB', group, mask, shape, *size, *place, 0, 0, 0, self.mass, damping, damping, 0, .5, mode)
@@ -142,7 +146,7 @@ class PmxImport(unittest.TestCase):
     def test_bodies_and_joints_reach_the_player_as_the_file_has_them(self):
         """A chain whose bodies the file sets, one of them on a bone no skin hangs on, and a bone that takes a share of one's swing."""
         figure = Figure(); figure.body('頭', 0, shape=2, size=(1, 2, 0), group=3, mask=0xfff0); figure.swing('髪1', (1, 17, 1), '頭', 0, 40, .25); figure.swing('髪2', (1, 15, 1), '髪1', 1); figure.box('髪2')
-        figure.bone('飾り', (1, 16, 2), '髪1', ('髪2', .5)); figure.box('飾り'); figure.swing('芯', (0, 5, 0), '下半身', 0); m = self.read(figure); fit = skeleton.Fit(*base_rig(), m); work = Work()
+        figure.bone('飾り', (1, 16, 2), '髪1', ('髪2', .5)); figure.box('飾り'); figure.bone('滑り', (1, 16, 3), '髪1', ('髪2', .5, 0x200)); figure.box('滑り'); figure.swing('芯', (0, 5, 0), '下半身', 0); m = self.read(figure); fit = skeleton.Fit(*base_rig(), m); work = Work()
         bar = cloth.Shape(0, (-.2, .4, .1), (.2, .4, .1), (.04, .04), 'seat')
         with mock.patch.object(rigid, 'seats', return_value=[(bar, ['sit'])]):rigid.write(work, m, fit)
         doc = work.files[rigid.FILE]; bone = {b.name: i for i, b in enumerate(m.bones)}; head, one, two, core, seat = doc['bodies']; joint = doc['joints'][0]
@@ -153,7 +157,7 @@ class PmxImport(unittest.TestCase):
         # Places are the rig's, in the file's unit: over the bone each hangs on; the joint keeps its limits and springs.
         for b in (one, two):np.testing.assert_allclose(b['p'], fit.bind[b['node']][:3, 3]/.08, atol=1e-5); np.testing.assert_allclose(doc['nodes'][b['node']]['p'], b['p'], atol=1e-5)
         self.assertEqual((joint['a'], joint['b'], joint['turnLow'], joint['turnHigh'], joint['moveLow'], joint['turnSpring']), (0, 1, [-.25]*3, [.25]*3, [0]*3, [40]*3))
-        self.assertEqual(doc['appends'], [dict(node=fit.own[bone['飾り']], source=two['node'], above=one['node'], share=.5, turns=True, moves=False)]); self.assertNotIn('copies', doc)
+        self.assertEqual(doc['appends'], [dict(node=fit.own[bone[name]], source=two['node'], above=one['node'], share=.5, turns=turns, moves=not turns) for name, turns in (('飾り', True), ('滑り', False))]); self.assertNotIn('copies', doc)
         self.assertEqual((work.files[cloth.FILE]['teams'], work.files[cloth.FILE]['boneTurns']), ([], [])); self.assertEqual([r['file'] for r in work.pack['interaction']['data']], [rigid.FILE, cloth.FILE])
         still = Figure(); still.body('頭', 0); self.assertIsNone(self.read(still).rigid)
         # Nor does a body that hangs on no bone move her, while one whose numbers are broken leaves the others to.
@@ -267,6 +271,27 @@ class PmxImport(unittest.TestCase):
         figure.morphs = [morph('脱上着', (1, -1)), morph('照れ', (2, 1)), morph('赤面', (2, 1)), morph('--服--')]; model = self.read(figure)
         self.assertEqual([(s.name, s.shows, s.hides) for s in model.switches], [('脱上着', [], [1]), ('照れ', [2], [])])
         self.assertEqual(model.materials[2].factor[3], 1); self.assertIn(2, {m.material for m in model.meshes}); self.assertEqual((model.left_out, model.variants), ([], []))
+
+    def test_bones_that_take_each_others_turns_across_two_branches_are_read(self):
+        """Joining one pair must not hang the other in a ring."""
+        figure = Figure(); place = (0, 17, 1)
+        for name, parent, source in (('枝1', '頭', '枝4'), ('枝2', '枝1', None), ('枝3', '頭', '枝2'), ('枝4', '枝3', None)):
+            figure.names.append(name); figure.bones.append((name, place, figure.names.index(parent), source and (source, 1))); figure.box(name)
+        bones = self.read(figure).bones; at = {b.name: i for i, b in enumerate(bones)}; self.assertNotIn('枝1', at); self.assertEqual([bones[at[a]].parent for a in ('枝4', '枝2')], [at['枝3'], at['枝4']])
+
+    def test_a_bone_that_takes_the_turn_of_one_above_it_once_more_stays_its_own(self):
+        for above in '根', '間':
+            figure = Figure(); figure.bone('根', (0, 17, 1), '頭'); figure.box('根'); figure.bone('間', (0, 17, 1), '根'); figure.box('間'); figure.bone('倍', (0, 17, 1), above, ('根', 1)); figure.box('倍')
+            model = self.read(figure); at = {b.name: i for i, b in enumerate(model.bones)}; self.assertIn('倍', at)
+            self.assertIn((at['倍'], at['根'], 1), [(c.bone, c.source, round(c.weight, 3)) for c in model.constraints])
+
+    def test_expressions_of_one_name_keep_their_own_part_and_name(self):
+        figure = Figure(); first = 8*list(NAMES.values()).index('頭'); rows = lambda k: [figure.vertex(first)+struct.pack('<3f', 0, -.1*k, 0)]
+        figure.morphs = [('口', 8, [figure.index(0, 2)+struct.pack('<B28f', 0, *[1]*28)], 1), ('口', 1, rows(1), 3), ('笑', 1, rows(2), 2), ('笑', 1, rows(3), 3), ('笑_2', 1, rows(4), 1)]
+        model = self.read(figure); mesh, = model.meshes; self.assertEqual({n: (round(float(-mesh.morphs[key][1][0, 1])/.008), part) for n, (key, part) in model.morphs.items()}, {'口': (1, 'mouth'), '笑': (2, 'eye'), '笑_3': (3, 'mouth'), '笑_2': (4, 'brow')})
+
+    def test_triangles_without_a_material_are_told_of(self):
+        figure = Figure(); self.assertEqual(self.read(figure).left_out, []); figure.bare = 12; model = self.read(figure); self.assertEqual(model.left_out, ['damaged:箱']); self.assertEqual(len(model.meshes[0].triangles), 12*(len(NAMES)-1))
 
     def test_a_switch_may_take_off_a_part_of_what_another_shows(self):
         figure = Figure(); figure.box('頭'); figure.box('頭'); figure.more = [('紐1', 12, 0), ('紐2', 12, 0)]; row = lambda m, alpha: figure.index(m, 2)+struct.pack('<B28f', 1, *[0]*3, alpha, *[0]*24)
@@ -676,12 +701,6 @@ class PmxImport(unittest.TestCase):
     def test_a_picture_is_found_by_its_name_where_the_file_has_another_path_for_it(self):
         figure = Figure(); figure.textures = ['C:\\Users\\me\\model\\cloth.png']; data = packed([(b'her/a.pmx', figure.bytes()), (b'her/maps/Cloth.png', png(CLOTH))])
         found = self.opened('x.zip', data); model = pmx.read(found, found.models[0]); self.assertEqual((model.left_out, model.materials[0].color[0, 0].tolist()), ([], [*CLOTH, 255]))
-
-    def test_bones_that_lead_to_each_other_are_refused(self):
-        """Neither IK bone moves anything, and the parent of each is a copy of the other."""
-        figure = Figure()
-        for a, b in ('甲乙', '乙甲'):figure.bone(a+'親', (0, 1, 0), 'センター', (b, 1.)); figure.bone(a, (0, 1, 0), a+'親'); figure.iks[a] = '頭', []
-        with self.assertRaisesRegex(ValueError, 'unsupported_model:skeleton'):self.read(figure)
 
     def test_groups_of_groups_are_summed_once(self):
         """Forty groups that each hold the one before twice, the first itself too."""

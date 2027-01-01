@@ -41,7 +41,7 @@ def write(work, model, fit):
         for c in ready:
             if c.bone in moved or c.bone not in fit.own:continue
             source = fit.own[c.source]; swung.add(c.bone)
-            appends.append(dict(node=fit.own[c.bone], source=source, above=fit.rest[source]['parent'], share=c.weight, turns=True, moves=c.moves))
+            appends.append(dict(node=fit.own[c.bone], source=source, above=fit.rest[source]['parent'], share=c.weight, turns=c.turns, moves=c.moves))
     nodes = [dict(node=n, **frame(m[:3, :3], m[:3, 3]/unit)) for n, m in enumerate(fit.bind)]
     joints = [dict(plain(row), **placed(row)) for row in model.rigid.joints]
     copies = [dict(node=fit.own[b], source=n, **(dict(beside=fit.blends[b][0], share=fit.blends[b][1]) if b in fit.blends else {})) for b, n in sorted(fit.copies.items()) if b in fit.own]
