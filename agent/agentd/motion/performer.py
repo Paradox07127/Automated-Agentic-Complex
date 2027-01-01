@@ -1,4 +1,5 @@
 from collections import namedtuple
+from contextlib import contextmanager
 from copy import copy
 import hashlib
 import json
@@ -540,27 +541,28 @@ class Performer:
         return package is not None and self.tried.delete(package, motion_id)
 
     def add_to_table(self, motion_id, library):
-        package, row = self._row(motion_id)
-        clip = row and self.tried.get(package, motion_id)
-        if clip is None:
-            return None
-        from motion_tool import content_module
-        pack = content_module("motion_import.generated").pack
-        with tempfile.TemporaryDirectory() as work:
-            # motion_tool keeps a copy under this name: the same motion added again is refused as already_imported.
-            source = Path(work) / (motion_id + ".efgen")
-            source.write_bytes(pack(clip[0], clip[1]))
-            # agentd's own interpreter flags: the packaged Python on macOS needs its environment, so no -I there.
-            done = subprocess.run([sys.executable, *subprocess._args_from_interpreter_flags(), str(MOTION_TOOL_SCRIPT), "import",
-                                   "--library", str(library), "--character", package.id, "--source", str(source),
-                                   "--title", row.get("title") or row["prompt"]],
-                                  stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", **new_group_options())
-        lines = (done.stdout if done.returncode == 0 else done.stderr).strip().splitlines()
-        try:
-            return json.loads(lines[-1])
-        except (IndexError, ValueError):
-            return {"ok": False, "reason": "internal",
-                    "detail": redact(plain_text(done.stderr[-1000:]), contacts=False)[0][-500:]}
+        with self.tried.adding(motion_id):
+            package, row = self._row(motion_id)
+            clip = row and self.tried.get(package, motion_id)
+            if clip is None:
+                return None
+            from motion_tool import content_module
+            pack = content_module("motion_import.generated").pack
+            with tempfile.TemporaryDirectory() as work:
+                # motion_tool keeps a copy under this name: the same motion added again is refused as already_imported.
+                source = Path(work) / (motion_id + ".efgen")
+                source.write_bytes(pack(clip[0], clip[1]))
+                # agentd's own interpreter flags: the packaged Python on macOS needs its environment, so no -I there.
+                done = subprocess.run([sys.executable, *subprocess._args_from_interpreter_flags(), str(MOTION_TOOL_SCRIPT), "import",
+                                       "--library", str(library), "--character", package.id, "--source", str(source),
+                                       "--title", row.get("title") or row["prompt"]],
+                                      stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", **new_group_options())
+            lines = (done.stdout if done.returncode == 0 else done.stderr).strip().splitlines()
+            try:
+                return json.loads(lines[-1])
+            except (IndexError, ValueError):
+                return {"ok": False, "reason": "internal",
+                        "detail": redact(plain_text(done.stderr[-1000:]), contacts=False)[0][-500:]}
 
     def play_kept(self, motion_id, generation, source="user", offer=None):
         """POST /motions/library/<id>/play: the user's perform of a library motion; source tick: her own idle one.
@@ -998,6 +1000,7 @@ class TriedStore:
         self._owners = {}
         self.recent = {}  # {character: the last RECENT prompts she did}
         self._offered = {}
+        self._adding = []  # the ids on their way into her table, one for each import that runs
         self._body = (None, None)  # the key of the latest package asked for, its _rig
 
     def _dir(self, package):
@@ -1120,10 +1123,20 @@ class TriedStore:
     def _excess(self, folder, index):
         if len(index) <= LIBRARY_LOOSE:
             return set()
-        now, tabled = self.clock(), self.tabled(folder.name)
+        now, tabled = self.clock(), {*self.tabled(folder.name), *self._adding}
         loose = sorted((row for row in index if not row["kept"] and row["id"] not in tabled), key=lambda row: row["created"])
         old = [row for row in loose if now - self._offered.get(row["id"], -math.inf) > HOST_WAIT]
         return {row["id"] for row in old[:max(0, len(loose) - LIBRARY_LOOSE)]}
+
+    @contextmanager
+    def adding(self, motion_id):
+        with self._lock:
+            self._adding.append(motion_id)
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._adding.remove(motion_id)
 
     def offered(self, motion_id):
         with self._lock:

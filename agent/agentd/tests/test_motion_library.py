@@ -337,6 +337,21 @@ class LibraryRouteTest(base.MotionCase):
         seed(performer.tried, "a person nods")
         self.assertNotIn(self.ids[0], listed())
 
+    def test_a_motion_on_its_way_into_her_table_is_not_dropped_by_the_ones_made_meanwhile(self):
+        performer = self.server.motion
+        listed = lambda: [row["id"] for row in self.request("GET", "/motions/library")[1]["motions"]]  # noqa: E731
+        during = []
+
+        def importing(*args, **kwargs):
+            seed(performer.tried, "a person nods", LIBRARY_LOOSE)
+            during.extend(listed())
+            return subprocess.CompletedProcess([], 1, stdout="", stderr='{"ok": false, "reason": "bad"}')
+        with patch("motion.performer.subprocess.run", side_effect=importing):
+            self.assertFalse(performer.add_to_table(self.ids[0], self.state)["ok"])
+        self.assertIn(self.ids[0], during)
+        seed(performer.tried, "a person nods")
+        self.assertNotIn(self.ids[0], listed(), "it did not get there")
+
     def test_a_new_name_changes_what_is_listed_and_not_the_words_she_finds_it_by(self):
         status, row = self.request("PUT", f"/motions/library/{self.ids[0]}", {"title": "挥手"})
         self.assertEqual((status, row["title"], row["prompt"]), (200, "挥手", "a person waves"))
