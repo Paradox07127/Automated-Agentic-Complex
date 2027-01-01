@@ -721,6 +721,23 @@ class AuthTest(unittest.TestCase):
             self.auth.path.unlink()
             self.assertEqual(ChatGPTAuth(self.tmp.name, self.auth.secrets).state()["profiles"], [])
 
+    def test_an_account_that_cannot_be_saved_leaves_nothing_of_it(self):
+        full = patch("models.model_auth.atomic_write_json", side_effect=OSError(28, "No space left on device"))
+        with full, self.assertLogs("models.model_auth", "ERROR"):
+            self.assertFalse(self.finish())
+        self.assertEqual(self.auth.secrets._values, {})
+        state = self.auth.state()
+        self.assertEqual((state["profiles"], state["active"], state["pending"]), ([], None, False))
+        self.assertTrue(self.finish()); first = self.auth.data["active"]
+        self.assertTrue(self.finish()); second = self.auth.data["active"]
+        with full, self.assertLogs("models.model_auth", "ERROR"):
+            self.assertFalse(self.finish(first, self.identity(email="new@example.com")))
+        with full, self.assertRaises(OSError):
+            self.auth.select(first)
+        state = self.auth.state()
+        self.assertEqual((state["active"], [(p["id"], p["email"], p["connected"]) for p in state["profiles"]]),
+                         (second, [(ident, "a@example.com", True) for ident in (first, second)]))
+
     def test_a_sign_in_canceled_during_its_request_connects_nothing_and_leaves_the_next_one_alone(self):
         self.auth.start()
         callback = {"state": [self.auth.pending["state"]], "code": ["code"], "client_id": ["issued-client"]}

@@ -1,6 +1,7 @@
 """App-owned Sign in with ChatGPT registrations. Tokens never leave agentd's protected storage."""
 import base64
 import contextlib
+import copy
 import hashlib
 import hmac
 from http.server import BaseHTTPRequestHandler
@@ -86,8 +87,12 @@ class ChatGPTAuth:
             except ValueError:
                 move_aside(self.path)  # the next use starts from the accounts in memory
                 raise ModelError("settings_unreadable") from None
-            self.data = data
-            yield
+            self.data, saved = data, copy.deepcopy(data)
+            try:
+                yield
+            except OSError:  # what the file did not take is not so in memory either
+                self.data = saved
+                raise
 
     def _save(self):
         ensure_state_dir(self.path.parent)
@@ -259,11 +264,20 @@ class ChatGPTAuth:
                 if profile.get("subject") and (identity["sub"] != profile["subject"] or identity["iss"] != profile["issuer"]):
                     raise ModelError("account_mismatch")
                 updated = {**profile, "client_id": client_id}
-                self._store_tokens(ident, updated, tokens, self._credentials(ident))
+                previous = self._credentials(ident)
+                self._store_tokens(ident, updated, tokens, previous)
                 updated.update(subject=identity["sub"], issuer=identity["iss"], email=identity.get("email", ""))
                 self.data["profiles"][ident] = updated
                 self.data["active"] = ident
-                self._save()
+                try:
+                    self._save()
+                except OSError:
+                    if not previous:  # no account in the file names them
+                        try:
+                            self.secrets.delete("chatgpt-" + ident)
+                        except ModelError as error:
+                            LOG.warning("secrets: an unused credential stayed in the store: %s", error)
+                    raise
                 self.error = None
                 self.cancel()
                 return True
