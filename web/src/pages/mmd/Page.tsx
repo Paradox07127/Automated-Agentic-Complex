@@ -514,7 +514,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const keepView = async () => {
     const { id, title } = picked!, was = kept ?? null;
     if (!(await putOwn(id, { view: camera.current.view() }))) return;
-    if (own && !(await option(id, { useCamera: false }))) return;
+    if (own && !(await option(id, { useCamera: false }))) return void putOwn(id, { view: was });
     const undo = async () => void ((await putOwn(id, { view: was })) && own && (await option(id, { useCamera: true })));
     toast(t('view.saved', { title }), { action: { label: t('common:actions.undo'), onClick: () => void undo() } });
   };

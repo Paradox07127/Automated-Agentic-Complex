@@ -5,7 +5,7 @@ import type { ActionProgress } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, MmdEntry } from '../../src/bridge/protocol';
 import type { PreviewPosition } from '../../src/bridge/motionOverrides';
-import { EMPTY_DANCES, type DancesState } from '../../../protocol/ui-bridge/dances.mts';
+import { EMPTY_DANCES, type DancesState, type DanceView } from '../../../protocol/ui-bridge/dances.mts';
 import type { PlayControl } from '../../../protocol/ui-bridge/motion.mts';
 import { PLAY_REFUSED } from '../../src/features/character/labels';
 import { MmdPage, type MmdShell } from '../../src/pages/mmd/Page';
@@ -449,6 +449,19 @@ describe('舞蹈 page', () => {
     await waitFor(() => expect(setMedia).toHaveBeenCalledWith('mmd_a', { useCamera: false }));
     expect(change).toHaveBeenCalledWith({ op: 'view', id: 'mmd_a', view: expect.objectContaining({ shot: 'close', turn: 90, tilt: 0, zoom: 1, pan: [0, 0], fov: 30 }) });
     expect(s.show).toHaveBeenCalledTimes(1);
+  });
+
+  it('puts the place kept earlier back when the dance does not leave its own camera', async () => {
+    let tell: (s: DancesState) => void = () => {};
+    vi.spyOn(bridge.dances, 'onChange').mockImplementation((cb) => ((tell = cb), () => {}));
+    vi.spyOn(bridge.mmd, 'setMedia').mockRejectedValue(new Error('disk_full'));
+    const change = vi.spyOn(bridge.dances, 'change').mockResolvedValue(EMPTY_DANCES), was = { shot: 'full', turn: 180, tilt: 0, zoom: 1, pan: [0, 0], fov: 30, aspect: 0.5625 } satisfies DanceView;
+    stage();
+    await mount();
+    await act(async () => tell({ ...EMPTY_DANCES, views: { mmd_a: was } }));
+    await click(await screen.findByRole('radio', { name: '近景' }));
+    await click(screen.getByRole('button', { name: '存下这个机位' }));
+    await waitFor(() => expect(change.mock.calls.map(([c]) => c)).toEqual([{ op: 'view', id: 'mmd_a', view: expect.objectContaining({ shot: 'close' }) }, { op: 'view', id: 'mmd_a', view: was }]));
   });
 
   it('keeps no place before the one kept earlier, which 撤销 puts back, is read', async () => {
