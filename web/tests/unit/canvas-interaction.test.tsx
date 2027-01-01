@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import '../../src/i18n';
-import { Canvas } from '../../src/ui/canvas';
+import { Canvas, revealView } from '../../src/ui/canvas';
+import { related } from '../../src/ui/canvas/geometry';
 
 afterEach(() => {
   cleanup();
@@ -116,4 +117,16 @@ it('the focus coming back to a node picked half out of view moves nothing, and T
   act(() => node.blur());
   act(() => node.focus());
   expect(view()).not.toBe(first);
+});
+
+it('showing a node larger than the view again leaves the view where it is', () => {
+  const big = { x: 100, y: 0, w: 900, h: 40 };
+  const size = { w: 400, h: 300 };
+  const once = revealView({ x: 0, y: 30, zoom: 1 }, big, size);
+  expect(revealView(once, big, size)).toBe(once);
+});
+
+it('a moved node takes along the frame of a group that holds only its join', () => {
+  const groups = [{ id: 'g', members: ['j'] }, { id: 'other', members: ['z'] }];
+  expect([...related('a', [], [{ id: 'j', ins: ['a:o'], outs: ['b:i'] }], groups).groups]).toEqual(['g']);
 });

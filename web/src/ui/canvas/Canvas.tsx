@@ -296,13 +296,13 @@ export function Canvas({
       if (drag.current) return;
       held.current = 'moved';
       const v = liveRef.current;
-      const r = el.getBoundingClientRect();
       // Pinch arrives as a wheel with ctrlKey and zooms, as Ctrl/⌘ + wheel does. Any other wheel pans: Chromium gives a
       // mouse wheel in pixels like a trackpad, so the delta unit cannot tell them apart.
       const unit = e.deltaMode === 0 ? 1 : 33;
       const zooms = e.ctrlKey || e.metaKey;
       el.toggleAttribute('data-wheeling', !zooms);
       if (zooms) {
+        const r = el.getBoundingClientRect();
         setView(zoomAt(v, v.zoom * Math.exp(-Math.max(-60, Math.min(60, e.deltaY * unit)) * 0.005), { x: e.clientX - r.left, y: e.clientY - r.top }));
       } else {
         setView({ ...v, x: v.x - e.deltaX * unit, y: v.y - e.deltaY * unit });

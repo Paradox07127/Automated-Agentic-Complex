@@ -29,12 +29,12 @@ const PIPES: readonly CanvasWireState[] = ['off', 'ready', 'wait', 'lit'];
 export interface CanvasWiresProps {
   tree: boolean;
   wires: CanvasWireGeom[];
-  slots?: ReadonlyMap<string, ReactNode>;
+  slots: ReadonlyMap<string, ReactNode> | undefined;
   hot: ReadonlySet<string>;
-  picked?: string | null;
+  picked: string | null;
   /** A tree's: the dashed lines to what goes with the node pointed at or picked, and whether the wires that are not hot step back. */
-  link?: string;
-  dim?: boolean;
+  link: string;
+  dim: boolean;
 }
 
 export const slotAt = (w: Pick<CanvasWireGeom, 'mid'>) => `${at(w.mid)} translate(-50%, -50%)`;
@@ -43,7 +43,7 @@ export const slotAt = (w: Pick<CanvasWireGeom, 'mid'>) => `${at(w.mid)} translat
 const toneOf = (w: CanvasWireGeom) => (w.state === 'lit' ? w.tone : undefined);
 
 export function CanvasWires({ tree, wires, slots, hot, picked, link, dim }: CanvasWiresProps) {
-  const isFar = (w: CanvasWireGeom) => dim === true && !hot.has(w.id);
+  const isFar = (w: CanvasWireGeom) => dim && !hot.has(w.id);
   return (
     <>
       <svg className={styles.svg} aria-hidden="true">

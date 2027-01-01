@@ -42,6 +42,7 @@ export interface CanvasNodeBox extends CanvasRect {
   id: string;
   /** Left (in) and right (out) ports, top to bottom; one of each when not given. */
   ports?: { in?: CanvasPort[]; out?: CanvasPort[] };
+  /** lit (on; a pill's ring turns yellow), off (grey), lock (a prerequisite is missing), and a tree's warn and wait; off when not given. */
   state?: CanvasNodeState;
   /** A tree's: how far right of the node its wires start, clear of its state mark. */
   edge?: number;
@@ -139,11 +140,8 @@ export interface CanvasFramePad {
 export const FRAME_PAD: Record<'tree' | 'editor', CanvasFramePad> = { tree: { side: 14, top: 36, bottom: 14 }, editor: { side: 12, top: 28, bottom: 16 } };
 
 export function groupFrame(members: CanvasRect[], pad: CanvasFramePad): CanvasRect {
-  const x = Math.min(...members.map((b) => b.x)) - pad.side;
-  const y = Math.min(...members.map((b) => b.y)) - pad.top;
-  const r = Math.max(...members.map((b) => b.x + b.w)) + pad.side;
-  const btm = Math.max(...members.map((b) => b.y + b.h)) + pad.bottom;
-  return { x, y, w: r - x, h: btm - y };
+  const b = boundsOf(members);
+  return { x: b.x - pad.side, y: b.y - pad.top, w: b.w + pad.side * 2, h: b.h + pad.top + pad.bottom };
 }
 
 export function boundsOf(rects: CanvasRect[]): CanvasRect {
@@ -184,7 +182,8 @@ export function zoomAt(view: CanvasView, zoom: number, at: CanvasPoint): CanvasV
 
 /** The smallest pan that brings `rect` (world) fully into `size` with `pad` to spare; the same view when it is in. */
 export function revealView(view: CanvasView, rect: CanvasRect, size: { w: number; h: number }, pad = 24): CanvasView {
-  const shift = (lo: number, hi: number, span: number) => (lo < pad ? pad - lo : hi > span - pad ? span - pad - hi : 0);
+  // What is larger than the view shows its start.
+  const shift = (lo: number, hi: number, span: number) => (lo < pad || hi - lo > span - 2 * pad ? pad - lo : hi > span - pad ? span - pad - hi : 0);
   const sx = rect.x * view.zoom + view.x;
   const sy = rect.y * view.zoom + view.y;
   const dx = shift(sx, sx + rect.w * view.zoom, size.w);
@@ -412,6 +411,6 @@ export function related(id: string, wires: CanvasWireEnds[], joins: CanvasJoinEn
   return {
     joins: js,
     wires: new Set(wires.filter((w) => moved.has(nodeOf(w.from)) || moved.has(nodeOf(w.to))).map((w) => `${w.from}>${w.to}`)),
-    groups: new Set(groups.filter((g) => g.members.includes(id)).map((g) => g.id)),
+    groups: new Set(groups.filter((g) => g.members.some((m) => moved.has(m))).map((g) => g.id)),
   };
 }

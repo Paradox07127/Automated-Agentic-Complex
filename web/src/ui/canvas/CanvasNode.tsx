@@ -13,8 +13,6 @@ type CanvasNodeShape = 'card' | 'trigger' | 'pill' | 'gap';
 /** A node on the canvas: a button at world position x, y of size w × h; the caller draws what is inside. */
 export interface CanvasNodeProps extends CanvasNodeBox {
   label: string;
-  /** lit (on; a pill's ring turns yellow), off (grey), lock (a prerequisite is missing), and a tree's warn and wait; off when not given. */
-  state?: CanvasNodeBox['state'];
   shape?: CanvasNodeShape;
   badge?: ReactNode;
   selected?: boolean;
