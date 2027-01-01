@@ -12,6 +12,9 @@ export function agentdError(status: number, body: unknown): { code: string; deta
 
 export type ShellPlatform = 'mac' | 'windows';
 
+/** The element the live preview is drawn in; the page that plays its exit has one too (web/src/shell/pageExit.tsx). */
+export const PREVIEW_LAYER = '[data-preview-layer]:not([data-page-exit] *)';
+
 /** The system permissions the shell can report, request and open settings for. */
 export const PERMISSION_KINDS = ['accessibility', 'screenRecording', 'microphone', 'automation', 'browserAutomation', 'inputMonitoring', 'notifications'] as const;
 export type PermissionKind = typeof PERMISSION_KINDS[number];

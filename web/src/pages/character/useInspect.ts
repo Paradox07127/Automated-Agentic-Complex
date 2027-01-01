@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { PREVIEW_LAYER } from '../../../../protocol/ui-bridge/shell.mts';
 import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 import { getBridge, type PreviewView } from '../../bridge';
 import { clampZoom } from '../../ui/canvas';
-import { PREVIEW_LAYER } from '../../features/character/usePreview';
 import { TILT_MAX } from '../../features/character/ViewCube';
 
 /** Degrees per device pixel of drag, on her yaw and on her pitch. */
@@ -101,7 +101,7 @@ export function useInspect(grip: HTMLElement | null, stage: HTMLElement | null, 
   useEffect(() => {
     if (!grip || !stage) return;
     let drag: { id: number; x: number; y: number; pan: boolean } | null = null;
-    const { flush, schedule, stop } = followStage(stage, () => camera.current, document.querySelector('[data-training-room]'));
+    const { flush, schedule, stop } = followStage(stage, () => camera.current, document.querySelector('[data-training-room]:not([data-page-exit] *)'));
     const changed = () => {
       setMoved(!atHome(camera.current));
       setLook({ turn: camera.current.turn, tilt: camera.current.tilt });

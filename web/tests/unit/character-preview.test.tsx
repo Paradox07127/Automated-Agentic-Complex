@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import words from '../../../protocol/i18n/zh-Hans/errors.json';
+import { PREVIEW_LAYER } from '../../../protocol/ui-bridge/shell.mts';
 import type { PreviewPlacement } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
@@ -70,6 +71,24 @@ describe('useLivePreview', () => {
       expect(hide).not.toHaveBeenCalled();
     } finally {
       layer.remove();
+    }
+  });
+
+  it('shows over its own page, not over the one that plays its exit beside it', async () => {
+    const leaving = document.createElement('div');
+    leaving.dataset.pageExit = 'character';
+    const old = leaving.appendChild(document.createElement('div'));
+    old.dataset.previewLayer = '';
+    old.getBoundingClientRect = () => ({ ...RECT, x: 0, left: 0 });
+    document.body.append(leaving);
+    try {
+      fakeFrames();
+      render(<Probe />, { wrapper: WithQuery });
+      await frames(3);
+      expect(show).toHaveBeenCalledWith({ x: 40, y: 120, w: 600, h: 360 });
+      expect(document.querySelector(PREVIEW_LAYER)).toBe(screen.getByTestId('stage'));
+    } finally {
+      leaving.remove();
     }
   });
 

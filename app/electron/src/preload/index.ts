@@ -5,7 +5,7 @@ import { installCollaboration } from './collaboration.ts';
 import { MEDIA_ROLE, PANEL_ROLE } from '../common/capture.ts';
 import { installCapture } from './capture.ts';
 import type { UiLanguage } from '../../../../protocol/i18n/language.mts';
-import { MAX_SCOPE_FILES } from '../../../../protocol/ui-bridge/shell.mts';
+import { MAX_SCOPE_FILES, PREVIEW_LAYER } from '../../../../protocol/ui-bridge/shell.mts';
 import { pastedImages } from '../common/adoption.ts';
 import { applyPage, type PageAppearance } from '../common/appearance.ts';
 import type { Boot, Reply } from '../common/bridge.ts';
@@ -26,7 +26,7 @@ function installPreview(): void {
       canvas.id = 'agentic-complex-preview';
       canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;background:transparent;object-fit:contain';
     }
-    const layer = document.querySelector('[data-preview-layer]');
+    const layer = document.querySelector(PREVIEW_LAYER);
     if (canvas.parentElement !== layer) layer?.appendChild(canvas);
   });
   // Discard the backing store and any detached preview layer when the page leaves the preview.

@@ -1,12 +1,11 @@
 // The shell draws the live preview into the page's preview layer, under the page's UI and over the room.
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
+import { PREVIEW_LAYER } from '../../../../protocol/ui-bridge/shell.mts';
 import { getBridge, type PreviewPlacement, type SettingsSnapshot } from '../../bridge';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { SAVED_QUERY } from '../../data/settings';
 import { bridgeFailure, failureLine, type Failure } from '../../domain/errorText';
-
-export const PREVIEW_LAYER = '[data-preview-layer]';
 
 let lookRevision = 0;
 const lookListeners = new Set<() => void>();
