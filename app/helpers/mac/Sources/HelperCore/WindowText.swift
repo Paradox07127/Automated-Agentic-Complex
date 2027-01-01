@@ -79,7 +79,7 @@ enum WindowText {
     static func read(_ params: [String: Any], cancelled: @escaping () -> Bool) throws(Outcome) -> Outcome {
         let reader = try AXReader(params, limit: AX.text), pid = reader.pid
         // Electron's switch only: the browsers' one slows heavy pages and makes window moves animate.
-        _ = AccessibilitySwitch.turnOn(pid, browsers: false)
+        AccessibilitySwitch.turnOn(pid, browsers: false)
         let focusedLevel = params["level"] as? String == "focused"
         let deadline = Control.walkDeadline(young: Control.young(NSRunningApplication(processIdentifier: pid)?.launchDate?.timeIntervalSince1970 ?? 0))
         reader.deadline = deadline

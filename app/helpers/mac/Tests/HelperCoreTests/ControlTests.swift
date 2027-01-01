@@ -97,6 +97,19 @@ final class ControlTests: XCTestCase {
         XCTAssertNotNil(snapshots.find(more[1], now: 101))
     }
 
+    /// The system gives a process id, and a window its number, again.
+    func testASnapshotOfAnotherAppWithTheSameIdsGivesNoLinesToDiff() {
+        let snapshots = ControlSnapshots()
+        let id = snapshots.add(target, [:], lines: [], text: true, now: 100, lifetime: 15)
+        func lines(_ appId: String, _ launchedAt: Double) -> [TreeLine]? {
+            snapshots.lines(id, of: ControlTarget(pid: target.pid, appId: appId, windowId: target.windowId, bounds: .zero, launchedAt: launchedAt),
+                            text: true, now: 101)
+        }
+        XCTAssertNotNil(lines(target.appId, target.launchedAt))
+        XCTAssertNil(lines("another.app", target.launchedAt))
+        XCTAssertNil(lines(target.appId, target.launchedAt + 60))
+    }
+
     /// Every combination of 5 roles, 4 subroles, 3 titles and 3 descriptions under every pattern of AX errors in its read.
     /// A password control, or one whose read cannot rule one out, gives no line, label, value or selection, nor its
     /// children's lines, makes the window's picture sensitive and takes no keys; every other element gives them.

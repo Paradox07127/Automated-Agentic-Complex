@@ -55,12 +55,12 @@ final class ControlSnapshots: @unchecked Sendable {
         }
     }
 
-    /// The lines of snapshot `id` when it is of the same window as `target` and was read with the same `text`, ended or
-    /// not: a diff gives removed lines as they were read.
+    /// The lines of snapshot `id` when it is of the window of `target`, in the same run of its app, and was read with the
+    /// same `text`, ended or not: a diff gives removed lines as they were read.
     func lines(_ id: String, of target: ControlTarget, text: Bool, now: TimeInterval) -> [TreeLine]? {
         lock.withLock {
-            guard let found = kept[id], found.target.pid == target.pid, found.target.windowId == target.windowId, found.text == text,
-                  found.alive(now) else { return nil }
+            guard let found = kept[id], found.target.pid == target.pid, found.target.windowId == target.windowId,
+                  found.target.appId == target.appId, found.target.launchedAt == target.launchedAt, found.text == text, found.alive(now) else { return nil }
             return found.lines
         }
     }
@@ -99,16 +99,23 @@ enum AccessibilitySwitch {
         return FileManager.default.fileExists(atPath: framework) ? .electron : .other
     }
 
-    /// Tells `pid` when it is an Electron app, or a browser and `browsers` is set, and it has not taken it yet; true when
-    /// this call told it and the process took it.
-    static func turnOn(_ pid: Int32, browsers: Bool) -> Bool {
+    /// Tells `pid` when it is an Electron app, or a browser and `browsers` is set, and it has not taken it yet.
+    static func turnOn(_ pid: Int32, browsers: Bool) {
         let app = NSRunningApplication(processIdentifier: pid), launched = app?.launchDate?.timeIntervalSince1970 ?? 0
-        guard lock.withLock({ told[pid] != launched }) else { return false }
+        guard lock.withLock({ told[pid] != launched }) else { return }
         let kind = kind(app)
-        guard kind == .electron || kind == .browser && browsers, lock.withLock({ told.updateValue(launched, forKey: pid) != launched }) else { return false }
+        func settle() { building[pid] = Date().addingTimeInterval(settleSeconds) }
+        guard kind == .electron || kind == .browser && browsers, lock.withLock({
+            guard told.updateValue(launched, forKey: pid) != launched else { return false }
+            building = building.filter { $0.value > Date() }
+            // Another call that finds it told waits for the tree from now on.
+            settle()
+            return true
+        }) else { return }
         let took = write(pid, kind)
-        lock.withLock { if took { building[pid] = Date().addingTimeInterval(settleSeconds) } else { told[pid] = nil } }
-        return took
+        lock.withLock {
+            if took { settle() } else { (told[pid], building[pid]) = (nil, nil) }
+        }
     }
 
     private static func write(_ pid: Int32, _ kind: Kind) -> Bool {
@@ -348,7 +355,7 @@ enum Control {
 
     /// The window as it is on screen now; nil when it is gone, belongs to another process or is not a normal window.
     private static func target(pid: Int32, windowId: Int) -> ControlTarget? {
-        guard let window = Windows.onScreen().first(where: { $0.id == windowId }), window.pid == pid, window.layer == 0 else { return nil }
+        guard let window = Windows.onScreen(titles: false).first(where: { $0.id == windowId }), window.pid == pid, window.layer == 0 else { return nil }
         let app = NSRunningApplication(processIdentifier: pid)
         return ControlTarget(pid: pid, appId: app?.bundleIdentifier ?? "", windowId: windowId, bounds: window.bounds,
                              launchedAt: app?.launchDate?.timeIntervalSince1970 ?? 0)
@@ -367,7 +374,7 @@ enum Control {
             throw .failure(code: "window_gone", message: "that process has no such window on screen")
         }
         try checkSecureInput()
-        _ = AccessibilitySwitch.turnOn(pid, browsers: true)
+        AccessibilitySwitch.turnOn(pid, browsers: true)
         // The read of a window's page may have told it just before.
         if let building = AccessibilitySwitch.settling(pid) {
             while Date() < building, !cancelled() { Thread.sleep(forTimeInterval: min(0.125, max(0, building.timeIntervalSinceNow))) }

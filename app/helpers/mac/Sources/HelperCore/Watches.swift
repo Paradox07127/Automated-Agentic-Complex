@@ -497,7 +497,7 @@ enum AXWatch {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, AX.text)
         // Browsers are not switched: a full tree slows their heavy pages.
-        _ = AccessibilitySwitch.turnOn(pid, browsers: false)
+        AccessibilitySwitch.turnOn(pid, browsers: false)
         let wanted = Set(params["notifications"] as! [String])
         var subscribed: [String] = []
         for (kind, list) in names where wanted.contains(kind) && kind != "geometry" {
