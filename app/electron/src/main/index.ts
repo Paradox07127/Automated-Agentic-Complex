@@ -105,7 +105,7 @@ import { watch } from './ops/events.ts';
 import { markSeen, seenIn } from './ops/guide.ts';
 import { type OpsContext, registry, unloadedRegistry } from './ops/index.ts';
 import { ObservationControl } from './ops/observation.ts';
-import { helperStatus } from './ops/permissions.ts';
+import { helperStatus, openSettings } from './ops/permissions.ts';
 import { avatarDir, saveSettings, tellAgentd } from './ops/settings.ts';
 import { coalescedRestart, cutOff, ProcessHistory } from './ops/supervisor.ts';
 import { runAgentdTool, stopTools as stopRunningTools } from './ops/tools.ts';
@@ -1148,6 +1148,11 @@ const collaboration: CollaborationPanel = new CollaborationPanel({
   check: () => attention!.check(),
   // The saved scope, not the ended session's.
   restart: panel => collaborate('start', panel),
+  settings: need => {
+    if (need === 'computer_use') return openMainAt('/features?item=plugins.computer_use&focus=set-plugins.computer_use');
+    // It logs why when none opens.
+    void openSettings(mainCtx!, need === 'accessibility' ? need : 'inputMonitoring').catch(() => {});
+  },
   withdraw: (cause, id) => live?.withdraw(cause, id),
 });
 
@@ -1247,6 +1252,7 @@ const live = sharedBlacklist && attention ? new LiveStream({
     desktop?.pushState();
   },
   notice: (code, request) => collaboration.notice(code, request),
+  doing: doing => collaboration.doing(doing),
   panelFocused: () => collaboration.holdingFocus(),
   feed: (onEvent, onReload) => store.subscribe(onEvent, onReload),
   enabled: () => pluginsNow().screen_live,
@@ -1265,7 +1271,7 @@ const control = sharedBlacklist ? shellControl({
   sharedCrop: target => frames?.control(target) ?? Promise.resolve(null),
   ownPids,
   panelFocused: () => collaboration.holdingFocus(),
-  aside: run => live?.aside(run),
+  aside: (run, input) => live?.aside(run, input),
   input: phase => {
     collaboration.pressing(phase === 'sending');
     live?.controlInput(phase);

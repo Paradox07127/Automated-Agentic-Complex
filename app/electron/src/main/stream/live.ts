@@ -1,4 +1,5 @@
 // User-initiated collaboration only: the shared pictures of the displays, or of the front window alone.
+import type { BarDoing } from '../../../../../protocol/ui-bridge/collaboration.mts';
 import type { CollaborationState } from '../../../../../protocol/ui-bridge/desktop.mts';
 import { collaborationState, interruptDone } from './summary.ts';
 import { actionsOn, watchActions } from './activity.ts';
@@ -13,6 +14,7 @@ import { type AgentdReply, OwnCapture } from '../../common/screen-context.ts';
 import { finite, parseJson, str } from '../../common/json.ts';
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 import { slip } from '../log.ts';
+import type { UserInput } from '../control/host.ts';
 
 export interface LiveStreamPorts {
   changed(state: CollaborationState): void;
@@ -22,6 +24,7 @@ export interface LiveStreamPorts {
   panelFocused(): boolean;
   pointer(): { x: number; y: number };
   notice(code: string, request?: PanelRequest): void;
+  doing(doing: BarDoing): void;
   helper: HelperPort;
   agentd: Pick<AgentdApi, 'json'>;
   /** Subscribes to agentd's `/feed` events and to its reloads after a gap or reset; returns the unsubscribe. */
@@ -43,6 +46,24 @@ interface Action {
   label?: string;
   role?: string;
   keys?: string;
+}
+
+/** What she is at, with agentd's number of it, which grows through the session. */
+interface Step { n: number; at: NonNullable<BarDoing['step']> }
+const STAGES: readonly unknown[] = ['think', 'act', 'view', 'look', 'search', 'user', 'count', 'reconnect'] satisfies Step['at']['stage'][];
+const NEEDS: readonly unknown[] = ['accessibility', 'input_monitoring', 'computer_use', 'busy', 'picture'] satisfies BarDoing['need'][];
+const NOTHING: BarDoing = { step: null, need: null };
+
+function stepOf(value: unknown): Step | null {
+  const s = asObject(value);
+  if (!s || !finite(s.n) || !finite(s.since) || !STAGES.includes(s.stage)) return null;
+  return { n: s.n, at: { stage: s.stage as Step['at']['stage'], since: Math.round(s.since * 1000),
+    ...(typeof s.op === 'string' && { op: s.op }), ...(typeof s.name === 'string' && { name: s.name }) } };
+}
+
+/** An answer of hers needed no picture. */
+function needOf(value: unknown, answered: boolean): BarDoing['need'] {
+  return NEEDS.includes(value) && !(answered && value === 'picture') ? value as BarDoing['need'] : null;
 }
 
 /** Two Escape presses this close (seconds) stop her. */
@@ -80,7 +101,13 @@ export class LiveStream {
   private watching = false;
   private needsMonitor = false;
   private inputToken: string | null = null;
-  private step = { token: '', label: '' };
+  private shown = { token: '', label: '' };
+  private step: Step | null = null;
+  /** The number of this session's newest step. */
+  private steps = 0;
+  private doing = NOTHING;
+  /** agentd's last notice with a step: all of it but the step, and that. */
+  private told: { words: string; step: Step } | null = null;
   private escapeAt: { at: number; token: string } | null = null;
   private noticeVersion = 0;
   private panelPhase: string | null = null;
@@ -156,10 +183,10 @@ export class LiveStream {
   }
 
   /** The user's own input came in on her request `run`. */
-  aside(run: string): void {
+  aside(run: string, kind: UserInput): void {
     if (!this.sessionId) return;
     this.inputsTaken++;
-    void this.input('aside', { token: run });
+    void this.input('aside', { token: run, kind });
   }
 
   /** Stops sharing here at once. It asks agentd to end too, but for a stop by the user, which the caller tells it of. */
@@ -334,7 +361,7 @@ export class LiveStream {
     if (!snapshot) return;
     if (e.event !== 'live') {
       if (!this.sessionId || snapshot.session_id !== this.sessionId) return;
-      if (e.event === 'live.notice' && this.policy()) this.notice(snapshot, false);
+      if (e.event === 'live.notice' && this.policy()) this.notice(snapshot, false, stepOf(snapshot.step));
       const { capture_id, window_id, x, y } = snapshot;
       if (e.event !== 'live.layout' || !capture_id || capture_id !== this.captureId || !finite(x) || !finite(y)
         || !(window_id === null || Number.isSafeInteger(window_id))) return;
@@ -355,7 +382,7 @@ export class LiveStream {
         this.busy(phase);
         void this.refreshPanel();
       }
-    } else if (this.panelPhase) this.notice({ code: 'ready' }, false);
+    } else if (this.panelPhase) this.notice({ code: 'ready' }, false, phase === 'reconnecting' ? this.step : null);
   }
 
   /** A request runs: pictures come faster, from now. */
@@ -369,11 +396,29 @@ export class LiveStream {
     return ['acting', 'yielding', 'review', ...RESPONDING_PHASES, 'responding'].includes(code);
   }
 
-  private notice(data: Record<string, unknown>, privateCard: boolean) {
+  private tell(step: Step | null, need: BarDoing['need']) {
+    if (step && step.n < this.steps) step = this.step;
+    this.step = step;
+    if (step) this.steps = step.n;
+    const doing = { step: step && step.at, need };
+    if (JSON.stringify(doing) === JSON.stringify(this.doing)) return;
+    this.doing = doing;
+    this.ports.doing(doing);
+  }
+
+  private notice(data: Record<string, unknown>, privateCard: boolean, step: Step | null = null) {
     const { code, token, hint, label } = data;
     if (typeof code !== 'string') return;
+    const runs = this.waitingForHost(code);
+    if (!privateCard) {
+      const was = this.told, words = JSON.stringify([code, token, hint, data.private, data.monitor]);
+      this.told = step && { words, step };
+      // A new stage alone: what she said is as it was, and a read of it goes on. The line that was lost brings both at once.
+      if (step && was?.words === words && step.n > was.step.n && step.at.stage !== 'reconnect' && was.step.at.stage !== 'reconnect') return this.tell(step, null);
+    } else if (!runs) this.told = null;
     this.noticeVersion++;
-    this.busy(this.waitingForHost(code) ? code : null);
+    this.tell(privateCard && runs ? this.step : step, runs ? null : needOf(data.need, data.answer === true || code === 'answer'));
+    this.busy(runs ? code : null);
     const stoppable = code === 'acting' || code === 'yielding' || (code === 'readingView' && data.monitor === true);
     this.inputToken = stoppable && typeof token === 'string' ? token : null;
     this.syncWatch();
@@ -385,11 +430,11 @@ export class LiveStream {
       this.ports.notice('answer', { token, label });
       return;
     }
-    if (typeof token === 'string' && (this.inputToken || (this.waitingForHost(code) && code !== 'review'))) {
+    if (typeof token === 'string' && (this.inputToken || (runs && code !== 'review'))) {
       // A private text comes with the panel read: until then the last one of the same act stays up.
-      const kept = data.private === true && this.step.token === token ? this.step.label : '';
-      this.step = { token, label: typeof hint === 'string' ? hint : typeof label === 'string' ? label : kept };
-      this.ports.notice(code, { ...this.step });
+      const kept = data.private === true && this.shown.token === token ? this.shown.label : '';
+      this.shown = { token, label: typeof hint === 'string' ? hint : typeof label === 'string' ? label : kept };
+      this.ports.notice(code, { ...this.shown });
       if (data.private === true) void this.refreshPanel();
     } else if (code !== 'review') this.ports.notice(code);
     else if (!privateCard) void this.refreshPanel();
@@ -399,10 +444,15 @@ export class LiveStream {
   private async readState(): Promise<void> {
     const states = ++this.states;
     const pending = this.panelPhase;
-    const version = this.noticeVersion;
+    const version = this.noticeVersion, before = this.step;
     const r = await this.call('GET', '/live/state');
     if (!this.active) return;
     if (states !== this.states) {
+      if (this.panelPhase && r.body?.session_id === this.sessionId) {
+        const step = stepOf(r.body.step);
+        // An answer without one may be from before the step that came meanwhile.
+        if (step || before === this.step) this.tell(step, null);
+      }
       // A public snapshot can repeat the phase of a different turn without its token.
       if (this.panelPhase && version === this.noticeVersion) void this.refreshPanel();
       return;
@@ -415,13 +465,15 @@ export class LiveStream {
     if (version !== this.noticeVersion || !this.sessionId) return;
     if (this.failed) {
       // If the shutdown request was lost, only end the same grant. Never re-open its sources.
-      void this.input('end');
-    } else if (r.body.panel_pending === true && r.body.wanted === true) {
+      return void this.input('end');
+    }
+    if (r.body.panel_pending === true && r.body.wanted === true) {
       if (typeof r.body.phase === 'string') this.busy(r.body.phase);
       void this.refreshPanel();
     } else if (r.body.panel_answer === true && r.body.wanted === true) {
       void this.refreshPanel();
     } else if (pending) this.notice({ code: 'ready' }, false);
+    this.tell(stepOf(r.body.step), needOf(r.body.need, r.body.panel_answer === true));
   }
 
   private async refreshPanel() {
@@ -472,7 +524,9 @@ export class LiveStream {
       this.surface = null;
       this.pageText = s.page_text === true;
       this.sessionId = id;
-      this.panelPhase = null;
+      this.panelPhase = this.step = this.told = null;
+      this.steps = 0;
+      this.doing = NOTHING;
       this.grant = id ? this.ports.blacklist() : null;
       this.inputToken = null;
       if (id && opening) {

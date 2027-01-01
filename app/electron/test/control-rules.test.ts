@@ -37,14 +37,14 @@ async function shell() {
   const common = { helper: helper as never, blacklist: () => NO_RULES, ownPids: () => [50], panelFocused: () => false,
     now: () => clock, log: () => {} };
   const live = new LiveStream({ ...common, pointer: () => ({ x: 0, y: 0 }), changed: () => {}, measurePage: () => undefined, panel: () => {},
-    notice: () => {}, enabled: () => true, paused: () => false,
+    notice: () => {}, doing: () => {}, enabled: () => true, paused: () => false,
     feed: (on) => { feed = on; return () => {}; },
     agentd: { json: async (method, path, body) => {
       if (path === '/live/input') told.push(body as Record<string, unknown>);
       return { status: 200, body: method === 'GET' ? { on: true, wanted: true, session_id: 'live', watch_input: true } : {} };
     } } });
   const host = new ControlHost({ ...common, endpoint: 'none', enabled: () => ({ read: true, act: true, images: false }),
-    newId: () => 'id', onState: () => {}, aside: (run) => live.aside(run),
+    newId: () => 'id', onState: () => {}, aside: (run, input) => live.aside(run, input),
     sleep: (ms, signal) => new Promise((done) => {
       timers.push({ at: clock + ms, done });
       signal.addEventListener('abort', () => done(), { once: true });

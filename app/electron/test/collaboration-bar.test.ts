@@ -17,9 +17,9 @@ const said = (key: string) => i18n.t(`appMain:collaboration.${key}` as 'appMain:
 function setup(o: { helper?: Record<string, () => FakeAnswer | Promise<FakeAnswer>>; always?: boolean; downloading?: boolean; text?: string } = {}) {
   let clock = 100_000;
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
-  const posts: Record<string, unknown>[] = [], requests: { op: string; data: Record<string, unknown> }[] = [], offered: string[] = [];
+  const posts: Record<string, unknown>[] = [], requests: { op: string; data: Record<string, unknown> }[] = [], offered: string[] = [], opened: string[] = [];
   const s = {
-    posts, requests, offered, view: null as BarView | null, always: o.always ?? false, may: true, handsBack: true, checked: Infinity, onCheck: () => {}, keyboard: false, yields: 0, ends: 0, hears: '最终文字',
+    posts, requests, offered, opened, view: null as BarView | null, always: o.always ?? false, may: true, handsBack: true, checked: Infinity, onCheck: () => {}, keyboard: false, yields: 0, ends: 0, hears: '最终文字',
     reply: (_phase: string): AgentdReply | Promise<AgentdReply> => ({ status: 200, body: {} }),
     phases: () => posts.map((p) => p.phase),
     now: () => clock,
@@ -69,6 +69,7 @@ function setup(o: { helper?: Record<string, () => FakeAnswer | Promise<FakeAnswe
     },
     hasKeyboard: () => s.keyboard, dictation: { recorder, locale: async () => 'zh-CN' },
     listensOn: () => s.always, mayListen: (since = 0) => s.may && s.checked >= since, check: () => s.onCheck(), end: () => { s.ends += 1; }, restart: async () => {},
+    settings: (need) => { opened.push(need); },
     after: (ms, fn) => {
       const t = { at: clock + ms, fn, live: true };
       timers.push(t);
@@ -872,4 +873,69 @@ test('a press and another page\'s take each have the microphone before the liste
   await s.recorder.cancel(other);
   await settle(5);
   assert.deepEqual([s.open(), s.view!.mic], [1, 'open']);
+});
+
+const at = (s: ReturnType<typeof setup>, stage: NonNullable<BarView['step']>['stage'], since = s.now()) => s.bar.doing({ step: { stage, since }, need: null });
+
+test('a stage shows once it has lasted 300 ms, and at once when none shows or the user has to act', async () => {
+  const s = setup(), stage = () => s.view!.step?.stage ?? null;
+  at(s, 'think');
+  assert.equal(stage(), 'think');
+  at(s, 'act');
+  await s.advance(200);
+  at(s, 'look');
+  await s.advance(299);
+  assert.equal(stage(), 'think', 'the one that lasted 200 ms never showed');
+  await s.advance(1);
+  assert.deepEqual(s.view!.step, { stage: 'look', since: s.now() - 300 });
+  at(s, 'act', s.now() - 250);
+  await s.advance(50);
+  assert.equal(stage(), 'act', 'its time on the way here counts');
+  for (const now of ['count', 'user'] as const) {
+    at(s, 'think');
+    at(s, now);
+    assert.equal(stage(), now);
+    await s.advance(1000);
+    assert.equal(stage(), now);
+  }
+  // Nothing of a request that is over comes after it.
+  at(s, 'think');
+  s.bar.doing({ step: null, need: 'busy' });
+  await s.advance(1000);
+  assert.deepEqual([stage(), s.view!.need], [null, 'busy']);
+  for (const over of [() => s.bar.state({ ...ON, phase: 'paused' }), () => s.bar.notice('failed')]) {
+    at(s, 'think');
+    at(s, 'act');
+    over();
+    await s.advance(1000);
+    assert.equal(stage(), null, String(over));
+  }
+  at(s, 'think');
+  at(s, 'act');
+  s.bar.standby();
+  await s.advance(1000);
+  assert.equal(stage(), null);
+});
+
+test('a stage changes nothing else in the bar', async () => {
+  const s = setup(), rest = () => ({ ...s.view!, step: null });
+  s.bar.notice('acting', { token: 'one', label: '✓ 城市' });
+  let before = rest();
+  at(s, 'act');
+  assert.deepEqual(rest(), before);
+  s.bar.notice('ready');
+  s.bar.notice('review', { token: 'card', label: '去做' });
+  before = rest();
+  at(s, 'user');
+  assert.deepEqual([rest(), s.view!.card?.token], [before, 'card']);
+});
+
+test('the bar opens the place for what she lacks, where the user can allow it', () => {
+  const s = setup();
+  s.bar.act('settings', {});
+  for (const need of ['accessibility', 'input_monitoring', 'computer_use', 'busy', 'picture'] as const) {
+    s.bar.doing({ step: null, need });
+    s.bar.act('settings', {});
+  }
+  assert.deepEqual(s.opened, ['accessibility', 'input_monitoring', 'computer_use']);
 });

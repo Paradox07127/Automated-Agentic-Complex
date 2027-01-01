@@ -25,7 +25,7 @@ import { windowsFolders } from '../platform/index.ts';
 const PIPES = '\\\\.\\pipe\\';
 
 /** An input of the user as a collaboration tells them apart: `move` is the mouse with no button of theirs held. */
-type UserInput = 'move' | 'drag' | 'press' | 'scroll' | 'key';
+export type UserInput = 'move' | 'drag' | 'press' | 'scroll' | 'key';
 
 export interface ControlPorts {
   /** `signal`'s abort sends C12 `cancel` for the request in flight; `watcher`: HelperSupervisor.request's. */

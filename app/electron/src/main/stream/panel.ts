@@ -13,7 +13,7 @@ import { asideLocation, panelLocation } from './entry.ts';
 import { sourceWindowId } from './frames.ts';
 import { isolated } from './media.ts';
 import type { SharedVoicePress } from '../../common/push-to-talk.ts';
-import type { BarAct, BarFields } from '../../../../../protocol/ui-bridge/collaboration.mts';
+import type { BarAct, BarDoing, BarFields } from '../../../../../protocol/ui-bridge/collaboration.mts';
 import type { CollaborationState, PressPhase } from '../../../../../protocol/ui-bridge/desktop.mts';
 
 /** The clear room the window keeps round its card, for the card's shadow and the ✕ on its edge (CollabBar.module.css). */
@@ -27,7 +27,7 @@ const RETURN_MS = 700;
 /** Of a control larger than this only the middle, where she presses, has to be free. */
 const PRESSED = { width: 480, height: 96 };
 
-interface PanelOptions extends Pick<BarPorts, 'dictation' | 'listensOn' | 'mayListen' | 'check' | 'log'> {
+interface PanelOptions extends Pick<BarPorts, 'dictation' | 'listensOn' | 'mayListen' | 'check' | 'settings' | 'log'> {
   preload: string;
   /** Answers the page's own files, as in the app's other windows. */
   pages(request: Request): Promise<Response>;
@@ -165,6 +165,7 @@ export class CollaborationPanel {
     win.setIgnoreMouseEvents(through, { forward: true });
   }
   notice(code: string, request?: PanelRequest) { this.bar?.notice(code, request); }
+  doing(doing: BarDoing) { this.bar?.doing(doing); }
   /** Whether the microphone may be open can have changed. The recorder tells it from inside a take's start or end, so it is read after that. */
   refresh() { queueMicrotask(() => this.bar?.draw()); }
 
@@ -278,7 +279,7 @@ export class CollaborationPanel {
       restart: () => this.o.restart((this.restart ??= new AbortController()).signal),
       end: () => end(),
       after: (ms, fn) => afterSeconds(ms / 1000, fn), now: Date.now,
-      dictation: this.o.dictation, listensOn: this.o.listensOn, check: this.o.check, log: this.o.log,
+      dictation: this.o.dictation, listensOn: this.o.listensOn, check: this.o.check, settings: this.o.settings, log: this.o.log,
       // Not before the page shows that the microphone is open and can close it.
       mayListen: since => this.ready && this.o.mayListen(since),
     }, scope, unsent);

@@ -7,7 +7,7 @@ import { i18n } from '../../common/i18n.ts';
 import { normalizeTranscript, type Recorder, type StartFailure, type StopFailure, type TakeSink } from '../../common/recorder.ts';
 import type { SharedVoicePress } from '../../common/push-to-talk.ts';
 import type { AgentdReply } from '../../common/screen-context.ts';
-import type { BarAct, BarView } from '../../../../../protocol/ui-bridge/collaboration.mts';
+import type { BarAct, BarDoing, BarView } from '../../../../../protocol/ui-bridge/collaboration.mts';
 import type { CollaborationState } from '../../../../../protocol/ui-bridge/desktop.mts';
 
 /** How often words due to go out look for a newer check, and for how long. */
@@ -19,6 +19,8 @@ const ESCAPE_AGAIN_MS = 2000;
 /** What she is on, which changes under that hint. */
 const STEPS: readonly string[] = ['acting', 'yielding', 'responding', ...RESPONDING_PHASES];
 const SENT_MS = 1500;
+/** A stage that ends sooner is not shown after another. */
+const STAGE_MS = 300;
 /** How long after the end of a take got lost agentd is told again. */
 const END_AGAIN_MS = 2000;
 const PRESENCE_MS = 5000;
@@ -53,6 +55,8 @@ export interface BarPorts {
   /** The user ended the collaboration. */
   end(): void;
   restart(): Promise<void>;
+  /** Opens the place where the user can allow it. */
+  settings(need: Exclude<BarDoing['need'], 'busy' | 'picture' | null>): void;
   after(ms: number, fn: () => void): () => void;
   now(): number;
   log(message: string): void;
@@ -107,10 +111,14 @@ export class Bar {
   /** The request ended: a late notice of it changes nothing. */
   private finished = false;
   /** The last step told of, by its token. */
-  private step = '';
+  private last = '';
   /** A text agentd may have taken, with which `text` still begins: it goes again under the same id, and what follows it apart. */
   private retry: { id: string; field: string; draft?: string } | null = null;
   private acting: { token: string; escapes: boolean } | null = null;
+  private step: BarDoing['step'] = null;
+  /** Ends the wait of the next stage. */
+  private coming: (() => void) | null = null;
+  private need: BarDoing['need'] = null;
   private card: BarView['card'] = null;
   /** A card that came while the user spoke. agentd does not send it again until its phase changes. */
   private parked: [string, PanelRequest] | null = null;
@@ -167,6 +175,7 @@ export class Bar {
       take: said && { since: said.since, levels: [...said.levels] },
       mic: !dictation ? 'none' : !always ? 'press' : this.muted ? 'muted' : take?.since != null && take.phase !== 'finishing' ? 'open' : 'waits',
       heard: !!this.draft, stops: !!acting, escapes: !!acting?.escapes, card: this.card, ended: this.ended,
+      step: this.step, need: this.need,
       focus: this.focused,
     });
   }
@@ -223,9 +232,26 @@ export class Bar {
     this.draw();
   }
 
+  doing({ step, need }: BarDoing): void {
+    this.coming?.();
+    this.coming = null;
+    this.need = need;
+    const wait = step && this.step && step.stage !== 'count' && step.stage !== 'user' ? step.since + STAGE_MS - this.o.now() : 0;
+    if (wait > 0) {
+      this.coming = this.o.after(Math.min(wait, STAGE_MS), () => {
+        this.coming = null;
+        this.step = step;
+        this.draw();
+      });
+    } else this.step = step;
+    this.draw();
+  }
+
   /** `refused`: what the user just asked for was not taken, which changes nothing about what she is doing. */
   private told(code: string, request?: PanelRequest, refused = false): void {
     if (this.ended) return;
+    // While the model is connected again "ready" comes too, and she is still at that.
+    if (!refused && code !== 'ready' && !STEPS.includes(code)) this.doing({ step: null, need: this.need });
     const speaking = !!this.take?.begun;
     if (code === 'answer') {
       this.acting = null;
@@ -247,8 +273,8 @@ export class Bar {
     }
     if (code === 'responding' || RESPONDING_PHASES.includes(code)) {
       this.parked = null;
-      if (request?.token && request.token !== this.step) {
-        this.step = request.token;
+      if (request?.token && request.token !== this.last) {
+        this.last = request.token;
         this.finished = false;
       }
       if (speaking || (this.draft && !this.sending) || this.card || this.finished) return;
@@ -259,7 +285,7 @@ export class Bar {
     this.parked = null;
     const works = code === 'acting' || code === 'yielding', asks = code === 'review' && !!request?.label;
     this.finished = !works && !asks && code !== 'ready';
-    if (works) this.step = request?.token ?? this.step;
+    if (works) this.last = request?.token ?? this.last;
     if (!refused) this.acting = works && request?.token ? { token: request.token, escapes: true } : null;
     if (asks && speaking) {
       this.parked = [code, request];
@@ -316,7 +342,7 @@ export class Bar {
     this.inField = false;
     this.card = this.acting = this.parked = null;
     this.say('');
-    this.draw();
+    this.doing({ step: null, need: null });
   }
 
   get unsent(): string { return this.text; }
@@ -325,7 +351,7 @@ export class Bar {
   close(): void {
     this.drop();
     this.closed = true;
-    for (const stop of [this.fading, this.waiting, this.tail]) stop?.();
+    for (const stop of [this.fading, this.waiting, this.tail, this.coming]) stop?.();
   }
 
   // What the user does.
@@ -353,6 +379,9 @@ export class Bar {
     else if (act === 'undo') this.undo();
     else if (act === 'stop') this.stop();
     else if (act === 'escape') this.escape();
+    else if (act === 'settings') {
+      if (this.need && this.need !== 'busy' && this.need !== 'picture') this.o.settings(this.need);
+    }
     // The click may have been on the card before this one.
     else if (this.card && this.card.token === d.token) this.decide(act as 'confirm' | 'decline');
     this.draw();

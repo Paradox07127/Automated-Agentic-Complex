@@ -5,11 +5,13 @@ import { test } from 'node:test';
 import { type AttentionSample, type BlacklistRules, parseBlacklist } from '../src/common/attention.ts';
 import { attentionSample, type FakeAnswer } from './fake-helper.ts';
 import { LiveStream, type LiveStreamPorts } from '../src/main/stream/live.ts';
+import { Bar } from '../src/main/stream/bar.ts';
 import { collaborationEntry } from '../src/main/stream/entry.ts';
 import type { DesktopFrame, ShareOptions } from '../src/main/stream/frames.ts';
 import { TimelineRecorder } from '../src/main/timeline/recorder.ts';
 import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { WorkspaceWatch } from '../src/main/helper/workspace.ts';
+import type { BarDoing, BarView } from '../../../protocol/ui-bridge/collaboration.mts';
 import { settle } from './wait.ts';
 
 const OWN = 4000;
@@ -30,7 +32,7 @@ const frame = (windowId: number, n = 1, over: Partial<DesktopFrame> = {}): Deskt
   target: { pid: 702, windowId, bounds: BOUNDS }, picture: { data: `JPEG${n}`, width: 4, height: 3, at: 1500, views: [{ x: 0, y: 0, width: 4, height: 3 }] }, ...over });
 
 function harness(o: { panel?: LiveStreamPorts['panel']; enabled?: boolean; state?: Record<string, unknown>; rules?: BlacklistRules;
-  review?: Promise<Record<string, unknown>>; notice?: (code: string, request?: { token: string; label: string }) => void } = {}) {
+  review?: Promise<Record<string, unknown>>; notice?: (code: string, request?: { token: string; label: string }) => void; doing?: (doing: BarDoing) => void } = {}) {
   const calls: [string, Record<string, unknown>][] = [];
   const frames: Record<string, unknown>[] = [];
   const logs: string[] = [];
@@ -61,7 +63,7 @@ function harness(o: { panel?: LiveStreamPorts['panel']; enabled?: boolean; state
   const ports: LiveStreamPorts = {
     pointer: () => h.pointer,
     measurePage: () => undefined, frames: frameHub, panel: o.panel ?? (() => {}), changed: () => {},
-    panelFocused: () => false, notice: o.notice ?? (() => {}),
+    panelFocused: () => false, notice: o.notice ?? (() => {}), doing: o.doing ?? (() => {}),
     helper: { request: async (op, params = {}, signal) => {
       calls.push([op, params]);
       const answer = h.answers[op];
@@ -355,6 +357,160 @@ test('a step whose name is private is read from the panel phase and shown', asyn
     assert.deepEqual(shown, [['acting', { token, label }]]);
     await settle(8);
   }
+  stream.agentd(false);
+});
+
+/** What she is at and lacks, as the bar is told it, and agentd's notices of it. */
+async function doing(o: Parameters<typeof harness>[0] = {}) {
+  const told: (string | null)[][] = [];
+  const setup = await streaming({ ...o, doing: ({ step, need }) => { told.push([step && [step.stage, step.op, step.name, step.since].join(), need]); } });
+  const notice = (code: string, rest: object = {}, n = 0, stage = '', more = {}) => setup.h.feed?.({ event: 'live.notice',
+    data: JSON.stringify({ session_id: 'session', code, ...rest, ...(n && { step: { n, stage, since: 1000.25, ...more } }) }) });
+  /** What was told since the last call. */
+  const news = () => told.splice(0);
+  return { ...setup, notice, news, reads: () => setup.h.inputs.filter((i) => (i as { phase: string }).phase === 'panel').length };
+}
+
+/** The bar itself, for what it makes of all it is told. */
+function realBar() {
+  let view!: BarView;
+  const never = () => assert.fail();
+  const bar = new Bar({ show: (v) => { view = v; }, input: never, yieldFocus: never, hasKeyboard: () => false, listensOn: () => false,
+    mayListen: () => false, check: () => {}, end: never, restart: never, settings: never, after: never, now: () => 5_000_000, log: never }, 'display');
+  return { view: () => view, ports: { notice: (code: string, request?: { token: string; label: string }) => bar.notice(code, request), doing: (d: BarDoing) => bar.doing(d) } };
+}
+
+test('the bar is told what she is at, never an older step, and nothing once the request is over', async () => {
+  const { h, stream, notice, news } = await doing();
+  const one = { token: 'one' };
+  notice('responding', one, 3, 'think');
+  notice('responding', one, 5, 'act', { op: 'click', name: 'Save' });
+  notice('responding', one, 4, 'look');
+  notice('acting', { ...one, hint: 'Save' }, 5, 'act', { op: 'click', name: 'Save' });
+  assert.deepEqual(news(), [['think,,,1000250', null], ['act,click,Save,1000250', null]]);
+  // Words that may still come to nothing have no step.
+  notice('responding', one);
+  notice('ready');
+  assert.deepEqual(news(), [[null, null]]);
+  // agentd counts on through the session; another session starts anew.
+  notice('responding', { token: 'two' }, 2, 'think');
+  assert.deepEqual(news(), []);
+  h.live({ ...ON, session_id: 'next' });
+  h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: 'next', code: 'responding', token: 'three', step: { n: 1, stage: 'think', since: 2 } }) });
+  assert.deepEqual(news(), [['think,,,2000', null]]);
+  stream.agentd(false);
+});
+
+test('what a request lacked is told with its end until the next one, a picture only when she gave no answer', async () => {
+  const answer = Promise.withResolvers<Record<string, unknown>>();
+  const { stream, notice, news } = await doing({ review: answer.promise });
+  notice('ready', { need: 'accessibility' });
+  notice('responding', { token: 'two' }, 1, 'think');
+  notice('ready', { need: 'picture' });
+  assert.deepEqual(news(), [[null, 'accessibility'], ['think,,,1000250', null], [null, 'picture']]);
+  notice('ready', { need: 'picture', answer: true });
+  answer.resolve({ code: 'answer', token: 'id', label: 'It is noon.', need: 'picture' });
+  await settle(8);
+  assert.deepEqual(news(), [[null, null]]);
+  stream.agentd(false);
+});
+
+test('a connection to agentd that comes back tells what she is at or lacks', async () => {
+  const { h, stream, news } = await doing({ review: Promise.resolve({ code: 'acting', token: 'one', label: 'Save' }) });
+  for (const [state, want] of [
+    [{ phase: 'acting', panel_pending: true, step: { n: 4, stage: 'act', op: 'click', since: 1000 } }, [['act,click,,1000000', null]]],
+    [{ phase: 'sharing', need: 'busy' }, [[null, null], [null, 'busy']]],
+    [{ phase: 'sharing', need: 'picture', panel_answer: true }, [[null, null]]],
+  ] as const) {
+    h.state = { ...ON, ...state };
+    h.reload!();
+    await settle(8);
+    assert.deepEqual(news().filter((t, i, all) => t.join() !== all[i - 1]?.join()), want);
+  }
+  stream.agentd(false);
+});
+
+test('while the model is connected again she is at that, though the phase names no request', async () => {
+  const { h, stream, notice, news } = await doing();
+  notice('responding', { token: 'one' }, 1, 'think');
+  notice('responding', { token: 'one' }, 2, 'reconnect');
+  h.live({ ...ON, phase: 'reconnecting' });
+  assert.deepEqual(news(), [['think,,,1000250', null], ['reconnect,,,1000250', null]]);
+  notice('ready');
+  assert.deepEqual(news(), [[null, null]]);
+  stream.agentd(false);
+});
+
+test('the bar shows that the model is connected again until it is, whatever else of the session changes meanwhile', async () => {
+  const { view, ports } = realBar(), { h, stream } = await streaming(ports), stages: unknown[] = [];
+  const notice = (n: number, stage: string) => h.feed?.({ event: 'live.notice',
+    data: JSON.stringify({ session_id: 'session', code: 'responding', token: 'one', step: { n, stage, since: 1000 } }) });
+  notice(1, 'think');
+  for (const receiving of [true, false, true]) {
+    h.live({ ...ON, phase: 'reconnecting', receiving });
+    notice(2, 'reconnect');
+    stages.push(view().step?.stage);
+  }
+  assert.deepEqual(stages, ['reconnect', 'reconnect', 'reconnect']);
+  notice(3, 'think');
+  assert.equal(view().step?.stage, 'think');
+  stream.agentd(false);
+});
+
+test('a read of the state that is older than her stage does not take it away', async () => {
+  const { h, stream, notice, news } = await doing();
+  h.reload!();
+  h.live({ ...ON, phase: 'responding' });
+  notice('responding', { token: 'one' }, 1, 'think');
+  await settle(8);
+  assert.deepEqual(news(), [['think,,,1000250', null]]);
+  stream.agentd(false);
+});
+
+test('her words are read again when they may have changed, not for a new stage alone', async () => {
+  const reply = Promise.withResolvers<Record<string, unknown>>();
+  const shown: unknown[] = [];
+  const { stream, notice, reads } = await doing({ review: reply.promise, notice: (_code, request) => { shown.push(request?.label); } });
+  const spoken = { token: 'one', private: true };
+  notice('acting', spoken, 1, 'think');
+  // A stage that begins while they are read must not lose them.
+  notice('acting', spoken, 2, 'act');
+  reply.resolve({ code: 'acting', token: 'one', label: 'first' });
+  await settle(8);
+  notice('acting', spoken, 3, 'look');
+  await settle(8);
+  assert.deepEqual([reads(), shown], [1, ['', 'first']]);
+  for (const change of [
+    () => notice('acting', spoken, 3, 'look'),
+    () => notice('yielding', spoken, 4, 'user'),
+    () => notice('acting', { ...spoken, token: 'two' }, 5, 'act'),
+    // The line came back: what she said meanwhile has no notice of its own.
+    () => notice('acting', { ...spoken, token: 'two' }, 6, 'reconnect'),
+    () => notice('acting', { ...spoken, token: 'two' }, 7, 'think'),
+  ]) {
+    const before = reads();
+    change();
+    await settle(8);
+    assert.equal(reads(), before + 1, String(change));
+  }
+  stream.agentd(false);
+});
+
+test('what she says while she works is in the bar over its steps, and in no public event or log', async () => {
+  const label = 'I am looking for the file\n✓ Finder', { view, ports } = realBar();
+  const { h, stream } = await streaming({ review: Promise.resolve({ code: 'acting', token: 'one', label }), ...ports });
+  const event = JSON.stringify({ session_id: 'session', code: 'acting', token: 'one', private: true, step: { n: 1, stage: 'act', op: 'click', since: 1 } });
+  h.feed?.({ event: 'live.notice', data: event });
+  await settle(8);
+  assert.deepEqual([view().status, view().step?.stage, view().stops], [label, 'act', true]);
+  assert.equal([...h.logs, event, JSON.stringify(stream.status())].join().includes('looking for'), false);
+  stream.agentd(false);
+});
+
+test('agentd hears which input of the user made her step aside', async () => {
+  const { h, stream } = await streaming();
+  stream.aside('run', 'scroll');
+  assert.deepEqual(h.inputs, [{ phase: 'aside', token: 'run', kind: 'scroll', session_id: 'session' }]);
   stream.agentd(false);
 });
 

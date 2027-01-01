@@ -5,7 +5,7 @@ import { CollabBar } from '../../src/surfaces/desktop/CollabBar';
 
 const ACTING: BarView = {
   text: '', rev: 0, status: '✓ 城市', tone: '', dot: '协作中·当前窗口', receiving: true, sending: false, take: null, mic: 'none',
-  heard: false, stops: true, escapes: true, card: null, ended: null, focus: 0,
+  heard: false, stops: true, escapes: true, card: null, ended: null, step: null, need: null, focus: 0,
 };
 
 test('sent words fold the bar again when agentd takes them before the page draws them being sent', () => {
