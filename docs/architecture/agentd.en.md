@@ -304,7 +304,7 @@ Apart from the good morning and the birthday wish, all she wants to say on her o
 
 | Kind | Trigger | Who words it |
 |---|---|---|
-| `back` | A return after 10 minutes away; without news of an agent session, one welcome in 2 hours | The model; the card's `greeting_back` when no model can, else [her own recording](voice.en.md#her-own-recordings) |
+| `back` | A return after 10 minutes away; without news of an agent session, one welcome in 2 hours | The model; the card's `greeting_back` when no model can, else only [a short sound of her own](voice.en.md#her-own-recordings) |
 | `stuck` | A ten-minute summary finds something stuck; nothing else judges that | The model |
 | `result` | A ten-minute summary finds the result of something the user waited for | The model |
 | `comment` | 3 minutes in one window, once a stay | The model |
@@ -369,8 +369,8 @@ A new activity states four things: what is open, what only she knows, what the m
 The user picks one in the wheel's **Motions › Give Gift**. The list is `game-ui/gifts/gifts.json` of the page's origin (`Gift` in `ui-bridge/desktop.mts`). The page hands over the gift's id only; the shell takes its name, description and tags from that file and sends them as `gift` of `POST /interaction/gift`. Without the file there is no list, and what she gets is a gift without a name.
 
 - **Her taste** (`grade` in `character/gifts.py`): `game-data/profile.json` of a character package can have `taste`. A gift with one of her `topics` is `liked`, one whose `pick` is among her `picks` too is `loved`, and any other is `plain`. Without `taste`, or for a gift without a name, there is no grade, and the gift pleases her as much as a `plain` one.
-- **What the grade decides**: the weight on her mood (strength 3 for `loved`, 2 for `liked`, 1 otherwise, see `mood.STRENGTH`); a happy face at once for `loved`; no recording of hers for `plain`, which the model answers, or a word of thanks without a model.
-- **What a model is told**: the text of the turn names the gift and stays in the chat history; the material adds what the gift is and how it fits her taste. When her recording answers, no model is called; the next reply to the user hears the same from what they did together in the last hour. Gifts that waited together get one answer, and the best of them decides the recording.
+- **What the grade decides**: the weight on her mood (strength 3 for `loved`, 2 for `liked`, 1 otherwise, see `mood.STRENGTH`); a happy face at once for `loved`. The model words the answer; without one the card's `gift` does, else a short sound of thanks.
+- **What a model is told**: the text of the turn names the gift and stays in the chat history; the material adds what the gift is and how it fits her taste. When a line of the card answers, no model is called; the next reply to the user hears the same from what they did together in the last hour. Gifts that waited together get one answer.
 
 ## Body motion preemption
 

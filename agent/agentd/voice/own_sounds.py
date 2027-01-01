@@ -1,4 +1,4 @@
-"""Her recordings in a character package (voice/sounds.json): the short sounds she makes and the lines she answers with at once.
+"""Her recordings in a character package (voice/sounds.json): the short sounds she makes.
 They play through a relay of their own, so they need no voice engine."""
 import json
 import logging
@@ -53,7 +53,6 @@ class OwnSounds:
         self._package, self._rng = package, rng
         self._read = None, {}  # Package.key and its document
         self._last = None  # the Package.key and the take heard last
-        self._line = None  # the line_id of that, None for a mere sound
         self._lock = threading.Lock()
 
     def _document(self):
@@ -81,22 +80,9 @@ class OwnSounds:
         return [name for name in self._document()[1].get("sounds", ()) if name.rpartition("_")[0] == kind]
 
     def of_clip(self, clip):
-        """The names of the sounds that go with one of her motions as it starts."""
+        """The names of the sounds that go with one of her motions as it starts; none that are a word, as a motion of her own answers nobody."""
         kind = self._document()[1].get("clips", {}).get(clip)
-        return self.kind(kind) if kind else []
-
-    def lines(self, kind):
-        """{words: take} of her recorded lines that answer a greeting, a gift, giving one (give) or a rest."""
-        return self._lines(self._document()[1], kind)
-
-    @staticmethod
-    def _lines(document, kind):
-        return {line["text"]: line["take"] for line in document.get("lines", ()) if line["kind"] == kind}
-
-    def fresh(self, kind):
-        """The words of those that are not what was heard of her recordings last."""
-        package, document = self._document()
-        return [text for text, take in self._lines(document, kind).items() if (package.key, take) != self._last]
+        return self.kind(kind) if kind and kind not in WORDS else []
 
     def sound(self, names, words=True):
         """Plays one of the sounds names other than the last heard; its name, None without one or while one plays.
@@ -110,17 +96,9 @@ class OwnSounds:
             if not fit or self.relay.busy():
                 return None
             name = self._rng.choice(fit)
-            return name if self._play(package, document, name, takes[name], None, stops) else None
+            return name if self._play(package, document, name, takes[name], stops) else None
 
-    def line(self, kind, text, line_id):
-        """Plays the recording of the line text of kind, which the pages know as line_id; its utterance_id, None when it is not heard."""
-        stops = self.relay.stops
-        with self._lock:
-            package, document = self._document()
-            if (take := self._lines(document, kind).get(text)) is not None:  # else her voice was changed meanwhile
-                return self._play(package, document, text, take, line_id, stops)
-
-    def _play(self, package, document, text, take, line_id, stops):
+    def _play(self, package, document, text, take, stops):
         """The utterance_id, None when the take does not read or the relay was stopped since it counted stops."""
         first, count = take
         blocks = -(-count // document["block"])
@@ -138,11 +116,8 @@ class OwnSounds:
             # A stop from here on ends the utterance, which then takes no clause.
             if self.relay.stops != stops or self.relay.add_clause(utterance, text, prepared=prepared) is None:
                 return None
-            self._last, self._line = (package.key, take), line_id
+            self._last = package.key, take
         finally:
             self.relay.end_utterance(utterance)
         return utterance
 
-    def saying(self):
-        """The line_id of the line of hers that is heard now; None without one or for a mere sound."""
-        return self._line if self.relay.busy() else None

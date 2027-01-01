@@ -1172,7 +1172,7 @@
     "muted": "Muted now",
     "volumeDesc": "How loud the Operator speaks, the same for all Operators",
     "volumeInfo": "Nothing is spoken while muted. If one Operator is too loud or quiet, adjust its loudness under Voice › Voice Style on the Operator page. Takes effect from the next sentence.",
-    "ownSoundsDesc": "Answers at once when patted, nodding, greeting you, or given a gift or a tactical emote",
+    "ownSoundsDesc": "Answers at once when patted, greeting you, or sent a tactical emote",
     "ownSoundsInfo": "These are the Operator’s own Chinese recordings, as loud as Voice Volume says; those with words are used only while you talk in Chinese. They work without a model too. None plays while muted, in a meeting, in full screen or while hidden; in the last three, a tactical emote you send is still answered."
   },
   "quiet": {

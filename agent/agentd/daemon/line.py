@@ -87,9 +87,8 @@ class Line(threading.Event):
     """One line she says, from what asks for it to its end. Set: it was cut."""
 
     def __init__(self, daemon, line_id=None, generation=0, source="text", text="", *, side=False, scripted=None, plain=None, written=None,
-                 material=None, recheck=None, why=None, on_voiced=None, emotion=None, recorded=None, apart=None):
-        """scripted: its whole words, which no model writes, said with emotion. recorded: the event of RecordedMixin.recorded_line
-        that gave them: her voice engine does not speak them, their recording plays. plain: the line tells a result, and says this where no model can.
+                 material=None, recheck=None, why=None, on_voiced=None, emotion=None, apart=None):
+        """scripted: its whole words, which no model writes, said with emotion. plain: the line tells a result, and says this where no model can.
         written: what her model has written for a plain line already, markers and all.
         material: observed text for its live context only; history never keeps it. recheck() -> whether it may still be said.
         why: what a line of her own comes from, for the log and the pages. apart: the Pilot that drives her and has her say it, so it is
@@ -114,8 +113,7 @@ class Line(threading.Event):
         self.context_cut = self.user_cut = False  # who cut it
         self.word_at = time.monotonic()  # when it began, or its last words came
         self.look_deadline = self.word_at + LOOK_WAIT
-        self.recorded_as, self.recording = recorded, None  # recording: its utterance_id once it plays
-        self.held, self.quiet, self.voiced = recorded is not None, False, False  # shown without her voice; only written, to its end; said or shown
+        self.held, self.quiet, self.voiced = False, False, False  # shown without her voice; only written, to its end; said or shown
         self.utterance_id = None  # the last one
         # A talk key ended that one and lets the line go on. From this time.monotonic(), 0.0 when the user does not talk, its next
         # clause opens another; those before it, which would talk over the user, are only written. None: no such cut.
@@ -452,8 +450,6 @@ class Line(threading.Event):
                 if shown is None and text.strip() and not self.quiet:
                     shown = 0
                     daemon._text_line(line_id, generation, trace["trace_id"])
-                    if self.recorded_as is not None:
-                        self.recording = daemon.play_recorded(self.recorded_as, scripted, line_id)
                 if (shown is not None or self.quiet) and trace.get("snapshot_id"):
                     if "look_window" in trace or not daemon.screen_paused():
                         for _, element in markers.elements[framed:]:
@@ -785,7 +781,7 @@ class Line(threading.Event):
             daemon.feed.publish("line", {**identity, "text_delta": text, "intents": intents,
                                          "final": final,
                                          "speak": self._aloud(),
-                                         "utterance_id": self.utterance_id or self.recording,
+                                         "utterance_id": self.utterance_id,
                                          "cancelled": stale or self.is_set() or daemon.turn_generation != self.generation, "error": error,
                                          **({"detail": self.detail} if error and self.detail else {}),
                                          "reason": self.why,

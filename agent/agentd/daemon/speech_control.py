@@ -210,8 +210,6 @@ class SpeechControlMixin(RecordedMixin):
                 current = {line.line_id for line in (self._line, *self._sides()) if line in self._live_lines and not line.is_set()}
                 if self.speech is not None and self._voiced is not None and self.speech.busy():
                     current.add(self._voiced[0])
-                if self.own_sounds is not None:
-                    current.add(self.own_sounds.saying())
                 if line_id not in current:
                     return "stale_line", None
             return self._cut(reason, generation, speaking=speaking)

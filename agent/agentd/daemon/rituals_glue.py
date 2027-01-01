@@ -15,7 +15,7 @@ from character.moment import OWN
 from character.thoughts import THOUGHTS
 from character_agent.services.semantic import room
 from daemon.line import TEXT_HOLD_MAX_MS
-from daemon.recorded import RECORDED, TOUCH_FACE, TOUCH_FELT
+from daemon.recorded import TOUCH_FACE, TOUCH_FELT
 from personal.rituals import SOAKED, SPRAYED_ENOUGH, SPRAYED_SAYS, TAP, TAPS, TEMPLATES, month_day, pick_line
 from infra import plugins
 from traces.trace_store import new_trace_id
@@ -155,9 +155,9 @@ class RitualsGlueMixin:
         if not route["ready"]:
             if (route["error"] or "").endswith(("_pending", "_checking")):
                 return
-            scripted = self._scripted_line("greeting_morning" if kinds[0] == "morning" else kinds[0]) \
-                or self.recorded_line("greeting" if kinds[0] == "morning" else "give")
+            scripted = self._scripted_line("greeting_morning" if kinds[0] == "morning" else kinds[0])
             if scripted is None:
+                self.sound_of_greeting()
                 self._greeting_owed = False
                 return
 
@@ -273,17 +273,13 @@ class RitualsGlueMixin:
                 return
             scripted, grades = None, [grade for _, grade in gift["named"]]
             best = min(filter(None, grades), key=gifts.GRADES.index, default=None)
-            # Her recording is of joy; the game plays it only for a gift she likes.
-            recorded = self.recorded_line("gift") if best != "plain" else None
             if self.mouth is None or not lane:
-                scripted = self._scripted_line("gift") or recorded
+                scripted = self._scripted_line("gift")
                 if scripted is None:
                     self._gift_pending = None
                     if self.own_sounds is not None:
                         self.make_sound(self.own_sounds.kind("thank"))
                     return
-            elif self._records_heard():
-                scripted = recorded
             if self.start_line(secrets.token_hex(6), self._gift_text(gift), source="gift", gift=gift, scripted=scripted,
                                material="\n".join(self._gift_told(*named) for named in gift["named"]) or None,
                                emotion="happy" if best in ("loved", "liked") else None) is not False:
@@ -312,16 +308,14 @@ class RitualsGlueMixin:
                                  datetime.datetime.fromisoformat(data["at"]).timestamp())
         self.mood_bubble.show("ponder")
         with self._announce_lock:
-            utterance, recording, emotion = None, None, data.get("emotion")
+            utterance, emotion = None, data.get("emotion")
             if not self.closing and not self.spatial.dancing() and not self._talking() and self._streaming_lines == 0:
-                if self._records_on() and data["text"] in self.own_sounds.lines("greeting"):
-                    recording = self.play_recorded(RECORDED + "greeting", data["text"], data["id"])
-                elif self.speech is not None and not self._text_only("proactive"):
+                if self.speech is not None and not self._text_only("proactive"):
                     utterance = self._voice_announcement(data["id"], data["text"], event, emotion)
                 if utterance is None and emotion is not None and self.avatar["visible"]:
                     self._act_text(data["id"], data["text"], "none", emotion)
             return self.feed.publish("line", {"line_id": data["id"], "text_delta": data["text"], "intents": [], "final": True,
-                                              "speak": utterance is not None, "utterance_id": utterance or recording, "cancelled": False,
+                                              "speak": utterance is not None, "utterance_id": utterance, "cancelled": False,
                                               "error": None, "reason": {"code": event}, "lane": "character",
                                               "conversation_id": THOUGHTS, "offer": data["offer"], "reply": data["reply"]})
 
@@ -383,8 +377,8 @@ class RitualsGlueMixin:
         return line is self._line and self.character_agent.busy() and time.monotonic() - line.word_at >= WORDS_OVER
 
     def _voice_busy(self):
-        """Whether her voice says something, or a recorded line of hers plays."""
-        return self.speech is not None and self.speech.busy() or self.own_sounds is not None and self.own_sounds.saying() is not None
+        """Whether her voice says something."""
+        return self.speech is not None and self.speech.busy()
 
     def talks(self):
         """Whether a line of hers is heard, being written or about to be."""

@@ -35,7 +35,7 @@ def start_thoughts(server):
         return "\n".join(lines)[:400]
 
     def greeting():
-        scripted = server._scripted_line("greeting_back") or server.recorded_line("greeting")
+        scripted = server._scripted_line("greeting_back")
         return scripted and scripted[1]
 
     server.thoughts = Thoughts(server.gate, server._proactive_publish, server.character_agent.semantic,
