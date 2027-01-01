@@ -117,6 +117,13 @@ class LandRefusedTest(LandCase):
                 self.git(self.main, 'worktree', 'remove', '--force', str(self.lb))
             shutil.rmtree(self.lb, ignore_errors=True)
 
+    def test_a_stack_that_cannot_be_made_refuses_the_request(self):
+        self.write(self.main, '.claude/worktrees', 'a file\n')
+        result = self.land()
+        self.assertEqual(result.returncode, 4, result.stdout + result.stderr)
+        self.assertIn('LAND REFUSED', result.stderr)
+        self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.base)
+
     def test_a_retried_red_runs_the_suites_skipped_behind_it_too(self):
         # web-ci is red once, and web-unit, red with this request, is skipped behind it in that run.
         release = self.hold_land_lock()

@@ -160,8 +160,6 @@ class Batch:
         self.queue = main_checkout / '.local/land-queue'
         self.stack = main_checkout / '.claude/worktrees/land-batch'
         self.runs = 0
-        self.story = []
-        self.branches = []
         self.state = main_checkout / '.local/gate-daemon'
 
     def say(self, line):
@@ -181,6 +179,8 @@ class Batch:
         return requests[:BATCH]
 
     def settle(self, request, code, out='', err=''):
+        if not request['path'].exists():
+            return  # stopped: nobody reads the result or removes it
         path = request['path'].with_suffix('.result')
         story = ''.join(line + '\n' for line in self.story)
         path.with_suffix('.tmp').write_text(json.dumps(dict(code=code, story=story, out=out, err=err)), encoding='utf-8')
@@ -188,10 +188,10 @@ class Batch:
 
     def prepare(self):
         if not self.stack.exists():
-            git(self.main, 'worktree', 'prune')
-            made = git(self.main, 'worktree', 'add', '-B', 'land-batch', str(self.stack), 'main')
+            # -f: the stack stays registered with git when its directory was deleted by hand.
+            made = git(self.main, 'worktree', 'add', '-f', '--detach', str(self.stack), 'main')
             if made.returncode:
-                raise SystemExit(f'LAND: git worktree add {self.stack} failed:\n{made.stderr}')
+                raise Refused(f'LAND REFUSED: `git worktree add {self.stack}` failed; nothing merged:\n{made.stderr}')
         self.owned()
         # A leader that died mid-stack leaves its cherry-pick.
         git(self.stack, 'cherry-pick', '--abort')
@@ -264,7 +264,7 @@ class Batch:
         if git(self.main, 'branch', '--show-current').stdout.strip() != 'main':
             return f'LAND REFUSED: {self.main} has no main checked out; nothing merged'
         merge = git(self.main, 'merge', '--ff-only', tip)
-        if merge.returncode:
+        if git(self.main, 'merge-base', '--is-ancestor', tip, 'main').returncode:
             if rev(self.main, 'main') != old:
                 return 'moved'
             return (f'LAND REFUSED: `git -C {self.main} merge --ff-only {tip}` failed with main unmoved:\n'
@@ -316,10 +316,6 @@ class Batch:
             raise Refused(f'LAND REFUSED: {self.stack} moved from {sha[:12]} to {after[:12] or "nothing"} during '
                              f'its gate run; nothing merged; log {self.log}')
         return result
-
-    def red(self, request, red, receipt, on):
-        self.settle(request, 1, err=f'LAND RED: {", ".join(red) or "see the log"} with {request["branch"]} on main '
-                                    f'{on[:12]}; log {self.log}; receipt {receipt}\n')
 
     def lead(self):
         queued = self.pending()
@@ -444,7 +440,7 @@ class Batch:
                         self.settle(request, 4, err=refused + '\n')
                     return
                 moves += 1
-                if moves == self.tries:
+                if moves >= self.tries:
                     for request in placed:
                         self.settle(request, 3, err=f'LAND GAVE UP: main moved during each of {self.tries} gate runs; '
                                                     'run land.py again\n')
@@ -457,8 +453,10 @@ class Batch:
                 self.landed(placed[:count], old, tip)
             if fault:
                 culprit = placed[count]
-                self.say(f'LAND red: {culprit["branch"]} turns the gate red ({", ".join(fault[0])})')
-                self.red(culprit, *fault, culprit['range'][0])
+                red, receipt = fault
+                self.say(f'LAND red: {culprit["branch"]} turns the gate red ({", ".join(red)})')
+                self.settle(culprit, 1, err=f'LAND RED: {", ".join(red) or "see the log"} with {culprit["branch"]} on main '
+                                            f'{culprit["range"][0][:12]}; log {self.log}; receipt {receipt}\n')
                 count += 1
             batch = placed[count:]
 

@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import signal
 import subprocess
 import sys
@@ -91,6 +92,32 @@ class LandStackTest(LandCase):
         self.assertEqual(self.git(self.main, 'rev-parse', 'main'), self.work)
         [record] = (self.main / '.local/gate-daemon/landed.jsonl').read_text(encoding='utf-8').splitlines()
         self.assertEqual((json.loads(record)['session'], json.loads(record)['commits']), ('session-1', [self.work]))
+
+    @unittest.skipIf(os.name == 'nt', 'TerminateProcess leaves the request, so the leader answers it')
+    def test_a_refused_batch_leaves_no_answer_for_a_request_that_was_stopped(self):
+        other, _ = self.worktree('other', {'other.txt': 'other\n'})
+        (self.ctl / 'hold').touch()
+        release = self.hold_land_lock()
+        lands = self.queued(self.wt), self.queued(other)
+        release()
+        self.held()
+        lands[1].terminate()
+        self.finish(lands[1])
+        (self.ctl / 'move-stack').touch()
+        (self.ctl / 'hold').unlink()
+        [(code, out)] = self.finish(lands[0])
+        self.assertEqual(code, 4, out)
+        self.assertEqual(list((self.main / '.local/land-queue').iterdir()), [])
+
+    def test_a_land_batch_branch_of_the_user_keeps_its_commits(self):
+        self.git(self.main, 'branch', 'land-batch', self.work)
+        other, tip = self.worktree('other', {'other.txt': 'other\n'})
+        for checkout in (other, self.wt):
+            result = self.land(checkout=checkout)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(self.git(self.main, 'rev-parse', 'land-batch'), self.work)
+            # Deleted by hand, the stack is still registered with git.
+            shutil.rmtree(self.lb)
 
     def test_a_conflict_in_a_generated_file_alone_is_generated_again(self):
         self.generator()
