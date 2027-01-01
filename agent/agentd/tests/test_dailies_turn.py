@@ -176,9 +176,9 @@ class DailiesTurnTests(integration.IntegrationFixture):
         self.server.gate.dnd = True
         self.assertIsNone(self.steps(run))
         self.server.gate.dnd = False
-        run.items = [{**item, 'state': state} for item, state in zip(run.items, ('succeeded', 'failed', 'running'))]
+        run.items = [{**item, 'state': state} for item, state in zip(run.items, ('succeeded', 'failed', 'pending'))]
         given = self.steps(run)
-        for told in ('收取邮件: worked', '信用商店: did not work', 'Under way now: 送礼', '1 of 3'):
+        for told in ('收取邮件: worked', '信用商店: did not work', 'Next, begun or not yet: 送礼', '1 of 3'):
             self.assertIn(told, given)
         run.stop = True
         run.items = [*run.items[:2], {'name': '送礼', 'state': 'succeeded'}]
