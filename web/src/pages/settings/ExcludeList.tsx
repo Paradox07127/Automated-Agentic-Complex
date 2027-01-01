@@ -76,7 +76,7 @@ export function ExcludeList() {
   const chip = (x: (typeof entries)[number]) => (
     <span key={`${x.field}:${x.value}`} className={styles.xchip}>
       {t(`lists.prefix.${x.field}`)} │ {text(x)}
-      <IconBtn icon="close" size="sm" label={t('lists.removeLabel', { value: text(x) })} disabled={ro} onClick={() => remove(x)} />
+      <IconBtn icon="close" size="sm" label={t('lists.removeLabel', { value: text(x) })} disabled={ro} onClick={(e) => e.detail < 2 && remove(x)} />
     </span>
   );
 

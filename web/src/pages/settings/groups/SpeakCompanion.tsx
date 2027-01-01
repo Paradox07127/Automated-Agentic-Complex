@@ -73,7 +73,7 @@ export function QuietHoursRow({ saved, save, disabled }: { saved: ProactiveSetti
                 <TimeField label={t('quiet.rangeStart', { n: i + 1 })} value={start} exclude={end} disabled={off} onChange={(m) => setRange(i, [m, end])} />
                 <span className={styles.t3}>–</span>
                 <TimeField label={t('quiet.rangeEnd', { n: i + 1 })} value={end} exclude={start} disabled={off} onChange={(m) => setRange(i, [start, m])} />
-                <IconBtn icon="close" label={t('quiet.rangeDelete', { n: i + 1 })} disabled={off || ranges.length === 1} disabledReason={ranges.length === 1 ? t('quiet.keepOne', { name: labelOf('quiet_hours') }) : undefined} onClick={() => put({ quiet_ranges: ranges.filter((_, j) => j !== i) })} />
+                <IconBtn icon="close" label={t('quiet.rangeDelete', { n: i + 1 })} disabled={off || ranges.length === 1} disabledReason={ranges.length === 1 ? t('quiet.keepOne', { name: labelOf('quiet_hours') }) : undefined} onClick={(e) => e.detail < 2 && put({ quiet_ranges: ranges.filter((_, j) => j !== i) })} />
               </>
             }
           />

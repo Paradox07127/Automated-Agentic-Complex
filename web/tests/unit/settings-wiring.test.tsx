@@ -160,6 +160,16 @@ it('saves and removes the API key for the provider on screen', async () => {
   expect(request.mock.calls.filter((c) => c[1] === '/model/settings').at(-1)?.[2]).toEqual({ provider: 'anthropic', clear_key: true });
 });
 
+it('a double click on 移除 in 隐私排除 takes out one entry, not the next one too', async () => {
+  const two = { ...d.blacklist, domains: ['a.example', 'b.example'] };
+  const { rerender } = render(<Harness d={{ ...d, blacklist: two }}><SeeGroup /><FeatureRows /></Harness>);
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '移除 a.example' }), { detail: 1 }));
+  // The list is read again between the clicks, and the next entry moves under the pointer.
+  rerender(<Harness d={{ ...d, blacklist: { ...two, domains: ['b.example'] } }}><SeeGroup /><FeatureRows /></Harness>);
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '移除 b.example' }), { detail: 2 }));
+  expect(request.mock.calls.filter((c) => c[0] === 'DELETE' && c[1] === '/blacklist').map((c) => c[2])).toEqual([{ field: 'domains', value: 'a.example' }]);
+});
+
 it('lists the blacklist and adds, removes and restores through /blacklist', async () => {
   const reload = vi.fn();
   render(<Harness d={d} reload={reload}><SeeGroup /><FeatureRows /></Harness>);

@@ -97,6 +97,14 @@ describe('a level and the rows under it', () => {
     expect(screen.getByRole('group', { name: '时段 1 开始' }).textContent).toContain('12:00');
   });
 
+  it('a double click on 删除时段 takes out one range, not the next one too', async () => {
+    quiet = { enabled: true, ranges: [[60, 120], [180, 240], [300, 360]] };
+    await start(false, true);
+    // The first is saved between the clicks, and the next range moves under the pointer.
+    for (const detail of [1, 2]) await act(async () => void fireEvent.click(screen.getByRole('button', { name: '删除时段 1' }), { detail }));
+    expect(quiet.ranges).toEqual([[180, 240], [300, 360]]);
+  });
+
   it('adds to the hours she has changed meanwhile, not to those the page opened with', async () => {
     quiet.enabled = true;
     let changed!: (ids: string[]) => void;
