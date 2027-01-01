@@ -764,6 +764,19 @@ describe('停止', () => {
     expect(said('谢谢，我很喜欢。')).toBeNull();
   });
 
+  it('keeps the voice bars still before her first sound and after her last', async () => {
+    const h = mount({});
+    const bars = () => document.querySelector<HTMLElement>('[data-talk="bubble"] [data-stub="CommWave"]');
+    await h.push.line('u1', '我在。', { speak: true, utterance_id: 'v1', final: true });
+    expect(screen.getByText('语音准备中')).toBeTruthy();
+    expect(bars()!.dataset.playing).toBeUndefined();
+    await h.push.state(state({ playback: { v1: 'playing' } }));
+    expect(screen.queryByText('语音准备中')).toBeNull();
+    expect(bars()!.dataset.playing).toBe('');
+    await h.push.state(state({ playback: { v1: 'ended' } }));
+    expect(bars()!.dataset.playing).toBeUndefined();
+  });
+
   it('leaves out a line that is only written into its conversation', async () => {
     const h = mount({});
     await h.push.line('r1', '整理好了。', { quiet: true, final: true });

@@ -1,4 +1,4 @@
-/* What the bubble, the notice strip, the subtitle and the grant card share: the time line, her voice's wave in its place, and
+/* What the bubble, the notice strip, the subtitle and the grant card share: the time line and
    the parts that show on hover. Each composes them and sets only its own place and colour: load order is not fixed. */
 .timer {
   position: absolute;
@@ -19,44 +19,6 @@
 .timer[data-paused],
 [data-region]:hover .timer {
   animation-play-state: paused;
-}
-
-/* Four 2 px bars, out of step. */
-.wave {
-  position: absolute;
-  display: flex;
-  gap: 2px;
-  align-items: center;
-}
-
-.wave > i {
-  width: 2px;
-  height: 100%;
-  background: currentcolor;
-  opacity: 0.6;
-  transform: scaleY(0.5);
-  animation: wave 900ms var(--ef-ease-g-fade) infinite alternate;
-}
-
-.wave > i:nth-child(2) {
-  animation-delay: -300ms;
-}
-
-.wave > i:nth-child(3) {
-  animation-delay: -600ms;
-}
-
-.wave > i:nth-child(4) {
-  animation-delay: -150ms;
-}
-
-@keyframes wave {
-  from {
-    transform: scaleY(0.25);
-  }
-  to {
-    transform: scaleY(1);
-  }
 }
 
 /* Hidden, a part is no region (useRegions skips what is not visible): it goes once faded, and comes at once. */

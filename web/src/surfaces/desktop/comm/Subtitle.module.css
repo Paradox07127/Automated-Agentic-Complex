@@ -39,6 +39,17 @@
   white-space: nowrap;
 }
 
+/* Her name, and her voice after it while it plays; its bars take no height of their own. */
+.head {
+  display: flex;
+  gap: var(--ef-sp-8);
+  align-items: center;
+}
+
+.head > [data-stub='CommWave'] {
+  margin: -1px 0;
+}
+
 .name {
   margin: 0;
   overflow-wrap: anywhere;
@@ -108,12 +119,4 @@
   left: var(--sub-in);
   background: currentcolor;
   opacity: 0.3;
-}
-
-/* Her voice in the time line's place: four 2 px bars, out of step. */
-.wave {
-  composes: wave from '../bubble/TimerLine.module.css';
-  bottom: 0;
-  left: var(--sub-in);
-  height: 10px;
 }

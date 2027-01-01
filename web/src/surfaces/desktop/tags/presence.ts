@@ -204,6 +204,8 @@ interface ColumnInput {
   eye: 'glance' | 'read' | null;
   /** Her voice plays. */
   speaking: boolean;
+  /** The bubble or the subtitle shows her voice: no mark for it here. */
+  heard: boolean;
   downloads: number;
   /** The pointer is on her: all that goes on shows. */
   all: boolean;
@@ -223,7 +225,7 @@ const DOING_MAX = 3;
 const MARKS_MAX = 5;
 
 /** Her face, what she does, what waits on the user (`primary`) and what reads the user (`signs`). `bar` is her main line, `now` agentd's clock in epoch ms. */
-export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number, { collaboration, watch, seen, unread, waiting, asking, told, listening, eye, speaking, downloads, all }: ColumnInput): StatusColumn {
+export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number, { collaboration, watch, seen, unread, waiting, asking, told, listening, eye, speaking, heard, downloads, all }: ColumnInput): StatusColumn {
   const mark = (kind: PrimaryKind, rest: Partial<PrimaryMark> = {}): PrimaryMark => ({ kind, count: 0, errors: [], ...rest });
   if (p?.offline) return { mood: null, eyes: [], doing: [], folded: [], primary: [mark('offline')], signs: [] };
   const sessions = p?.sessions ?? [];
@@ -279,7 +281,7 @@ export function columnOf(p: DesktopPresence | null, bar: Bar | null, now: number
     eye === 'read' && { ...bodyOf('observe'), key: 'look' as const },
     // A collaboration's own mark tells what she does in it.
     !collaboration && run.work && run,
-    !collaboration && !run.work && speaking && { key: 'speaking' as const, label: t('surfaces:presence.speaking'), shape: 'speaking' as const, work: false },
+    !collaboration && !run.work && speaking && !heard && { key: 'speaking' as const, label: t('surfaces:presence.speaking'), shape: 'speaking' as const, work: false },
     ...dailies,
     background.length > 0 && { key: 'jobs' as const, label: t('surfaces:chip.background', { count: background.length }), shape: 'job' as const, work: true },
     ...agents,

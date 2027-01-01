@@ -51,6 +51,7 @@ const chipState = (s: DesktopState | null) =>
     over: s.dock.over === true, hidden: s.hidden, gpuLoad: s.gpuLoad, live: s.live, watch: s.watch?.watch, unread: s.unread, bubbleOpacity: s.bubbleOpacity,
     quiet: s.quiet, waiting: s.waiting, performing: s.performing, showPresence: s.showPresence,
     downloads: s.downloads ?? 0, speaking: Object.values(s.playback ?? {}).includes('playing'),
+    heard: s.showBubble !== false && !s.performing,
   };
 
 /** Her main line, as the bubble picks it; an error line counts once the bubble has put it away, and stays until it is seen or a later line of hers works. */
@@ -156,7 +157,7 @@ export function ChipRoot() {
   // 有事才显示 has her face come and go with what goes on.
   const auto = state?.showPresence === 'auto';
   const column = columnOf(presence, bar, now, { collaboration, watch: !!state?.watch, seen, unread: state?.unread?.count ?? 0, waiting: state?.waiting ?? 0, asking, told, listening,
-    eye: looked ? 'read' : glanced && 'glance', speaking: state?.speaking === true, downloads: state?.downloads ?? 0, all: wide });
+    eye: looked ? 'read' : glanced && 'glance', speaking: state?.speaking === true, heard: state?.heard === true, downloads: state?.downloads ?? 0, all: wide });
   const rootRef = useRef<HTMLDivElement>(null);
   useRegions(rootRef);
   useMountedLog('chip');

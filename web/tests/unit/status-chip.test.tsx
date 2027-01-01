@@ -206,10 +206,12 @@ it('shows no tip on a mark that comes back after it went from under the pointer'
   expect(screen.queryByRole('tooltip')).toBeNull();
 });
 
-it('tells that she speaks while her voice plays, but for her work', async () => {
+it('tells that she speaks while no bubble shows it, but for her work', async () => {
   const h = await mountOver();
   await h.push.state(state({ dock: over, playback: { u1: 'playing' } }));
   await h.push.presence(body('sit'));
+  expect(marks()).toEqual([]);
+  await h.push.state(state({ dock: over, playback: { u1: 'playing' }, showBubble: false }));
   expect(marks()).toEqual(['说话中']);
   await h.push.presence(body('sit', 'running_tool', 'read'));
   expect(marks()).toEqual(['读取文件中']);

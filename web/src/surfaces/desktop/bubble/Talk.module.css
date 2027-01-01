@@ -151,29 +151,16 @@
   padding: 0 0 8px;
 }
 
-/* On the bottom edge between the corners' arcs, in the bottom padding under the text. */
+/* Inside the bottom edge, in the padding under the text. */
 .timer {
   composes: timer from './TimerLine.module.css';
   z-index: 3;
   right: 16px;
-  bottom: 0;
+  bottom: 5px;
   left: 16px;
   border-radius: 1px;
   background: currentcolor;
   opacity: 0.22;
-}
-
-/* Her voice in the time line's place: four 2 px bars up to 12 px, out of step, inside the bottom padding. */
-.wave {
-  composes: wave from './TimerLine.module.css';
-  z-index: 3;
-  bottom: 2px;
-  left: 16px;
-  height: 12px;
-}
-
-.wave > i {
-  border-radius: 1px;
 }
 
 /* The input alone, before anything is said. */

@@ -13,6 +13,8 @@ What the Operator says, reminders and things waiting for your approval all appea
 
 A bubble shows one thing at a time; the rest wait in line. A short one stays 4 seconds, a long one at most 15 seconds, then it closes by itself. It does not close while the mouse is over it. While she is speaking, it also waits until she finishes.
 
+A line she says aloud has a row of bars under its words. While the bars move, she is speaking; while they are still, her voice has not started yet or has ended.
+
 Move the mouse over a bubble to show its buttons:
 
 | Button | What it does |
@@ -89,7 +91,7 @@ The order, from her outwards:
 | Icon | Meaning |
 | --- | --- |
 | In blue: three dots, a file, a pencil, a globe, a hand, a gear and others | She is answering you: thinking, reading or editing files, searching the web, using the computer, changing a setting and so on. With a plan, the text names the task and its step, and a click opens Tasks |
-| Speaker | She is speaking |
+| Speaker | She is speaking. It appears only while the [Chat Bubble](app:settings/desktop/beh.bubble) is off; otherwise the bars in the bubble show it |
 | Task board | Her background tasks. The text names each task and what it does now; click it to open Tasks |
 | The Claude Code or Codex logo | That agent has sessions at work; the text tells how many |
 | Figure with a plus, film, shield, download arrow | Creating a motion, reading the motion in a video, checking that an action is safe, downloading components |

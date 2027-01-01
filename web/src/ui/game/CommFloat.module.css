@@ -328,3 +328,24 @@
   height: 2px;
   background: rgb(255 255 255 / 0.2);
 }
+
+/* A voice message's bars about the middle line. Their faintness is in the colour: an opacity here would draw all of it off screen on
+   every frame while they move. */
+.wave {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  align-items: center;
+  height: 20px;
+  color: color-mix(in srgb, currentcolor 35%, transparent);
+}
+
+.wave[data-playing] {
+  color: color-mix(in srgb, currentcolor 85%, transparent);
+}
+
+.wave i {
+  width: 2px;
+  border-radius: 1px;
+  background: currentcolor;
+}

@@ -22,7 +22,7 @@ export interface GameClip {
   tracks: readonly GameTrack[];
 }
 
-export type GameClipId = "watchIn" | "watchOut" | "watchLoop" | "keyboardBtnHover" | "quickmenuIn" | "missionIn" | "missionOut" | "missionCellIn" | "missionTrackLoop" | "missionInfoIn" | "snsBasicIn" | "snsFriendIn" | "snsFriendOut" | "snsCellIn" | "snsCellSelectIn" | "snsDialogChange" | "snsSideIn" | "snsEmptyIn" | "prtsCardHover" | "wikiGroupIn" | "wikiCellIn" | "wikiItemIn" | "settingIn" | "settingOut" | "settingChange" | "toggleToLeft" | "toggleToRight" | "charInfoIn" | "charInfoOut" | "charBasicIn" | "charBasicSwitch" | "charListIn" | "charMenuSelectIn" | "charMenuSelectOut" | "charRightIn" | "charRightOut" | "charListNewIn" | "charRowIn" | "guideMediaIn" | "guideMediaOut" | "popupIn" | "popupOut" | "toastIn" | "toastOut" | "tabSelectIn" | "tabSelectOut" | "mailIn" | "mailOut" | "mailContentIn" | "mailCellIn";
+export type GameClipId = "watchIn" | "watchOut" | "watchLoop" | "keyboardBtnHover" | "quickmenuIn" | "missionIn" | "missionOut" | "missionCellIn" | "missionTrackLoop" | "missionInfoIn" | "snsBasicIn" | "snsFriendIn" | "snsFriendOut" | "snsCellIn" | "snsCellSelectIn" | "snsDialogChange" | "snsSideIn" | "snsEmptyIn" | "snsVoiceLoop" | "prtsCardHover" | "wikiGroupIn" | "wikiCellIn" | "wikiItemIn" | "settingIn" | "settingOut" | "settingChange" | "toggleToLeft" | "toggleToRight" | "charInfoIn" | "charInfoOut" | "charBasicIn" | "charBasicSwitch" | "charListIn" | "charMenuSelectIn" | "charMenuSelectOut" | "charRightIn" | "charRightOut" | "charListNewIn" | "charRowIn" | "guideMediaIn" | "guideMediaOut" | "popupIn" | "popupOut" | "toastIn" | "toastOut" | "tabSelectIn" | "tabSelectOut" | "mailIn" | "mailOut" | "mailContentIn" | "mailCellIn";
 
 export const gameClips: Record<GameClipId, GameClip> = {
   watchIn: {
@@ -1297,6 +1297,141 @@ export const gameClips: Record<GameClipId, GameClip> = {
         { offset: 0, value: "0 1", easing: "linear" },
         { offset: 0.16667, value: "0 1", easing: "cubic-bezier(1, 0, 0.667, 1)" },
         { offset: 0.5, value: "1", easing: "linear" },
+        { offset: 1, value: "1", easing: "linear" },
+      ] },
+    ],
+  },
+  snsVoiceLoop: {
+    duration: 300, loop: true,
+    tracks: [
+      { key: "voice1", property: "scale", keyframes: [
+        { offset: 0, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.22222, value: "1 4", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.5, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.77778, value: "1 0.5", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 1, value: "1", easing: "linear" },
+      ] },
+      { key: "voice10", property: "scale", keyframes: [
+        { offset: 0, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.22222, value: "1 0.92", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.5, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.77778, value: "1 0.4", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 1, value: "1", easing: "linear" },
+      ] },
+      { key: "voice13", property: "scale", keyframes: [
+        { offset: 0, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.22222, value: "1 2.91", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.5, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.77778, value: "1 0.5", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 1, value: "1", easing: "linear" },
+      ] },
+      { key: "voice15", property: "scale", keyframes: [
+        { offset: 0, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.22222, value: "1 0.63", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.5, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.77778, value: "1 0.65", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 1, value: "1", easing: "linear" },
+      ] },
+      { key: "voice17", property: "scale", keyframes: [
+        { offset: 0, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.22222, value: "1 0.43", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.5, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.77778, value: "1 0.38", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 1, value: "1", easing: "linear" },
+      ] },
+      { key: "voice21", property: "scale", keyframes: [
+        { offset: 0, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.22222, value: "1 0.4", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.5, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.77778, value: "1 1.31", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 1, value: "1", easing: "linear" },
+      ] },
+      { key: "voice24", property: "scale", keyframes: [
+        { offset: 0, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.22222, value: "1 2.45", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.5, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.77778, value: "1 0.5", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 1, value: "1", easing: "linear" },
+      ] },
+      { key: "voice27", property: "scale", keyframes: [
+        { offset: 0, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.22222, value: "1 2", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.5, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.77778, value: "1 2.47", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 1, value: "1", easing: "linear" },
+      ] },
+      { key: "voice29", property: "scale", keyframes: [
+        { offset: 0, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.22222, value: "1 2.02", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.5, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.77778, value: "1 2.33", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 1, value: "1", easing: "linear" },
+      ] },
+      { key: "voice3", property: "scale", keyframes: [
+        { offset: 0, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.22222, value: "1 0.65", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.5, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.77778, value: "1 0.4", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 1, value: "1", easing: "linear" },
+      ] },
+      { key: "voice31", property: "scale", keyframes: [
+        { offset: 0, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.22222, value: "1 1.29", easing: "cubic-bezier(0.695, 0.594, 0.307, 0.206)" },
+        { offset: 0.77778, value: "1 0.6", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 1, value: "1", easing: "linear" },
+      ] },
+      { key: "voice33", property: "scale", keyframes: [
+        { offset: 0, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.22222, value: "1 1.07", easing: "cubic-bezier(0.691, 0.386, 0.309, 0.004)" },
+        { offset: 0.77778, value: "1 0.8", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 1, value: "1", easing: "linear" },
+      ] },
+      { key: "voice35", property: "scale", keyframes: [
+        { offset: 0, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.22222, value: "1 0.81", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.5, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.77778, value: "1 0.6", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 1, value: "1", easing: "linear" },
+      ] },
+      { key: "voice37", property: "scale", keyframes: [
+        { offset: 0, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.22222, value: "1 0.59", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.5, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.77778, value: "1 0.95", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 1, value: "1", easing: "linear" },
+      ] },
+      { key: "voice39", property: "scale", keyframes: [
+        { offset: 0, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.22222, value: "1 1.72", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.5, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.77778, value: "1 1.27", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 1, value: "1", easing: "linear" },
+      ] },
+      { key: "voice41", property: "scale", keyframes: [
+        { offset: 0, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.22222, value: "1 1.14", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.5, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.77778, value: "1 0.6", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 1, value: "1", easing: "linear" },
+      ] },
+      { key: "voice43", property: "scale", keyframes: [
+        { offset: 0, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.22222, value: "1 4.51", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.5, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.77778, value: "1 3.12", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 1, value: "1", easing: "linear" },
+      ] },
+      { key: "voice6", property: "scale", keyframes: [
+        { offset: 0, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.22222, value: "1 2.3", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.5, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.77778, value: "1 2.27", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 1, value: "1", easing: "linear" },
+      ] },
+      { key: "voice8", property: "scale", keyframes: [
+        { offset: 0, value: "1", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
+        { offset: 0.22222, value: "1 1.56", easing: "cubic-bezier(0.68, 0.714, 0.289, 0.327)" },
+        { offset: 0.77778, value: "1 0.5", easing: "cubic-bezier(0.333, 0.333, 0.667, 0.667)" },
         { offset: 1, value: "1", easing: "linear" },
       ] },
     ],

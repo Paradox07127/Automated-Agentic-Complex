@@ -7,11 +7,11 @@ import { playOnce } from '../../../ui/fx/motion';
 import { useGameClip } from '../../../ui/fx/useGameClip';
 import { Btn } from '../../../ui/Btn';
 import { Icon } from '../../../ui/Icon';
-import { CommFace, CommPlate, CommRule, CommTitle } from '../../../ui/game';
+import { CommFace, CommPlate, CommRule, CommTitle, CommWave } from '../../../ui/game';
 import { isLive, type Bar } from '../comm/commReducer';
 import { Acts, CloseAct, StopAct, type ActsProps } from './Acts';
 import { Speech } from './Speech';
-import { Foot } from './TimerLine';
+import { TimerLine } from './TimerLine';
 import type { CollapseTimer } from './useCollapse';
 import { rowId, type HerRow, type TalkRow } from './useTalkLog';
 import bubble from './Bubble.module.css';
@@ -71,8 +71,10 @@ export interface TalkProps {
   /** The input row, in place of 回复 and the votes. */
   input: ReactNode;
   timer: CollapseTimer | null;
-  /** Her voice plays: a wave takes the time line's place. */
+  /** Her voice plays: the time line waits. */
   speaking: boolean;
+  /** Her voice says `current`, from before its first sound to after its last: the bubble has its bars, which move while it plays. */
+  voiced: boolean;
   /** The pointer is on it, by the mouse or native's pointer: the bubble's actions show, ✕ last among them. */
   hovered: boolean;
   /** The desktop is blurred under the window's glass. */
@@ -270,6 +272,7 @@ export function Talk(p: TalkProps) {
             );
           })}
         </div>
+        {size === 'bubble' && p.voiced && <CommWave playing={p.speaking} />}
         <div className={styles.notes}>{p.notes}</div>
         {win && <CommRule />}
         {size !== 'bubble' && (
@@ -287,7 +290,7 @@ export function Talk(p: TalkProps) {
           </div>
         )}
       </div>
-      {size === 'bubble' && <Foot speaking={p.speaking} timer={p.timer} styles={styles} />}
+      {size === 'bubble' && !p.speaking && p.timer && <TimerLine timer={p.timer} className={styles.timer} />}
       {/* Shown, the row with its gap to the card is one region, so the pointer crosses into it without leaving the panel. */}
       {size === 'bubble' && (onReply || onStop) && (
         <div className={styles.acts} data-region={open ? '' : undefined}>

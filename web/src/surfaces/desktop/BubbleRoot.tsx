@@ -374,7 +374,8 @@ export function BubbleRoot() {
   const thinks = bar && isThought(bar) ? bar : null;
   // What may show, by rank (lower first) and in order within a rank: her line being said, a due reminder, a failure, her
   // said line or thought, a reopened unread, a result, usage or a voice hint, then what did not work, which may stay.
-  const playing = bar?.utterance != null && state?.playback?.[bar.utterance] === 'playing';
+  const voice = bar?.utterance != null ? state?.playback?.[bar.utterance] : undefined;
+  const playing = voice === 'playing';
   const barRank = !thinks && (bar?.phase === 'thinking' || bar?.phase === 'streaming' || playing) ? 3 : bar?.phase === 'error' ? 5 : 6;
   const ranked: [string | false | null, number][] = [
     [due && `card:${due.id}`, 4],
@@ -642,7 +643,7 @@ export function BubbleRoot() {
           {notice.text}
         </p>
       )}
-      {preparing && lineShown && !thinks && <p className={bubble.note} role="status">{t('bubble.voicePreparing')}</p>}
+      {preparing && lineShown && !thinks && <p className={windowed || typing ? bubble.note : bubble.sr} role="status">{t('bubble.voicePreparing')}</p>}
       {replyTo && voteFailed(replyTo.id)}
       {alert(actionError)}
       {stopNote}
@@ -726,6 +727,7 @@ export function BubbleRoot() {
         )}
         timer={said ? timer : null}
         speaking={said && line && playing}
+        voiced={said && line && (preparing || voice !== undefined)}
         hovered={hovered}
         blur={state?.blur === true && !opaque}
         notes={notes}

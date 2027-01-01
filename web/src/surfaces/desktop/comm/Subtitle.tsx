@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import type { NavTarget } from '../../../shell/nav';
+import { CommWave } from '../../../ui/game';
 import { Speech } from '../bubble/Speech';
-import { Foot } from '../bubble/TimerLine';
+import { TimerLine } from '../bubble/TimerLine';
 import type { CollapseTimer } from '../bubble/useCollapse';
 import type { Bar } from './commReducer';
 import styles from './Subtitle.module.css';
@@ -47,7 +48,12 @@ export function Subtitle({ bar, side, prev, name, onOpen, go, retryOf, acts, tim
     >
       {prev && <p className={styles.prev}>{prev}</p>}
       <div className={styles.band}>
-        {name && <p className={styles.name}>{name}</p>}
+        {(name || speaking) && (
+          <div className={styles.head}>
+            {name && <p className={styles.name}>{name}</p>}
+            {speaking && <CommWave playing />}
+          </div>
+        )}
         {[bar, side].map(
           (b) =>
             b && (
@@ -56,7 +62,7 @@ export function Subtitle({ bar, side, prev, name, onOpen, go, retryOf, acts, tim
               </div>
             ),
         )}
-        <Foot speaking={speaking} timer={timer} styles={styles} />
+        {!speaking && timer && <TimerLine timer={timer} className={styles.timer} />}
       </div>
       {acts && <div className={styles.acts} data-region={open ? '' : undefined}>{acts}</div>}
     </div>

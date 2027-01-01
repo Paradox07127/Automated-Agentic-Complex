@@ -14,16 +14,3 @@ export function TimerLine({ timer, className }: { timer: CollapseTimer; classNam
     />
   );
 }
-
-/** Along the foot of what she says: a wave while her voice plays, else the time line. */
-export function Foot({ speaking, timer, styles }: { speaking: boolean; timer: CollapseTimer | null; styles: CSSModuleClasses }) {
-  if (!speaking) return timer && <TimerLine timer={timer} className={styles.timer} />;
-  return (
-    <span className={styles.wave} aria-hidden="true">
-      <i />
-      <i />
-      <i />
-      <i />
-    </span>
-  );
-}

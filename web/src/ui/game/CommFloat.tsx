@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { gameClips } from '../../design/gameClips.generated';
 import { useGameClip } from '../fx/useGameClip';
 import { Icon } from '../Icon';
@@ -51,4 +51,26 @@ export function CommFace({ head, name }: { head?: string | null; name?: string }
 /** 底栏上的白线 */
 export function CommRule() {
   return <i className={styles.rule} data-stub="CommRule" aria-hidden="true" />;
+}
+
+/** 语音条的竖条：游戏里的编号和这里的高（px）。取原件的一半，上下两截的合成一根：原样缩到这么小，缝和细条看着像没画完。 */
+const BARS: readonly (readonly [number, number])[] = [
+  [1, 3], [3, 12], [6, 6], [8, 5], [10, 6], [13, 4], [15, 10], [17, 16], [21, 10], [24, 5], [27, 4], [29, 4], [31, 6], [33, 4], [35, 5], [37, 10], [39, 9], [41, 3], [43, 3],
+];
+/** 缩到这么小，原来 300 ms 一轮的跳动看着是闪烁。 */
+const VOICE_LOOP = { ...gameClips.snsVoiceLoop, duration: 900 };
+
+/** 游戏通讯里语音消息的波形：playing 时跳动，否则停在原样并变淡 */
+export function CommWave({ playing }: { playing: boolean }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const clip = useGameClip(VOICE_LOOP, ref);
+  useEffect(() => {
+    if (playing) void clip.play();
+    else clip.rest();
+  }, [clip, playing]);
+  return (
+    <span ref={ref} className={styles.wave} data-stub="CommWave" data-playing={playing ? '' : undefined} aria-hidden="true">
+      {BARS.map(([n, height]) => <i key={n} data-g={`voice${n}`} style={{ height }} />)}
+    </span>
+  );
 }
