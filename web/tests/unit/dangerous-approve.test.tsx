@@ -9,6 +9,7 @@ import { pressKey } from './pressKey';
 stubMatchMedia();
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -22,6 +23,23 @@ it('a click after the window does not approve a dangerous call', () => {
   fireEvent.click(approve());
   expect(onDecide).not.toHaveBeenCalled();
   expect(approve().textContent).toContain('确认批准');
+});
+
+it('a second press after the window, before its timer ran, asks again with the whole time', () => {
+  vi.useFakeTimers();
+  const onDecide = vi.fn();
+  render(<ApprovalCard approval={pick(APPROVALS, A1)} onDecide={onDecide} />);
+  const approve = () => screen.getByRole('button', { name: /批准/ });
+  fireEvent.click(approve());
+  const armed = approve().textContent;
+  act(() => void vi.advanceTimersByTime(CONFIRM_MS - 500));
+  expect(approve().textContent).not.toBe(armed);
+  // The Mac slept: the clock went on and no timer ran.
+  const now = performance.now.bind(performance);
+  vi.spyOn(performance, 'now').mockImplementation(() => now() + 60_000);
+  fireEvent.click(approve());
+  expect(onDecide).not.toHaveBeenCalled();
+  expect(approve().textContent).toBe(armed);
 });
 
 const card = () => screen.getByRole('article');

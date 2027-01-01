@@ -43,9 +43,9 @@ function ConfirmLeft() {
  *  `onKeyDown` goes on an element around the button: a held ⏎ clicks it again and again, and only its first press counts. */
 export function useApprove(dangerous: boolean, decide: () => void) {
   const { t } = useTranslation(['features', 'common']);
-  const [confirming, setConfirming] = useState(false);
+  // When 批准 turned into 确认批准; null while it has not.
+  const [armedAt, setArmedAt] = useState<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const armedAt = useRef(0);
   const shownAt = useRef(performance.now());
   useEffect(() => () => clearTimeout(timer.current), []);
   const press = () => {
@@ -53,20 +53,22 @@ export function useApprove(dangerous: boolean, decide: () => void) {
       if (performance.now() - shownAt.current >= DOUBLE_CLICK_MS) decide();
       return;
     }
-    if (!confirming) {
-      armedAt.current = performance.now();
-      setConfirming(true);
-      timer.current = setTimeout(() => setConfirming(false), CONFIRM_MS);
-    } else if (performance.now() - armedAt.current >= DOUBLE_CLICK_MS) {
+    const now = performance.now();
+    // A machine that slept or was busy has not run the timer yet.
+    if (armedAt === null || now - armedAt >= CONFIRM_MS) {
       clearTimeout(timer.current);
-      setConfirming(false);
+      setArmedAt(now);
+      timer.current = setTimeout(() => setArmedAt(null), CONFIRM_MS);
+    } else if (now - armedAt >= DOUBLE_CLICK_MS) {
+      clearTimeout(timer.current);
+      setArmedAt(null);
       decide();
     }
   };
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.repeat && e.key === 'Enter') e.preventDefault();
   };
-  return { press, onKeyDown, name: confirming ? t('approval.confirmApprove') : t('common:actions.approve'), tail: confirming ? <ConfirmLeft /> : null };
+  return { press, onKeyDown, name: armedAt !== null ? t('approval.confirmApprove') : t('common:actions.approve'), tail: armedAt !== null ? <ConfirmLeft key={armedAt} /> : null };
 }
 
 /** Where a dispatch's directory came from (services/work.py _folder). */

@@ -8,7 +8,7 @@
 /* Two lines until opened; open, it scrolls past 12 lines. */
 .code {
   width: 100%;
-  max-height: calc(2 * var(--ef-lh-mono) + 2 * var(--ef-sp-8));
+  max-height: calc(2 * (var(--ef-lh-mono) + var(--ef-sp-8) + var(--ef-lw-hair)));
   overflow: hidden;
   margin: 0;
   padding: var(--ef-sp-8) var(--ef-sp-12);
@@ -26,7 +26,7 @@
 }
 
 .code[data-full] {
-  max-height: calc(12 * var(--ef-lh-mono) + 2 * var(--ef-sp-8));
+  max-height: calc(12 * var(--ef-lh-mono) + 2 * (var(--ef-sp-8) + var(--ef-lw-hair)));
   overflow: auto;
   overscroll-behavior: contain;
 }

@@ -22,10 +22,6 @@
   border-left: var(--ef-lw-focus) solid var(--ef-state-failed);
 }
 
-.card[data-outcome='expired'] {
-  opacity: 0.6;
-}
-
 .head {
   display: flex;
   align-items: flex-start;
@@ -59,7 +55,8 @@
 }
 
 .src code {
-  flex: none;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font: var(--ef-t-mono);
   color: var(--ef-text-1);
 }
@@ -144,5 +141,3 @@
   color: inherit;
   opacity: 0.55;
 }
-
-/* jscpd:ignore-end */
