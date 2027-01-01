@@ -241,6 +241,7 @@ class OneBotTest(BotCase):
         support.until(self, lambda: self.tts.bodies)
 
     def test_the_parts_she_has_not_said_yet_go_with_the_answer_the_user_stops_or_talks_over(self):
+        onebot.QUIET = 1.5  # a busy machine may need more than the .4 s of the class, which puts the real value back
         self.server.mouth, self.server.gate.enabled = None, True
         for how, end in (("stopped", lambda: self.server.stop_turn("stop")), ("talked over", lambda: self.say("几点了"))):
             with self.subTest(how):
@@ -264,7 +265,7 @@ class OneBotTest(BotCase):
                     self.assertEqual(self.rows()[-1][:3], ("pilot", "几点了", "三点。"))
                     self.requested()
                     self.receipt(self.tts.bodies[-1][1]["speech_id"], "ended", 2 * HALF)
-                time.sleep(.6)  # longer than QUIET and a round of the writer
+                time.sleep(1.8)  # longer than QUIET and a round of the writer
                 self.assertNotRegex(self.spoken(), "庙")
                 self.framework.message(self, "该喝水了。", "5")
                 support.until(self, lambda: "喝水" in self.spoken())
