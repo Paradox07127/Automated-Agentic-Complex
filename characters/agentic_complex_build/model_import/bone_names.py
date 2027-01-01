@@ -19,7 +19,7 @@ for _s in SIDES:
     ABOVE.update({_s+b: _s+a for a, b in zip(SIDED[:3]+SIDED[4:7], SIDED[1:4]+SIDED[5:8])})
     ABOVE.update({_s+f: _s+(FINGERS[i-1] if i % 3 else 'Hand') for i, f in enumerate(FINGERS)})
 MARKS = dict(l='left', r='right', left='left', right='right', 左='left', 右='right', 왼='left', 왼쪽='left', 오른='right', 오른쪽='right')
-WORDS = re.compile(r'[左右]|[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+|[^\W\d_A-Za-z]+')
+WORDS = re.compile(r'[左右]|[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+|[^\W\d_A-Za-z左右]+')
 PREFIX = re.compile(r'^(mixamorig( \d+)?|bip \d+|cc base|j (bip|adj)( c)?|def|org) ')
 
 
@@ -30,7 +30,7 @@ def known(name):
     """(side or '', the name without its side, its system's prefix, case and separators)."""
     parts = PREFIX.sub('', ' '.join(words(name.rsplit(':', 1)[-1]))).split()
     at = next((i for i, w in enumerate(parts) if w in MARKS), None); side = '' if at is None else MARKS[parts.pop(at)]; base = ''.join(parts)
-    if not side and (m := re.match('(left|right|왼쪽?|오른쪽?)(?=.)', base)):side, base = MARKS[m[0]], base[m.end():]
+    if not side and (m := re.search('^(left|right|왼쪽?|오른쪽?)(?=.)|(?<=.)(왼쪽|오른쪽)$', base)):side, base = MARKS[m[0]], base[:m.start()]+base[m.end():]
     return side, base
 
 

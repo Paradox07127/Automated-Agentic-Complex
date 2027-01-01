@@ -105,6 +105,10 @@ class Formats(unittest.TestCase):
         names, parent = zip(*bones); _, slots = bone_names.named(names, parent, range(len(bones)))
         self.assertEqual([names[slots[s]] for s in ('hips', 'spine', 'leftUpperLeg', 'rightLowerLeg', 'rightFoot')], ['センター', '上半身', '左足D', '右ひざD', '右足首D'])
 
+    def test_a_side_written_after_the_name_is_read(self):
+        for name, base in (('上臂左', '上臂'), ('大腿_左', '大腿'), ('左腕', '腕'), ('ひざ左', 'ひざ'), ('팔왼쪽', '팔'), ('왼쪽팔', '팔')):
+            with self.subTest(name):self.assertEqual(bone_names.known(name), ('left', base))
+
     def test_a_skeleton_without_names_is_told_by_its_shape(self):
         for legacy in (False, True):self.stands(self.glb({}, legacy))
 
