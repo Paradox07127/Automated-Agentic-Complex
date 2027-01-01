@@ -100,7 +100,7 @@ _CLOCK = r"(?<![\d:])([01]?\d|2[0-4]):([0-5]\d)"  # hours up to 24
 _DURATION = re.compile(_CLOCK + r":([0-5]\d)(?![\d:])")
 _TIME = re.compile(_CLOCK + r"(?![\d:])")
 _DOTTED = re.compile(r"(?<![\d.])\d+(?:\.\d+){2,}(?!\.?\d)")  # 1.2.3, 127.0.0.1
-_DECIMAL = re.compile(r"(?:(?<![\d.])(-))?(?<![\d.])(\d+)\.(\d+)(?![.\d])(%|℃)?")
+_DECIMAL = re.compile(r"(?:(?<![\d.])(-))?(?<![\d.])(\d+)\.(\d+)(?!\.?\d)(%|℃)?")
 _WORDS = r"A-Za-z0-9\u4e00-\u9fff"
 # A face, as (^_^), ╮(╯▽╰)╭ or T_T: brackets round marks without a word (kana one by one are marks), with the odd marks that
 # touch them (_JOINED), or one of the common ones without brackets. No face: one sign of a button, or only signs as in (->).
@@ -423,7 +423,7 @@ RULES = tuple((re.compile(pattern), said) for pattern, said in (
     (rf"(?<![A-Za-z0-9.])(\d+(?:\.\d+)?)\s?({_MEASURE})(?![A-Za-z²³/]|(?<=g)\s?的?[内显运]存)", lambda m: m[1] + MEASURES[m[2]]),
     (r"(?<=[KMGT]B)/s(?![A-Za-z])", "每秒"),
     (r"(?:(?<![\w/.])|(?<=[加减乘以于是到至占止]))([1-9]\d?)/([1-9]\d{0,2})(?![\d/]|\.\d)", _slash),
-    (r"(?<![\d.])(\d+)\.(\d{2,})(%?)(?![\d.])", _decimals),
+    (r"(?<![\d.])(\d+)\.(\d{2,})(%?)(?!\.?\d)", _decimals),
     *_NAMES,
 ))
 _EN_UNIT = "|".join(sorted(EN_UNITS, key=len, reverse=True))
