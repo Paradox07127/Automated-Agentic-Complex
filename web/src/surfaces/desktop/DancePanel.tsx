@@ -113,7 +113,7 @@ export const DancePanel = memo(function DancePanel({ now, paused }: { now: strin
     const why = notPlayable(e, current);
     if (why !== null) return missed(why);
     start(place!.id === 'queue' ? { start: e.id } : { ids: rows.filter((r) => notPlayable(r, current) === null).map((r) => r.id), from: place!.id, start: e.id })
-      .then((r) => !r.ok && missed(t(r.reason === 'empty' ? 'dance.nonePlayable' : 'ring.receipt.noResponse')), failed);
+      .then((r) => r && !r.ok && missed(t(r.reason === 'empty' ? 'dance.nonePlayable' : 'ring.receipt.noResponse')), failed);
   };
 
   const open = (e: MouseEvent<HTMLElement>, of: 'loop' | 'dance', dance?: string) => {

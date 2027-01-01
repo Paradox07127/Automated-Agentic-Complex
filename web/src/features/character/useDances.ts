@@ -45,9 +45,13 @@ export interface Dances {
   error: unknown;
   /** Resolves with what takes the change back; null when it changed nothing that undo covers. Rejects when it was not saved. */
   change(change: DancesChange): Promise<(() => Promise<unknown>) | null>;
-  /** After the changes asked for before it, which would otherwise be made to the queue it starts. */
-  play(o: DancesPlay): Promise<DancesPlayResult>;
+  /** After the changes asked for before it, which would otherwise be made to the queue it starts. Null when a later play or `callOffPlay` came first. */
+  play(o: DancesPlay): Promise<DancesPlayResult | null>;
 }
+
+let plays = 0;
+/** For a stop: the shell cannot end a play of this window that still waits for a change. */
+export const callOffPlay = () => void (plays += 1);
 
 /** The queue, 收藏 and the user's lists as every window has them; nothing is read while `on` is false. */
 export function useDances(on: boolean): Dances {
@@ -92,5 +96,9 @@ export function useDances(on: boolean): Dances {
       return dances.change({ op: 'restore', shelf });
     });
   });
-  return { state, error, change, play: (o) => turn(() => getBridge().dances.play(o)) };
+  const play: Dances['play'] = (o) => {
+    const mine = (plays += 1);
+    return turn(async () => (mine === plays ? getBridge().dances.play(o) : null));
+  };
+  return { state, error, change, play };
 }

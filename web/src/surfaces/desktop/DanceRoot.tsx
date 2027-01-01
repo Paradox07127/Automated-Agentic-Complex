@@ -5,6 +5,7 @@ import type { DanceBarState } from '../../bridge/overlays';
 import { DanceLyrics } from '../../features/character/DanceLyrics';
 import { Transport, useActionTransport } from '../../features/character/Transport';
 import { Volume } from '../../features/character/Volume';
+import { callOffPlay } from '../../features/character/useDances';
 import { useBrief } from '../../ui/useBrief';
 import { IconBtn } from '../../ui';
 import { DancePanel } from './DancePanel';
@@ -91,7 +92,7 @@ export function DanceRoot() {
               next={(state.previous || state.next) && <IconBtn icon="next" label={t('dance.next')} disabled={!state.next} disabledReason={t('dance.noNext')} onClick={() => run(dances.skip(1))} />}
             />
             <Volume value={state.volume} onOpen={setLevel} onChange={(v) => dance.setVolume(v).catch((e: unknown) => tell(t('dance.failed', { reason: reasonText(e) })))} />
-            <IconBtn icon="stop" label={t('dance.stop')} onClick={() => run(avatar.stopAction())} />
+            <IconBtn icon="stop" label={t('dance.stop')} onClick={() => { callOffPlay(); run(avatar.stopAction()); }} />
             <IconBtn icon={open ? 'fold' : 'expand'} label={t(open ? 'dance.close' : 'dance.open')} expanded={open} onClick={() => setOpen(!open)} />
           </div>
         </section>

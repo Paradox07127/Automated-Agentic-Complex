@@ -412,6 +412,32 @@ it('plays a dance only once the change made before it is in', async () => {
   expect((await dances.get()).queue).toContain('mmd_b');
 });
 
+it('leaves out a dance that still waits for a change once another is picked or she is stopped', async () => {
+  const { play } = await lists();
+  const { dances, avatar } = window.agenticComplex!;
+  const state = await dances.get(), stop = vi.spyOn(avatar, 'stopAction');
+  let read = () => {};
+  const slow = () => vi.spyOn(dances, 'get').mockImplementationOnce(() => new Promise((resolve) => (read = () => resolve(state))));
+  await click('全部 4', 'tab');
+  slow();
+  await more('乙', '收藏');
+  await press('乙');
+  await press('丙');
+  await act(async () => read());
+  expect(play).toHaveBeenCalledOnce();
+  expect(play).toHaveBeenCalledWith(expect.objectContaining({ start: 'mmd_c' }));
+  slow();
+  await more('丁', '收藏');
+  await press('丁');
+  await click('停止跳舞');
+  await act(async () => read());
+  expect(stop).toHaveBeenCalledOnce();
+  expect(play).toHaveBeenCalledOnce();
+  expect((await dances.get()).favorites).toContain('mmd_d');
+  await press('丁');
+  expect(play).toHaveBeenCalledTimes(2);
+});
+
 it('goes while another motion plays: its keys would act on that one', async () => {
   const bar = () => screen.queryByRole('region', { name: '舞蹈播放条', hidden: true });
   await plays(false, { id: 'wave', durationS: 4 });
