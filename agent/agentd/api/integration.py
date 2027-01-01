@@ -360,7 +360,7 @@ class Socket(Pilot):
                 self._reply(ident, status, answer)
             except ConnectionClosed:
                 if "key" in answer:
-                    server.allowed_pilots.forget(name)  # nobody has it
+                    server.allowed_pilots.forget(name, answer["key"])  # nobody has it
         _open_card(server, name, "pilot", localized(PILOT_ASKS, server.ui_language).format(name=name), settled,
                    valid=lambda: server.outside.open(self), session_scope={"kind": "pilot", "detail": name})
 

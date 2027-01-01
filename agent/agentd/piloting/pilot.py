@@ -141,8 +141,11 @@ class AllowedPilots(Saved):
             self._write({**self._all(), name: _digest(key)})
         return key
 
-    def forget(self, name):
+    def forget(self, name, key=None):
+        """key: only while it is the one that name has."""
         with self._lock:
+            if key is not None and not self.fits(name, key):
+                return
             self._write({kept: key for kept, key in self._all().items() if kept != name})
 
 

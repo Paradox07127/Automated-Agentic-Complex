@@ -338,14 +338,16 @@ class SwitchesMixin:
 
     def _withdraw_screen(self, reason):
         """What reads the screen by itself; a collaboration the user started goes on until she is hidden."""
+        steps = [("her watching", lambda: self.watch.stop(reason)), ("her marks", lambda: self.guide.clear(reason))]
         if reason == "hidden":
-            self.live.stop(reason)
-        self.watch.stop(reason)
-        self.guide.clear(reason)
+            steps.insert(0, ("the collaboration", lambda: self.live.stop(reason)))
         if self.capture is not None:
-            self.capture.withdraw("paused" if reason == "hidden" else reason)
+            steps.append(("open requests", lambda: self.capture.withdraw("paused" if reason == "hidden" else reason)))
         if self.character_agent is not None:
-            self.character_agent.semantic.recheck()
+            steps.append(("what is analysed", self.character_agent.semantic.recheck))
+        self._each("withdrawing the screen", (*steps, ("her remark", self._cut_remark)))
+
+    def _cut_remark(self):
         line = self._line
         if line.source == "proactive" and "view" in line.kinds:
             self.cancel_turn("context_cleared", line_id=line.line_id)

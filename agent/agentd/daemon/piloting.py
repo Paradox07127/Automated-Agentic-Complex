@@ -14,7 +14,7 @@ class PilotingMixin:
     def pilot(self):
         """The piloting.pilot.Pilot that answers the user now, or None."""
         pilot = self.boarded
-        return pilot if pilot is not None and pilot.topic == self._active_conversation() else None
+        return pilot if pilot is not None and self.avatar["visible"] and pilot.topic == self._active_conversation() else None
 
     def pilot_for(self, said):
         """The one that answers said, a daemon.line.Message. What she wrote for a button goes to no program, for the user saw other words,

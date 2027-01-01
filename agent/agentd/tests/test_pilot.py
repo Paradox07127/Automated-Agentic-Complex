@@ -9,8 +9,11 @@ import time
 import unittest
 from unittest.mock import patch
 
+from websockets.exceptions import ConnectionClosed
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from api.integration import Socket  # noqa: E402
 import control_panel  # noqa: E402
 from character_agent.integration import CharacterAgentController  # noqa: E402
 from daemon.line import Line, Message  # noqa: E402
@@ -262,6 +265,21 @@ class PilotTest(PilotCase):
                 self.assertTrue(withdrawn.wait(5))
             hides.join(5)
 
+    def test_hiding_her_ends_what_a_program_and_the_screen_have_whatever_fails_on_the_way(self):
+        self.driving()
+        full = sqlite3.OperationalError("disk full")
+        with patch.object(self.server.watch, "stop", side_effect=full), patch.object(self.server, "cut_recording", side_effect=full), \
+                patch.object(self.server.guide, "clear") as cleared, self.assertLogs("daemon.character_switch", "ERROR"):
+            self.server.set_avatar(False, "user")
+        self.assertEqual((self.server.boarded, self.server.outside.held(), cleared.called), (None, False, True))
+
+    def test_a_program_answers_nothing_from_the_moment_she_is_hidden(self):
+        self.driving()
+        answering = []
+        with patch.object(self.server, "_withdraw_screen", lambda reason: answering.append(self.server.pilot)):
+            self.server.set_avatar(False, "user")
+        self.assertEqual(answering, [None])
+
     def test_only_what_it_says_itself_is_its_talk(self):
         self.server.gate.enabled = True
         driver, other = self.driving(), self.program("other")
@@ -360,6 +378,26 @@ class PilotTest(PilotCase):
             for thread in threads:
                 thread.join(5)
         self.assertEqual((allowed.fits("a", key), allowed.names()), (False, ["b"]))
+
+    def test_a_key_that_reached_nobody_goes_but_not_a_later_one_of_the_same_name(self):
+        allowed, later, forget, done = self.server.allowed_pilots, [], self.server.allowed_pilots.forget, threading.Event()
+
+        def lost(socket, ident, status, answer):
+            later.extend(allowed.allow("my-bot") for _ in range(again))
+            raise ConnectionClosed(None, None)
+
+        def forgets(*args):
+            forget(*args)
+            done.set()
+        for again in (0, 1):
+            program = self.program()
+            done.clear()
+            with patch.object(Socket, "_reply", lost), patch.object(allowed, "forget", forgets):
+                program.send(99, "pilot")
+                self.decide("allow_session")
+                self.assertTrue(done.wait(5))
+            self.assertEqual((allowed.names(), [allowed.fits("my-bot", key) for key in later]), (["my-bot"] * again, [True] * again))
+            self.server.take_back()
 
     def test_the_desktop_hears_at_once_who_answers_when_the_user_opens_another_topic(self):
         self.driving()

@@ -174,12 +174,15 @@ class CharacterSwitchMixin:
                  ("feed replay", self.registry.feed_again),
                  ("ending a program's hold", self.let_go),
                  ("telling programs", lambda: self.outside.publish("character", id=cid)))
+        self._each(f"character switch to {cid}", steps, stage="character_switch")
+
+    def _each(self, doing, steps, stage=None):
+        """Runs all of steps, (its name, what it calls) each: one that fails is logged."""
         for name, step in steps:
             try:
                 step()
             except Exception as error:
-                LOG.error("character switch to %s: %s failed: %s", cid, name, exception_detail(error),
-                          extra=fault(error, stage="character_switch"))
+                LOG.error("%s: %s failed: %s", doing, name, exception_detail(error), extra=fault(error, stage=stage))
 
     def _follow_voice(self):
         """Outside the switch and mouth locks."""
@@ -226,20 +229,21 @@ class CharacterSwitchMixin:
         if hiding or showing:
             self._hides = self._spans(self._hides, math.inf if hiding else None)
         self.avatar = {"visible": visible, "reason": reason, "since": since}
-        if self.motion is not None:
-            self.motion.show(visible and self.character is not None)
-        self.user_now.set_overrides(hidden=not visible)
-        self.avatar_reported.set()
-        self.spatial.wake()
-        self.desk.visible(visible)
+        # She is hidden or shown already: the same request again would not make up for a step left out.
+        steps = [("her motion", lambda: self.motion is None or self.motion.show(visible and self.character is not None)),
+                 ("the user's state", lambda: self.user_now.set_overrides(hidden=not visible)),
+                 ("the report", self.avatar_reported.set),
+                 ("waking her", self.spatial.wake),
+                 ("the desk log", lambda: self.desk.visible(visible))]
         if hiding or showing:
-            self.outside.publish("visible", on=visible)
+            steps.append(("telling programs", lambda: self.outside.publish("visible", on=visible)))
         voiced = self._voiced
         if hiding and voiced is not None and self.of_her_own(voiced[0]):
-            self._cut("hide")
+            steps.append(("cutting what she says", lambda: self._cut("hide")))
         if hiding:
-            self.cut_recording()
-            self._withdraw_screen("hidden")
-            self._leave_table("hidden")
-            self.let_go()  # last: it waits while a character switch runs
+            steps += [("cutting a recording", self.cut_recording),
+                      ("withdrawing the screen", lambda: self._withdraw_screen("hidden")),
+                      ("leaving the card table", lambda: self._leave_table("hidden")),
+                      ("ending a program's hold", self.let_go)]  # last: it waits while a character switch runs
+        self._each("showing her" if visible else "hiding her", steps)
         return dict(self.avatar)
