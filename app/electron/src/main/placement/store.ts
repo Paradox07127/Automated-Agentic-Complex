@@ -9,11 +9,11 @@ import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 
 const placementLog = (supportDir: string) => (line: string) => appendLog(supportDir, 'placement', `PLACEMENT ${line}`);
 
-/** Writes what `change` makes of state.json, which stays as it is while it cannot be read. */
-function updateState(supportDir: string, change: (state: Record<string, unknown>) => Record<string, unknown>): void {
+/** Writes what `change` makes of state.json, which stays as it is while it cannot be read. Whether it was written. */
+export function updateState(supportDir: string, change: (state: Record<string, unknown>) => Record<string, unknown>): boolean {
   const path = join(supportDir, 'state.json'), log = placementLog(supportDir);
   const state = readJson(path, log);
-  if (state !== null) writeJson(path, change(state), log);
+  return state !== null && writeJson(path, change(state), log);
 }
 
 export function readState(supportDir: string): Record<string, unknown> {

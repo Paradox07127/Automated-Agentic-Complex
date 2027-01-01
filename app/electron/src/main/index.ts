@@ -353,7 +353,7 @@ if (configError === null && config.characterCatalog) {
   try {
     finishUndo({ path: configPath, supportDir }, config.characterCatalog);
   } catch (e) {
-    companionLog(`ERROR undo not finished, tried again at the next start: ${errorText(e)}`);
+    companionLog(`ERROR undo not finished, tried again before the next library change: ${errorText(e)}`);
   }
 }
 /** The packages that did not load in this run. */

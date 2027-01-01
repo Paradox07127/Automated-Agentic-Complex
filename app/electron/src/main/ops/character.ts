@@ -8,7 +8,7 @@ import { letters, type MmdScan, type MmdSong, NAME_MAX } from '../../../../../pr
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { detailOf, MAX_DETAIL } from '../../common/c3.ts';
-import { recordError, slip } from '../log.ts';
+import { appendLog, recordError, slip } from '../log.ts';
 import {
   ART_TYPES, type ArtKind, importedMotions, mmdEntries, type MotionFailure,
   MotionFailureError, motionID, motionTitle, resultLine, toolFailure,
@@ -27,7 +27,8 @@ import { type ModValues, storedModSettings, withModSettings } from '../../common
 import type { SwitchOutcome } from '../../common/switch.ts';
 import { HOST, SCHEME } from '../../common/ui.ts';
 import { NotSentError } from '../agentd/client.ts';
-import { forgetAppearance, forgetRemovedCharacter, pickFolder, type PickKind, saveLastAppearance, savePickFolder } from '../placement/store.ts';
+import { forgetAppearance, forgetRemovedCharacter, pickFolder, type PickKind, saveLastAppearance, savePickFolder, updateState } from '../placement/store.ts';
+import { savedAppearance } from '../../common/placement.ts';
 import { fileFilter, filesOrFolderProperties } from '../platform/index.ts';
 import { lastAppearance } from '../renderer/looks.ts';
 import type { Part } from '../../common/capture.ts';
@@ -130,23 +131,44 @@ function withSwitches(config: Json, character: string, appearance: string, switc
   return withModSettings(config, character, switches === undefined ? others : { ...others, [appearance]: switches });
 }
 
-/** Puts back the switches and the looks worn before the change that the last undo took back; again at the start of the app, which
- *  may have ended before. The characters whose look changed. */
+/** Puts back the switches and the looks worn before the change that the last undo took back, each once; throws while one of the
+ *  two files cannot take its part. The characters whose look changed. */
 export function finishUndo(config: { path: string; supportDir: string }, catalog: string): string[] {
   const file = keptLooks(dirname(catalog), 'undone'), kept = (readDoc(file) as KeptLook[] | null ?? []).reverse();
   if (kept.length === 0) return [];
-  configStore.update(config.path, (now) => kept.reduce((next, { character, look }) => (look ? withSwitches(next, character, look.id, look.switches) : next), now));
+  // Written with each part: names the record whose part a file has, so that one left behind undoes nothing the user sets later.
+  const undone = statSync(file).mtimeMs;
+  configStore.update(config.path, (now) => (now.undone === undone ? null
+    : { ...kept.reduce((next, { character, look }) => (look ? withSwitches(next, character, look.id, look.switches) : next), now), undone }));
   const redressed: string[] = [], { entries } = readCatalogDocument(catalog);
-  for (const { character, look, looks = [], wore } of kept) {
-    const now = lastAppearance(config.supportDir, character);
-    const lacks = now !== null && looks.length > 0 && !looks.includes(now) && !entries.some((e) => e.id === now && e.worn_by === character);
-    if (wore === now || !(look ? now === look.wears : lacks)) continue;
-    if (wore === null) forgetAppearance(config.supportDir, character);
-    else saveLastAppearance(config.supportDir, character, wore);
-    redressed.push(character);
+  const written = updateState(config.supportDir, (state) => {
+    if (state.undone === undone) return state;
+    const worn = { ...asObject(state.last_appearance) };
+    for (const { character, look, looks = [], wore } of kept) {
+      const now = savedAppearance({ last_appearance: worn }, character);
+      const lacks = now !== null && looks.length > 0 && !looks.includes(now) && !entries.some((e) => e.id === now && e.worn_by === character);
+      if (wore === now || !(look ? now === look.wears : lacks)) continue;
+      worn[character] = wore ?? undefined;
+      redressed.push(character);
+    }
+    return { ...state, last_appearance: worn, undone };
+  });
+  if (!written) throw new Error('the look worn before the undo was not written to state.json');
+  try {
+    rmSync(file);
+  } catch (e) {
+    appendLog(config.supportDir, 'companion', `undo record not deleted, tried again later: ${errorText(e)}`);
   }
-  rmSync(file);
   return redressed;
+}
+
+/** `body`, a change of the library, while she is held. What the last undo has not put back comes first: the change drops its record. */
+function changing<T>(ctx: OpsContext, body: Parameters<typeof ctx.switcher.hold<T>>[0], wait?: AbortSignal): Promise<T> {
+  return ctx.switcher.hold(async (switchTo) => {
+    const { catalog } = ctx.library, redressed = catalog ? finishUndo(ctx.config, catalog) : [];
+    if (redressed.some((id) => id === ctx.avatar.currentCharacter)) await reloadAvatar(ctx);
+    return body(switchTo);
+  }, wait);
 }
 
 /** A thrown failure as motion_tool's `{reason, detail}`. */
@@ -240,7 +262,7 @@ function editable(ctx: OpsContext, expected: string | null) {
 async function editing<T>(ctx: OpsContext, expected: string | null,
   body: (library: string, character: string, link: AvatarHost) => Promise<T>): Promise<T> {
   editable(ctx, expected);
-  return ctx.switcher.hold(() => {
+  return changing(ctx, () => {
     const { library, character, link } = editable(ctx, expected); // the hold may have waited for a switch
     return body(library, character, link);
   });
@@ -576,7 +598,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
 
   /** `body` on `expected` while she is held; then she loads the package again, unless `reload` is false. */
   function edit<T extends object>(expected: string, body: (character: string[]) => Promise<T>, reload = true) {
-    return replying(() => ctx.switcher.hold(async () => {
+    return replying(() => changing(ctx, async () => {
       // Read while held, so no switch can start between the read and the tool.
       const library = libraryDir(ctx), character = await expectCurrent(ctx, expected);
       const result = await body(forHer(library, ctx.avatar.dressed(character)));
@@ -754,7 +776,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         const model = await run(ctx, 'model_tool', 'rebuild' in from ? ['rebuild', from.rebuild, ...common, ...from.more]
           : ['build', from.source, ...common, `--member=${from.member}`, `--name=${name}`, ...from.more],
         (p) => progress({ ...p, fraction: p.fraction * 0.95 }), signal);
-        return ctx.switcher.hold(async () => {
+        return changing(ctx, async () => {
           signal.throwIfAborted();
           conversion.installing = true;
           progress({ stage: 'publish', fraction: 0.95 });
@@ -832,7 +854,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     const plan = (c: PackageCandidate) => ('error' in c ? null : !asked.has(c.index) ? 'not_selected' : c.relation === 'same' ? 'same'
       : c.relation !== 'new' && !asked.get(c.index) ? 'not_replaced' : 'install');
     const total = candidates.filter((c) => plan(c) === 'install').length;
-    return answered(ctx.switcher.hold(async () => {
+    return answered(changing(ctx, async () => {
       // A conversion, which holds no one, may have started while the hold waited for the dance sync to stop.
       if (imports(ctx).state.running) return refusal(BUSY());
       checked = null;
@@ -916,7 +938,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   /** Takes the last change to the library back: packages, outfits, motions, dances and their switches. */
   function undoChange(catalog: string, change: string): Promise<OpAnswer<'character.undo'>> {
     const library = ['--library', dirname(catalog)];
-    return answered(ctx.switcher.hold(async (switchTo) => {
+    return answered(changing(ctx, async (switchTo) => {
       configStore.readStrict(ctx.config.path); // finishUndo writes it: one that cannot be read refuses the undo
       const last = asObject((await run(ctx, 'character_tool', ['last-change', ...library])).change);
       const changed = (last?.characters ?? []) as { id: string; kind: string }[];
@@ -941,7 +963,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
 
   /** Uninstalls `id`; `forget`: what she remembers goes first, then her imports with the package; `more`: undo takes it back with the last change. */
   function removePackage(catalog: string, id: string, forget: boolean, more: boolean): Promise<OpAnswer<'character.removePackage'>> {
-    return answered(ctx.switcher.hold(async (switchTo) => {
+    return answered(changing(ctx, async (switchTo) => {
       const wasDamaged = await ctx.library.roster.unreadable(id) !== null, left = await leave(readCatalogDocument(catalog), [id], switchTo);
       // A damaged one may be current with no renderer up to switch with; the restart below takes her away.
       if ('refused' in left && !wasDamaged) return left.refused;
@@ -1085,7 +1107,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       return onOutfit((async () => {
         needFree(ctx);
         const source = await choose();
-        return source === null ? CANCELLED : ctx.switcher.hold(() => outfitFrom(ctx, dirname(catalog), character, source, more));
+        return source === null ? CANCELLED : changing(ctx, () => outfitFrom(ctx, dirname(catalog), character, source, more));
       })());
     },
     'character.removeOutfit': ([of, id]) => {
