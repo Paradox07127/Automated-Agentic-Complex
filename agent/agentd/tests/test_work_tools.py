@@ -16,6 +16,7 @@ import control_panel
 from character_agent.harness import claude_runner
 from daemon.line import Message
 from infra import plugins
+from character_agent.services.knowledge import KnowledgeService
 from character_agent.services.memory_pipeline import MemoryPipeline
 from character_agent.services.orchestration import OrchestrationTurn
 from character_agent.services.work import SENT, UNPRESSED, WAITING
@@ -208,6 +209,25 @@ class WorkToolTests(unittest.TestCase):
                 self.server.share_agent_sessions = True
                 self.assertIsNone(self.server.sessions.of_job(ident))
                 self.assertEqual(store.get(ident)['result'], {'reason': 'source_unavailable', 'reply': '读不到那个会话了，没有开始'})
+
+    def test_a_source_taken_back_while_the_engine_starts_does_not_reach_it(self):
+        self.source()
+        self.controller.workspace.allow_folder(str(self.project), 'workspace_write')
+        opened, store, sent = FakeProcess.__init__, self.controller.jobs.store, []
+        for change in ('unshared', 'forgotten'):
+            with self.subTest(change=change):
+                def starts(backend, manager, session):
+                    opened(backend, manager, session)
+                    if change == 'unshared':
+                        self.server.share_agent_sessions = False
+                    else:
+                        self.server.coding.clear()
+                with patch.object(FakeProcess, '__init__', starts), patch.object(FakeProcess, 'send', lambda _, text: sent.append(text)):
+                    ident = self.start(from_session='claude:a', engine='codex')['work_id']
+                    until(self, lambda: sent or store.get(ident)['state'] == 'failed')
+                self.assertEqual(sent, [])
+                self.assertEqual(store.get(ident)['result'], {'reason': 'source_unavailable', 'reply': '读不到那个会话了，没有开始'})
+                self.server.share_agent_sessions = True
 
     def test_a_retry_before_the_engine_read_anything_reads_the_log_afresh(self):
         path = self.source()
@@ -649,6 +669,40 @@ class WorkToolTests(unittest.TestCase):
     def test_work_goes_on_without_a_word_taken_back_with_what_she_saw(self):
         self.goes_on_without(lambda topic, used: self.controller.cancel('context_changed', since=0),
                              lambda: [{'source': 'observations', 'id': 'frame', 'version': 1}])
+
+    def test_work_that_starts_while_a_memory_goes_does_not_go_on_with_it(self):
+        sent, jobs, known, memory = [], self.controller.jobs.store, KnowledgeService.known, self.server.memory
+
+        def script(session, prompt, options):
+            sent.append(options['run_id'])
+            until(self, options['cancelled'], HANG)
+            yield {'type': 'result', 'success': True, 'text': '好了'}
+        self.script = script
+
+        def begins():
+            return self.controller.submit_job('周报', '写周报', '写周报', conversation_id=None)
+        for deleted in ('as the work reads it', 'after the work that read it was stopped'):
+            with self.subTest(deleted):
+                fact, started = memory.add('张三的工资是五千', 'asserted_by_user'), []
+
+                def reads(knowledge):
+                    text = known(knowledge)
+                    if '张三' in text and deleted.startswith('as'):
+                        self.server.delete_facts({fact}, lambda: memory.delete(fact))
+                    return text
+
+                def delete():
+                    started.append(begins())
+                    until(self, lambda: started[0]['run_id'] in sent, HANG)
+                    memory.delete(fact)
+                with patch.object(KnowledgeService, 'known', reads):
+                    if deleted.startswith('as'):
+                        started.append(begins())
+                    else:
+                        self.server.delete_facts({fact}, delete)
+                    until(self, lambda: jobs.get(started[0]['job_id'])['state'] not in ('queued', 'running'), HANG)
+                self.assertEqual(jobs.get(started[0]['job_id'])['state'], 'interrupted')
+                self.controller.jobs.cancel(started[0]['job_id'])
 
     def test_work_that_read_a_memory_the_user_deleted_ends_its_question_and_goes_on_without_it(self):
         fact, sent = self.server.memory.add('张三的工资是五千', 'asserted_by_user'), []

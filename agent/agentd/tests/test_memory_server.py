@@ -240,7 +240,7 @@ class ForgetCharacterTest(MemoryServerCase):
     def test_a_deletion_that_failed_while_the_work_that_read_them_was_stopped_is_done_whole_the_next_time(self):
         for route, facts in ((self.route, {"private", "nickname"}), ("/memory/facts/aster?expected_version=1", {"aster"}),
                              ("/memory?scope=facts", {"global"})):
-            with self.subTest(route), patch.object(self.server.character_agent, "forget_facts", side_effect=[RuntimeError("disk"), None]) as stop:
+            with self.subTest(route), patch.object(self.server.character_agent, "forget_facts", side_effect=[RuntimeError("disk"), None, None]) as stop:
                 before = self.left()[0]
                 with patch("sys.stderr"):
                     self.assertEqual(self.request("DELETE", route)[0], 500)

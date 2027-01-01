@@ -183,7 +183,7 @@ class JobRunner:
                          asks=lambda questions: self._coding_asks(job, cancel, questions))
         if first and 'from_session' in p:
             try:
-                run.brief = session_brief(self.server, p['from_session'])
+                run.brief, run.shared = session_brief(self.server, p['from_session'])
             except (ValueError, OSError):
                 return {'job_state': 'failed', 'reason': 'source_unavailable', 'reply': sessions.text('source_unavailable')}
         if session is None:
@@ -313,8 +313,6 @@ class JobRunner:
         if previous not in p.get('unsaid', ()) and (last := self.store.answer(previous)):
             context['what_you_handed_in_last'] = s.egress.observed(last)
         knowledge = self.controller.knowledge(character_id=cid, words_only=words_only)
-        if known := knowledge.known():
-            system += '\n' + known
         config['_awaits_agents'] = True
         runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir),
             lambda definitions, own_tools: self.engine._session_factory(definitions, config, job['run_id'], folder=folder),
@@ -326,10 +324,13 @@ class JobRunner:
                          job["job_id"]),
             self.controller._web_turn(config['web_access'], native_web(config), job['run_id'], conversation, current, s.egress,
                                       engine=config['backend'], said='\n'.join(p['users_words'])))
-        with self._lock: self.controller._background_runtimes[job['run_id']] = (job['job_id'], runtime)
+        # Before the instructions read a memory: forget_facts() finds the work that has one here.
+        with self._lock: self.controller._background_runtimes[job['run_id']] = (knowledge, runtime)
         span, started = new_span_id(), time.monotonic()
         s._step(trace, "model.started", span, attrs={"model": runtime.model or DEFAULT_MODEL, "call": "character_agent", "kernel": config["backend"]})
         try:
+            if known := knowledge.known():
+                system += '\n' + known
             resume_id = job['previous_run_id']
             checkpoint = resume_id and self.store.load_checkpoint(run_id=resume_id)
             if not checkpoint:

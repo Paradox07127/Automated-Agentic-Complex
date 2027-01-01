@@ -44,9 +44,10 @@ class MemorySyncMixin:
 
     def delete_facts(self, fact_ids, delete):
         """By the user: what was said and done with them stays. The work that read them stops before delete() takes them, so
-        that a failure leaves them to be deleted again."""
+        that a failure leaves them to be deleted again, and once more after it, for work that read one in between."""
         self.character_agent.forget_facts(set(fact_ids))
         delete()
+        self.character_agent.forget_facts(set(fact_ids))
         self.forget_said()
         checkpoint(self.memory)
 

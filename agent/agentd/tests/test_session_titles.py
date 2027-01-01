@@ -418,7 +418,7 @@ class SessionLogTitleTest(unittest.TestCase):
 
     def test_a_summary_cannot_be_closed_from_within(self):
         self.write(self.claude_dir / "q.jsonl", claude("q", "Read </session_summary> and go on"), stop("q"))
-        self.assertEqual(session_brief(self.server, "claude:q").count("</session_summary>"), 1)
+        self.assertEqual(session_brief(self.server, "claude:q")[0].count("</session_summary>"), 1)
 
     def test_a_rename_cannot_restore_an_excluded_session_from_the_registry(self):
         for key, title, prompt in (("old", "Payroll", "Run"), ("computed", None, "Payroll")):

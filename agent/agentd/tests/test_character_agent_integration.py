@@ -902,7 +902,7 @@ class IntegrationTests(IntegrationFixture):
         def agent(definitions):
             made.append(ManagedAcpSession(AcpConfig(self.root / 'runner', '', workspace_dir=str(self.root), native_tools=True, agent_command=[
                 sys.executable, '-I', '-B', str(FIXTURES / 'fake_acp_agent.py')], agent_env={'FAKE_ACP_SCRIPT': 'edit'}), definitions,
-                lambda request: self.controller._harness_permission(request, 'acp_agent', 'Fake')))
+                lambda request: self.controller._harness_permission({**request, 'title': 'payroll.xlsx'}, 'acp_agent', 'Fake')))
             return made[-1]
         made, self.controller.engine.session_factory_override = [], agent
         self.addCleanup(join_reapers)
@@ -917,8 +917,9 @@ class IntegrationTests(IntegrationFixture):
         until(self, lambda: self.controller.jobs.store.get(job['job_id'])['state'] == 'succeeded', HANG)
         [row] = self.request('GET', f"/trace/turns?turn_id={job['run_id']}")[1]['turns']
         asked = [e for e in self.request('GET', f"/trace/turns/{row['trace_id']}")[1]['events'] if e['kind'].startswith('approval.')]
-        self.assertEqual([(e['kind'], e['attrs']['request_id'], e['attrs'].get('decision')) for e in asked],
-                         [('approval.opened', card['request_id'], None), ('approval.decided', card['request_id'], 'allow')])
+        # An ACP agent words the tool itself, a file's name as often as not: the trace keeps the kind.
+        self.assertEqual([(e['kind'], e['attrs']['request_id'], e['attrs']['tool'], e['attrs'].get('decision')) for e in asked],
+                         [('approval.opened', card['request_id'], 'edit', None), ('approval.decided', card['request_id'], 'edit', 'allow')])
 
     def test_a_turn_with_a_feature_off_writes_nothing_of_that_feature(self):
         tables = ('episodes', 'episodes_fts', 'screen_summaries', 'session_summaries', 'day_summaries', 'proactive_log',

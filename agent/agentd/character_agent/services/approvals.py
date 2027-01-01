@@ -171,7 +171,8 @@ class WorkApprovals:
         as the store gives all runs without a conversation the same id."""
         return run["conversation_id"] if is_conversation_id(run["conversation_id"]) else self.job_of(run["run_id"])
 
-    def ask(self, run_id, tool, summary, *, valid, title=None, source="agentd", agent=None, danger=(False, None), grant=None):
+    def ask(self, run_id, tool, summary, *, valid, title=None, traced=None, source="agentd", agent=None, danger=(False, None),
+            grant=None):
         """('allowed', 'denied' or 'cancelled', why the user refused or None), once the user answered or valid() is False. grant:
         Call.grant, what the card offers to allow for the whole conversation; None offers nothing."""
         run, mask = self.store.get(run_id), self.egress().without_keys
@@ -179,7 +180,7 @@ class WorkApprovals:
             return "cancelled", None
         shown = mask(summary)
         request = self.broker.open(
-            source, run_id, tool, window=UNTIL_ANSWERED, title=title and mask(title), tool_summary=shown[:SHOWN],
+            source, run_id, tool, window=UNTIL_ANSWERED, title=title and mask(title), traced=traced, tool_summary=shown[:SHOWN],
             summary_truncated=len(shown) > SHOWN, summary_length=len(shown), danger=danger, display="role:" + run_id,
             session_scope={"kind": "rule", "detail": mask(grant[1])} if grant and self.place(run) else None,
             work={"run_id": run_id, "conversation_id": run["conversation_id"], "character_id": run["character_id"],

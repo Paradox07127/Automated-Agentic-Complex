@@ -88,11 +88,12 @@ class SessionRun:
     """SessionManager's lock protects phase and backend; cancellation stays latched: no late sender revives the turn.
     job: the run of her work the turn is for, whose stop sets cancelled; first: its engine has yet to read the assignment.
     sends(): its words go to the engine now, False when they no longer may; heard(): the engine has read them; asks(questions): a
-    question of the engine's to the user, True when a card has it and the answer comes in a later turn."""
+    question of the engine's to the user, True when a card has it and the answer comes in a later turn. brief: what another session
+    did, told with the first words; shared(): False once it may not be told."""
 
     def __init__(self, job=None, cancelled=None, *, first=False, sends=lambda: True, heard=lambda: None, asks=lambda questions: False):
         self.job, self.first, self.sends, self.heard, self.asks = job, first, sends, heard, asks
-        self.brief = ""
+        self.brief, self.shared = "", lambda: True
         self.replayed = None  # number of unread additions in the first message, None when no echo is due
         self.phase = "starting"
         self.cancelled = cancelled or threading.Event()
@@ -936,6 +937,11 @@ class SessionManager:
                 if run.first: session.native_id = None  # an engine keeps no session in which it has read nothing
                 backend = (ClaudeBackend if session.target == "claude" else CodexBackend)(self, session)
                 created = True
+            if not run.shared():
+                if created:
+                    backend.stop(0)
+                self.turn_ended(session, "failed", self.text("source_unavailable"), run=run, reason="source_unavailable")
+                return "failed"
             with self.lock:
                 if not self.run_current(session, run):
                     raise SessionCancelled()

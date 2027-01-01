@@ -104,6 +104,13 @@ ACT_CHECK = (
     'again. When one like this was refused, or lost (its result is not known), only words said after it count. "Go on" alone never does.\n'
     'Return {"effect": ..., "stated": true or false}.\n</act_check>')
 
+def traced_name(request, source, tool):
+    """What the trace calls a tool. Claude and Pi name it; what another engine words itself can be a file's name or what is searched for."""
+    if source in ("claude", "pi") or tool == QUESTION:
+        return tool
+    return request.get("kind") if request.get("kind") in ACTION_KINDS else "other"
+
+
 def run_trace(server, run_id):
     """The server's current turn trace when it is run_id's and still traced, else None."""
     trace = server._turn_trace
@@ -452,18 +459,16 @@ class CharacterAgentController:
         if grant and (self.approvals.place(run), source, grant[0]) in self.approvals.granted:
             self._decided(request, source, tool, decision="allow", by="conversation")
             return allow
-        outcome, reason = self.approvals.ask(run_id, tool, summary, title=title if once else f"{title or tool} — {option['name']}", source=source,
-                                             agent=agent_name, danger=call.danger(), valid=valid, grant=grant)
+        outcome, reason = self.approvals.ask(run_id, tool, summary, title=title if once else f"{title or tool} — {option['name']}",
+                                             traced=traced_name(request, source, tool), source=source, agent=agent_name,
+                                             danger=call.danger(), valid=valid, grant=grant)
         if outcome == "allowed":
             return allow
         return (None, "The user refused this: " + reason) if reason else None
 
     def _decided(self, request, source, tool, **answer):
         """Records a request answered without a card: in the turn's trace, or with the run when it has none, as a job."""
-        # Claude and Pi name the tool; what another engine words itself can be a file's name or what is searched for.
-        if source not in ("claude", "pi"):
-            tool = request.get("kind") if request.get("kind") in ACTION_KINDS else "other"
-        attrs = {"request_id": request.get("request_id"), "kernel": source, "tool": tool, **answer}
+        attrs = {"request_id": request.get("request_id"), "kernel": source, "tool": traced_name(request, source, tool), **answer}
         if trace := run_trace(self.server, request["run_id"]):
             self.server._step(trace, "approval.decided", new_span_id(), duration_ms=0, attrs=attrs)
         else:
@@ -1025,9 +1030,9 @@ class CharacterAgentController:
         """The user deleted these facts: background work, and a question that waits, stop when they read one, and go on without it
         when told to. A reply under way ends as it would."""
         with self.server._turn_lock:
-            with self._lock: runtimes = [runtime for _, runtime in self._background_runtimes.values()]
+            with self._lock: working = {run_id: knowledge for run_id, (knowledge, _) in self._background_runtimes.items()}
             read = self.store.readers(('memory',), fact_ids)
-            read |= {active.run_id for runtime in runtimes if (active := runtime.active) and fact_ids & active.knowledge.fact_ids()}
+            read |= {run_id for run_id, knowledge in working.items() if fact_ids & knowledge.fact_ids()}
             store = self.jobs.store if self.jobs else JobStore(self.server.memory)
             stopped = stop_readers(self.server, store.forget_facts(fact_ids, read, self.store), 'memory_changed', self.jobs)
             self.store.drop_facts(stopped, fact_ids)  # one that was under way may have kept a checkpoint since

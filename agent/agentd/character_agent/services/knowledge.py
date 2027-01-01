@@ -456,14 +456,15 @@ class KnowledgeService(ToolSource):
     def known(self):
         """The part of the instructions that lists what she knows about the user, the newest first; "" for nothing."""
         said, noted = [], []
-        rows = self.memory.visible(self.character_id) if self.memory is not None and self._allowed("memory") else ()
-        facts = [(row, self._masked(row["text"], row["source"])) for row in rows if not row["quiet"] and self._visible_fact(row) is not None]
-        spare = math.ceil((sum(len(text) for _, text in facts) - KNOWN_CHARS) / KNOWN_STEP) * KNOWN_STEP
-        while spare > 0:
-            spare -= len(facts.pop(0)[1])
-        for row, text in reversed(facts):
-            (said if row["source"] in TRUSTED else noted).append(text)
-            self._known.add(row["fact_id"])
+        with self._lock:  # a deletion that asks fact_ids() waits until what was read is in it
+            rows = self.memory.visible(self.character_id) if self.memory is not None and self._allowed("memory") else ()
+            facts = [(row, self._masked(row["text"], row["source"])) for row in rows if not row["quiet"] and self._visible_fact(row) is not None]
+            spare = math.ceil((sum(len(text) for _, text in facts) - KNOWN_CHARS) / KNOWN_STEP) * KNOWN_STEP
+            while spare > 0:
+                spare -= len(facts.pop(0)[1])
+            for row, text in reversed(facts):
+                (said if row["source"] in TRUSTED else noted).append(text)
+                self._known.add(row["fact_id"])
         return "\n".join("\n- ".join([note, *facts]) for note, facts in ((SAID_NOTE, said), (NOTED_NOTE, noted)) if facts)
 
     def fact_ids(self):

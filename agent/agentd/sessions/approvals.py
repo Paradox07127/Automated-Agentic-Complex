@@ -30,6 +30,7 @@ class ApprovalRequest:
     targets: list | None = None  # the paths or commands to judge one by one; None judges the summary
     danger: tuple | None = None  # (dangerous, rule) of a call its caller judged; None judges it here
     title: str | None = None  # what the card asks, in words; None names the tool
+    traced: str | None = None  # what the trace calls the tool; None: its name
     work: dict | None = None  # what of hers asks: run_id, conversation_id, character_id, job_id, agent (the engine's name)
     cwd: str | None = None  # where the tool runs; None on dispatch cards, whose dispatch["cwd"] says it
     summary_truncated: bool = False
@@ -221,7 +222,7 @@ class ApprovalBroker:
     def _report(self, kind, request, **attrs):
         if kind != "approval.opened" and request.ended is None:
             request.ended, request.ended_by = self.clock(), attrs.get("reason") or attrs.get("by")
-        self.report(kind, {"request_id": request.request_id, "tool": request.tool_name, **attrs}, request.request_id,
+        self.report(kind, {"request_id": request.request_id, "tool": request.traced or request.tool_name, **attrs}, request.request_id,
                     request.trace_id)
 
     def report(self, kind, attrs, key, trace_id=None):

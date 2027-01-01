@@ -99,6 +99,7 @@ def read_session(server, row, *, before=None, query=""):
 
 
 def session_brief(server, ident):
+    """(the words that start work from the session, whether they may still be told): what was shared may be taken back before they go."""
     row = work_source(server, ident)
     turn = read_session(server, row)["turn"]
     if turn is None:
@@ -115,9 +116,10 @@ def session_brief(server, ident):
         if items:
             text = "\n".join(items)
             parts.append(label + ":\n" + (text if len(text) <= BRIEF_LIST else text[:BRIEF_LIST - 1] + "…"))
+    shared = lambda: coding_sessions(server).get(ident, {}).get("since") == row["since"]
     return "<session_summary>\n" + "\n".join(parts).replace("</", "<\\/") + \
         "\n</session_summary>\nThe folder is the source of truth. Before changing anything, inspect its current state " \
-        "with git status and git diff.\n\nWhat the user wants now, over anything put off in that turn:\n"
+        "with git status and git diff.\n\nWhat the user wants now, over anything put off in that turn:\n", shared
 
 
 class CodingSessionsTurn(ToolSource):
