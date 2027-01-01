@@ -99,9 +99,9 @@ function TokenRow({ id, service, desc, info, label, src, setToken, off, pending,
   );
 }
 
-/** `app`: the app's own service, which has no token; `configured`: a service is set up, and under `app` its component installed;
+/** `app`: the app's own service, which has no token; `configured`: a service is set up, and under `app` its component installed; `old`: installed, but for another version of the app;
  *  `up`: the service runs or answers, so agentd can ask it for its ranges. */
-export function MotionTokenRow({ pending, app, configured, up }: { pending: boolean; app: boolean; configured: boolean; up: boolean }) {
+export function MotionTokenRow({ pending, app, configured, old, up }: { pending: boolean; app: boolean; configured: boolean; old?: boolean; up: boolean }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, agentdOff } = useSettings();
   const motionOn = usePlugins().motion_generation;
@@ -134,7 +134,7 @@ export function MotionTokenRow({ pending, app, configured, up }: { pending: bool
     if (!out && n !== (saved(id) ?? range.default)) void model.set(id, n);
   };
   const off = agentdOff || src == null;
-  const need = !motionOn ? t('secrets.needPlugin') : !configured ? t(app ? 'secrets.needComponent' : 'secrets.needService') : undefined;
+  const need = !motionOn ? t('secrets.needPlugin') : !configured ? t(old ? 'components.outdated' : app ? 'secrets.needComponent' : 'secrets.needService') : undefined;
   const backendReason = (motionOn && pending ? t('shared.pendingSave') : need) ?? (off ? notRead : undefined);
   const backendDesc = need ?? (src == null ? notRead : model.value('motionBackend') ? t('secrets.backendOn') : t('secrets.backendOff'));
   const parameterReason = (key: Parameter['key']) => backendReason ?? (src?.ranges[key] ? undefined : t(src && Object.keys(src.ranges).length > 0 ? 'secrets.parameterNotInModel' : 'secrets.parameterNeedService'));
@@ -188,7 +188,7 @@ export function MotionTokenRow({ pending, app, configured, up }: { pending: bool
         desc={resetReason ? undefined : t('secrets.parametersDesc')}
         control={
           <Btn
-            disabled={resetReason !== undefined || PARAMETERS.every(({ id }) => saved(id) === undefined)}
+            disabled={resetReason !== undefined || PARAMETERS.every(({ id }) => (refused[id] ?? saved(id)) === undefined)}
             disabledReason={resetReason ?? i18next.t('character:voice.allDefault')}
             onClick={() => {
               setRefused({});
@@ -238,7 +238,7 @@ export function MocapTokenRow({ pending, app, unpublished = false }: { pending: 
         <TokenRow
           id="mocapToken"
           service="mocap"
-          desc={src == null ? notRead : t('secrets.mocapTokenStored')}
+          desc={!mocapOn ? t('secrets.mocapOff') : src == null ? notRead : t('secrets.mocapTokenStored')}
           label={t('secrets.mocapTokenLabel')}
           src={src}
           setToken={setToken}

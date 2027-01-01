@@ -5,7 +5,7 @@ import { watchedName, type WatchState, type WatchWindow } from '../../../../../p
 import { getBridge, type DesktopState } from '../../../bridge';
 import { AgentdCallError, startWatch, stopWatch } from '../../../bridge/agentd';
 import { usePlugins } from '../../../shell/plugins';
-import { Btn, Select, SRow, useCompact } from '../../../ui';
+import { Btn, Select, SRow } from '../../../ui';
 import { failure } from '../api';
 import { useSettings } from '../ctx';
 import { labelOf } from '../registry';
@@ -17,16 +17,27 @@ const LIST_MS = 2000;
 const NONE: WatchState = { watch: null, ended: null };
 /** Characters of a title in the list, which is as wide as its longest name. */
 const TITLE_MAX = 32;
-const nameOf = ({ app, title }: WatchWindow) => (title ? `${app} · ${title.length > TITLE_MAX ? `${title.slice(0, TITLE_MAX)}…` : title}` : app);
+function optionOf(w: WatchWindow) {
+  const value = keyOf(w), chars = [...(w.title ?? '')];
+  if (chars.length === 0) return { value, label: w.app };
+  const full = `${w.app} · ${w.title}`;
+  return chars.length > TITLE_MAX ? { value, label: `${w.app} · ${chars.slice(0, TITLE_MAX).join('')}…`, title: full } : { value, label: full };
+}
 
 /** The system gives a closed window's number to another program's. */
 const keyOf = (w: WatchWindow) => `${w.pid}:${w.window_id}`;
+
+/** The system lists the front window first: each keeps its place, so an open list does not move under the highlight. */
+function inPlace(before: unknown, now: unknown): unknown {
+  const at = new Map((before as WatchWindow[] | undefined)?.map((w, i) => [keyOf(w), i]));
+  const placeOf = (w: WatchWindow) => at.get(keyOf(w)) ?? at.size;
+  return (now as WatchWindow[]).toSorted((a, b) => placeOf(a) - placeOf(b));
+}
 
 /** 一起看: the window to pick, and the key that starts and ends it. */
 export function WatchRow() {
   const { t } = useTranslation(['settingsGroups', 'settings', 'plugins', 'surfaces']);
   const { agentdOff } = useSettings();
-  const compact = useCompact();
   const running = usePlugins().watch_together;
   const [desk, setDesk] = useState<DesktopState | null>(null);
   useEffect(() => getBridge().desktop.onState(setDesk), []);
@@ -34,9 +45,14 @@ export function WatchRow() {
   const { watch, ended } = desk?.watch ?? NONE;
   const off = agentdOff ? t('shared.agentdOff') : !running ? t('settings:featureBoard.settingsOff')
     : desk?.hidden ? t('watch.why.hidden') : desk?.quiet ? t('watch.why.quiet') : null;
-  const list = useQuery({ queryKey: ['settings', 'watch-windows'], queryFn: () => getBridge().app.watchWindows(), enabled: desk !== null && off === null && !watch, refetchInterval: LIST_MS, gcTime: 0 });
+  const list = useQuery({ queryKey: ['settings', 'watch-windows'], queryFn: () => getBridge().app.watchWindows(), enabled: desk !== null && off === null && !watch, refetchInterval: LIST_MS, gcTime: 0, structuralSharing: inPlace });
   const start = useMutation({ mutationFn: startWatch, onSuccess: () => setPicked('') });
   const stop = useMutation({ mutationFn: stopWatch, onMutate: () => start.reset() });
+  // What failed here says nothing about a watch begun or ended elsewhere since.
+  useEffect(() => {
+    start.reset();
+    stop.reset();
+  }, [watch?.id, ended, desk?.hidden, desk?.quiet]);
   const windows = watch ? [watch.window] : list.data ?? [];
   const chosen = windows.find((w) => keyOf(w) === picked);
   const why = ENDS.find((e) => e === ended);
@@ -57,10 +73,9 @@ export function WatchRow() {
           <Select
             label={labelOf('watchWindow')}
             value={watch ? keyOf(watch.window) : chosen ? picked : ''}
-            options={[...(watch ? [] : [{ value: '', label: t('watch.pick') }]), ...windows.map((w) => ({ value: keyOf(w), label: nameOf(w) }))]}
+            options={[...(watch ? [] : [{ value: '', label: t('watch.pick') }]), ...windows.map(optionOf)]}
             disabled={off !== null || watch !== null}
             disabledReason={off ?? t('watch.stopFirst')}
-            {...(!compact && { width: 220 })}
             onChange={setPicked}
           />
         }

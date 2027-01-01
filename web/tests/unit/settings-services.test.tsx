@@ -8,6 +8,10 @@ import type { Native } from '../../src/pages/settings/native';
 import { ServicesGroup } from '../../src/pages/settings/groups/Services';
 import { ServiceCards, useServices } from '../../src/pages/settings/groups/ServicesData';
 import { ttsText } from '../../src/domain/voiceState';
+import { labelOf } from '../../src/pages/settings/registry';
+import { VoiceRows } from '../../src/pages/settings/groups/Speak';
+import { diagView } from '../../src/pages/settings/diag';
+import { pluginKey } from '../../src/shell/plugins';
 import { voiceTestFailure } from '../../src/pages/settings/groups/SpeakService';
 import { applyService, type ServiceDraft } from '../../src/pages/settings/servicesDraft';
 import { SRowCompactScope } from '../../src/ui';
@@ -102,6 +106,21 @@ describe('what a service record may hold', () => {
   });
 });
 
+it('a voice reconnect under way stays shown while another diagnostic is read, and its answer is kept', async () => {
+  let answer = () => {};
+  const asked = bridge().agentd.request;
+  vi.spyOn(bridge().agentd, 'request').mockImplementation((...a) => a[1] !== '/voice/reset' ? asked(...a)
+    : new Promise((done) => (answer = () => done({ status: 200, body: { tts: { provider: 'gsv-api', state: 'ready', reason: null } } } as never))));
+  const page = () => <SettingsHost native={native} diag={{ ...diagView(null), voice: { state: 'unreachable', reason: null } }}><VoiceRows talk={null}>{null}</VoiceRows></SettingsHost>;
+  const { rerender } = render(page());
+  const row = () => document.getElementById('set-tts')!.textContent;
+  await click(screen.getByRole('button', { name: '重新连接' }));
+  rerender(page());
+  expect(row()).toContain('检测中');
+  await act(async () => answer());
+  expect(row()).toContain('就绪');
+});
+
 describe('service cards', () => {
   it("hold a card's token or key while its address is typed and not saved, so a secret is never saved for the address that runs", async () => {
     voice('gsv_api');
@@ -132,6 +151,25 @@ describe('service cards', () => {
       expect(screen.queryByRole('textbox', { name: `${name} 地址` })).toBeNull();
     }
     expect(screen.getByRole('group', { name: '对话实时动作生成' }).textContent).toContain('需先在上方安装动作组件');
+  });
+
+  it('says on its token row that motion capture, saved on, does not run yet', async () => {
+    pluginsOn('motion_generation');
+    native = { ...native, saved: { ...native.saved, [pluginKey('motion_capture')]: true } };
+    drawCards({ mocap: url('http://127.0.0.1:7870') });
+    expect(document.getElementById('set-mocapToken')!.textContent).toContain('视频动捕未开启');
+  });
+
+  it('恢复默认 also takes back a number that was refused', async () => {
+    drawCards({ motion: url('http://127.0.0.1:7860') });
+    const field = await within(card('动作生成服务')).findByRole('spinbutton', { name: labelOf('motionSteps') }) as HTMLInputElement;
+    await waitFor(() => expect(field.disabled).toBe(false));
+    const first = field.value;
+    fireEvent.change(field, { target: { value: '99999' } });
+    await act(async () => void fireEvent.blur(field));
+    expect(field.value).toBe('99999');
+    await click(within(card('动作生成服务')).getByRole('button', { name: '恢复默认' }));
+    expect(field.value).toBe(first);
   });
 
   it('saves a voice token for the interface shown, and does not carry a typed one to another', async () => {

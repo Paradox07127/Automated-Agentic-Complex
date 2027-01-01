@@ -18,7 +18,7 @@ const place = (r: DOMRect, list: HTMLElement) => {
 
 export interface SelectProps {
   value: string;
-  options: Array<{ value: string; label: string; /** 不能选的原因 */ off?: string | undefined }>;
+  options: Array<{ value: string; label: string; /** 悬停时的全文，默认 label */ title?: string; /** 不能选的原因 */ off?: string | undefined }>;
   label: string;
   prefix?: string;
   disabled?: boolean;
@@ -58,7 +58,7 @@ export function Select({ value, options, label, prefix, disabled, disabledReason
         type="button"
         className={styles.head}
         aria-label={label}
-        title={(disabled && disabledReason) || text || prefix}
+        title={(disabled && disabledReason) || options[selected]?.title || text || prefix}
       >
         {prefix && (
           <span className={styles.prefix} aria-hidden="true">
@@ -83,7 +83,7 @@ export function Select({ value, options, label, prefix, disabled, disabledReason
               className={styles.opt}
               aria-selected={o.value === value}
               aria-disabled={o.off !== undefined || undefined}
-              title={o.off ?? o.label}
+              title={o.off ?? o.title ?? o.label}
             >
               <span className={styles.optLabel}>{o.label}</span>
               {o.value === value && <Icon name="check" size={12} />}

@@ -7,6 +7,7 @@ import { voiceLamp, voiceSource, voiceState, VOICE_PROVIDERS, type Voice } from 
 import { failure } from '../api';
 import type { VisualStateKey } from '../../../domain/states';
 import { useControls } from '../controls';
+import { usePlugins } from '../../../shell/plugins';
 import { useSettings } from '../ctx';
 import type { DiagView } from '../diag';
 import { Btn, StatusTag, Switch } from '../../../ui';
@@ -109,17 +110,19 @@ export function VoiceRows({ talk, children }: { talk: ReactNode; children: React
   const { t } = useTranslation(['settingsGroups', 'common', 'settings']);
   const { model, ro: groupRo, agentdOff, diag, reload, goRow } = useSettings();
   const c = useControls();
+  const voiceOn = usePlugins().voice;
 
-  // A reset's state holds until the next /diag/state read replaces diag.voice.
-  const [reset, setReset] = useState<{ from: Voice | null; voice: Voice; source: DiagView['voiceSource'] } | null>(null);
-  const resetLive = reset && reset.from === diag.voice;
+  // A reset's state holds until it is answered and the next /diag/state read replaces diag.voice; `from` undefined: not answered yet.
+  const read = useRef(diag.voice);
+  read.current = diag.voice;
+  const [reset, setReset] = useState<{ from?: Voice | null; voice: Voice; source: DiagView['voiceSource'] } | null>(null);
+  const resetLive = reset && (reset.from === undefined || reset.from === diag.voice);
   const voice = resetLive ? reset.voice : diag.voice;
   const source = resetLive ? reset.source : diag.voiceSource;
   const reconnect = () => {
-    const from = diag.voice;
-    setReset({ from, voice: { state: 'probing', reason: null }, source: diag.voiceSource });
+    setReset({ voice: { state: 'probing', reason: null }, source: diag.voiceSource });
     void resetVoice().then(
-      (r) => setReset({ from, voice: voiceState(r.tts), source: r.tts }),
+      (r) => setReset({ from: read.current, voice: voiceState(r.tts), source: r.tts }),
       (e) => {
         setReset(null);
         model.notify({ message: t('speak.reconnectFailed', { error: failure(e).text }), severity: 'danger' });
@@ -145,7 +148,7 @@ export function VoiceRows({ talk, children }: { talk: ReactNode; children: React
     : down || voice?.state === 'cold' ? { label: t('shared.reconnect'), run: reconnect }
     : null;
   const noModel = model.value('voiceProvider') === 'breeze_cpp' && voice?.reason === 'breeze_model_absent';
-  const library = useBreezeModels(noModel);
+  const library = useBreezeModels(noModel && voiceOn && !agentdOff);
   const models = library.models;
   const offer = noModel && models && !models.current && !jobRuns(models.job) ? defaultModel(models) : undefined;
   const lamp: [VisualStateKey, string] | null = noModel ? ['waiting', t('breeze.noModel')] : voice ? voiceLamp(voice) : null;

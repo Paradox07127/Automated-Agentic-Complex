@@ -33,7 +33,7 @@ interface ServicesGroupProps {
   records: Record<ServiceId, ServiceRecord>;
   runtimes: Readonly<Partial<Record<ServiceId, RuntimeService | null>>>;
   onRun: (act: ServiceAct, id: ServiceId) => void;
-  onLogs?: (id: ServiceId) => void;
+  onLogs?: () => void;
   disabled: boolean;
   components?: Components;
 }
@@ -237,7 +237,7 @@ function useRun(id: ServiceId, record: ServiceRecord, runtime: RuntimeService | 
           <IconBtn icon="play" label={t('services.start', { name })} disabled={disabled || !rt} disabledReason={disabled ? offReason : t('services.notReadState')} onClick={() => onRun('start', id)} />
         ))}
       {managed && live && kind !== 'starting' && <IconBtn icon="refresh" label={t('services.restart', { name })} disabled={disabled} disabledReason={offReason} onClick={() => onRun('restart', id)} />}
-      {runs && onLogs && <IconBtn icon="file" label={t('services.logs', { name })} disabled={disabled} disabledReason={offReason} onClick={() => onLogs(id)} />}
+      {runs && onLogs && <IconBtn icon="file" label={t('services.logs', { name })} disabled={disabled} disabledReason={offReason} onClick={onLogs} />}
     </>
   );
   return { managed, rt, controls, note };
@@ -298,7 +298,7 @@ function Service({ id, use, record, runtime, components, ...run }: ServiceProps)
     <>
       {draft.mode === 'app' ? components && <ServiceComponentLine c={components} id={id} /> : fields}
       {/* Keyed by the saved record: a test result, a typed token and the read belong to the service it names. */}
-      {id === 'motion' && <MotionTokenRow key={JSON.stringify(record)} pending={dirty} app={draft.mode === 'app'} configured={record.mode === 'app' ? copy === undefined || copy === 'ok' : record.mode !== 'off'} up={managed ? rt?.state?.kind === 'running' : rt?.reachable === true} />}
+      {id === 'motion' && <MotionTokenRow key={JSON.stringify(record)} pending={dirty} app={draft.mode === 'app'} configured={record.mode === 'app' ? copy === undefined || copy === 'ok' : record.mode !== 'off'} old={record.mode === 'app' && copy === 'old'} up={managed ? rt?.state?.kind === 'running' : rt?.reachable === true} />}
       {id === 'mocap' && <MocapTokenRow key={JSON.stringify(record)} pending={dirty} app={draft.mode === 'app'} unpublished={components?.body != null && noServiceVersion(components.body, id)} />}
     </>
   );

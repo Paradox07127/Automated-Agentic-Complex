@@ -75,6 +75,39 @@ it('says why she cannot begin, and keeps the picked window', async () => {
   expect(isDisabled(button('开始一起看'))).toBe(false);
 });
 
+it('a start or an end that failed here is not said any more once the watch changes elsewhere', async () => {
+  const elsewhere = (path: string) => act(async () => void await window.agenticComplex!.agentd.request('POST', path, { window: FILM }));
+  const fail = () => request.mockImplementationOnce(async () => ({ status: 409, body: { error: 'hidden' }, error: { code: 'hidden' } }));
+  draw();
+  const row = screen.getByRole('group', { name: '一起看' });
+  const idle = row.textContent;
+  await pick();
+  fail();
+  await click(button('开始一起看'));
+  await waitFor(() => expect(row.textContent).not.toBe(idle));
+  await elsewhere('/watch/start');
+  await waitFor(() => expect(row.textContent).toContain('正在一起看 · 星际穿越.mkv'));
+  fail();
+  await click(button('结束一起看'));
+  await waitFor(() => expect(row.textContent).not.toContain('正在一起看 ·'));
+  await elsewhere('/watch/stop');
+  await waitFor(() => expect(row.textContent).not.toContain('请先显示角色'));
+});
+
+it('keeps each window in its place while the list is open, and a long title whole under the pointer', async () => {
+  const long = `${'章'.repeat(31)}🎬 · 项目甲`;
+  const [a, b] = [{ ...FILM, window_id: 1, title: long }, { ...FILM, window_id: 2, title: '乙' }];
+  const read = vi.spyOn(window.agenticComplex!.app, 'watchWindows').mockResolvedValueOnce([a, b]).mockResolvedValue([b, { ...FILM, window_id: 3, title: '丙' }, a]);
+  draw();
+  await waitFor(() => expect(isDisabled(button('看的窗口'))).toBe(false));
+  await click(button('看的窗口'));
+  await screen.findByRole('option', { name: 'IINA · 丙' }, { timeout: 4000 });
+  expect(read).toHaveBeenCalledTimes(2);
+  const options = screen.getAllByRole('option').slice(1);
+  expect(options.map((o) => o.textContent)).toEqual([`IINA · ${'章'.repeat(31)}🎬…`, 'IINA · 乙', 'IINA · 丙']);
+  expect(options[0]!.title).toBe(`IINA · ${long}`);
+});
+
 it('has a mark beside her even with 有事才显示, which opens its card', async () => {
   const h = desktopHarness('#/chip');
   render(<ChipRoot />);
