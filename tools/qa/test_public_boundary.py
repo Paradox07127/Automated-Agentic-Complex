@@ -95,6 +95,13 @@ class PublicBoundary(unittest.TestCase):
             subprocess.run(['git', 'init', '-q'], cwd=tmp, check=True)
             subprocess.run(['git', 'add', 'a.md'], cwd=tmp, check=True)
             broken = check(tmp)
+            Path(tmp, 'docs').mkdir()
+            Path(tmp, 'docs/a.md').write_text('[site](https://example.com) and [plan](%s/plan.md)\n' % 'notes', encoding='utf-8')
+            subprocess.run(['git', 'add', 'docs'], cwd=tmp, check=True)
+            self.assertIn('links into notes/: 1\n', check(tmp).stdout)
+            Path(tmp, '.git/index').write_bytes(b'cut')
+            unread = check(tmp)
+        self.assertEqual(unread.returncode, 1, unread.stdout)
         self.assertEqual(broken.returncode, 1)
         self.assertIn('broken md links: 1\n  a.md: gone.md\n', broken.stdout)
 

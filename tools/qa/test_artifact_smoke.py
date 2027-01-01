@@ -39,7 +39,7 @@ say "companion: STARTED pid=$$ app=$0 config=$cfg"
 echo "$child $py $agentd/server.py --port $port --state-dir $state" > "$support/stub-processes"
 trap '@REAP@ exit 0' TERM
 @READY@
-say "supervisor: STATUS agentd=running"
+say "supervisor: STATUS agentd=@STATUS@"
 @HELLO@
 mv "$log" "$support/logs/companion.log"; log=$support/logs/companion.log
 while :; do sleep 0.1; done
@@ -60,7 +60,7 @@ def write(path, text, mode=None):
     if mode: path.chmod(mode)
 
 
-def stub_app(root, fingerprint=F, hello=True, reap=True, sockets=True):
+def stub_app(root, fingerprint=F, hello=True, reap=True, sockets=True, status='running'):
     app = root / 'Agentic Complex.app'
     contents = app / 'Contents'
     resources = contents / 'Resources'
@@ -87,6 +87,7 @@ def stub_app(root, fingerprint=F, hello=True, reap=True, sockets=True):
     write(components / 'web-ui/payload/ui/main.html', '<html></html>')
     write(contents / 'MacOS/AgenticComplexMetalAvatar', '#!/bin/sh\nexit 0\n', 0o755)
     stub = STUB.replace('@REAP@', 'kill $child; wait $child;' if reap else '')
+    stub = stub.replace('@STATUS@', status)
     stub = stub.replace('@HELLO@', 'say "hostlink: HOSTLINK hello character=voice_a capabilities= build.git="' if hello else '')
     stub = stub.replace('@READY@', 'until /usr/bin/curl -sf "http://127.0.0.1:$port/health" > /dev/null; do sleep 0.1; done' if sockets else ':')
     write(contents / 'MacOS/AgenticComplex', stub, 0o755)
@@ -162,6 +163,11 @@ class ArtifactSmokeTests(unittest.TestCase):
         self.assertEqual((Path(config['harness_sites']['harness.pi']) / 'node/bin/node').read_text(encoding='utf-8'), 'node')
         # agentd's store deletes at its start what installed.json does not name.
         self.assertEqual(json.loads((support / 'components/installed.json').read_text(encoding='utf-8')), {'harness.pi': '2.0'})
+
+    def test_a_failed_agentd_is_reported_at_once(self):
+        result = self.smoke(stub_app(self.root, status='failed(exit 1)'), status_s=5)
+        self.assertEqual(result['result'], 'FAIL')
+        self.assertIn('agentd=failed(exit 1)', result['error'])
 
     def test_child_left_running_after_quit_fails_and_is_killed(self):
         result = self.smoke(stub_app(self.root, reap=False), quit_s=1)

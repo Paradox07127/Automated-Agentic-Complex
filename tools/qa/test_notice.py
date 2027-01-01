@@ -19,6 +19,10 @@ class NoticeTest(unittest.TestCase):
             text = text.replace(name, '')
         self.assertEqual({name for _, name in check_notice.missing(text)}, omitted)
 
+    def test_a_longer_name_does_not_stand_for_a_component(self):
+        text = (REPO / 'NOTICE').read_text(encoding='utf-8').replace('cmudict', 'cmudict.extra')
+        self.assertEqual({name for _, name in check_notice.missing(text)}, {'cmudict'})
+
 
 if __name__ == '__main__':
     unittest.main()

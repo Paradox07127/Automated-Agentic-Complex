@@ -132,7 +132,7 @@ def missing(text, root=ROOT):
             if (normalized(name) not in python if source.endswith('.lock') else name not in items)]
     # A whole name or the start of its licence text's name (ggml-MIT.txt), not a part of a longer name.
     gaps += [(source, name) for source, names in components(root).items() for name in names
-             if not re.search(rf'(?<![-\w.]){re.escape(name.lower())}(?!\w|-(?!(?i:{LICENCES})\b))', lower)]
+             if not re.search(rf'(?<![-\w.]){re.escape(name.lower())}(?!\.?\w|-(?!(?i:{LICENCES})\b))', lower)]
     return gaps
 
 

@@ -141,7 +141,7 @@ def health_ok(port):
         connection.request('GET', '/health')
         response = connection.getresponse()
         return response.status == 200 and json.loads(response.read()).get('status') == 'ok'
-    except (OSError, ValueError):
+    except (OSError, ValueError, AttributeError, http.client.HTTPException):
         return False
     finally:
         connection.close()
@@ -150,13 +150,14 @@ def health_ok(port):
 def processes(support):
     pattern = ''.join(c if c.isalnum() or c in '/_-' else '[' + c + ']' for c in str(support))
     run = subprocess.run(['pgrep', '-fl', pattern], capture_output=True, text=True)
+    if run.returncode > 1: raise SmokeFailure('pgrep: ' + run.stderr.strip())
     return sorted(set(run.stdout.splitlines()))
 
 
 def agentd_from_bundle(lines, agentd_dir):
     agentd = [line for line in lines if '--state-dir' in line]
     if not agentd: return 'no agentd process names the temp support dir'
-    inside = str(agentd_dir)
+    inside = str(agentd_dir) + '/'
     outside = [line for line in agentd if inside not in line]
     return 'agentd does not run from %s: %s' % (inside, outside[0]) if outside else None
 
@@ -225,8 +226,8 @@ def smoke(app, fingerprint, package=None, port=PORT, status_s=90, hello_s=180, q
                 if not started: raise SmokeFailure('Companion wrote no STARTED line within %d s' % start_s)
                 done('STARTED')
                 pid, t0 = int(started.group(1)), time.monotonic()
-                ready = wait_log(log, r'STATUS agentd=running|ERROR config[^\n]*', status_s, proc)
-                if ready and ready.group().startswith('ERROR config'): raise SmokeFailure('companion.log: ' + ready.group())
+                ready = wait_log(log, r'STATUS agentd=(?:running\b|failed[^\n]*)|ERROR config[^\n]*', status_s, proc)
+                if ready and not ready.group().startswith('STATUS agentd=running'): raise SmokeFailure('companion.log: ' + ready.group())
                 if not ready: raise SmokeFailure('no STATUS agentd=running within %d s' % status_s)
                 done('agentd running')
                 hello = wait_log(log, r'HOSTLINK hello character=(\S+)', max(0, t0 + hello_s - time.monotonic()), proc) if package else None
