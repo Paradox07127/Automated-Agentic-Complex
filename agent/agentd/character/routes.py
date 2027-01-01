@@ -44,7 +44,7 @@ def binding(h, cid):
         return h.json(404, {"error": "unknown_character"})
     card = localized(h.server.characters.load_card(cid), h.server.reply_language_now())
     reply["persona"]["defaults"] = {**{key: card[key] for key in EDITABLE if key in card}, "temper": asdict(Temper(**card.get("temper", {})))}
-    fact_id, title = h.server.memory and h.server.memory.name() or (None, card.get("user_title", ""))
+    fact_id, title, *_ = h.server.memory and h.server.memory.name() or (None, card.get("user_title", ""))
     reply["persona"]["user_title"] = {"text": title, "fact_id": fact_id}
     h.json(200, reply)
 

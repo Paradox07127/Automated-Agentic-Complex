@@ -2,7 +2,6 @@
 import hashlib
 import uuid
 
-from character_agent.services.memory_pipeline import current_name
 from personal.memory import TRUSTED, normalized_text
 from personal.quotes import quoted
 from tool_gateway.registry import ToolSource, tool_error
@@ -163,14 +162,14 @@ class MemoryTurn(ToolSource):
         if args.get("scope") == "character" or not self._is_explicit_change(args) \
                 or normalized_text(args["text"]) not in normalized_text(args["evidence_quote"]):
             raise ValueError("unsupported_user_evidence")
-        title, old = args["text"].strip(), current_name(self.memory.db)
-        if old and old[2] == title:
-            return {"outcome": "unchanged", "fact_id": old[0], "version": old[1]}
+        title, old = args["text"].strip(), self.memory.name()
+        if old and old[1] == title:
+            return {"outcome": "unchanged", "fact_id": old[0], "version": old[2]}
         if old and self.memory._locked(old[0]):
             raise ValueError("memory_locked")
         if old:
             self.memory._supersede(old[0])
-        ident, version = (old[0], old[1] + 1) if old else (str(uuid.uuid4()), 1)
+        ident, version = (old[0], old[2] + 1) if old else (str(uuid.uuid4()), 1)
         self.memory._insert(ident, version, "name", title, "confirmed_by_user", dump(self._evidence(args)),
                             self.memory.clock(), by="character")
         self.stored.append(ident)

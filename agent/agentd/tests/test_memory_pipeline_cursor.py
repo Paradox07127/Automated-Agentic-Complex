@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import control_panel
-from character_agent.services.memory_pipeline import MemoryPipeline
+from character_agent.services.memory_pipeline import MemoryPipeline, source_version
 from support import clock_tick
 import test_character_agent_semantic as semantic_fixture
 
@@ -88,6 +88,41 @@ class MemoryCursorTests(unittest.TestCase):
         with patch.object(self.c.semantic.scheduler, 'acquire', deleted_first), self.assertRaisesRegex(ValueError, 'semantic_cancelled'):
             self.pipeline.run_once()
         self.assertEqual(len(self.sessions), calls)
+        # Nor does what was read keep words that go just before it is written down.
+        delete, commit = added('third', '再加上王五的工资'), self.pipeline.commit
+        def deleted_before(*args, **options):
+            delete()
+            return commit(*args, **options)
+        with patch.object(self.pipeline, 'commit', deleted_before):
+            self.assertEqual(self.pipeline.run_once()['reason'], 'memory_sources_changed')
+
+    def test_every_finished_task_is_read_however_many_ended_since(self):
+        jobs = self.c.jobs.store
+        idents = [jobs.submit('周报', {'character_id': 'aster', 'user_request': '写周报', 'instruction': '写周报'})['job_id'] for _ in range(101)]
+        with jobs.lock, jobs.db:
+            jobs.db.execute("UPDATE personal_jobs SET state='succeeded',result='{}'")
+        self.assertEqual(self.pipeline.sources()[0]['source_id'], 'job:' + idents[0])
+        # Those read are not looked through again, and one left out for now is read once it can be.
+        def read():
+            with self.server.memory.lock, self.db:
+                self.db.executemany('INSERT INTO agent_memory_processed VALUES(?,?)',
+                                    [(item['source_id'], source_version(item)) for item in self.pipeline.candidates()])
+            self.assertEqual(self.pipeline.candidates(), [])
+        read()
+        for character in ('birch', 'aster'):
+            clock_tick()
+            idents.append(jobs.submit('周报', {'character_id': character, 'user_request': '写周报', 'instruction': '写周报'})['job_id'])
+            jobs.claim(); jobs.settle(idents[-1], 'succeeded', {})
+        with patch.object(self.server.characters, 'entries', return_value=[({'id': 'birch'}, None, None)]):
+            read()
+        with patch.object(jobs, 'results_since', wraps=jobs.results_since) as asked:
+            self.assertEqual([item['source_id'] for item in self.pipeline.candidates()], ['job:' + idents[-2]])
+        self.assertEqual(len(jobs.results_since(*asked.call_args.args)), 2)
+        # So is one that was to go on with words now taken back: it has its earlier end again.
+        jobs.resume(idents[-2], text='再加一段', said_in='taken-back')
+        read()
+        with jobs.lock, jobs.db: jobs.take_back({'taken-back'})
+        self.assertEqual([item['source_id'] for item in self.pipeline.candidates()], ['job:' + idents[-2]])
 
     def test_old_history_is_paged_oldest_first_and_cursor_survives_restart(self):
         now=time.time()

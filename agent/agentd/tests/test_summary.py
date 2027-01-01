@@ -246,6 +246,7 @@ class SummarizerTest(unittest.TestCase):
         self.assertEqual(self.drained(), cap)
         self.assertEqual(sorted(self.timeline.summaries.summarized()), [T0 + i * SEGMENT_S for i in range(cap)])
         self.assertEqual(self.summarizer.failures, {})  # a capped segment waits; it has not failed
+        self.assertTrue(self.summarizer.awaits(T0 + cap * SEGMENT_S, T0 + 16 * SEGMENT_S))  # so the day it belongs to waits
         self.server.now += SEGMENT_S
         self.server.usage.clock = lambda: self.server.now + 86400
         self.assertEqual(self.drained(), 16)

@@ -339,9 +339,9 @@ class Memory:
             | ({"window_text"} if len(rows) < len(cited) else set())
 
     def name(self):
-        """(fact_id, text) of what every character calls the user, or None."""
+        """(fact_id, text, version, when it was said) of what every character calls the user, or None."""
         with self.lock:
-            return self.db.execute(f"SELECT f.fact_id, text FROM facts f LEFT JOIN fact_marks m ON m.fact_id = f.fact_id"
+            return self.db.execute(f"SELECT f.fact_id, text, version, COALESCE(occurred_at, recorded_at) FROM facts f LEFT JOIN fact_marks m ON m.fact_id = f.fact_id"
                                    f" WHERE kind = 'name' AND state = 'active' AND owner IS NULL AND COALESCE(m.quiet, 0) = 0"
                                    f" AND source IN ({', '.join('?' * len(TRUSTED))}) ORDER BY recorded_at DESC, f.id DESC",
                                    TRUSTED).fetchone()

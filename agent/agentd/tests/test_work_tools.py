@@ -528,7 +528,7 @@ class WorkToolTests(unittest.TestCase):
             kept(ident, 'succeeded')
             self.assertEqual(jobs.get(ident)['result']['reply'], reply)  # the user still reads it
             self.assertNotIn('result', self.manage('read', work_id=ident))
-            sent = [item for item in MemoryPipeline(self.controller).candidates()[0] if item['source_id'] == 'job:' + ident]
+            sent = [item for item in MemoryPipeline(self.controller).candidates() if item['source_id'] == 'job:' + ident]
             self.assertEqual(len(sent), 1); self.assertNotIn('蓝色', str(sent))
             [work] = [work for work in self.server._ended_work() if work['id'] == 'job:' + ident]
             with patch.object(self.server, '_must_wait', return_value=False), patch.object(self.server, 'claim_line') as claim:

@@ -377,7 +377,7 @@ class WorkItemTest(WorkListCase):
         self.assertEqual((self.work(words['job_id'])['summary'], self.work(words['job_id'])['files']), ('不用改。', []))
         ident = self.call('POST', f'/work/character-{run_id}/send', {'text': '再看一遍'})['id']
         until(self, lambda: self.work(ident)['state'] == 'done', HANG)
-        learned = MemoryPipeline(self.controller).candidates()[0]
+        learned = MemoryPipeline(self.controller).candidates()
         with patch.object(self.server, '_must_wait', return_value=False):
             for work in self.server._ended_work():
                 self.assertTrue(self.server._tell_work(work)); self.settled()
@@ -385,7 +385,7 @@ class WorkItemTest(WorkListCase):
         self.assertEqual(self.server._ended_work(), [])
         self.assertCountEqual([row['id'] for row in self.works()], [job['job_id'], words['job_id'], ident])
         jobs = lambda found: [item for item in found if item['kind'] == 'role_task']  # noqa: E731
-        self.assertEqual(jobs(MemoryPipeline(self.controller).candidates()[0]), jobs(learned))
+        self.assertEqual(jobs(MemoryPipeline(self.controller).candidates()), jobs(learned))
 
     def test_a_folder_taken_back_hides_what_work_in_it_made_and_keeps_its_name(self):
         scope = self.controller.workspace.allow_folder(str(self.project), 'read_only')
@@ -613,7 +613,7 @@ class WorkWordsTest(WorkListCase):
         self.assertFalse(self.server.situation()['own_job'])
         self.ends(session)
         until(self, lambda: self.work(ident)['state'] == 'done', HANG)
-        self.assertEqual(MemoryPipeline(self.controller).candidates()[0], [])
+        self.assertEqual(MemoryPipeline(self.controller).candidates(), [])
 
     def test_a_coding_session_takes_words_and_the_stop(self):
         ident, session = self.coding()

@@ -274,7 +274,7 @@ class Summarizer:
             return
         now = s.clock()
         self.failures = {segment: n for segment, n in self.failures.items() if segment >= now - KEEP_S}
-        due = [segment for segment in self._unwritten(now) if segment <= now - SEGMENT_S - SETTLE_S
+        due = [] if s.usage is not None and s.usage.refusal("observation_summary") else [segment for segment in self._unwritten(now) if segment <= now - SEGMENT_S - SETTLE_S
                and s.character_agent.semantic.away("observation_summary", segment) is None]
         if due:
             segment = min(due, key=lambda segment: s.character_agent.semantic.failed("observation_summary", segment))
@@ -282,13 +282,13 @@ class Summarizer:
             self.thread.start()
 
     def awaits(self, start, end):
-        """Whether a segment that begins in the span still gets its summary, now or when the engine is back."""
+        """Whether a segment that begins in the span still gets its summary, now or when the engine or the day's calls are back."""
         return any(start <= segment < end for segment in self._unwritten(self.server.clock()))
 
     def _unwritten(self, now):
         """The segments that still get a summary once they are over, oldest first."""
         s = self.server
-        if s.timeline is None or not self.recording() or s.usage is not None and s.usage.refusal("observation_summary"):
+        if s.timeline is None or not self.recording():
             return []
         done, segments = s.summaries.summarized(), s.timeline.segments()
         # One made from a window hidden since stays: its tasks are judged by the windows it names.

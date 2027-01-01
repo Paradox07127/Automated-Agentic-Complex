@@ -21,12 +21,14 @@ FAILURES = LoopFailures(logging.getLogger(__name__))
 MATERIAL = frozenset(("context_too_long", "output_truncated", "refusal", "request_rejected",
                       "invalid_semantic_json", "semantic_object_required"))
 
+NOT_TO_REMEMBER = '''When the user asks in sources not to remember something or to forget it, do as they ask: keep nothing of it, what they said just before included when that is what they mean, and do not mention the request or that something was left out. Only a request about the character's memory is one: "no need to save the draft" or "don't save yet", said of their work, is not.'''
+
 INSTRUCTIONS = '''Write down what happened in sources. The reader is the character days or weeks from now, who relies on it to carry on the user's work. Empty lines like "you are using some app" or "opened some page" are of no use to it.
 projects keep the project's goal, constraints, decisions and their reasons, actual results, commits, test results, temporary paths, open issues and next steps. Write each project so whoever takes it over can continue directly, such as "the export endpoint now pages because a single request timed out; the paged version passes its tests, the front end is not wired yet", not "worked on the export". Leave fields without evidence empty.
 A conversation that states preferences, habits, agreements or facts about the user is a matter too: put them in its summary and its project as the user said them.
 Do not widen time ranges: one "Friday" cannot become "every Friday", and one agreement cannot become periodic, daily or a lasting habit; keep a period only when the source states it.
 When sources contradict each other, recent outweighs old, and the user's own words beat the assistant's words and observations.
-When the user asks in sources not to remember something or to forget it, do as they ask: keep nothing of it, what they said just before included when that is what they mean, and do not mention the request or that something was left out. Only a request about the character's memory is one: "no need to save the draft" or "don't save yet", said of their work, is not.
+'''+NOT_TO_REMEMBER+'''
 Do not record credentials such as passwords, tokens, keys, verification codes or ID numbers, nor other people's private matters. Do not guess personality, health or mood.
 Return JSON: {"title":"concrete matter","summary":"informative complete summary",
 "projects":[{"subject":"matter","goal":"goal","constraints":["constraint"],
@@ -57,7 +59,7 @@ Keep what a good assistant would note after a day beside the user, even when it 
 - how they want things done, decisions they stated with their reasons, plans with dates;
 - agreements with the character, and how they ask to be called.
 Keep a memory only when it would still help in an unrelated conversation a month from now. Do not keep as a memory: task progress, counts of items done, commits and test results; an instruction or judgment that applies to one task, such as "push this build without asking", unless it shows a general taste, which you then write in general terms; a window title, a one-off command or temporary path; credentials, other people's private matters, or guesses about personality, health or mood.
-When the user asks in sources not to remember something or to forget it, do as they ask: keep nothing of it, what they said just before included when that is what they mean, and do not mention the request or that something was left out. Only a request about the character's memory is one: "no need to save the draft" or "don't save yet", said of their work, is not.
+'''+NOT_TO_REMEMBER+'''
 Write each memory as one plain statement about the user, specific enough to use without the source, such as "prefers capsule-shaped buttons in the app's UI", not "worked on buttons".
 When a memory means the same as one in existing, return its fact_id in same_as; when the user changed their mind, write the new version and put the old fact_id in supersedes. Do not repeat existing memories otherwise.
 Set scope=shared for facts about the user; scope=character only for things between this character and the user, and cite their conversation for those. How the user asks to be called is kind=name with scope=shared, text only the bare title, quoting the user's own sentence with the title in it; 叫我 with an action (叫我开会) asks for a reminder or a call and is no name, and neither is what someone else is called.
@@ -98,13 +100,6 @@ def asserted_user_quote(source, text, quote):
     return bool(norm_quote) and norm_text == norm_quote
 
 
-def current_name(db):
-    """(fact_id, version, text, when it was said) of the shared name in use, as Memory.title() picks it, or None."""
-    return db.execute("SELECT f.fact_id,f.version,f.text,COALESCE(f.occurred_at,f.recorded_at) FROM facts f LEFT JOIN fact_marks m ON m.fact_id=f.fact_id"
-                      " WHERE f.kind='name' AND f.owner IS NULL AND f.state='active' AND COALESCE(m.quiet,0)=0"
-                      " ORDER BY f.recorded_at DESC, f.id DESC").fetchone()
-
-
 def source_version(item):
     return digest({k:v for k,v in item.items() if k not in ('at','_history_id')})
 
@@ -133,6 +128,13 @@ class MemoryPipeline:
         self.server.avatar_reported.set()  # only the wait of loop() reads it
         if self.worker: self.worker.join(timeout=1)
 
+    def _open(self, items):
+        """Those of items that were neither read, given up nor forgotten."""
+        ids, memory = json.dumps([item['source_id'] for item in items]), self.server.memory
+        with memory.lock:
+            processed = dict(memory.db.execute('SELECT source_id,version FROM agent_memory_processed WHERE source_id IN (SELECT value FROM json_each(?))', (ids,)))
+        return [item for item in items if processed.get(item['source_id']) not in ('forgotten', version := source_version(item), 'quarantined:'+version)]
+
     def candidates(self):
         s, c = self.server, self.controller
         cutoff = float(s.memory.setting('agent_memory_since') or 0)
@@ -154,17 +156,12 @@ class MemoryPipeline:
                     if held_row is None: held_row = row['id']
                     continue
                 if row['started_at'] < cutoff or row['source'] not in ('text','voice') or row['state'] not in ('completed','interrupted','cancelled') or not row['user_text']: continue
-                page.append((row, knowledge.sanitize({'source_id':'history:'+str(row['turn_id'] or row['id']), 'user':row['user_text'],
+                page.append(knowledge.sanitize({'source_id':'history:'+str(row['turn_id'] or row['id']), 'user':row['user_text'],
                     'character_id':row['character_id'], 'assistant':row['reply'] if row['state'] != 'cancelled' else '',
-                    'at':row['started_at'], 'verified':False, 'kind':'conversation', 'requires':[], '_history_id':row['id']}, complete=True)))
-            ids = [item['source_id'] for _, item in page]
-            with s.memory.lock:
-                processed = dict(s.memory.db.execute('SELECT source_id,version FROM agent_memory_processed WHERE source_id IN (' + ','.join('?' for _ in ids) + ')', ids)) if ids else {}
-            for row, item in page:
-                version = source_version(item)
-                if processed.get(item['source_id']) in ('forgotten', version, 'quarantined:'+version): continue
+                    'at':row['started_at'], 'verified':False, 'kind':'conversation', 'requires':[], '_history_id':row['id']}, complete=True))
+            for item in self._open(page):
                 if item['character_id'] in held:
-                    held_row = row['id'] if held_row is None else min(held_row, row['id'])
+                    held_row = item['_history_id'] if held_row is None else min(held_row, item['_history_id'])
                     continue
                 if held_row is not None: del item['_history_id']
                 result.append(item)
@@ -173,37 +170,35 @@ class MemoryPipeline:
         reach = after if held_row is None else held_row - 1
         if not result and reach > cursor:
             s.memory.set_setting('agent_memory_history_cursor', str(reach))
+        ended, later = [], []
         if c.jobs:
-            for job in reversed(c.jobs.store.results_since(cutoff)):
+            store = c.jobs.store
+            jobs = store.results_since(max(cutoff, store.unread_from))
+            for job in reversed(jobs):
                 if not job['payload'] or job['payload'].get('engine'): continue  # what a coding session said is no source
                 if job['created_at'] < cutoff: continue  # it was asked for while nothing was recorded
+                if job['payload'].get('character_id') in held:
+                    later.append(job['updated_at']); continue
                 scope = job['payload'].get('scope_id')
                 if scope:
                     try: c.workspace.validate_scope(scope)
-                    except ValueError: continue
+                    except ValueError: later.append(job['updated_at']); continue
                 left_out = {'told_at', 'opened', *(('reply',) if job['run_id'] in job['payload'].get('unsaid', ()) else ())}
-                result.append(knowledge.sanitize({'source_id':'job:'+job['job_id'], 'user':job['payload']['user_request'],
+                ended.append(knowledge.sanitize({'source_id':'job:'+job['job_id'], 'user':job['payload']['user_request'],
                     'character_id':job['payload'].get('character_id'), 'content':{key: value for key, value in (job['result'] or {}).items() if key not in left_out}, 'at':job['updated_at'], 'verified':job['state']=='succeeded', 'kind':'role_task', 'requires':[], 'scope_id':scope}, complete=True))
-        return result, held
+            ended = self._open(ended)
+            if jobs: store.unread_from = min([*later, *(item['at'] for item in ended)], default=jobs[0]['updated_at'])
+        return result+ended
 
     def sources(self):
-        s = self.server
-        result, held = self.candidates()
-        if not result: return []
-        with s.memory.lock:
-            ids = [item['source_id'] for item in result]
-            processed = dict(s.memory.db.execute('SELECT source_id,version FROM agent_memory_processed WHERE source_id IN (' + ','.join('?' for _ in ids) + ')',ids))
         selected, size, most = [], 0, self.controller.semantic.chars(BATCH_CHARS)
-        for item in result:
-            version = source_version(item)
-            if processed.get(item['source_id']) in (version,'forgotten','quarantined:'+version): continue
-            if item.get('character_id') in held: continue
+        for item in self.candidates():
             # Stop at the first different owner so the committed cursor never skips her lines.
             if selected and selected[0].get('character_id') != item.get('character_id'):
                 break
             length = len(json.dumps(item, ensure_ascii=False))
             if selected and (size + length > most or len(selected) >= 12): break
-            selected.append({**item,'version':version}); size += length
+            selected.append({**item,'version':source_version(item)}); size += length
             if size >= most: break
         return selected
 
@@ -239,6 +234,7 @@ class MemoryPipeline:
         if s.memory.paused() or not valid(): return None
         sources = self.sources()
         if not sources or not self.due(sources): return None
+        valid = self._untouched(valid, sources, before)
         findings = None
         def validate_output(value):
             nonlocal findings
@@ -250,18 +246,17 @@ class MemoryPipeline:
             return {'run_id': None, 'state': 'rejected', 'reason': 'unknown_character'}
         if not s.characters.available(character_id):
             return None
-        shown = [{k:v for k,v in source.items() if k!='version'} for source in sources]
+        shown = [{k:v for k,v in source.items() if k not in ('version','_history_id')} for source in sources]
         try:
             run = c.semantic.run('memory_extract', INSTRUCTIONS, {'sources':shown}, schema=SCHEMA,
-                                 valid=self._untouched(valid, sources, before), validate_output=validate_output, character_id=character_id, item='batch')
+                                 valid=valid, validate_output=validate_output, character_id=character_id, item='batch')
         except ValueError as exc:
             if str(exc) not in MATERIAL: raise
             self._quarantine(sources, str(exc))
             return {'run_id':None,'state':'rejected','reason':str(exc)}
         try:
             if isinstance(findings, ValueError): raise findings
-            pending, held = self.candidates()
-            current = {r['source_id']:source_version(r) for r in pending if r.get('character_id') not in held}
+            current = {r['source_id']:source_version(r) for r in self.candidates()}
             if not valid() or any(current.get(r['source_id']) != r['version'] for r in sources): raise ValueError('memory_sources_changed')
             return self.commit(run, sources, findings, valid)
         except ValueError as exc:
@@ -269,25 +264,25 @@ class MemoryPipeline:
             self._quarantine(sources, str(exc))
             return {'run_id':run['run_id'],'state':'rejected','reason':str(exc)}
 
-    def day_summaries(self, span):
-        """Those of the time she was there, which memory may read."""
+    def day_summaries(self, span, character):
+        """Those of the time character was there, which memory may read."""
         s = self.server
         if s.timeline is None: return []
-        since, there = float(s.memory.setting('agent_memory_since') or 0), s.memory.was_there(s.character)
+        since, there = float(s.memory.setting('agent_memory_since') or 0), s.memory.was_there(character)
         return [row for row in s.summaries.between(*span) if row['segment'] >= since
                 and there(row['segment'], row['segment']+SEGMENT_S) and s.kept_allowed(row['requires'])]
 
-    def day_sources(self, span, most):
-        """The material of a day's span, at most most characters of it."""
+    def day_sources(self, span, most, character):
+        """character's material of a day's span, at most most characters of it."""
         s, c = self.server, self.controller
         since = float(s.memory.setting('agent_memory_since') or 0)
         lo, hi = span
         result = [{'source_id':f'tl-{row["segment"]}', 'kind':'summary', 'at':row['segment'], 'user':'', 'content':row['text'],
                    'requires':row['requires'], 'windows':row['windows']}
-                  for row in ([] if s.observation_paused() else self.day_summaries(span))]
+                  for row in ([] if s.observation_paused() else self.day_summaries(span, character))]
         with s.history.lock:
             turns = s.history.db.execute(SELECT + " WHERE started_at>=? AND started_at<? AND character_id=? AND source IN ('text','voice')"
-                                        " AND state IN ('completed','interrupted') ORDER BY id", (lo, hi, s.character)).fetchall()
+                                        " AND state IN ('completed','interrupted') ORDER BY id", (lo, hi, character)).fetchall()
             rows = []
             for row in (dict(zip(COLUMNS, raw)) for raw in turns):
                 rows += [(row['turn_id'] or row['id'], row['started_at'], row['user_text'], row['reply']),
@@ -296,7 +291,7 @@ class MemoryPipeline:
             if at < since or not text: continue
             result.append({'source_id':f'history:{ident}', 'kind':'conversation', 'at':at, 'user':text, 'assistant':reply})
         for job in c.jobs.store.list(limit=None, private=True) if c.jobs else ():
-            words = [(at,text) for at,text in typed_words(job) if max(lo,since) <= at < hi and job['payload'].get('character_id') == s.character]
+            words = [(at,text) for at,text in typed_words(job) if max(lo,since) <= at < hi and job['payload'].get('character_id') == character]
             if words:
                 result.append({'source_id':'job:'+job['job_id'], 'kind':'conversation', 'at':words[0][0],
                                'task':job['title'] if job['created_at'] >= since else '',
@@ -309,32 +304,33 @@ class MemoryPipeline:
         for item in sorted(result, key=lambda item: (item['kind'] == 'summary', item['at'])):
             if item['source_id'] in forgotten: continue
             seen = {k:item.pop(k) for k in ('requires','windows') if k in item}
-            item = knowledge.sanitize({**item, 'character_id':s.character}, complete=True)
+            item = knowledge.sanitize({**item, 'character_id':character}, complete=True)
             length = len(json.dumps(item, ensure_ascii=False))
             if size + length > most and item.get('assistant'):  # her reply gives way to the user's words
                 item['assistant'] = ''
                 length = len(json.dumps(item, ensure_ascii=False))
             if size + length > most:
-                if cut is None: cut = item, seen, length - most
+                if cut is None: cut = item, seen
                 continue
             size += length
             selected.append({**item, 'version':source_version(item), **seen})
         if not selected and cut:  # a day without sources is closed and not read again
-            item, seen, over = cut
+            item, seen = cut
             key = 'user' if item['user'] else 'content'
-            item[key] = item[key][:-over]
+            while (over := len(json.dumps(item, ensure_ascii=False)) - most) > 0 and item[key]:
+                item[key] = item[key][:-max(1, over//2)]  # a character takes up to six in JSON
             selected.append({**item, 'version':source_version(item), **seen})
         return sorted(selected, key=lambda item: item['at'])
 
     def run_day(self):
-        s, c, memory = self.server, self.controller, self.server.memory
+        s, c, memory, character = self.server, self.controller, self.server.memory, self.server.character
         valid, before = self._fence(), len(c.store.redacted_sources)
-        if memory.paused() or not valid() or not s.characters.available(s.character): return None
+        if memory.paused() or not valid() or not s.characters.available(character): return None
         last = dt.datetime.fromtimestamp(self.clock() - DAY_DUE_S).date() - dt.timedelta(days=1)
         cursors = json.loads(memory.setting('agent_memory_day_cursor') or '{}')
         day, start = last - dt.timedelta(days=DAY_CATCH_UP - 1), None
-        if s.character in cursors:
-            closed, _, end = cursors[s.character].partition(' ')
+        if character in cursors:
+            closed, _, end = cursors[character].partition(' ')
             after = dt.date.fromisoformat(closed) + dt.timedelta(days=1)
             if after >= day: day, start = after, float(end) if end else None
         if day > last: return None
@@ -344,33 +340,34 @@ class MemoryPipeline:
             begin, end = day_span(day)
             span = begin if start is None else start, end
             start = max(span)
-            cursors[s.character] = f'{day.isoformat()} {start}'
+            cursors[character] = f'{day.isoformat()} {start}'
             cursor = 'agent_memory_day_cursor', json.dumps(cursors)
-            mark_id = f'day:{day.isoformat()}:{s.character}'
+            mark_id = f'day:{day.isoformat()}:{character}'
             with memory.lock:
                 marked = memory.db.execute('SELECT 1 FROM agent_memory_processed WHERE source_id=?', (mark_id,)).fetchone()
-            if not marked and s.observation_paused() and self.day_summaries(span): return None  # the day is read after the pause
+            if not marked and s.observation_paused() and self.day_summaries(span, character): return None  # the day is read after the pause
             if not marked and s.summarizer is not None and s.summarizer.awaits(*span): return None  # and once its last summary is there
-            sources = None if marked else self.day_sources(span, most)
+            sources = None if marked else self.day_sources(span, most, character)
             if sources: break
             memory.set_setting(*cursor)
             if day == last: return None
             day += dt.timedelta(days=1)
+        valid = self._untouched(valid, sources, before)
         mark = (mark_id, digest([(r['source_id'], r['version']) for r in sources]))
         findings = None
         def validate_output(value):
             nonlocal findings
             try: findings = self.validate_day(value, sources)
             except ValueError as exc: findings = exc
-        facts = [f for f in memory.visible(s.character) if c._permitted('memory', f)]
+        facts = [f for f in memory.visible(character) if c._permitted('memory', f)]
         existing = [{'fact_id':f['fact_id'], 'kind':f['kind'], 'text':f['text']} for f in sorted(facts, key=lambda f: f['recorded_at'])[-100:]]
         shown = [{k:v for k,v in source.items() if k not in ('version','requires','windows')} for source in sources]
         run = None
         try:
             run = c.semantic.run('memory_extract', DAY_INSTRUCTIONS, {'day':day.isoformat(), 'sources':shown, 'existing':existing},
-                                 schema=DAY_SCHEMA, valid=self._untouched(valid, sources, before), validate_output=validate_output, character_id=s.character, item='day')
+                                 schema=DAY_SCHEMA, valid=valid, validate_output=validate_output, character_id=character, item='day')
             if isinstance(findings, ValueError): raise findings
-            if not valid() or digest([(r['source_id'], r['version']) for r in self.day_sources(span, most)]) != mark[1]:
+            if not valid() or digest([(r['source_id'], r['version']) for r in self.day_sources(span, most, character)]) != mark[1]:
                 raise ValueError('memory_sources_changed')
             return self.commit(run, sources, findings, valid, day=mark, cursor=cursor)
         except ValueError as exc:
@@ -390,7 +387,7 @@ class MemoryPipeline:
         batch = digest([(r['source_id'], r['version']) for r in sources])
         prior = json.loads(memory.setting('agent_memory_rejection') or '{}')
         attempts = prior.get('attempts', 0)+1 if prior.get('batch') == batch else 1
-        memory.set_setting('agent_memory_rejection', json.dumps({'batch':batch, 'attempts':attempts, 'reason':reason[:80]}))
+        memory.set_setting('agent_memory_rejection', json.dumps({'batch':batch, 'attempts':attempts}))
         if attempts < 3 and reason != 'unknown_character': return
         with memory.lock:
             # A source the user forgot while the batch ran stays forgotten.
@@ -447,15 +444,14 @@ class MemoryPipeline:
         for item in proposed:
             reason, supports = None, []
             if not isinstance(item,dict) or item.get('scope') not in ('shared','character') or item.get('kind') not in ('fact','preference','experience','agreement','name') \
-                    or not isinstance(item.get('text'),str) or not 2 <= len(item['text'].strip()) <= 2000:
+                    or not isinstance(item.get('text'),str) or not 0 < len(item['text'].strip()) <= 2000:
                 reason = 'invalid_memory_record'
             else:
                 refs = item.get('evidence')
                 if not isinstance(refs,list) or len(refs)>8: refs = []
-                for ref in refs[:8]:
-                    source_id = ref.get('source_id') if isinstance(ref,dict) else None
+                for ref in refs:
+                    source_id, quote = (ref.get('source_id'), ref.get('quote')) if isinstance(ref,dict) else (None, None)
                     src = by_id.get(source_id) if isinstance(source_id,str) else None
-                    quote = ref.get('quote') if isinstance(ref,dict) else None
                     if not src or not isinstance(quote,str) or len(quote)<2 or not any(quote in content for content in text_values([src.get('user',''),src.get('assistant',''),src.get('content',{})])):
                         reason='unsupported_memory_quote'; break
                     supports.append((src,quote))
@@ -523,10 +519,10 @@ class MemoryPipeline:
             sightings = [src for src in sources if src['source_id'] in supported]
             said = max(src['at'] for src in sightings if item['source'] not in TRUSTED or src['kind'] == 'conversation')
             if old is None and named:
-                current = current_name(db)
+                current = memory.name()
                 if current and current[3] > said:
                     findings['rejected'].append({'proposal':item,'reason':'superseded_name'}); continue
-                old = renamed = (*current[:2], 'name') if current else None
+                old = renamed = (current[0], current[2], 'name') if current else None
             elif old is None and isinstance(item.get('supersedes'),str):
                 replaced = db.execute("SELECT fact_id,version,kind,source,COALESCE(occurred_at,recorded_at) FROM facts"
                                       f" WHERE fact_id=? AND {alike} AND owner IS ? AND state='active'", (item['supersedes'],owner)).fetchone()
@@ -582,10 +578,6 @@ class MemoryPipeline:
                 marks = [day] if day else [(r['source_id'], r['version']) for r in sources]
                 if any(db.execute('SELECT version FROM agent_memory_processed WHERE source_id=?',(ident,)).fetchone() == (version,) for ident, version in marks):
                     raise ValueError('memory_sources_already_processed')
-                # The user took back a fact read from one of them, which the model may have read again.
-                if db.execute("SELECT 1 FROM agent_memory_processed WHERE version='forgotten' AND source_id IN (SELECT value FROM json_each(?))",
-                              (json.dumps([r['source_id'] for r in sources]),)).fetchone():
-                    raise ValueError('memory_sources_changed')
                 episode, commits = None, []
                 if day:
                     kept = {}

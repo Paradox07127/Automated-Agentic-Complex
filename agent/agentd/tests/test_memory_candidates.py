@@ -113,12 +113,22 @@ class DailyPassTests(unittest.TestCase):
             {'run_id': None, 'at': self.day + 7200, 'said': '用蓝色'}]}
         jobs = [{**asked, 'job_id': name, 'run_id': name, 'created_at': at, 'payload': payload}
                 for name, at in (('before', self.day), ('after', self.day + 7000))]
-        store = SimpleNamespace(list=lambda **_: jobs, results_since=lambda since: jobs)
+        store = SimpleNamespace(unread_from=0, list=lambda **_: jobs, results_since=lambda since: jobs)
         self.server.characters.entries = lambda: []
         with patch.object(self.pipeline.controller, 'jobs', SimpleNamespace(store=store), create=True):
-            self.assertEqual({s['source_id']: s['task'] for s in self.pipeline.day_sources(day_span(datetime.date(2026, 12, 16)), 10**6)},
+            self.assertEqual({s['source_id']: s['task'] for s in self.pipeline.day_sources(day_span(datetime.date(2026, 12, 16)), 10**6, 'c1')},
                              {'job:before': '', 'job:after': '私下的事'})
-            self.assertEqual([s['source_id'] for s in self.pipeline.candidates()[0]], ['job:after'])
+            self.assertEqual([s['source_id'] for s in self.pipeline.candidates()], ['job:after'])
+
+    def test_another_character_coming_while_a_day_is_read_leaves_it_to_the_one_who_was_there(self):
+        self.turn('said', '叫我林', self.day)
+        self.caught_up()
+        self.reply = {'no_new_knowledge': False, 'memories': [
+            {'scope': 'shared', 'kind': 'name', 'text': '林', 'evidence': [{'source_id': 'history:said', 'quote': '叫我林'}]}]}
+        self.during_run = lambda: setattr(self.server, 'character', 'c2')
+        self.assertEqual(self.run_previous_day()['state'], 'committed')
+        self.assertEqual(self.memory.title(), '林')
+        self.assertEqual(list(json.loads(self.memory.setting('agent_memory_day_cursor'))), ['c1'])
 
     def test_a_day_that_waits_for_the_model_is_not_sent_once_one_of_its_turns_is_deleted(self):
         self.turn('said', '我住在杭州', self.day)
@@ -369,7 +379,8 @@ class DailyPassTests(unittest.TestCase):
 
     def test_a_day_whose_only_turn_is_too_long_for_the_window_is_read_with_the_users_words_first(self):
         self.pipeline.controller.semantic.chars = lambda most: 1000
-        for turn_id, text, reply, at in (('table', '我住在里昂，做一张表', '| 一行 |' * 500, self.day - 86400), ('pasted', '我住在里昂。' * 500, '好的', self.day)):
+        for turn_id, text, reply, at in (('table', '我住在里昂，做一张表', '| 一行 |' * 500, self.day - 2 * 86400),
+                                         ('log', '我住在里昂' + '\n"' * 3000, '好的', self.day - 86400), ('pasted', '我住在里昂。' * 500, '好的', self.day)):
             self.server.history.record(turn_id=turn_id, source='text', character_id='c1', persona_revision=1, user_text=text, reply=reply,
                                        state='completed', started_at=at)
             self.run_previous_day()

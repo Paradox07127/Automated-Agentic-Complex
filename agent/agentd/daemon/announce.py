@@ -235,7 +235,7 @@ class AnnounceMixin:
         agent, cutoff, ended = self.character_agent, float(self.memory.setting("results_told_from")), []
         with self.memory.lock:  # what an earlier version told
             told = {row[0] for row in self.memory.db.execute("SELECT delivery_id FROM personal_delivery_events WHERE state='told'")}
-        for job in agent.jobs.store.results_since(cutoff, limit=-1, states=("succeeded", "failed", "interrupted")):
+        for job in agent.jobs.store.results_since(cutoff, states=("succeeded", "failed", "interrupted")):
             payload, result = job["payload"] or {}, job["result"] or {}
             if job["run_id"] in payload.get("unsaid", ()):
                 result = {**result, "reply": None, "unsaid": True}  # it may repeat words since taken back
