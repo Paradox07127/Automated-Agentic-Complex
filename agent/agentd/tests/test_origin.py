@@ -8,10 +8,12 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import codex_hook_forward  # noqa: E402
+from character_agent.harness.claude_runner import CLI_ENV  # noqa: E402
 from infra.tokens import write_secret  # noqa: E402
 from support import environment_proxy  # noqa: E402
 
@@ -48,6 +50,14 @@ class FailOpenTest(unittest.TestCase):
             with self.subTest(old), contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(codex_hook_forward.main(["--token-file", str(self.token), *old], io.BytesIO(self.PAYLOAD), out), 0)
                 self.assertEqual(out.getvalue(), b"")
+
+    def test_a_hook_in_her_own_chat_sends_nothing(self):
+        with unittest.mock.patch.object(codex_hook_forward, "forward", return_value=b"{}") as forwarded:
+            for env, sent in (({}, 1), (CLI_ENV, 0)):
+                forwarded.reset_mock()
+                with self.subTest(env), unittest.mock.patch.dict("os.environ", env):
+                    codex_hook_forward.main(["--token-file", str(self.token)], io.BytesIO(self.PAYLOAD), io.BytesIO())
+                    self.assertEqual(forwarded.call_count, sent)
 
     def test_agentd_is_never_reached_through_a_proxy_of_the_environment(self):
         proxied = environment_proxy(self)  # the hook's payload holds what the user asked the agent

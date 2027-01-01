@@ -220,7 +220,7 @@ python3 agent/agentd/tools/install_hooks.py --uninstall   # 只拿掉它加的�
 ```
 
 - 这一组：`{"hooks": [{"type": "command", "command": <一行命令>, "onFailure": "continue", "timeout": 65}]}`，追加到 `PermissionRequest`。Claude 等审批卡；agentd 在 60 s 审批等待内回话，hook 失败时 Claude 弹它自己的权限对话框。
-- `/hook/claude` 只把 PermissionRequest 做成审批卡。agentd 自己跑的会话的其余 hook 记进会话登记；别的会话的非审批 hook 回 `{}`，不记录。
+- `/hook/claude` 只把 PermissionRequest 做成审批卡。agentd 自己跑的会话的其余 hook 记进会话登记；别的会话的非审批 hook 回 `{}`，不记录。她自己的聊天和任务另有审批卡：那里的 Claude 带着环境变量 `AGENTIC_COMPLEX_OWN_RUN`，转发器见到它就不转发。
 - 命令：`<Python> <agentd>/codex_hook_forward.py --endpoint /hook/claude --timeout 62 --url http://127.0.0.1:48800 --token-file <hook.token 的绝对路径>`；转发器把 agentd 的回复（审批卡的决定）打印出来。Python 默认是运行安装器的那个；token 默认在 macOS 的 `~/Library/Application Support/AgenticComplex/agentd/`、Windows 的 `%LOCALAPPDATA%\Agentic Complex\agentd\`。`--claude-settings`、`--url`、`--token-file`、`--python`、`--forwarder` 可以换。
 - 给了 `--hook-script <路径>`（文件名必须是 macOS 的 `agentic-complex-hook`、Windows 的 `agentic-complex-hook.cmd`）时，命令用这个脚本代替 Python 和转发器，参数不变。外壳给用户的安装命令都这样装，指向 `<支持目录>/bin/` 下的脚本，并在每次启动 agentd 前把脚本改写成调用当前 agentd 的转发器，所以 agentd 换了位置 hook 照样能用。
 - macOS 上 Claude 用 `sh -c` 跑命令，按 `shlex` 转义；Windows 上这一组加 `"shell": "powershell"`。

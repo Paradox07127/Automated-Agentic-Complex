@@ -138,6 +138,8 @@ def forward(raw, url, token, timeout):
 
 
 def main(argv=None, stdin=None, stdout=None):
+    if "AGENTIC_COMPLEX_OWN_RUN" in os.environ:  # of her chat or task, whose requests agentd asks about itself
+        return 0
     started = time.time()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="http://127.0.0.1:48800")

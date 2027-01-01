@@ -17,6 +17,8 @@ SERVER, TOOL_PREFIX = McpRunner.SERVER, McpRunner.TOOL_PREFIX
 # Has the CLI say when no turn and no sub-agent of its own is left; an older one says so only when told by the second.
 TURN_ENV = {"CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS": "1", "CLAUDE_CODE_BG_TASKS_REPORT_RUNNING": "1"}
 CLI_ENV = {**TURN_ENV, "CLAUDE_CODE_SKIP_PROMPT_HISTORY": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
+           # codex_hook_forward.py reads it: her own requests already open a card, and the user's hook would open a second one.
+           "AGENTIC_COMPLEX_OWN_RUN": "1",
            # A request without a network is retried 300 times instead of 10. The two waits (ms) keep a busy service or a
            # used-up plan ending the turn as it does without the watchdog.
            "CLAUDE_CODE_RETRY_WATCHDOG": "1", "CLAUDE_CODE_RETRY_WATCHDOG_MAX_WAIT_MS": "160000",
