@@ -5,6 +5,7 @@ import { AgentdCallError, get, post, seg } from '../../bridge/agentd';
 import type { CharacterRuntimeResponse, TurnCancelResponse } from '../../bridge/agentd-routes.generated';
 import { collapseCard } from '../../bridge/stackWatch';
 import { completeReminder } from '../../data/reminders';
+import { unreadTopic } from '../../../../protocol/ui-bridge/desktop.mts';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { versionOf, type CardAction } from '../../domain';
 import { canRetry } from '../../domain/replyFailure';
@@ -183,8 +184,12 @@ export function BubbleRoot() {
   const removals = deleted.slice(forgotten.current.length);
   forgotten.current = deleted;
   const cleared = removals.some((d) => d.conversation === null);
-  const again = cleared || removals.some((d) => d.conversation === openedUnread?.conversation_id) ? null : openedUnread;
+  const withdrawn = (item: UnreadItem) => cleared || removals.some((d) => d.conversation === unreadTopic(item));
+  const again = openedUnread && !withdrawn(openedUnread) ? openedUnread : null;
   if (!again && openedUnread) setAgain(null);
+  // Opening took it out of 未读: one that another replaces before it showed goes back.
+  const opened = useRef<{ item: UnreadItem; shown: boolean } | null>(null);
+  if (opened.current && withdrawn(opened.current.item)) opened.current = null;
   for (const deletion of removals) {
     const gone = talk.forget(deletion);
     if (input.open?.replyTo && (cleared || gone.has(input.open.replyTo.id))) input.unquote();
@@ -412,8 +417,6 @@ export function BubbleRoot() {
   const fresh = before.filter((b) => !beforeSeen.current.includes(b));
   beforeSeen.current = before;
   const reopened = again && pick === `again:${again.kind}:${again.id}` ? again : null;
-  // Opening took it out of 未读: one that another replaces before it showed goes back.
-  const opened = useRef<{ item: UnreadItem; shown: boolean } | null>(null);
   useEffect(() => {
     const last = opened.current;
     if (last?.item !== again) {
@@ -432,7 +435,7 @@ export function BubbleRoot() {
   const ends = typing ? talk.rows().flatMap((r) => (r.kind === 'her' && isLive(r.bar) && cut.has(r.bar.id) && !lines.some((b) => b.id === r.bar.id) ? [{ ...r.bar, phase: 'interrupted' as const }] : [])) : [];
   const heard: Heard[] = [
     ...[...ends, ...lines].map((b) => ({ of: itemOf(b).kind, bar: b })),
-    ...(reopened ? [{ of: reopened.kind, bar: saidBar(reopened.id, reopened.text, reopened.conversation_id) }] : []),
+    ...(reopened ? [{ of: reopened.kind, bar: saidBar(reopened.id, reopened.text, unreadTopic(reopened)) }] : []),
   ];
   const log = talk.hear(heard, typing);
   // A thinking line that never said a word has no row once something else is said.

@@ -1032,6 +1032,36 @@ describe('what she says', () => {
     expect(h.posted(UNREAD)).toEqual([item('1')]);
   });
 
+  it('opened from the unread while she speaks is gone once its conversation is, a thought with her thoughts', async () => {
+    const h = mount();
+    const thought = { kind: 'thought' as const, id: THOUGHT.id, text: THOUGHT.text };
+    const line = (id: string) => ({ kind: 'line' as const, id, text: `第 ${id} 句`, conversation_id: 'topic' });
+    const gone = (conversation_id: string) => h.push.event('conversation', { action: 'deleted', conversation_id });
+    await h.push.state(state());
+    await h.push.line('now', '我正在说');
+    await h.push.command({ kind: 'reopen', item: thought });
+    await gone('topic');
+    await gone('thoughts');
+    await h.push.command({ kind: 'reopen', item: line('1') });
+    // Both before the next draw.
+    await act(async () => {
+      void gone('topic');
+      void h.push.command({ kind: 'reopen', item: thought });
+    });
+    expect(h.posted(UNREAD)).toEqual([]);
+    await gone('thoughts');
+    await h.push.line('now', '', { final: true });
+    await click('关闭', talk('bubble')!);
+    expect(said(THOUGHT.text)).toBeNull();
+    expect(h.posted(UNREAD)).toEqual([]);
+    await h.push.command({ kind: 'reopen', item: thought });
+    expect(said(THOUGHT.text)).toBeTruthy();
+    await gone('thoughts');
+    expect(said(THOUGHT.text)).toBeNull();
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
+    expect(screen.queryAllByText(THOUGHT.text)).toEqual([]);
+  });
+
   it('on her own goes unread when its time passes while the user is away, and stays while agentd cannot keep it', async () => {
     vi.useFakeTimers();
     const answers: AgentdResponse<unknown>[] = [{ status: 0, body: null, error: { code: 'offline' } }];

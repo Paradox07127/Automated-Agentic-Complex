@@ -209,6 +209,9 @@ export interface UnreadItem {
   conversation_id?: string;
 }
 
+/** The conversation whose deletion takes the item away: a withdrawn thought goes as the one of all her thoughts. */
+export const unreadTopic = (item: UnreadItem): string | undefined => item.kind === 'thought' ? 'thoughts' : item.conversation_id;
+
 function inboxSnapshot(value: unknown) {
   const o = asObject(value), unread = asObject(o?.unread);
   if (!o || !Array.isArray(o.recent) || !('unread' in o)) return null;

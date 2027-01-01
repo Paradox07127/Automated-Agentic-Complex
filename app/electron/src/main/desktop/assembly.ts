@@ -15,7 +15,7 @@ import { isKey, parseJson } from '../../common/json.ts';
 import { unreadItem } from '../../common/menus.ts';
 import type { Cancel, EventSource, PageSession, StreamEvent } from '../../common/page.ts';
 import { boxContains } from '../../common/c3.ts';
-import type { PressPhase } from '../../../../../protocol/ui-bridge/desktop.mts';
+import { unreadTopic, type PressPhase } from '../../../../../protocol/ui-bridge/desktop.mts';
 import { asObject, errorText, finiteNumber } from '../../../../../protocol/ui-bridge/values.mts';
 import type { Point, Rect, ScreenInfo } from '../../common/placement.ts';
 import { PushSource } from '../../common/push.ts';
@@ -647,7 +647,7 @@ export class DesktopAssembly {
 
   /** Discard the old talk, including a reopened unread still on the way to its page. */
   private forgetOpening(topic?: string): void {
-    this.bubbleStartup = this.bubbleStartup.filter((c) => c.kind !== 'reopen' || (topic !== undefined && c.item.conversation_id !== topic));
+    this.bubbleStartup = this.bubbleStartup.filter((c) => c.kind !== 'reopen' || (topic !== undefined && unreadTopic(c.item) !== topic));
     if (topic !== undefined) {
       for (const deleted of this.openingUnread) deleted.add(topic);
       return;
@@ -832,7 +832,8 @@ export class DesktopAssembly {
         void this.o.request('POST', '/desktop/inbox/unread/open').then((reply) => {
           if (!this.openingUnread.delete(deleted)) return;
           const item = reply.status === 200 ? unreadItem(asObject(parseJson(reply.body))?.item) : null;
-          if (item && (!item.conversation_id || !deleted.has(item.conversation_id))) this.tellBubble({ kind: 'reopen', item });
+          const topic = item && unreadTopic(item);
+          if (item && (!topic || !deleted.has(topic))) this.tellBubble({ kind: 'reopen', item });
         }, (e) => {
           this.openingUnread.delete(deleted);
           this.o.log(`desk: unread not opened: ${errorText(e)}`);
