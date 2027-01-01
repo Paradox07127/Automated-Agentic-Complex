@@ -43,7 +43,7 @@ Mouse and keyboard, in pixels of the newest picture's large view, origin top lef
 To the user:
 ["say","one short sentence"] is spoken at once
 ["hold",x,y,"what you do there"] moves the mouse onto that control and counts down 5 seconds there. The lines after it are carried out unless the user stops you
-["done","one short sentence"] ends the request: the result, why it cannot be had, or a question they have to answer first. ["done"] when there is nothing to say
+["done","one short sentence","did"] ends the request: "did" the result, "could_not" why, "ask" your question, "answer" to theirs. ["done"] when nothing to say
 
 How to work:
 - Do what the user wants to have in the end, also when they only hint at it ("too small to read" means make it larger). Choose the way yourself.
@@ -153,7 +153,7 @@ def _valid(op, a, size):
     if op in ("say", "search", "open"):
         return n == 1 and _text(a[0], 2000 if op == "say" else 200)
     if op == "done":
-        return n == 0 or n == 1 and isinstance(a[0], str) and len(a[0]) <= 2000
+        return n == 0 or n <= 2 and isinstance(a[0], str) and len(a[0]) <= 2000
     if op == "wait":
         return n == 1 and _number(a[0]) and 0 < a[0] <= MAX_WAIT
     if op == "display":

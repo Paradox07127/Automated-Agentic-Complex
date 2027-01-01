@@ -1,4 +1,5 @@
 """What the model writes, read as commands (live/commands.py), and what the system opens by name (live/intent.py)."""
+import json
 import unittest
 from unittest.mock import patch
 
@@ -46,6 +47,12 @@ class LinesTest(unittest.TestCase):
 
     def test_a_hold_needs_its_place_and_what_is_done_there(self):
         self.assertEqual([c[0] for c in read('["hold",10,20,"付款"]\n["hold",10,20,""]\n["hold",900,20,"付款"]\n["hold","付款"]')], ["hold"] + ["invalid"] * 3)
+
+    def test_an_end_is_read_with_any_kind_or_none(self):
+        for args in ([], ["好"], ["好", "did"], ["好", "other"], ["好", ["did"]], ["好", None]):
+            with self.subTest(args):
+                self.assertEqual(read(json.dumps(["done", *args])), [("done", *args)])
+        self.assertEqual([c[0] for c in read('["done",3]\n["done","好","did","did"]')], ["invalid"] * 2)
 
     def test_without_a_picture_no_place_is_a_place(self):
         self.assertEqual([c[0] for c in read('["click",0,0]\n["say","好"]', size=(0, 0))], ["invalid", "say"])

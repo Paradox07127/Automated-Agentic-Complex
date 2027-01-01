@@ -3,9 +3,10 @@ import threading
 import time
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from live_support import Collaboration, ProviderError, until
+from infra import plugins
 from live.commands import Command
 from live.geometry import pixel
 from live.turn import step_of
@@ -766,6 +767,111 @@ class StageTest(unittest.TestCase):
         for data in acting:
             self.assertEqual((data.get("private"), "hint" in data, "label" in data), (True, False, False))
         self.assertNotIn("先点付款", str([data for event, data in c.events if event in ("live", "live.notice")]))
+
+
+class ResultTest(unittest.TestCase):
+    """What a request came to, for the journal and for her."""
+
+    def setUp(self):
+        self.c = Collaboration(self)
+        self.reactor = self.c.live._live.reactor
+
+    def came_to(self, *results):
+        ends = [a["result"] for _, a in self.c.trace if a["stage"] == "end"]
+        self.assertEqual((ends, self.reactor.result), (list(results), results[-1]))
+
+    def test_the_model_says_what_a_request_came_to(self):
+        c = self.c
+        for kind in ("did", "could_not", "ask", "answer"):
+            c.say("保存", '["click",10,10]\n', f'["done","一句话","{kind}"]\n')
+            c.over()
+        self.assertEqual(c.lines, ["一句话"] * 4)
+        self.came_to("did", "could_not", "ask", "answer")
+
+    def test_a_kind_without_a_sentence_is_not_spoken(self):
+        c = self.c
+        c.say("保存", '["click",10,10]\n', '["done","did"]\n')
+        c.over()
+        self.assertEqual(c.lines, [])
+        self.came_to("did")
+
+    def test_an_end_without_a_known_kind_is_an_end_all_the_same(self):
+        c, ends = self.c, ('["done"]', '["done","好了"]', '["done","好了","secret"]', '["done","好了",["did"]]', '["done","好了",null]', '["say","好了"]')
+        for end in ends:
+            c.say("保存", '["done","好了","did"]\n')
+            c.over()
+            c.say("这是什么", end + "\n")
+            c.over()
+        self.assertEqual(len(c.talk.asked), 2 * len(ends))
+        self.assertEqual(c.lines, ["好了"] * (2 * len(ends) - 1))
+        self.came_to(*["did", None] * len(ends))
+        self.assertNotIn("secret", repr(c.trace))
+
+    def test_a_kind_written_before_the_user_said_more_does_not_stand_for_what_came_after(self):
+        c = self.c
+        say = self.reactor.say
+
+        def late(text, **options):
+            self.reactor.say = say
+            c.turn.join("还有鸡蛋", None, False)
+            say(text, **options)
+        self.reactor.say = late
+        c.say("写牛奶", '["done","写好了","did"]\n', '["say","没有鸡蛋。"]\n', '["say","不用写了。"]\n')
+        c.over()
+        self.came_to(None)
+
+    def test_an_error_is_a_failure_whatever_she_had_done(self):
+        c = self.c
+        c.desktop.refuse["click"] = "screen_locked"
+        c.say("点", '["click",10,10]\n')
+        c.over()
+        self.came_to("failed")
+        c.say("再点", ProviderError("quota"))
+        until(lambda: not c.live._live)
+        self.came_to("failed", "failed")
+
+    def test_every_way_the_user_stops_her_is_a_stop(self):
+        def button(c):
+            c.input("interrupt", token=c.turn.input_id)
+
+        def computer_control(c):
+            c.desktop.refuse["click"] = {"error": {"code": "stopped"}}
+            c.talk.replies.append('["click",10,10]\n')
+            c.over()
+        for stop in (button, computer_control, lambda c: c.input("text", text="停"), lambda c: c.input("end")):
+            with self.subTest(stop):
+                self.setUp()
+                self.c.say("填")
+                self.c.asks(1)
+                stop(self.c)
+                self.came_to("stopped")
+
+    def test_work_the_user_goes_on_with_is_taken_over(self):
+        c = self.c
+        c.desktop.refuse["click"] = "user_paused"
+        call = c.desktop.call
+        c.desktop.call = lambda run, name, args, **o: {"error": {"code": "user_paused"}} if args == {"aside": True} else call(run, name, args, **o)
+        c.say("点", '["click",10,10]\n')
+        c.over()
+        self.came_to("taken_over")
+
+    @patch.dict(plugins.resolved, personal_agent=True)
+    def test_work_given_to_the_background_is_handed_off(self):
+        c = self.c
+        c.controller.jobs = Mock()
+        c.controller.jobs.store.get.return_value = {"state": "queued"}
+        c.controller.submit_job = Mock(return_value={"job_id": "task", "title": "发票"})
+        c.say("在后台填发票", '["handoff"]\n')
+        c.over()
+        self.came_to("handed_off")
+
+    def test_words_the_user_had_not_finished_came_to_nothing(self):
+        c = self.c
+        c.input("draft_begin", draft_id="d")
+        c.input("draft_words", draft_id="d", text="点一下保存")
+        c.asks(1)
+        c.input("end")
+        self.came_to(None)
 
 
 class VoiceTest(unittest.TestCase):

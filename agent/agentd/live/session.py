@@ -472,7 +472,7 @@ class LiveSessions:
                 if not turn or data["token"] != turn.input_id:
                     return 409, {"error": "stale_turn"}
                 live.draft_stopped = turn.journal.provisional
-                self._interrupt(live, reason="user_takeover")
+                self._interrupt(live, reason="stopped")
                 self._notice(live, "interrupted")
                 self._report_jobs(live)
                 return 200, {"ok": True}

@@ -38,6 +38,10 @@ class Reactor:
         self._drawn = set()  # the ids of this request's own marks
         self._screen = None  # the display her marks are on
         self._listening = self._prepared = None
+        self.result = None  # what the last request came to: one of turn.KINDS, handed_off, failed, stopped, taken_over; None when not known
+
+    def ended(self, result):
+        self.result = result
 
     def bind(self, journal):
         self._journal, self._first_clause = journal, None

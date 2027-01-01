@@ -43,6 +43,9 @@ JOINED = ("\nWhat they had asked for, which stands where their new words do not 
 BEGUN = ("\n\n(Some of this was already done on the screen before it was handed to you. Look at what is there first, and do not do that part "
          "again.)")
 _WAKE = object()
+KINDS = ("did", "could_not", "ask", "answer")  # what the model can say a request came to
+# Why a request was cancelled: what it came to. Any other reason is an error that ended the collaboration.
+_CANCELLED = {"stopped": "stopped", "revoked": "stopped", "user_takeover": "taken_over"}
 # What ends a request; every other refusal is told to the model, which goes on another way.
 ENDING = ("stopped", "disabled", "computer_use_off", "ax_permission_required", "permission_denied", "screen_locked", "bridge_timeout",
           "bridge_unavailable", "bridge_protocol", "desktop_unavailable", "desktop_busy", "input_monitor_unavailable", "unavailable")
@@ -150,6 +153,7 @@ class Turn:
         self.serial = 0  # of the reply whose commands count
         self.acts = False  # whether a step of hers went out, or was about to
         self.answer = ""  # what stays readable on the panel
+        self._result = None  # one of KINDS or handed_off, as the last reply ended
         self.doing = None  # what she is at or waits for, with the Unix seconds it began; None before she is first asked
         self._said = ""  # what stays readable while she acts
         self._words = []  # what the user said while she worked, not yet told
@@ -216,11 +220,15 @@ class Turn:
         self._wake("connection")
 
     def cancel(self, reason):
-        self.journal.step("end", "cancelled", reason=reason, dispatched=self._sent)
+        self._end("cancelled", reason, None if self.journal.provisional else _CANCELLED.get(reason, "failed"))
         self._cancelled.set()
         if self._leases:
             self._leases.release(self.run_id, "user_spoke")
         self._queue.put(_WAKE)
+
+    def _end(self, status, reason, result):
+        self.journal.step("end", status, reason=reason, result=result, dispatched=self._sent)
+        self.live.reactor.ended(result)
 
     def submit(self, event):
         if event.serial == self.serial:
@@ -347,6 +355,7 @@ class Turn:
     def _round(self):
         """Carries out one reply as it comes. What to ask next; None when the request is over."""
         dropping, drawn, again, said = False, False, None, ""
+        self._result = None
         while True:
             event = self._queue.get()
             self._final()
@@ -400,9 +409,13 @@ class Turn:
                     if self._steps or again:
                         dropping = True  # she has not seen yet what her steps did
                     else:
+                        if len(args) == 1 and args[0] in KINDS:
+                            args = ("", args[0])
                         if args and args[0]:
                             self._say(args[0])
                         self.answer = args[0] if args and args[0] else said or self.answer
+                        if len(args) > 1 and args[1] in KINDS:
+                            self._result = args[1]
                         return None
                 elif op == "invalid":
                     self._steps.append((f"line {event.line}" + (f" ({args[0]})" if args else ""), "invalid"))
@@ -425,6 +438,7 @@ class Turn:
                         again = "That display is the large view already. "
                 elif op == "handoff":
                     self._handoff()
+                    self._result = "handed_off"
                     return None
                 elif op == "open":
                     self._open(args[0])
@@ -779,7 +793,8 @@ class Turn:
         if self.acts:
             live.reactor.fade_actions()
         self.journal.answering()
-        self.journal.step("end", "blocked" if code else "ok", reason=code or ("done" if self.acts else "answer"), dispatched=self._sent)
+        self._end("blocked" if code else "ok", code or ("done" if self.acts else "answer"),
+                  ("stopped" if code == "stopped" else "failed") if code else self._result)
         live.reactor.rest()
         live.turn = None
         if live.request_id:
