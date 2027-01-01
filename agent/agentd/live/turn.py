@@ -4,6 +4,7 @@ from contextlib import contextmanager
 import datetime
 import json
 import logging
+import math
 import queue
 import secrets
 import subprocess
@@ -34,6 +35,7 @@ INPUT_WAIT = 12  # seconds one input may take in the shell
 FOCUS_GAP = .12  # seconds between a press or a shortcut and typing: a window that comes to the front takes the keyboard a little later
 CHUNK = 500  # characters typed at once, so that a stop is not late
 HOLD = 5  # seconds the user has to stop an act she counts down to
+ASTRAY = 4  # points from the place she aimed at that show: her mark and her look follow
 MISSES = 3  # replies in a row of which nothing could be carried out
 NOW = "This is the screen now."
 GO_ON = " Go on, or write done if it shows what the user wanted."
@@ -581,7 +583,9 @@ class Turn:
                 # The shell watches the user's hands from the first input on; what they did before it only the picture shows.
                 if not self._sent and self.live.view_epoch != self.epoch:
                     raise Refused("view_changed", False)
-                if command.op not in ("type", "key", "hold"):
+                if command.op == "drag":
+                    self.live.reactor.drag(self.frame, *command.args[:4])
+                elif command.op not in ("type", "key", "hold"):
                     self.live.reactor.press(self.frame, *command.args[:2])
                 self._last_input, self._last_op = (self.live.high_water, time.time()), command.op
                 self.journal.dispatched(time.monotonic())
@@ -611,6 +615,16 @@ class Turn:
                         self._steps.append((self._named(command) + ", cut short by the user's own input: look how far it got", None))
                     self.step_aside()
                     raise Refused("interrupted")
+                if self.current():
+                    self._landed(command, step, result.get("snapped"))
+
+    def _landed(self, command, step, snapped):
+        """Her mark, her look and her unit were where the input was to go. snapped: the middle of the small control it went to instead."""
+        if command.op == "drag":
+            self.live.reactor.drag(self.frame, *command.args[:4], landed=True)
+        elif snapped and math.hypot(snapped["x"] - step["x"], snapped["y"] - step["y"]) > ASTRAY:
+            ox, oy, sx, sy = projection(self.frame, *command.args[:2], input_point=True)
+            self.live.reactor.press(self.frame, (snapped["x"] - ox) / sx, (snapped["y"] - oy) / sy, landed=True)
 
     def _short(self, parts):
         """A long text stops after some of its parts."""

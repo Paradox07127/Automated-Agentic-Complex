@@ -133,21 +133,35 @@ class Reactor:
     def fade_actions(self):
         self._guide.fade_actions(self)
 
-    def press(self, frame, x, y):
-        """Where her next input goes."""
-        self._act("press", "press", "ring", frame, x, y, 480)
+    def press(self, frame, x, y, landed=False):
+        """Where her next input goes; landed: where it went."""
+        self._act("press", "press", "ring", frame, x, y, 480, landed=landed)
+
+    def drag(self, frame, x, y, end_x, end_y, landed=False):
+        """The way her next drag goes: she looks at its start, and at its end once it landed."""
+        ox, oy, sx, sy = projection(frame, x, y)
+        start, end = ({"x": ox + px * sx, "y": oy + py * sy} for px, py in ((x, y), (end_x, end_y)))
+
+        def around(at, side):
+            return {"x": at["x"] - side / 2, "y": at["y"] - side / 2, "width": side, "height": side}
+        self._turn_to(frame, x, y)
+        focus = frame["focus"]
+        # The Director takes the display from the window; the places themselves are on the screen, as the drag may move the window.
+        known = focus and contains(self._screen, focus["x"] + focus["width"] / 2, focus["y"] + focus["height"] / 2)
+        self._guide.mark(self, ("action", "press"), "arrow", None, around(end, 2), start=start, duration=480, gesture="live",
+                         target=_window(frame) if known else None, act="press", look=around(end if landed else start, 28 * sx), moved=landed)
 
     def hold(self, frame, x, y, seconds):
         """The countdown on the control her next steps begin with."""
         self._act("hold", "hover", "hold", frame, x, y, int(seconds * 1000))
 
-    def _act(self, name, act, kind, frame, x, y, duration):
+    def _act(self, name, act, kind, frame, x, y, duration, landed=False):
         placed = self._place(Mark("@" + name, kind, {"x": x - 14, "y": y - 14, "width": 28, "height": 28}), frame, {"x": x, "y": y})
         if placed:
             window_id, _, rect, _ = placed
             self._turn_to(frame, x, y)
             self._guide.mark(self, ("action", name), kind, window_id, rect, duration=duration, gesture="live",
-                             target=_window(frame) if window_id else None, act=act)
+                             target=_window(frame) if window_id else None, act=act, moved=landed)
 
     def draw(self, command, frame, *, with_speech=False):
         """False for a mark outside the frame, None for a new one past the most that stay up."""

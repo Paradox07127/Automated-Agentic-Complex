@@ -216,6 +216,45 @@ class MarksTest(Companion):
         c.over()
         self.assertEqual([bool(a.get("fading")) for a in self.shown(c)], [False])
 
+    def acted(self, line, receipt, focus=dict(x=0, y=0, width=1600, height=900)):
+        """Her one mark and the place she looks at, while the input of line is out and once its receipt is there."""
+        c, looks = Collaboration(self), []
+        c.guide.on_change(looks.append)
+        c.frame(focus=focus)
+        c.desktop.gate = threading.Event()
+        c.desktop.refuse[line[2:line.index('"', 2)]] = {"input_at": time.time(), "menu": False, **receipt}
+        c.say("做", held(line, '["say","好"]\n'), DONE)
+        until(lambda: c.turn.acts and self.shown(c))
+        seen = [(self.shown(c), looks[-1]["rect"])]
+        c.desktop.gate.set()
+        until(lambda: c.turn._sent and c.lines)
+        seen.append((self.shown(c), looks[-1]["rect"]))
+        c.over()
+        self.assertEqual([m.get("fading") for m in self.shown(c)], [True])
+        return seen
+
+    def test_her_mark_and_her_look_go_to_where_the_press_landed(self):
+        for snapped, left in ((dict(x=260, y=206), 232), (dict(x=203, y=201), 172), (None, 172)):
+            with self.subTest(snapped):
+                before, after = self.acted('["click",100,100]\n', {"snapped": snapped and {**snapped, "role": "AXButton", "label": None}})
+                self.assertEqual([look["x"] for _, look in (before, after)], [172, left])
+                (ring,), (landed,) = before[0], after[0]
+                self.assertEqual((ring["rect"]["x"], landed["rect"]["x"]), (172, left))
+                self.assertEqual(ring["id"], landed["id"])  # the same press: a new mark would be drawn, and ripple, twice
+
+    def test_a_drag_is_marked_from_its_start_to_its_end_and_she_looks_at_the_end_once_it_is_done(self):
+        # Dragging a title bar moves the window: its marks would move along.
+        (before, start), (after, end) = self.acted('["drag",100,60,300,160]\n', {"snapped": None}, dict(x=100, y=40, width=1000, height=700))
+        self.assertEqual(before, after)
+        (arrow,) = before
+
+        def middle(r):
+            return r["x"] + r["width"] / 2, r["y"] + r["height"] / 2
+        self.assertEqual((arrow["kind"], arrow["act"], arrow.get("window_id")), ("arrow", True, None))
+        self.assertEqual(arrow["about"], 7)  # the shell tells of a window far from her only when a mark names it
+        self.assertEqual((arrow["from"], middle(arrow["rect"])), ({"x": 200, "y": 120}, (600, 320)))
+        self.assertEqual((middle(start), middle(end)), ((200, 120), (600, 320)))
+
 
 class DisplaysTest(Companion):
     NEAR, FAR = dict(x=0, y=0, width=1920, height=1080), dict(x=-1280, y=100, width=1280, height=800)

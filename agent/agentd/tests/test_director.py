@@ -1,6 +1,7 @@
 """The Director: what an asked perform waits for while she is seated, how she gets to the place of an act, and when she glances at computer use."""
 import collections
 import functools
+import itertools
 import json
 from pathlib import Path
 import random
@@ -45,7 +46,7 @@ class DirectedCase(SpatialCase):
         """The shell's window scene, her body its visual too."""
         self.spatial.window_scene.post(seq, {"visual": dict(scene["body"]), "her": "free",
                                              "attached_visible": None, "window_drag": False, "front": None,
-                                             "pointed": [], **scene}, "shell")
+                                             "pointed": [], "main_height": 900, **scene}, "shell")
 
     def seat(self):
         """Her routine sits her down on the floor with rising_pack's chooser, and her seat's enter plays."""
@@ -294,10 +295,10 @@ class GuideUnitTest(DirectedCase):
                        "frame": {"x": 500, "y": 100, "w": 400, "h": 300}}
         self.screen = {"display_id": 1, "y_down": True, "body": {"x": 20, "y": 500, "w": 60, "h": 160}}
         self.scene({**self.screen, "windows": [self.window]})
-        guide = self.guide = Guide(lambda event, data: None)
-        guide.on_change(self.spatial.director.guided)
-        guide.mark(self, "target", "box", 101, {"x": 100, "y": 40, "width": 40, "height": 20},
-                   target={"window_id": 101, "bounds": {"x": 500, "y": 100, "width": 400, "height": 300}}, gesture="live")
+        self.target = {"window_id": 101, "bounds": {"x": 500, "y": 100, "width": 400, "height": 300}}
+        self.guide = Guide(lambda event, data: None)
+        self.guide.on_change(self.spatial.director.guided)
+        self.guide.mark(self, "target", "box", 101, {"x": 100, "y": 40, "width": 40, "height": 20}, target=self.target, gesture="live")
 
     def test_the_unit_follows_a_window_that_came_to_rest_and_renews_at_the_new_place(self):
         self.step()
@@ -342,6 +343,38 @@ class GuideUnitTest(DirectedCase):
         self.assertEqual([act for act, *_ in orders()], ["hover"])
         self.assertFalse(any(r["behavior"]["type"] == "dispatch_unit" for r in self.spatial.active.values()))
         self.assertValid()
+
+    def test_her_eyes_and_her_unit_go_to_where_a_drag_starts_and_then_to_where_it_lands(self):
+        window, height = (500, 100, 400, 300), 900
+        cases = {"by the title bar, the window comes along": ((560, 110), (800, 260), (740, 250, 400, 300)),
+                 "by its left edge": ((502, 250), (600, 250), (598, 100, 302, 300)),
+                 "inside a window that stays": ((600, 200), (700, 300), window),
+                 "out of its window": ((600, 200), (1000, 450), window)}
+        for (name, (start, end, after)), y_down in itertools.product(cases.items(), (True, False)):
+            with self.subTest(name, y_down=y_down):
+                self.setUp()
+
+                def moved_to(box, seq):
+                    x, y, w, h = box
+                    frame = {"x": x, "y": y if y_down else height - y - h, "w": w, "h": h}
+                    self.scene({**self.screen, "y_down": y_down, "windows": [{**self.window, "frame": frame}]}, seq)
+
+                def went():
+                    self.step()
+                    looks, units = ([m["target"] for m in self.sent if m["type"] == kind] for kind in ("observe", "dispatch_unit"))
+                    spots = (looks[-1]["x"], looks[-1]["y"]), (units[-1]["x"] + units[-1]["w"] / 2, units[-1]["y"] + units[-1]["h"] / 2)
+                    return [(x, y if y_down else height - y) for x, y in spots]
+                screen = dict(zip(("x", "y", "width", "height"), (0, 0, 1600, height)))
+                frame = {"pid": 1, "window_id": 101, "focus": dict(zip(("x", "y", "width", "height"), window)),
+                         "screens": [screen], "views": [screen]}
+                reactor = Reactor(lambda: None, self.guide, lambda *_: None, "en", None, lambda: 0, False, None, lambda: False, None)
+                moved_to(window, 2)
+                reactor.drag(frame, *start, *end)
+                seen = went()
+                moved_to(after, 3)
+                reactor.drag(frame, *start, *end, landed=True)
+                self.assertEqual(seen + went(), [start, start, end, end])
+                self.assertValid()
 
 
 class WindowTopTest(DirectedCase):

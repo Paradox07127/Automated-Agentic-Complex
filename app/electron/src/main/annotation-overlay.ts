@@ -316,7 +316,9 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
     const placed = placeAnnotations(this.list, this.windows, start).placed, shown = this.uncovered(placed);
     this.targets = shown.filter(a => !a.fading && ['box', 'sketch', 'pointer'].includes(a.kind)).map(a => this.placement(a.rect));
     if (!shown.some(a => a.text)) this.textBoxes = [];
-    this.o.acting(placed.filter(a => a.act && !a.fading && ['box', 'pointer', 'arrow', 'ring', 'hold'].includes(a.kind)).map(a => this.o.toDip(this.placement(a.rect))));
+    this.o.acting(placed.filter(a => a.act && !a.fading && ['box', 'pointer', 'arrow', 'ring', 'hold'].includes(a.kind))
+      .flatMap(({ kind, rect, from }) => kind === 'arrow' && from ? [rect, { ...rect, x: from.x - rect.w / 2, y: from.y - rect.h / 2 }] : [rect])
+      .map(rect => this.o.toDip(this.placement(rect))));
     this.states.send({ annotations: shown.map((a) => pageAnnotation(a, space)), ...(this.style && { style: this.style }) });
   }
 }

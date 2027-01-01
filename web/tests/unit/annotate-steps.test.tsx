@@ -75,3 +75,50 @@ it('counts a hold down round the button over its whole time, without a press rip
   show([]);
   expect(ring()).toBeNull();
 });
+
+const drag = (from: { x: number; y: number }, end: { x: number; y: number }): PageAnnotation =>
+  ({ id: 'drag', kind: 'arrow', rect: { x: end.x - 1, y: end.y - 1, width: 2, height: 2 }, from, drawMs: 480, act: true });
+
+it('shows a drag from its start to its end in either stroke, however short', () => {
+  for (const style of [{ stroke: 'ink', color: '#102030' }, { stroke: 'plain' }] as AnnotationStyle[]) {
+    for (const way of [300, 12]) {
+      const { container, show } = open(style);
+      show([drag({ x: 400, y: 300 }, { x: 400 + way, y: 300 })]);
+      expect(container.querySelectorAll('g[data-kind=arrow] path').length, `${style.stroke} ${way}`).toBeGreaterThan(0);
+      cleanup();
+    }
+  }
+});
+
+it('moves the ripple of a press with it to where the click landed', () => {
+  const { container, show } = open({ stroke: 'cursor' });
+  const press = (x: number): PageAnnotation => ({ id: 'press', kind: 'ring', rect: { ...rect, x }, drawMs: 120, act: true });
+  show([press(100)]);
+  show([press(160)]);
+  expect([...container.querySelectorAll<HTMLElement>('[class*=ripple]')].map((r) => r.style.left)).toEqual(['260px']);
+});
+
+it('takes the mouse pointer to the start of a drag, presses there and goes on to the end', () => {
+  vi.useFakeTimers({ toFake: ['performance', 'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout'] });
+  const { container, show } = open({ stroke: 'cursor' });
+  const at = () => container.querySelector<HTMLElement>('[data-cursor]')!.style.transform.match(/-?[\d.]+(?=px)/g)!.map(Number);
+  show([{ id: 'press', kind: 'ring', rect, drawMs: 120, act: true }]);
+  act(() => vi.advanceTimersByTime(1000));
+  expect(at()).toEqual([200, 120]);
+  const pressed = () => [...container.querySelectorAll<HTMLElement>('[class*=ripple]')].map((r) => [r.style.left, r.style.top]).slice(1);
+  show([drag({ x: 500, y: 400 }, { x: 900, y: 120 })]);
+  let before = at(), reached = false;
+  for (let i = 0; i < 60; i++) {
+    act(() => vi.advanceTimersByTime(16));
+    const now = at();
+    if (!reached && pressed().length) {
+      expect(Math.hypot(before[0]! - 500, before[1]! - 400)).toBeLessThan(4);
+      reached = true;
+    }
+    if (reached) expect(Math.hypot(now[0]! - before[0]!, now[1]! - before[1]!)).toBeLessThan(120);
+    before = now;
+  }
+  expect(pressed()).toEqual([['500px', '400px']]);
+  expect(at()).toEqual([900, 120]);
+  vi.useRealTimers();
+});

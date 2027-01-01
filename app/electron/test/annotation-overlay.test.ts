@@ -281,5 +281,7 @@ test('it tells which controls her step is on, and that there are none once the s
     assert.deepEqual(acting.at(-1), []);
     overlay.set(BOX);
     assert.deepEqual(acting.at(-1), [], 'a mark that only explains moves nothing');
+    overlay.set(read([{ id: 'd1', kind: 'arrow', rect: { x: 599, y: 319, width: 2, height: 2 }, from: { x: 200, y: 120 }, act: true }]));
+    assert.deepEqual(acting.at(-1), [{ x: 599, y: 319, width: 2, height: 2 }, { x: 199, y: 119, width: 2, height: 2 }], 'a drag presses at its start');
   } finally { overlay.stop(); }
 });

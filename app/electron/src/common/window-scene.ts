@@ -23,6 +23,8 @@ type SceneWindow = Pick<SurfaceWindow, 'window_id' | 'generation' | 'display_id'
 export interface WindowScene {
   display_id: number | null;
   y_down: boolean;
+  /** The main display's height: agentd needs it to find a place on the screen where y runs up. */
+  main_height: number;
   body: Box;
   visual: Box;
   her: Her;

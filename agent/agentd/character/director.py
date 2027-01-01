@@ -147,13 +147,18 @@ def _guided(record):
     return (trigger["source"], trigger["event"]) == GUIDE
 
 
+def _frame(scene, window, place):
+    """What a pointed place's rect counts from: its window, or the main display for one on the screen."""
+    return {"x": 0, "y": 0, "h": scene["main_height"]} if place.get("screen") else window["frame"]
+
+
 def _spot(scene, place):
     """A pointed place's (middle {x, y, display_id} in global points, window), None when the scene lacks its window."""
     listed = [*(scene or {}).get("windows", ()), *(scene or {}).get("pointed", ())]
     window = next((w for w in listed if w["window_id"] == place["window_id"]), None)
     if window is None:
         return None
-    frame, rect = window["frame"], place["rect"]
+    frame, rect = _frame(scene, window, place), place["rect"]
     down = rect["y"] + rect["height"] / 2
     return {"x": round(frame["x"] + rect["x"] + rect["width"] / 2, 1),
             "y": round(frame["y"] + (down if scene["y_down"] else frame["h"] - down), 1),
@@ -163,7 +168,7 @@ def _spot(scene, place):
 def _moved(scene, window, place):
     """The place's observed bounds run y down."""
     bounds = place["target"].get("bounds")
-    if bounds is None:
+    if bounds is None or place.get("screen"):
         return False
     frame, rect = window["frame"], place["rect"]
     x, y = bounds["x"] + rect["x"] + rect["width"] / 2, bounds["y"] + rect["y"] + rect["height"] / 2
@@ -171,9 +176,9 @@ def _moved(scene, window, place):
         or scene["y_down"] and not frame["y"] <= y <= frame["y"] + frame["h"]
 
 
-def _spot_rect(scene, window, rect):
-    """A pointed place's window-local rect in the scene's global points, x, y the corner nearest the origin."""
-    frame = window["frame"]
+def _spot_rect(scene, window, place):
+    """A pointed place's rect in the scene's global points, x, y the corner nearest the origin."""
+    frame, rect = _frame(scene, window, place), place["rect"]
     near = rect["y"] if scene["y_down"] else frame["h"] - rect["y"] - rect["height"]
     return {"kind": "rect", "x": round(frame["x"] + rect["x"], 1), "y": round(frame["y"] + near, 1),
             "w": rect["width"], "h": rect["height"], "display_id": window["display_id"]}
@@ -879,7 +884,7 @@ class Director:
         place = self._guiding["place"]
         act = place.get("act", "point")
         press = act == "press"
-        spec = _spec("dispatch_unit", _spot_rect(scene, window, place["rect"]), *GUIDE, GUIDE_PRIORITY, UNIT_CHANNELS,
+        spec = _spec("dispatch_unit", _spot_rect(scene, window, place), *GUIDE, GUIDE_PRIORITY, UNIT_CHANNELS,
                      UNIT_EXITS, UNIT_TTL)
         spec.update(act=act, hold_s=UNIT_PRESS_HOLD if press else UNIT_POINT_HOLD,
                     returns=press, ttl_s=UNIT_TTL)
@@ -894,7 +899,7 @@ class Director:
         guiding = self._guiding
         record = self._running(guiding["unit"])
         if window is not None and record is not None:
-            target = _spot_rect(scene, window, guiding["place"]["rect"])
+            target = _spot_rect(scene, window, guiding["place"])
             moved, guiding["moved"] = guiding.get("moved"), target
             if target != record["behavior"]["target"] and target == moved:  # the window came to rest elsewhere
                 self.port.cancel(record, "replaced", "_keep_unit")

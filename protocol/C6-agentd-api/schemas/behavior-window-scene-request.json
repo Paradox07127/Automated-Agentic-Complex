@@ -30,6 +30,10 @@
             "y_down": {
               "type": "boolean"
             },
+            "main_height": {
+              "type": "number",
+              "minimum": 0
+            },
             "body": {
               "$ref": "../../C3-host-ipc/messages/rect.json",
               "additionalProperties": false
@@ -113,6 +117,7 @@
           "required": [
             "display_id",
             "y_down",
+            "main_height",
             "body",
             "visual",
             "her",
@@ -140,6 +145,7 @@
       "scene": {
         "display_id": 1,
         "y_down": false,
+        "main_height": 900,
         "body": {
           "x": 150,
           "y": 350,

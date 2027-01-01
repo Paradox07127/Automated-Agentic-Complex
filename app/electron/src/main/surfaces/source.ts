@@ -386,14 +386,14 @@ export class SurfaceSource {
     const above = attached ? c.attachedAbove : null;
     const speeds = c.speeds.at(now);
     // `all` stays the same array only over equal reads.
-    const from = [c.displayId, y, body.x, body.y, body.w, body.h, visual.x, visual.y, visual.w, visual.h, her, above,
+    const from = [c.displayId, y, input.mainHeight, body.x, body.y, body.w, body.h, visual.x, visual.y, visual.w, visual.h, her, above,
       pressed !== null && c.pressMoved, input.frontPid, c.coverSurfaces.all, speeds, this.pointedIds];
     if (c.built !== null && sameList(c.built.from, from)) return c.built.scene;
     // The Dock is a seat only: no window agentd covers her with, masks or pushes.
     const listed = c.coverSurfaces.all.filter((w) => w.window_id !== DOCK_WINDOW_ID);
     const windows = sceneWindows(listed, body, visual, speeds);
     const scene: WindowScene = {
-      display_id: c.displayId, y_down: keepsDown(y), body, visual, her,
+      display_id: c.displayId, y_down: keepsDown(y), main_height: input.mainHeight, body, visual, her,
       attached_visible: attached ? visibleShare(body, above ?? []) : null,
       window_drag: pressed !== null && c.pressMoved,
       front: this.front(c, input, body),

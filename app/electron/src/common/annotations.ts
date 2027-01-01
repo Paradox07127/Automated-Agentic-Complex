@@ -25,6 +25,8 @@ export interface Annotation {
   angles?: [number, number];
   text?: string;
   window_id?: number;
+  /** The window a mark in global points is about, which her look and her unit need. */
+  about?: number;
   draw_ms: number;
 }
 

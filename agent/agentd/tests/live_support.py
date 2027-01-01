@@ -172,10 +172,10 @@ class Collaboration:
         if event == "line" and data["text_delta"]:
             self.lines.append(data["text_delta"])
 
-    def frame(self, jpeg=None, window=7, pid=70, changed=1000, at=None, **fields):
+    def frame(self, jpeg=None, window=7, pid=70, changed=1000, at=None, focus=SCREEN, **fields):
         self.seq += 1
         return self.live.frame(self.seq, jpeg or f"picture-{self.seq}", 800, 450, window, at or time.time(), [SCREEN],
-                               [dict(x=0, y=0, width=800, height=450)], changed, SCREEN, pid, self.session_id, **fields)
+                               [dict(x=0, y=0, width=800, height=450)], changed, focus, pid, self.session_id, **fields)
 
     def input(self, phase, **fields):
         return self.live.input({"session_id": self.session_id, "phase": phase, **fields})

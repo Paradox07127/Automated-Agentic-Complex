@@ -222,7 +222,7 @@ function inkUnder(r: Rect, rand: Rand, w: number): BrushLine[] {
   return [{ line, w: nib(line, line.map((_, i) => w * (0.55 + 0.45 * smooth(0, 0.08, i / 40)))), dry: 0.82, at: 0, span: 1 }];
 }
 
-/** What shows of her steps in ink: an arrow where she drags or scrolls, else the one stroke of the step's box, or the ring of a press without one. */
+/** What shows of her steps in ink: an arrow where she drags, else the one stroke of the step's box, or the ring of a press without one. */
 function inkSteps(list: PageAnnotation[]): PageAnnotation[] {
   const step = (['arrow', 'box', 'ring'] as const).find((kind) => list.some((a) => a.act && a.kind === kind));
   return list.filter((a) => (a.act ? a.kind === step : a.kind !== 'pointer' || !framed(a, list)));
@@ -230,18 +230,20 @@ function inkSteps(list: PageAnnotation[]): PageAnnotation[] {
 
 /** The ink strokes of an annotation of kind box, ring, arrow or pointer. */
 function inkStrokes(a: PageAnnotation): BrushLine[] {
-  const rand = seeded(a.id), w = inkWidth(a.rect);
+  const rand = seeded(a.id), w = inkWidth(a.rect), c = center(a.rect);
+  const spot = () => loop({ x: c.x - SPOT, y: c.y - SPOT, width: 2 * SPOT, height: 2 * SPOT }, rand, true, w, 0.3);
   switch (a.kind) {
     case 'box':
       return a.act ? inkUnder(a.rect, rand, w * 0.72) : loop(a.rect, rand, false, w, 0.3);
-    case 'pointer': {
-      const c = center(a.rect);
-      return loop({ x: c.x - SPOT, y: c.y - SPOT, width: 2 * SPOT, height: 2 * SPOT }, rand, true, w, 0.3);
+    case 'arrow': {
+      const arrow = a.from ? inkArrow(a.from, a.rect, rand, w) : [];
+      // A drag too short for an arrow shows as a press.
+      return arrow.length || !a.act ? arrow : spot();
     }
+    case 'pointer':
+      return spot();
     case 'ring':
       return loop(a.rect, rand, true, w, 0.3);
-    case 'arrow':
-      return a.from ? inkArrow(a.from, a.rect, rand, w) : [];
     default:
       return [];
   }

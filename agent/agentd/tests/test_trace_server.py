@@ -199,7 +199,7 @@ class ProactiveGlanceTest(test_character_agent_integration.IntegrationFixture):
         self.look_at(101)
         spatial.set_capabilities(self.server.character, {"face": True})
         box = {"x": 380, "y": 600, "w": 60, "h": 160}  # her middle at 410; window 101's at 500, 1.5 of her widths
-        spatial.window_scene.post(1, {"display_id": 1, "y_down": True, "body": box, "visual": dict(box),
+        spatial.window_scene.post(1, {"display_id": 1, "y_down": True, "main_height": 900, "body": box, "visual": dict(box),
                                       "her": "free", "attached_visible": None, "window_drag": False, "front": None,
                                       "pointed": [], "windows": [{"window_id": 101, "generation": 1, "display_id": 1,
                                                                   "order": 0, "edges": [],
