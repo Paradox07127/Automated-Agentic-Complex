@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useCompact } from './compact';
 import { Icon } from './Icon';
@@ -28,9 +29,10 @@ export interface SelectProps {
   /** light 浅色胶囊（默认）；dark 深色小胶囊（顶栏上的图名，.mg-gname）：28 高、#2c2c2c 底、浅灰细描边、14 px 白字、小三角 */
   look?: 'light' | 'dark';
   onChange?: (value: string) => void;
+  onOpen?: (open: boolean) => void;
 }
 
-export function Select({ value, options, label, prefix, disabled, disabledReason, width, look = 'light', onChange }: SelectProps) {
+export function Select({ value, options, label, prefix, disabled, disabledReason, width, look = 'light', onChange, onOpen }: SelectProps) {
   const compact = useCompact();
   // md 27 high; in an SRowCompactScope xs: 22 high, 12 px text, as wide as its words within 96–150 (.fc-dd).
   const size = compact ? 'xs' : 'md';
@@ -49,6 +51,7 @@ export function Select({ value, options, label, prefix, disabled, disabledReason
       return true;
     },
   });
+  useEffect(() => void onOpen?.(open), [open]);
   const up = layer?.place.bottom !== undefined;
 
   return (

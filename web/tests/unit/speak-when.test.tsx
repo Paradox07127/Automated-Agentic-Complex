@@ -1,8 +1,10 @@
-import { notifyManager } from '@tanstack/react-query';
+import { notifyManager, useQueryClient } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { useEffect, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
+import { followSettings } from '../../src/data/accessReset';
 import { demoNative } from '../../src/mock/settings';
 import type { ProactiveSettings, QuietRange } from '../../src/pages/settings/api';
 import { ProactiveRows } from '../../src/pages/settings/groups/SpeakWhen';
@@ -19,7 +21,7 @@ let quiet: { enabled: boolean; ranges: QuietRange[] };
 let request: MockInstance<AgenticComplexBridge['agentd']['request']>;
 
 /** Saved config.json values before the page opens. */
-async function start(mute: boolean, speakUp: boolean, over: Partial<SettingsHostProps> = {}) {
+async function start(mute: boolean, speakUp: boolean, over: Partial<SettingsHostProps> = {}, beside: ReactNode = null) {
   native = { ...native, saved: { ...native.saved, mute, speakUp, proactive: 'balanced' } };
   const real = window.agenticComplex!.agentd.request.bind(window.agenticComplex!.agentd);
   request = vi.spyOn(window.agenticComplex!.agentd, 'request').mockImplementation(async (method, path, body) => {
@@ -29,7 +31,7 @@ async function start(mute: boolean, speakUp: boolean, over: Partial<SettingsHost
     }
     return { status: 200, body: { quiet_enabled: quiet.enabled, quiet_ranges: quiet.ranges } } as never;
   });
-  render(<SettingsHost native={native} {...over}><ProactiveRows /></SettingsHost>);
+  render(<SettingsHost native={native} {...over}>{beside}<ProactiveRows /></SettingsHost>);
   // The quiet hours read lands.
   await act(async () => {});
   return screen.getByRole('radiogroup', { name: '主动交互' });
@@ -93,6 +95,21 @@ describe('a level and the rows under it', () => {
     await click(screen.getByRole('button', { name: '删除时段 1' }));
     expect(request).toHaveBeenCalledWith('PUT', '/proactive/settings', { quiet_ranges: [[12 * 60, 14 * 60 + 30]] }, undefined);
     expect(screen.getByRole('group', { name: '时段 1 开始' }).textContent).toContain('12:00');
+  });
+
+  it('adds to the hours she has changed meanwhile, not to those the page opened with', async () => {
+    quiet.enabled = true;
+    let changed!: (ids: string[]) => void;
+    const Follow = () => {
+      const client = useQueryClient();
+      useEffect(() => followSettings(client, (cb) => ((changed = (ids) => cb({ ids })), () => {})), [client]);
+      return null;
+    };
+    await start(false, true, {}, <Follow />);
+    quiet.ranges = [[60, 120], [180, 240]];
+    await act(async () => changed(['quiet_ranges']));
+    await click(screen.getByRole('button', { name: '添加时段' }));
+    expect(quiet.ranges).toEqual([[60, 120], [180, 240], [12 * 60, 13 * 60]]);
   });
 
   it('says why no range can be added while the hours are off or full', async () => {

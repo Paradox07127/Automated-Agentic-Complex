@@ -94,7 +94,7 @@ it('a start or an end that failed here is not said any more once the watch chang
   await waitFor(() => expect(row.textContent).not.toContain('请先显示角色'));
 });
 
-it('keeps each window in its place while the list is open, and a long title whole under the pointer', async () => {
+it('keeps each window in its place while the list is open, and the front one first otherwise; a long title is whole under the pointer', async () => {
   const long = `${'章'.repeat(31)}🎬 · 项目甲`;
   const [a, b] = [{ ...FILM, window_id: 1, title: long }, { ...FILM, window_id: 2, title: '乙' }];
   const read = vi.spyOn(window.agenticComplex!.app, 'watchWindows').mockResolvedValueOnce([a, b]).mockResolvedValue([b, { ...FILM, window_id: 3, title: '丙' }, a]);
@@ -106,6 +106,10 @@ it('keeps each window in its place while the list is open, and a long title whol
   const options = screen.getAllByRole('option').slice(1);
   expect(options.map((o) => o.textContent)).toEqual([`IINA · ${'章'.repeat(31)}🎬…`, 'IINA · 乙', 'IINA · 丙']);
   expect(options[0]!.title).toBe(`IINA · ${long}`);
+  await click(button('看的窗口'));
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(3), { timeout: 4000 });
+  await click(button('看的窗口'));
+  expect(screen.getAllByRole('option').slice(1).map((o) => o.textContent)).toEqual(['IINA · 乙', 'IINA · 丙', `IINA · ${'章'.repeat(31)}🎬…`]);
 });
 
 it('has a mark beside her even with 有事才显示, which opens its card', async () => {

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { PROACTIVE_KEY } from '../../../data/accessReset';
 import i18next from '../../../i18n';
 import { settled } from '../../../shell/toast';
 import { Btn, IconBtn, Switch, TimeField } from '../../../ui';
@@ -14,9 +15,8 @@ import styles from '../groups.module.css';
 export function useProactiveSettings() {
   const { agentdOff } = useSettings();
   const qc = useQueryClient();
-  const queryKey = ['settings', 'proactive'];
-  const q = useQuery({ queryKey, queryFn: readProactiveSettings, enabled: !agentdOff, refetchOnWindowFocus: false });
-  const save = (body: Partial<ProactiveSettings>) => saveProactiveSettings(body).then((r) => void qc.setQueryData(queryKey, r));
+  const q = useQuery({ queryKey: PROACTIVE_KEY, queryFn: readProactiveSettings, enabled: !agentdOff, refetchOnWindowFocus: false });
+  const save = (body: Partial<ProactiveSettings>) => saveProactiveSettings(body).then((r) => void qc.setQueryData(PROACTIVE_KEY, r));
   return { saved: q.data ?? null, failed: q.isError, save };
 }
 

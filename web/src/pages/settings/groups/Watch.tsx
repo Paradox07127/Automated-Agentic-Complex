@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { watchedName, type WatchState, type WatchWindow } from '../../../../../protocol/ui-bridge/desktop.mts';
 import { getBridge, type DesktopState } from '../../../bridge';
@@ -27,7 +27,7 @@ function optionOf(w: WatchWindow) {
 /** The system gives a closed window's number to another program's. */
 const keyOf = (w: WatchWindow) => `${w.pid}:${w.window_id}`;
 
-/** The system lists the front window first: each keeps its place, so an open list does not move under the highlight. */
+/** The system lists the front window first; in an open list each keeps its place, or it would move under the highlight. */
 function inPlace(before: unknown, now: unknown): unknown {
   const at = new Map((before as WatchWindow[] | undefined)?.map((w, i) => [keyOf(w), i]));
   const placeOf = (w: WatchWindow) => at.get(keyOf(w)) ?? at.size;
@@ -41,11 +41,12 @@ export function WatchRow() {
   const running = usePlugins().watch_together;
   const [desk, setDesk] = useState<DesktopState | null>(null);
   useEffect(() => getBridge().desktop.onState(setDesk), []);
+  const open = useRef(false);
   const [picked, setPicked] = useState('');
   const { watch, ended } = desk?.watch ?? NONE;
   const off = agentdOff ? t('shared.agentdOff') : !running ? t('settings:featureBoard.settingsOff')
     : desk?.hidden ? t('watch.why.hidden') : desk?.quiet ? t('watch.why.quiet') : null;
-  const list = useQuery({ queryKey: ['settings', 'watch-windows'], queryFn: () => getBridge().app.watchWindows(), enabled: desk !== null && off === null && !watch, refetchInterval: LIST_MS, gcTime: 0, structuralSharing: inPlace });
+  const list = useQuery({ queryKey: ['settings', 'watch-windows'], queryFn: () => getBridge().app.watchWindows(), enabled: desk !== null && off === null && !watch, refetchInterval: LIST_MS, gcTime: 0, structuralSharing: (before, now) => (open.current ? inPlace(before, now) : now) });
   const start = useMutation({ mutationFn: startWatch, onSuccess: () => setPicked('') });
   const stop = useMutation({ mutationFn: stopWatch, onMutate: () => start.reset() });
   // What failed here says nothing about a watch begun or ended elsewhere since.
@@ -77,6 +78,7 @@ export function WatchRow() {
             disabled={off !== null || watch !== null}
             disabledReason={off ?? t('watch.stopFirst')}
             onChange={setPicked}
+            onOpen={(now) => (open.current = now)}
           />
         }
       />
