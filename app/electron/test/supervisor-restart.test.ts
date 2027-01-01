@@ -489,6 +489,18 @@ test('a VPN switched on while agentd runs gives it the new proxy once, and a pro
   }, { options: { resolveProxy: async () => resolved, putProxies: async (proxies) => { put.push(proxies); return true; } } });
 });
 
+test('a launch that fails before agentd runs is over, not coming, and is tried again', async () => {
+  let asked = 0;
+  const states: [string, boolean][] = [];
+  await withAgentd(async ({ supervisor, running }) => {
+    (supervisor as unknown as { scale: number }).scale = 0.1;
+    supervisor['options'].onStatus = (state) => states.push([state.kind, supervisor.coming]);
+    supervisor.start();
+    await running(1);
+    assert.deepEqual(states.slice(0, 2), [['backoff', false], ['starting', true]]);
+  }, { options: { resolveProxy: async () => { if (asked++ === 0) throw new Error('no network service'); return 'DIRECT'; } } });
+});
+
 test('an agentd that recorded why it did not start is not recorded again, one that died without a word is', async () => {
   const place = { type: 'json.decoder.JSONDecodeError', at: ['brain/characters.py:170:0', 'server.py:24:0'] };
   for (const [note, records] of [['(in agentd-error.jsonl)', []], ['', [['agentd_exit', [place]]]]] as const) {

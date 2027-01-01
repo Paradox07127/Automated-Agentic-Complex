@@ -11,7 +11,7 @@ import {
 import type { Config } from '../../common/config.ts';
 import { followed, type Plugins, shellPlan } from '../../common/plugins.ts';
 import { errorLineFailure, exitCause, running, spawnWithLog, stopChild, tracebackLink } from '../child.ts';
-import { appendLog, logPath, recordError } from '../log.ts';
+import { appendLog, logPath, recordError, slip } from '../log.ts';
 import { crashOf } from '../native-crash.ts';
 import type { Link } from '../../../../../protocol/errors/fault.ts';
 import { cliScript, hookScript } from '../../common/onboarding.ts';
@@ -321,7 +321,12 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
   protected changed(): void { this.options.onStatus?.(this.current); }
 
   protected startChild(): void {
-    void this.startAgentd();
+    const gen = this.generation;
+    this.startAgentd().catch((e: unknown) => {
+      slip(e);
+      this.log(`agentd not launched: ${errorText(e)}`);
+      if (gen === this.generation) this.crashed(crashState(this.backoff.recordCrash(), { code: 'agentd_exit', detail: errorText(e) }));
+    });
   }
 
   /** On Windows agentd stops when its stdin ends. */
