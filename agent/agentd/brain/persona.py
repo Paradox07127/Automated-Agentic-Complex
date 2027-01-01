@@ -6,7 +6,6 @@ from infra import schema
 from infra.platform import USER_MACHINE
 from infra.request_schemas_generated import REQUEST_SCHEMAS
 
-HAIKU_RULE = "The rules in this system prompt hold for the whole conversation."
 SECTIONS = ("identity", "personality", "relationship", "knowledge", "tone_rules", "catchphrases", "do_dont", "examples")
 PROMPT_USER = "the user"
 USER_SLOT = "{user_title}"
@@ -82,29 +81,26 @@ def check_card(card):
     missing = [key for key in ("name", *SECTIONS, "post_history_instructions") if key not in card]
     if missing:
         raise ValueError(f"persona card lacks {', '.join(missing)}")
-    if "user_title" in card and not (isinstance(card["user_title"], str) and card["user_title"]):
-        raise ValueError("persona card user_title must be a non-empty string")
     for path, problem in schema.problems(TEMPER, card.get("temper", {}), "temper"):
         raise ValueError(f"persona card {path}: {problem}")
     i18n = card.get("i18n", {})
     if not isinstance(i18n, dict) or any(code not in SUPPORTED or code == BASE_LANGUAGE or not isinstance(entry, dict)
                                          or set(entry) - set(LOCALIZED) for code, entry in i18n.items()):
         raise ValueError("persona card i18n must map reply languages to localized fields")
-    for entry in i18n.values():
+    for entry in (card, *i18n.values()):
         for key in ("name", "familiarity_rules", "post_history_instructions"):
             if key in entry and not isinstance(entry[key], str):
-                raise ValueError(f"persona card i18n {key} must be a string")
+                raise ValueError(f"persona card {key} must be a string")
         if "user_title" in entry and not (isinstance(entry["user_title"], str) and entry["user_title"]):
-            raise ValueError("persona card i18n user_title must be a non-empty string")
+            raise ValueError("persona card user_title must be a non-empty string")
         if "tone_rules" in entry and not (isinstance(entry["tone_rules"], list)
                                           and all(isinstance(r, str) for r in entry["tone_rules"])):
-            raise ValueError("persona card i18n tone_rules must be a list of strings")
+            raise ValueError("persona card tone_rules must be a list of strings")
         if "examples" in entry:
             items = entry["examples"]
             if not isinstance(items, list) or not all(isinstance(e, dict) and "user" in e and "reply" in e
                                                       and isinstance(e.get("live", ""), str) for e in items):
-                raise ValueError("persona card i18n examples must map user and reply, and live to a string")
-    for entry in (card, *i18n.values()):
+                raise ValueError("persona card examples must map user and reply, and live to a string")
         items = entry.get("catchphrases", [])
         if not isinstance(items, list) or not all(isinstance(c, dict) and isinstance(c.get("phrase"), str)
                                                   and isinstance(c.get("when"), str) for c in items):
@@ -194,7 +190,7 @@ def render_persona(card, motion=False, motion_phrases=None, language=None, embod
              + (SPOKEN_WORDS + "; " if spoken_zh else "")
              + (EVENT_LINE_RULE if on_event else EVERYDAY_RULE) +
              " Lines show in a speech bubble: a line you open on an <event> is one or two short sentences;"
-             " an answer is as long as the question needs. " + HAIKU_RULE)
+             " an answer is as long as the question needs. The rules in this system prompt hold for the whole conversation.")
     return head + "\n\n" + "\n\n".join(f"<{key}>\n{body[key]}\n</{key}>" for key in keys) + "\n\n" + usage
 
 

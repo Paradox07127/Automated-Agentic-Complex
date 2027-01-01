@@ -15,13 +15,6 @@ class Lorebook:
         for e in entries:
             if e.get("tier") not in ("official", "inferred", "fanon"):
                 raise ValueError(f"lore entry {e['id']}: invalid or missing tier")
-            if e.get("source_ref") not in ("voice", "story", "card", "product"):
-                raise ValueError(f"lore entry {e['id']}: invalid or missing source_ref")
-            if "game_version" not in e:
-                raise ValueError(f"lore entry {e['id']}: missing game_version")
-            for key in e["keys"] + e.get("aliases", []):
-                if len(key) < 2:
-                    raise ValueError(f"lore entry {e['id']}: key or alias shorter than 2 characters: {key!r}")
         self.entries = sorted(entries, key=lambda e: -e.get("priority", 0))
         self._triggers = {e["id"]: [(f"{prefix}:{key}", _pattern(key.lower())) for field, prefix in
                                     (("keys", "key"), ("aliases", "alias")) for key in e.get(field, [])]

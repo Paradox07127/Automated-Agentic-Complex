@@ -205,6 +205,13 @@ class BindingRoutesTest(BindingCase):
         self.assertEqual(effective(self.server)["persona"]["source"], "package")
         persona.check_card({**card, "temper": {"energy": -.3, "joy": .5, "hurt": 1.5, "reactions": {"failed": "calm"}, "likes": {"tea": 1.5}}})
 
+    def test_a_card_whose_own_texts_are_of_another_type_is_refused(self):
+        card = self.server.characters.load_card("aster")
+        for wrong in ({"post_history_instructions": None}, {"familiarity_rules": 1}, {"tone_rules": "calm"}, {"user_title": ""},
+                      {"examples": ["hello"]}):
+            with self.subTest(wrong=wrong), self.assertRaisesRegex(ValueError, f"persona card {next(iter(wrong))} "):
+                persona.check_card({**card, **wrong})
+
     def test_the_name_in_memory_wins_over_the_package_and_a_persona_takes_none(self):
         memory = self.server.memory = Memory(open_store(self.state_dir / "agentd.sqlite"))
         self.addCleanup(memory.db.close)

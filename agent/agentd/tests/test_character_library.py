@@ -379,7 +379,7 @@ class CharacterLibraryTests(unittest.TestCase):
         from brain.provider import Mouth
         root = self.root / "aide"
         text_fixture(root)
-        entry = dict(id="home", tier="official", source_ref="story", game_version="1", keys=["home"], text="Here")
+        entry = dict(id="home", tier="official", keys=["home"], text="Here")
         write_json(root / "persona/lore.json", dict(budget_tokens=500, entries=[
             dict(entry, id="missing", keys=[], aliases=["elsewhere"]), entry]))
         package = Package(pack(root))
