@@ -92,7 +92,13 @@ export async function adoptPasted(items: unknown, page: PageSession, dir: string
       await writeFile(path, new Uint8Array(data), { mode: 0o600 });
       if (generation !== page.generation || batch !== pasteGeneration) return [];
     }
-    return files.splice(0).map(({ path, name, size }) => hold(page.picked, path, name, size, () => rmSync(path, { force: true })));
+    return files.splice(0).map(({ path, name, size }) => hold(page.picked, path, name, size, () => {
+      try {
+        rmSync(path, { force: true });
+      } catch {
+        // Open elsewhere on Windows, or its folder is read-only: dropOldPasted takes it.
+      }
+    }));
   } finally {
     for (const { path } of files) rmSync(path, { force: true });
   }

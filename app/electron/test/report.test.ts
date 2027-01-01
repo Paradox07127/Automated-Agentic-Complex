@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { constants } from 'node:os';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import helper from '../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
 import { agentdSources } from '../sources.mjs';
 import { cpuName, driverName, gpuName, isReport, osName, REPORT_BYTES, type Report, reportOf, signatureOf, type Vocabulary } from '../src/common/report.ts';
 import { codeFault, faultOf, Refusal } from '../../../protocol/errors/fault.ts';
@@ -73,6 +74,13 @@ test('the receiver takes no field or value outside a machine, a reading and an e
   assert.ok(isReport(good));
   for (const bad of [{ machine: { ...ON.machine, serial: 'C02' } }, { machine: { cpu: 'jane' } }, { machine: { ram: 36.4 } }, { memory: { free: '4' } }, { engine: { model: 'a b' } },
     { engine: { device: 'jane' } }, { up: 'long' }, { woke: false }, { engine: 'ardy' }]) assert.ok(!isReport({ ...good, ...bad }), JSON.stringify(bad));
+});
+
+test('the receiver takes a failure of every operation of the helper', () => {
+  for (const req of Object.keys(helper.ops)) {
+    const r = report({ component: 'helper', code: 'helper_exit', req, cause: 'internal' });
+    assert.ok(r !== null && isReport(r), req);
+  }
 });
 
 test('a place keeps nothing that stands around a known name', () => {

@@ -230,6 +230,15 @@ test('a saved name another program holds keeps the old key recording and hands i
   assert.equal(s.posts.filter(([p]) => p === 'POST /say').length, 1);
 });
 
+test('a key the user cleared is no refused one', async () => {
+  const s = setup({ helper: { 'ptt.register': err('hotkey_taken') } });
+  await s.up();
+  assert.equal(s.ptt.failedHotkey, 'control+option+space');
+  s.ptt.hotkeySaved('');
+  await s.settle(20);
+  assert.deepEqual([s.ptt.failedHotkey, s.ptt.failedCode], [null, null]);
+});
+
 test('a register without an answer or a grant is asked again at the next sync, any other refusal only in the next run of the helper, with one notice', async () => {
   for (const [code, again, notices, refusals] of [['helper_timeout', 1, 0, 4], ['permission_denied', 1, 0, 2], ['hotkey_taken', 0, 1, 2]] as const) {
     const s = setup({ helper: { 'ptt.register': err(code) } });

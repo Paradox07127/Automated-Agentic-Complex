@@ -36,6 +36,17 @@ test('releasing a handle or ending the page deletes the pasted copies and keeps 
   assert.deepEqual([existsSync(path), existsSync(original)], [false, true]);
 });
 
+test('a pasted copy that cannot be deleted keeps neither the other copies nor the subscriptions of an ended page', async (t) => {
+  const dir = temp(t), page = new PageSession(() => {});
+  const [held, other] = (await adoptPasted([PNG, PNG], page, dir)).map((item) => page.picked.get(item.handle)!.path);
+  let cancelled = false;
+  page.subscribe(0, 'state', 1, { subscribe: () => () => { cancelled = true; } });
+  rmSync(held!);
+  mkdirSync(held!);
+  page.end();
+  assert.deepEqual([cancelled, existsSync(other!), page.picked.size], [true, false, 0]);
+});
+
 test('an image still being pasted when the pasted ones are cleared leaves no copy and no handle', async (t) => {
   const support = temp(t), dir = join(support, 'pasted'), page = new PageSession(() => {});
   const pasting = adoptPasted([PNG], page, dir);
