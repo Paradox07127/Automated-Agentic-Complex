@@ -240,6 +240,13 @@ class WorkTest(unittest.TestCase):
         launch.assert_not_called()
         self.assertIn("停止操作电脑", "".join(c.lines))
 
+    def test_when_every_try_is_refused_she_says_so_and_not_that_she_could_not_read_the_step(self):
+        c = self.c
+        with patch("live.turn.launch_target", return_value=None):
+            c.say("打开做表格的软件", *['["open","表格"]\n'] * 3)
+            c.over()
+        self.assertIn("试了几次都没办成", "".join(c.lines))
+
     def test_the_stop_key_works_for_as_long_as_she_has_the_mouse(self):
         # app/electron/src/main/stream/live.ts takes it for these alone.
         c = self.c

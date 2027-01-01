@@ -92,6 +92,9 @@ _MESSAGES = {
                                "アクセシビリティの権限がありません。システム設定でこのアプリを許可してください。"),
     "computer_use_off": ("请先在「功能」页开启电脑操作。", "Turn on Computer Control in Features first.", "先に「機能」でPC操作をオンにしてください。"),
     "invalid": ("我没能解析这一步，已暂停操作。", "I couldn't understand this step, so I stopped.", "この操作を判断できないので止めました。"),
+    "missed": ("我试了几次都没办成，先停下了。换个做法，或者告诉我从哪里做。",
+               "I tried a few times and couldn't do it, so I stopped. Try another way, or tell me where to do it.",
+               "何度か試しましたができなかったので止めました。別のやり方にするか、どこで操作すればよいか教えてください。"),
     "bridge_timeout": ("等待电脑回应超时了。再试之前，请先看看刚才的操作有没有生效。",
                        "The computer took too long to respond. Check whether the action worked before trying again.",
                        "PC からの応答がタイムアウトしました。再試行する前に、操作が反映されたか確認してください。"),
@@ -283,7 +286,7 @@ class Turn:
                 refused = [why for _, why in self._steps if why]
                 misses = misses + 1 if self._unusable or refused and len(refused) == len(self._steps) else 0
                 if misses == MISSES:
-                    raise Refused(refused[-1] if refused and refused[-1] in _MESSAGES | _SAME else self._unusable or "invalid")
+                    raise Refused(refused[-1] if refused and refused[-1] in _MESSAGES | _SAME else self._unusable or "missed")
         except Refused as refused:
             code = refused.code
         except Exception:
