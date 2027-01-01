@@ -804,7 +804,11 @@ class SessionManager:
                 return 400, {"error": "invalid_title"}
             if (session.busy or session.following) and (delete or body.get("archived")): return 409, {"error": "busy"}
             if not delete:
-                session.title = body["title"].strip() if "title" in body else session.title
+                if "title" in body:
+                    session.title = body["title"].strip()
+                    with self.store.lock:  # her task has the name too; one whose words were taken back stays without
+                        self.store.execute("UPDATE personal_jobs SET title=? WHERE job_id=? AND title!=''", (session.title, session.origin))
+                        self.store.commit()
                 session.pinned = body.get("pinned", session.pinned)
                 session.archived = body.get("archived", session.archived)
                 session.revision += 1

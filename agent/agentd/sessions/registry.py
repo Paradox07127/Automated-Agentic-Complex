@@ -508,6 +508,8 @@ class Registry:
                     and now - session.last_event >= SESSION_TTL):
                 self._record(session, "expired", now)
                 del self.sessions[key]
+                if self.on_session is not None:
+                    self.on_session({"session_id": session.session_id, "kind": "state", "state": "gone"})
 
     def _refocus(self, now):
         role = self.role_focus

@@ -43,6 +43,14 @@ class ClaudeStatusTest(unittest.TestCase):
                          ("running_tool", "Bash", 1, 1))
         self.assertEqual(self.changes, [])
 
+    def test_a_session_that_goes_after_its_silence_is_told(self):
+        self.reg.ingest(claude("Stop", 2))
+        for at in (40, 42 + SESSION_TTL):
+            self.now = at
+            self.reg.tick()
+        self.assertEqual(self.reg.sessions, {})
+        self.assertEqual(self.changes[-1], {"session_id": "A", "kind": "state", "state": "gone"})
+
     def test_a_terminal_prompt_changes_focus_once_and_a_missing_row_restores_the_tool(self):
         self.observe(5, "awaiting_approval")
         row = self.observe(10, "awaiting_approval")
