@@ -3,14 +3,14 @@ new browser profiles that lock the Windows account."""
 import ast
 import re
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from layer_guard import AGENTD, ls_files  # noqa: E402
 
 MAX_PATH = 200
-RESERVED = {'CON', 'PRN', 'AUX', 'NUL'} | {f'COM{i}' for i in range(1, 10)} | {f'LPT{i}' for i in range(1, 10)}
-ILLEGAL = re.compile(r'[<>:"|?*\x00-\x1f]')
+RESERVED = {'CON', 'PRN', 'AUX', 'NUL', 'CONIN$', 'CONOUT$'} | {port + i for port in ('COM', 'LPT') for i in '123456789\u00b9\u00b2\u00b3'}
+ILLEGAL = re.compile(r'[<>:"|?*\\\x00-\x1f]')
 AGENTD_PLATFORM = AGENTD + 'infra/platform/'
 OS_TEST = re.compile(r'\bsys\.platform\b|\bos\.name\b|\bplatform\.system\(\)')
 # Operating-system tests per file; this script runs without agentd's imports.
@@ -116,7 +116,8 @@ def violations(root):
     found = []
     seen = {}
     for path in ls_files(root):
-        seen.setdefault(path.lower(), []).append(path)
+        for name in (path, *map(str, PurePosixPath(path).parents)):
+            seen.setdefault(name.lower(), set()).add(name)
         if len(path) > MAX_PATH:
             found.append((path, f'path longer than {MAX_PATH} characters ({len(path)})'))
         if ILLEGAL.search(path):
@@ -128,16 +129,16 @@ def violations(root):
                 found.append((path, f'trailing dot or space in {part}'))
     for group in seen.values():
         if len(group) > 1:
-            for path in group:
-                found.append((path, 'differs only by case from ' + ', '.join(p for p in group if p != path)))
+            for path in sorted(group):
+                found.append((path, 'differs only by case from ' + ', '.join(sorted(group - {path}))))
     found += agentd_platform_violations(root)
     found += encoding_violations(root)
     found += browser_profile_violations(root)
     attrs = root / '.gitattributes'
     if not attrs.is_file():
         found.append(('.gitattributes', 'missing'))
-    elif not re.search(r'\beol=(lf|crlf)\b', attrs.read_text(encoding='utf-8')):
-        found.append(('.gitattributes', 'no eol rule'))
+    elif not re.search(r'^\*\s.*\beol=(lf|crlf)\b', attrs.read_text(encoding='utf-8'), re.MULTILINE):
+        found.append(('.gitattributes', 'no eol rule for *'))
     return found
 
 

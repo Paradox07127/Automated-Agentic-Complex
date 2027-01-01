@@ -21,7 +21,10 @@ class WorktreeGuard(unittest.TestCase):
         git(self.main, 'init', '-q', '-b', 'main')
         (self.main / '.gitignore').write_text('notes/\n', encoding='utf-8')
         (self.main / 'a.txt').write_text('a\n', encoding='utf-8')
+        (self.main / 'notes').mkdir()
+        (self.main / 'notes/kept.md').write_text('a\n', encoding='utf-8')
         git(self.main, 'add', '.')
+        git(self.main, 'add', '-f', 'notes/kept.md')
         git(self.main, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'init')
         self.wt = self.main / '.claude/worktrees/w'
         git(self.main, 'worktree', 'add', '-q', '--detach', str(self.wt))
@@ -32,7 +35,7 @@ class WorktreeGuard(unittest.TestCase):
         return done.returncode, done.stderr
 
     def test_a_tracked_or_new_file_in_the_main_checkout_is_blocked(self):
-        for path in (self.main / 'a.txt', self.main / 'src/new.py'):
+        for path in (self.main / 'a.txt', self.main / 'src/new.py', self.main / 'notes/kept.md'):
             with self.subTest(str(path)):
                 code, err = self.guard(path)
                 self.assertEqual(code, 2)
