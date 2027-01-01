@@ -4,6 +4,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { DesktopCommand, SayResult } from '../../src/bridge/protocol';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { dropSayOf } from '../../src/surfaces/desktop/bubble/drop';
+import type { DesktopPresence } from '../../src/surfaces/desktop/tags/presence';
 import { stubMatchMedia } from './mediaStub';
 
 stubMatchMedia();
@@ -18,12 +19,16 @@ const SELECTION: Extract<DesktopCommand, { kind: 'selection' }> = { kind: 'selec
 const QUOTE = { quote: { text: SELECTION.text, app: '备忘录' } };
 const WINDOW: DesktopCommand = { kind: 'window', windowId: 77, pid: 123, app: '预览', bundleId: 'com.apple.Preview', title: 'a.pdf' };
 
-/** 快速输入 opened as native opens it, with `attached` sent just before. */
-async function openInput(attached: DesktopCommand) {
+/** 快速输入 opened as native opens it, with `attached` sent just before; `pilot` answers in her place. */
+async function openInput(attached: DesktopCommand, pilot: string | null = null) {
   const bridge = createFakeBridge({ surface: 'stack', still: true });
   window.agenticComplex = bridge;
   const listeners = new Set<(c: DesktopCommand) => void>();
   vi.spyOn(bridge.desktop, 'onCommand').mockImplementation((cb) => (listeners.add(cb), () => listeners.delete(cb)));
+  const watchers = new Set<(p: DesktopPresence) => void>();
+  const presence = { pilot } as DesktopPresence;
+  vi.spyOn(bridge.desktop, 'onPresence').mockImplementation((cb) => (watchers.add(cb), cb(presence), () => watchers.delete(cb)));
+  const drives = (name: string | null) => flush(async () => watchers.forEach((cb) => cb({ ...presence, pilot: name })));
   const say = vi.spyOn(bridge.desktop, 'say');
   window.location.hash = '#/bubble?still=1';
   render(<BubbleRoot />);
@@ -37,7 +42,7 @@ async function openInput(attached: DesktopCommand) {
     fireEvent.change(screen.getByRole('textbox'), { target: { value } });
     await flush(async () => fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' }));
   };
-  return { say, send, dialog, press, line };
+  return { bridge, say, send, dialog, press, line, drives };
 }
 
 it('a text dropped on her goes out as a quote the user handed over', () => {
@@ -105,5 +110,41 @@ describe('what 快速输入 opened with', () => {
     const { dialog } = await openInput({ kind: 'selectionRefused', message: '安全输入中，没有读取' });
     within(dialog).getByText('安全输入中，没有读取');
     expect(dialog.querySelector('[data-attachment-text]')).toBeNull();
+  });
+});
+
+describe('while a program answers in her place', () => {
+  const REFUSED = /^发送失败：现在由外部程序回答/;
+
+  it('the box names who gets the words', async () => {
+    const { dialog, drives } = await openInput({ kind: 'close' }, 'AstrBot');
+    within(dialog).getByText(/由 AstrBot 驱动/);
+    within(dialog).getByRole('textbox', { name: /AstrBot/ });
+    await drives(null);
+    expect(within(dialog).queryByText(/AstrBot/)).toBeNull();
+  });
+
+  it('a selection is not sent as the words of 记住 or 提醒', async () => {
+    const { say, dialog, press } = await openInput(SELECTION, 'AstrBot');
+    await press('记住');
+    within(dialog).getByText(REFUSED);
+    await press('提醒');
+    await press('1 小时');
+    within(dialog).getByText(REFUSED);
+    expect(say).not.toHaveBeenCalled();
+  });
+
+  it('neither are a drop\'s text and file paths', async () => {
+    const { say, dialog, line } = await openInput({ kind: 'scope', scopeId: null, files: 0, items: [{ kind: 'text', text: '工资条' }] } as never, 'AstrBot');
+    await line('看看');
+    within(dialog).getByText(REFUSED);
+    expect(say).not.toHaveBeenCalled();
+    expect((within(dialog).getByRole('textbox') as HTMLTextAreaElement).value).toBe('看看');
+  });
+
+  it('typed words still go', async () => {
+    const { say, line } = await openInput({ kind: 'close' }, 'AstrBot');
+    await line('你好');
+    expect(say).toHaveBeenCalledExactlyOnceWith({ text: '你好', attachWindow: false, surface: 'quick_input' });
   });
 });

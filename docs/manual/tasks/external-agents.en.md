@@ -84,14 +84,14 @@ The ports are the defaults; if you changed one, enter yours. For a bot outside y
 
 While it drives her:
 
-- Only text is sent to it. Your screen, files and selections are not; such a message is not sent, and you are told why.
+- Only what you type and say is sent to it, and Quick Input shows its name. Your screen, files, selections and what you drop on her are not, also when you click “Remember” or “Remind” on a selection; such a message is not sent, and you are told why.
 - Your conversation with it is kept in its own topic. It does not go into her memory and does not change her mood or the Daily Report.
 - When you click a button with a suggestion of hers or answer a question she asked you, she answers that herself; the bot does not get it.
 - In any other topic she answers you herself. Go back to its topic and it answers again.
 - When you click Stop or speak over her, she stops at once. The bot may still finish writing that answer, which counts toward its own usage. With a chatbot framework, what you say next goes out once that answer is finished, or at the latest three minutes after you asked, so that an old answer is not taken for the answer to a new question.
 - She needs no chat model of her own for this. The bot uses its own model and quota.
 
-To have her back, click “Take back” on the chat page, in the feature’s details, or on the link icon beside her. She is also herself again when the bot disconnects, when you hide her, when you change the Operator, and when you archive or delete the bot’s topic. Unless you delete it, the bot’s topic stays, but nobody answers there while the bot is not connected. It does not connect by itself after you restart the app; click “Let it drive” again.
+To have her back, click “Take back” on the chat page, in the feature’s details, or on the link icon beside her. She is also herself again when the bot disconnects, when you hide her, when you change the Operator, and when you archive or delete the bot’s topic; “Let it drive” does not work while she is hidden. Unless you delete it, the bot’s topic stays, but nobody answers there while the bot is not connected. It does not connect by itself after you restart the app; click “Let it drive” again.
 
 Changing a bot’s details or removing it disconnects it at once. If you change its type or point its address at another server or port, the app treats it as another bot: the saved key is removed, so enter the key for the new one, and a new topic begins. The new server gets nothing of the earlier conversation.
 

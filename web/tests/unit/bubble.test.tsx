@@ -541,6 +541,19 @@ describe('what the user writes', () => {
     expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
   });
 
+  it('is not sent again once someone else answers: a program got it or would get it', async () => {
+    const h = mount();
+    vi.spyOn(h.bridge.desktop, 'say').mockResolvedValue({ ok: true, line: 'u1' });
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
+    await send('帮我保密');
+    await h.push.accepted('u1');
+    await h.push.line('u1', '', { final: true, error: 'timeout' });
+    within(win()!).getByRole('button', { name: '重试' });
+    await act(async () => void (await new Promise((done) => setTimeout(done, 2))));
+    await h.push.presence({ pilot: 'AstrBot' } as never);
+    expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
+  });
+
   it('offers the step that fixes a failure sending again does not help, and 重试 in its place once her engine is mended', async () => {
     let mended_at: number | null = null;
     const h = mount({ 'GET /character/runtime': async () => ({ status: 200, body: { mended_at, routes: { chat: { ready: true, error: null } } } }) });

@@ -14,8 +14,10 @@ export type SayFailure = Extract<SayResult, { ok: false }>;
 
 /** 快速输入's field: ⏎ sends, ⇧⏎ breaks the line, esc closes, ⌘J opens 对话. ⏎ while an input method is composing only picks the candidate. */
 interface QuickInputBoxProps {
-  /** Character name, in the placeholder and the field's name. */
+  /** Who gets the words, in the field's name. */
   role: string;
+  /** The program that answers in her place, which the placeholder names. */
+  pilot: string | null;
   /** capsule: nothing said yet; row: the talk window's input row. */
   kind: 'capsule' | 'row';
   text: string;
@@ -121,7 +123,7 @@ export function QuickInputBox(p: QuickInputBoxProps) {
             textareaRef={p.field}
             value={p.text}
             readOnly={p.sending}
-            placeholder={inRow ? t('quickInput.replyPlaceholder') : t('quickInput.placeholder')}
+            placeholder={p.pilot !== null ? t('chat:pilot.driving', { name: p.pilot }) : inRow ? t('quickInput.replyPlaceholder') : t('quickInput.placeholder')}
             label={t('quickInput.fieldLabel', { name: p.role })}
             failed={err != null}
             onChange={p.onText}

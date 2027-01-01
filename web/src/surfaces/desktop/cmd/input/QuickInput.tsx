@@ -116,7 +116,10 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
   const clearError = () => {
     if (!pristine) useSend.setState({ failure: null });
   };
-  const offline = usePresence()?.offline === true;
+  const presence = usePresence();
+  const offline = presence?.offline === true;
+  /** The program that answers in her place and gets what is typed. */
+  const pilot = presence?.pilot ?? null;
   // 「/」: the actions of the user's plug-ins that are on (shell/pluginTable.ts, the list ⌘K shows too).
   const slash = text.startsWith('/');
   const { table, failed: tableFailed, retry: rereadTable } = usePluginTableRead(slash);
@@ -161,7 +164,7 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
     setMissing(null);
   }, [mic.state]);
 
-  useEffect(() => forgetRequest, [attachment, attach, look]);
+  useEffect(() => forgetRequest, [attachment, attach, look, pilot]);
 
   const leave = useRef((_from: 'outside' | 'hotkey') => {});
   leave.current = (from) => {
@@ -188,7 +191,11 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
   /** `apart`: a line of its own, which leaves what is in the box. */
   const say = (sent: SayRequest, apart = false) => {
     const r = { ...sent, surface, ...(replyTo && { reply_to: replyTo }) };
-    void deliver(r.text, () => bridge.desktop.say(r).catch((e: unknown) => ({ ok: false, reason: 'rejected', detail: reasonText(e) })), r, apart);
+    // A selection's action and a drop carry what was selected or dropped in `text`, which agentd cannot tell from typed words.
+    const go = async (): Promise<SayResult> => pilot !== null && (apart || attachment?.kind === 'scope')
+      ? { ok: false, reason: 'rejected', status: 409, code: 'piloted' }
+      : bridge.desktop.say(r).catch((e: unknown) => ({ ok: false, reason: 'rejected', detail: reasonText(e) }));
+    void deliver(r.text, go, r, apart);
   };
 
   /** A picked 「/」 action: POST /plugins/<id>/actions/<action> with what it reads, or what it lacks under the box. */
@@ -268,8 +275,8 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
     bridge.window.openMain(navRoute(target));
     onClose();
   };
-  // The window in front when 附上当前窗口 goes out is the one read: such a line waits for ⏎.
-  const waiting = error?.reason === 'agentd' && failure?.request && !failure.request.attachWindow ? failure.request : null;
+  // The window in front when 附上当前窗口 goes out is the one read, and a program may be gone once agentd is back: such a line waits for ⏎.
+  const waiting = pilot === null && error?.reason === 'agentd' && failure?.request && !failure.request.attachWindow ? failure.request : null;
   const linked = useAgentdConnection() === 'connected';
   const wasLinked = useRef(linked);
   useEffect(() => {
@@ -286,7 +293,7 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
     ? recovering
       ? { state: 'unlinked' as const, title: t('common:status.backendRecovering'), reason: waiting ? t('quickInput.sendsWhenBack') : t('quickInput.notSentKept') }
       : { state: 'unlinked' as const, title: t('common:status.backendDown'), reason: why ?? t('quickInput.notSentKept'), action: { label: t('features:fix.actions.open_diag'), onClick: () => settings({ page: 'diag', item: 'agentd' }) } }
-    : noModel != null
+    : noModel != null && (pilot === null || noModel.pluginOff)
       ? noModel.unread
         ? { state: 'unlinked' as const, title: t('quickInput.runtimeUnreadTitle'), reason: noModel.reason, action: { label: t('common:actions.retry'), onClick: () => void recheckRuntime() } }
         : noModel.pluginOff
@@ -302,7 +309,8 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
         : undefined;
   return (
     <QuickInputBox
-      role={role}
+      role={pilot ?? role}
+      pilot={pilot}
       kind={kind}
       text={text}
       field={field}
