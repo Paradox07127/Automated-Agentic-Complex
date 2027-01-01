@@ -19,7 +19,7 @@ ROTATIONS = ('Xrotation', 'Yrotation', 'Zrotation')
 
 def parse(text):
     """(joints without End Sites, frame time in seconds, motion (F, C) in CHANNELS order)."""
-    tokens = text.split(); cursor = [0]; joints = []
+    tokens = text.replace('{', ' { ').replace('}', ' } ').split(); cursor = [0]; joints = []
 
     def word():
         if cursor[0] >= len(tokens): raise bad_source('truncated')
@@ -57,6 +57,7 @@ def parse(text):
     frames = word()
     if not frames.isdigit(): raise bad_source('frames')
     frames = int(frames)
+    if frames < 2: raise ValueError('no_animation')
     expect('Frame', 'Time:'); frame_time = number(word())
     if frame_time <= 0: raise bad_source('frame_time')
     if frames * len(joints) > MAX_SAMPLES: raise bad_source('too_many_samples')
@@ -103,7 +104,7 @@ def _neutral(joints):
 def _read(path, take):
     if take != 0: raise bad_source('take')
     if Path(path).stat().st_size > MAX_BYTES: raise bad_source('file_size')
-    return parse(Path(path).read_text(encoding='utf-8', errors='replace'))
+    return parse(Path(path).read_text(encoding='utf-8-sig', errors='replace'))
 
 
 def _canonical(joints, xyz, R):

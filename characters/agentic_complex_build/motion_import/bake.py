@@ -55,8 +55,10 @@ class HumanoidToRig:
         """Q's finger nodes from the source fingers' global rotations, under the hands' world rotations in worlds."""
         r, C, fingers = self.rig, self.ret.C, self.take.fingers
         for hand, chain in self.fingers:
-            parent = r.rotations(worlds[:, hand])
+            above, parent = hand, r.rotations(worlds[:, hand])
             for j, name, cal in chain:
+                # The bones between the two, a palm bone for one, keep their rest turn.
+                parent = parent@r.restR[above].T@r.restR[r.parent[j]]; above = j
                 if name is None: parent = parent@rotation.as_matrix(Q[:, j]); continue
                 world = C@np.asarray(fingers[name][1], float)@C.T@cal
                 Q[:, j] = rotation.from_matrix(np.swapaxes(parent, -1, -2)@world); parent = world

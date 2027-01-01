@@ -10,7 +10,7 @@ import unittest
 import numpy as np
 CHARACTERS=Path(__file__).resolve().parents[2]
 sys.path[:0]=[str(CHARACTERS)]
-from agentic_complex_build.motion_import import bvh,gltf
+from agentic_complex_build.motion_import import bvh,formats,gltf
 from agentic_complex_build.motion_import.take import CANONICAL,resample
 
 J={name:index for index,name in enumerate(CANONICAL)}
@@ -66,7 +66,7 @@ class BvhTests(unittest.TestCase):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
 
     def write(self,text,name='walk.bvh'):
-        path=Path(self.tmp.name)/name;path.write_text(text);return path
+        path=Path(self.tmp.name)/name;path.write_text(text,encoding='utf-8');return path
 
     def load(self,text):
         return bvh.load(self.write(text))
@@ -91,6 +91,16 @@ class BvhTests(unittest.TestCase):
         for name,other in (('UpLeg','Hip'),('Leg','Knee'),('Foot','Ankle')):
             for side in ('Left','Right'):text=text.replace(side+name+'\n',side+other+'\n')
         np.testing.assert_array_equal(self.load(text).xyz,self.load(cmu_bvh_text()).xyz)
+
+    def test_a_byte_order_mark_is_read_over_and_a_file_without_motion_is_refused_when_it_is_picked(self):
+        text=cmu_bvh_text();path=Path(self.tmp.name)/'marked.bvh';path.write_text(text,encoding='utf-8-sig')
+        np.testing.assert_array_equal(bvh.load(path).xyz,self.load(text).xyz)
+        self.assertEqual(formats.detect(path.rename(path.with_suffix('.txt'))),'bvh')
+        np.testing.assert_array_equal(self.load(text.replace('\n{','{')).xyz,self.load(text).xyz)
+        head,motion=text.split('MOTION\n')
+        for frames in (0,1):
+            still=head+'MOTION\nFrames: %d\nFrame Time: 0.1\n'%frames+'\n'.join(motion.splitlines()[2:2+frames])
+            with self.subTest(frames=frames),self.assertRaisesRegex(ValueError,'^no_animation$'):bvh.probe(self.write(still))
 
     def test_resampling_keeps_the_last_source_pose(self):
         """A take whose length is no multiple of 1/30 s ends on its own last pose, and a 2-frame take stays animated."""
@@ -127,7 +137,7 @@ class GltfDataTests(unittest.TestCase):
                  accessors=[dict(bufferView=0,componentType=5126,count=2,type='SCALAR',min=[0],max=[1/30]),dict(scale,count=2,type='VEC3')],
                  animations=[dict(samplers=[dict(input=0,output=1)],channels=[dict(sampler=0,target=dict(node=0,path='scale'))])])
         with tempfile.TemporaryDirectory() as folder:
-            path=Path(folder)/'motion.gltf';path.write_text(json.dumps(doc));_,s,_=gltf.open_take(path,0)
+            path=Path(folder)/'motion.gltf';path.write_text(json.dumps(doc),encoding='utf-8');_,s,_=gltf.open_take(path,0)
         return np.round(s['trs'][0]['scale'][1],5).tolist()
 
     def test_sparse_and_plain_integer_data_are_read_and_broken_data_is_refused(self):

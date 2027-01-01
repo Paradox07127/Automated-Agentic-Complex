@@ -44,7 +44,7 @@ def detect(path):
         if document is not None: return _gltf_kind(document)
     if head.startswith(b'PK\x03\x04'): return 'zip'
     if head.startswith(b'Kaydara FBX Binary'): return 'fbx'
-    text = head.lstrip()
+    text = head.removeprefix(b'\xef\xbb\xbf').lstrip()
     if text.startswith(b'HIERARCHY'): return 'bvh'
     if text.startswith(b'; FBX'): return 'fbx'
     if text.startswith(b'{'):

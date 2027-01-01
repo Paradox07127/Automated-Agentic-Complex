@@ -18,6 +18,7 @@ from agentic_complex_build.live_motion import still_feet
 from agentic_complex_build.style_retarget import free_arms,narrow_stance,segment_closest
 from agentic_complex_build.mmd import rotation
 from agentic_complex_build.mmd.native_rig import NativeRig
+from agentic_complex_build.mmd.rig_math import bone
 from agentic_complex_build.motion_import.bake import HumanoidToRig
 from agentic_complex_build.motion_import.take import CANONICAL,CANONICAL_PARENTS,MotionTake
 from test_vmd_import import authored_rig,humanoid_map
@@ -117,6 +118,19 @@ class GeneratedImportTests(unittest.TestCase):
             np.testing.assert_allclose(ankle,ankle[:1].repeat(frames,0),atol=1e-3)
             line=(ankle-hip)/np.linalg.norm(ankle-hip,axis=1,keepdims=True);bend=knee-hip;bend-=np.sum(bend*line,1,keepdims=True)*line
             self.assertGreater(bend[:,2].min(),0)
+
+    def testAFingerBelowABoneTheMapDoesNotNameTurnsAsItsSource(self):
+        """A palm bone between the hand and a finger, turned in the rig, is not added to the finger's turn."""
+        names=humanoid_map(self.doc);ids={n['path']:n['index']for n in self.doc['nodes']}
+        names['bones'].update({bone('L','Index'+segment):'Bip001_L_Finger1'+node for segment,node in zip(('Proximal','Intermediate','Distal'),('1','2','Nub'))})
+        self.doc['nodes'][ids['Bip001_L_Finger1']]['rotation']=rotation.from_rotvec(np.array([0,0,.6])).tolist()
+        rig=NativeRig(self.doc,names);neutral=np.array([self.neutral[self.si.get(n,self.si['Hips'])]for n in CANONICAL])
+        for word in ('Left','Right'):neutral[CANONICAL.index(word+'HandTip')]=self.neutral[self.si[word+'HandMiddleEnd']]
+        rot=np.broadcast_to(np.eye(3),(2,len(CANONICAL),3,3))
+        fingers={'LeftIndex%d'%(k+1):(rig.rest[j,:3,3],np.broadcast_to(rotvec_matrix([0,0,-.5]),(2,3,3)))for k,j in enumerate(rig.finger('L',1)[:3])}
+        Q,T=HumanoidToRig(rig,MotionTake('bvh','grip.bvh',30,neutral,np.repeat(neutral[None],2,0),rot,fingers=fingers)).bake(foot_lock=False)
+        first=ids['Bip001_L_Finger11'];got=rig.rotations(rig.fk(Q,T)[0,first])@rig.restR[first].T
+        np.testing.assert_allclose(got,rotvec_matrix([0,0,-.5]),atol=1e-6)
 
     def secondary_data(self,clips=6,frames=40):
         """secondary_fit.dataset's document for clips of the right forearm turning by (theta, theta+e, 0), theta over [0, 1.2]
