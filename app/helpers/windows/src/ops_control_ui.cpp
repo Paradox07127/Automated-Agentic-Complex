@@ -58,9 +58,11 @@ constexpr double kLinePixels = 100.0 / 3.0;
 constexpr DWORD kDragMs = limits::control_act_drag_ms;  // from a drag's down to its up
 constexpr int kDragSteps = limits::control_act_drag_steps;
 // control.input's: the hit test before a click, the rests after the pointer came, between a click's down and up (menus and
-// the taskbar ignore a press of no length), at a drag's start and end and between its moves, before a window of this app's
-// own takes the mouse again, and for one that follows the pointer (30 times a second) to let go of it by itself.
-constexpr DWORD kAimMs = 60, kHoverMs = 12, kPressMs = 35, kHoldMs = 80, kDragGapMs = 8, kBeneathMs = 50, kOwnMs = 80;
+// the taskbar ignore a press of no length), at a drag's start and end and between its moves, before the user's mouse has
+// the pointer again after a release or the wheel, before a window of this app's own takes the mouse again, and for one that
+// follows the pointer (30 times a second) to let go of it by itself.
+constexpr DWORD kAimMs = 60, kHoverMs = 12, kPressMs = 35, kHoldMs = 80, kDragGapMs = 8, kRoutedMs = 12,
+                kBeneathMs = 50, kOwnMs = 80;
 
 Outcome stale() { return failure("stale_snapshot", "no live snapshot has that id; observe again"); }
 Outcome target_changed() { return failure("target_changed", "the window moved, changed or closed since the snapshot"); }
@@ -1285,12 +1287,13 @@ private:
         std::vector<INPUT> one = {record};
         send(one);
     }
-    bool post(std::vector<INPUT>& records, DWORD rest = 0) {
+    bool going() {
         if (refused_) return false;
-        if (cancelled()) {
-            cut_ = true;
-            return false;
-        }
+        if (cancelled()) cut_ = true;
+        return !cut_;
+    }
+    bool post(std::vector<INPUT>& records, DWORD rest = 0) {
+        if (!going()) return false;
         send(records, rest);
         return !refused_;
     }
@@ -1299,28 +1302,58 @@ private:
         return post(one, rest);
     }
 
+    // While it lives the user's mouse cannot take the pointer off p. One SendInput does not do it: a move of theirs still gets
+    // between its records, or in before Windows routes them, and takes the event along.
+    class Pinned {
+    public:
+        explicit Pinned(POINT p) : spot_{p.x, p.y, p.x + 1, p.y + 1} {
+            pinned_ = !recording() && GetClipCursor(&was_) && ClipCursor(&spot_);
+        }
+        ~Pinned() {
+            RECT now{};  // another one is of an app that took the pointer at the press
+            if (pinned_ && GetClipCursor(&now) && EqualRect(&now, &spot_)) ClipCursor(&was_);
+        }
+        Pinned(const Pinned&) = delete;
+        Pinned& operator=(const Pinned&) = delete;
+
+    private:
+        RECT spot_, was_{};
+        bool pinned_ = false;
+    };
+
+    // A button's or the wheel's event at p. Without the cancel check, as send.
+    bool send_at(POINT p, DWORD flags, DWORD rest, LONG data = 0) {
+        const Pinned pinned(p);
+        std::vector<INPUT> records = {move_to(p, desk_), mouse_input(flags, 0, 0, static_cast<DWORD>(data))};
+        send(records, rest);
+        return !refused_;
+    }
+    bool post_at(POINT p, DWORD flags, DWORD rest, LONG data = 0) { return going() && send_at(p, flags, rest, data); }
+
     void click(const win32::InputStep& step) {
         const bool swapped = GetSystemMetrics(SM_SWAPBUTTON) != 0;
         const bool middle = step.button == "middle", left = (step.button == "left") != swapped;
         const DWORD down = middle ? MOUSEEVENTF_MIDDLEDOWN : left ? MOUSEEVENTF_LEFTDOWN : MOUSEEVENTF_RIGHTDOWN;
         const DWORD up = middle ? MOUSEEVENTF_MIDDLEUP : left ? MOUSEEVENTF_LEFTUP : MOUSEEVENTF_RIGHTUP;
-        for (int64_t k = 0; k < step.count && post(mouse_input(down), kPressMs); ++k) send(mouse_input(up));
+        for (int64_t k = 0; k < step.count && post_at(step.points[0], down, kPressMs); ++k) send_at(step.points[0], up, kRoutedMs);
     }
 
     void drag(const win32::InputStep& step) {
         const bool swapped = GetSystemMetrics(SM_SWAPBUTTON) != 0;
-        if (!post(mouse_input(swapped ? MOUSEEVENTF_RIGHTDOWN : MOUSEEVENTF_LEFTDOWN), kHoldMs)) return;
+        POINT last = step.points[0];
+        if (!post_at(last, swapped ? MOUSEEVENTF_RIGHTDOWN : MOUSEEVENTF_LEFTDOWN, kHoldMs)) return;
         for (POINT p : win32::drag_path(step.points)) {
             if (!post(move_to(p, desk_), kDragGapMs)) break;
+            last = p;
         }
         if (!cancelled()) Sleep(kHoldMs);
-        send(mouse_input(swapped ? MOUSEEVENTF_RIGHTUP : MOUSEEVENTF_LEFTUP));
+        send_at(last, swapped ? MOUSEEVENTF_RIGHTUP : MOUSEEVENTF_LEFTUP, kRoutedMs);
     }
 
     void scroll(const win32::InputStep& step) {
-        if (step.dy) post(mouse_input(MOUSEEVENTF_WHEEL, 0, 0, static_cast<DWORD>(wheel_turn(step.dy))));
+        if (step.dy) post_at(step.points[0], MOUSEEVENTF_WHEEL, kRoutedMs, wheel_turn(step.dy));
         // Windows' horizontal wheel turns to the right above 0.
-        if (step.dx) post(mouse_input(MOUSEEVENTF_HWHEEL, 0, 0, static_cast<DWORD>(-wheel_turn(step.dx, SPI_GETWHEELSCROLLCHARS))));
+        if (step.dx) post_at(step.points[0], MOUSEEVENTF_HWHEEL, kRoutedMs, -wheel_turn(step.dx, SPI_GETWHEELSCROLLCHARS));
     }
 
     const Request& request_;

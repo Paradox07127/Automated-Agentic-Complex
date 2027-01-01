@@ -3,9 +3,9 @@
 Usage: python -I app/helpers/windows/tests/replay.py   (after build.bat; winhost.py test helper-win --interactive)
 
 Run one at a time and keep the hands off meanwhile: it opens windows of its own, aims every request at them and needs
-them in front. No input is sent: a helper asked to click or type runs with AC_HELPER_INPUT_RECORD, which writes the
-input to stderr instead. Without a visible desktop (ssh) the DESKTOP scenarios are skipped. The speech model stays in
-MODELS; the first run downloads it. app/helpers/mac/Tests/replay.py imports this file on macOS, so nothing here may need
+them in front. Only direct sends input: elsewhere a helper asked to click or type runs with AC_HELPER_INPUT_RECORD,
+which writes the input to stderr instead. Without a visible desktop (ssh) the DESKTOP scenarios are skipped. The speech
+model stays in MODELS; the first run downloads it. app/helpers/mac/Tests/replay.py imports this file on macOS, so nothing here may need
 Windows at import. Ends with `HELPER-WIN: <n> checks, <k> skipped, <m> failed` and the names of the DESKTOP scenarios it
 skipped; exits 1 when one failed.
 """
@@ -292,7 +292,8 @@ def bring_front(hwnd):
 
 class Window:
     """A top-level window of this process on a thread of its own, open for a with block. controls: {name: (window class,
-    text, style, x, y, width, height, the control it is in)}, their handles after. clicks counts those of button."""
+    text, style, x, y, width, height, the control it is in)}, their handles after. clicks counts those of button; buttons has
+    the left button's messages to the window itself, (message, x, y) in its client area."""
 
     flyout = False  # it hides once another window comes to the front
     slow = 0  # seconds until it answers UI Automation
@@ -300,7 +301,7 @@ class Window:
 
     def __init__(self, title, x=160, y=160, width=640, height=420, controls=None):
         self.title, self.place, self.wanted = title, (x, y, width, height), controls or {}
-        self.controls, self.clicks, self.work = {}, 0, queue.SimpleQueue()
+        self.controls, self.clicks, self.buttons, self.work = {}, 0, [], queue.SimpleQueue()
         ready = threading.Event()
         self.thread = threading.Thread(target=self._run, args=(ready,), daemon=True)
         self.thread.start()
@@ -331,6 +332,8 @@ class Window:
             return 0
         if message == 0x0111 and not wparam >> 16 and lparam == self.controls.get('button'):  # WM_COMMAND, BN_CLICKED
             self.clicks += 1
+        if message in (0x0201, 0x0202):  # WM_LBUTTONDOWN, WM_LBUTTONUP
+            self.buttons.append((message, lparam & 0xFFFF, lparam >> 16 & 0xFFFF))
         if message == 0x0006 and not wparam & 0xFFFF and self.flyout:  # WM_ACTIVATE, WA_INACTIVE
             user.ShowWindow(hwnd, 0)
         if message == 0x003D:  # WM_GETOBJECT
@@ -960,6 +963,31 @@ def control(checks, scratch, desktop):
             checks.expect(got == {'effect': 'unverifiable'} and sent == want, f'{params["action"]} types what was asked for', f'{got}, {sent}')
 
 
+@contextlib.contextmanager
+def shaken(away, *spots):
+    """For the block the user's mouse goes to away as soon as the pointer is on one of spots; gives the spots it left."""
+    left, over = [], threading.Event()
+    x, y, width, height = (user.GetSystemMetrics(k) for k in (76, 77, 78, 79))  # the virtual screen
+    place = ((away[0] - x) * 65536 + 32768) // width, ((away[1] - y) * 65536 + 32768) // height
+
+    def shake():
+        at = wintypes.POINT()
+        while not over.is_set():
+            user.GetCursorPos(ctypes.byref(at))
+            if (at.x, at.y) in spots:
+                left.append((at.x, at.y))
+                user.mouse_event(0xC001, *place, 0, 0)  # MOVE | ABSOLUTE | VIRTUALDESK, without the helper's mark
+                time.sleep(0.001)  # as often as a mouse reports, when the pointer stays
+    user.SetCursorPos(*away)
+    thread = threading.Thread(target=shake, daemon=True)
+    thread.start()
+    try:
+        yield left
+    finally:
+        over.set()
+        thread.join()
+
+
 def direct(checks, scratch, desktop):
     """control.input's steps reach what is on the screen, really sent: a button, a field, and a window under one of the app's
     own. The pointer goes back where it was."""
@@ -1003,6 +1031,32 @@ def direct(checks, scratch, desktop):
                 got = step(own, cover, kind='click', **middle)
                 checks.expect(over == 1 and soon(lambda: window.clicks == 2) and user.GetWindowLongW(wintypes.HWND(cover), -20) == style,
                               'a click goes past a window of own_pids to the one beneath, and only past those', f'{got}, {pressed} before, {over}, {window.clicks}, the window there is the other app\'s: {there == cover}')
+            window.focus('edit')
+
+            def clip():
+                area = wintypes.RECT()
+                user.GetClipCursor(ctypes.byref(area))
+                return area.left, area.top, area.right, area.bottom
+
+            def screen(x, y):
+                at = wintypes.POINT(x, y)
+                user.ClientToScreen(wintypes.HWND(window.hwnd), ctypes.byref(at))
+                return at.x, at.y
+            away, pressed, free = screen(150, 160), window.clicks, clip()
+            with shaken(away, (middle['x'], middle['y'])) as left:
+                for _ in range(5):  # an event that can be taken along is so about once in four
+                    got = step(kind='click', count=2, **middle)
+            checks.expect(left and soon(lambda: window.clicks == pressed + 10), 'a click lands on its target while the user moves the mouse',
+                          f'{got}, {window.clicks - pressed} of 10, moved away {len(left)} times, {window.buttons}')
+            window.buttons.clear()
+            start, end = screen(30, 110), screen(250, 110)
+            with shaken(away, start, end) as left:
+                for _ in range(5):
+                    got = step(kind='drag', points=[start, end])
+            checks.expect({start, end} <= set(left) and soon(lambda: window.buttons == [(0x0201, 30, 110), (0x0202, 250, 110)] * 5),
+                          'a drag starts and ends where it was told while the user moves the mouse',
+                          f'{got}, {window.buttons}, moved away from {set(left)}')
+            checks.expect(clip() == free, 'the pointer is free again after a click and a drag', f'{free}, {clip()}')
     finally:
         user.SetCursorPos(was.x, was.y)
 
