@@ -273,6 +273,34 @@ print("set up by", sys.flags.isolated, os.environ.get("PIP_INDEX_URL"))
                          [".lock", ".staging", "Photos2019", "engine.gsv", "installed.json"])
         self.assertEqual(store.installed()[0]["broken"], None)
 
+    def test_a_damaged_list_of_what_is_installed_deletes_nothing_and_leaves_the_store_usable(self):
+        entry = self.add(*archive())
+        self.install(entry)
+        listed, payload = self.root / "installed.json", self.root / "engine.gsv" / "1.0.0" / "payload"
+        for damaged in ("", "[]", '{"engine.gsv": null}', '{"engine.gsv": ""}', '{"engine.gsv": "../other"}', '{"..": "1.0.0"}'):
+            with self.subTest(damaged):
+                listed.write_text(damaged, encoding="utf-8")
+                store = Store(self.root)
+                with self.assertLogs("components.store", "WARNING"):
+                    store.clean()
+                self.assertEqual((payload.is_dir(), store.installed(), store.payload("engine.gsv")), (True, [], None))
+        store, _ = self.install(entry)
+        self.assertEqual(store.payload("engine.gsv"), payload)
+
+    def test_an_install_keeps_a_later_version_another_process_places_meanwhile(self):
+        first, later = self.add(*archive()), self.add(*archive(version="2.0.0"))
+        other, done = self.store(), threading.Event()
+        other._on_end = lambda id, changed: done.set()
+
+        def release():
+            other.install(later)
+            done.wait(0.5)  # it waits for the first install to end
+        store = self.store()
+        store.install(first, release)
+        store._jobs["engine.gsv"][1]._thread.join(5)
+        self.assertTrue(done.wait(5))
+        self.assertEqual(store.payload("engine.gsv"), self.root / "engine.gsv" / "2.0.0" / "payload")
+
     def assertNothingInstalled(self):
         self.assertFalse((self.root / "installed.json").exists())
         self.assertEqual([p.name for p in self.root.iterdir() if p.name not in (".lock", ".staging")], [])
@@ -296,6 +324,15 @@ class IndexTest(unittest.TestCase):
                 self.assertEqual([e["version"] for e in index.entries() if index.installable(e)], installable)
                 self.assertEqual([e["version"] for e in index.entries() if index.needs_app(e)], needs_app)
                 self.assertEqual([line.rpartition(": ")[2] for line in logs.output], ["1, 2, 4"])
+
+    def test_an_index_that_cannot_be_asked_for_or_read_ends_as_failed(self):
+        for opener, reason in ((SimpleNamespace(open=mock.Mock(side_effect=ValueError("a redirect to no address"))), "fetch"),
+                               (catalog.FakeOpener({catalog.INDEX_URL: b"[" * 200000}), "document")):
+            with self.subTest(reason):
+                index = Index(catalog.INDEX_URL, HERE, opener)
+                with suppress(ValueError, RecursionError):
+                    index.refresh()
+                self.assertEqual((index.status()["state"], index.status()["reason"]), ("failed", reason))
 
     def test_an_entry_whose_files_could_land_elsewhere_or_do_not_add_up_is_not_read(self):
         _, good = archive(files=MODELS)

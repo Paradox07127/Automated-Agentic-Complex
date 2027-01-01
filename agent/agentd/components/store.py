@@ -10,10 +10,11 @@ import tempfile
 import threading
 import time
 
-from components.index import ID, PLATFORMS
+from components.index import ID, PLATFORMS, VERSION
 from fsutil import atomic_write_json
 from infra.platform import (child_environment, lock_file, long_path, make_private_dir, new_group_options, open_private_file,
                             plain_path, release_group, signal_group, sync_directory, track_group)
+from infra.set_aside import load_json
 from voice.transfer import Cancelled, Failed, File, Job, Worker, make_parents, unpack
 
 LOG = logging.getLogger(__name__)
@@ -61,10 +62,12 @@ class Store:
             os.close(fd)
 
     def _read(self):
-        try:
-            return json.loads((self.root / INSTALLED).read_bytes())
-        except FileNotFoundError:
-            return {}
+        """{id: version}, a damaged file set aside as an empty one; OSError while it cannot be read."""
+        installed, held = load_json(self.root / INSTALLED, LOG, lambda saved: isinstance(saved, dict) and all(
+            isinstance(version, str) and ID.fullmatch(id) and VERSION.fullmatch(version) for id, version in saved.items()))
+        if held:
+            raise OSError(f"{INSTALLED} could not be read")
+        return installed or {}
 
     def _write(self, installed):
         atomic_write_json(self.root / INSTALLED, installed)
@@ -80,6 +83,8 @@ class Store:
             return
         with self._locked():
             installed = self._read()
+            if not (self.root / INSTALLED).is_file():  # set aside as damaged: what it named is no leftover
+                return
             for child in self.root.iterdir():
                 if not child.is_dir() or child.is_symlink():
                     continue
@@ -275,10 +280,10 @@ class Store:
             installed = self._read()
             installed[id] = version
             self._write(installed)
-        if release is not None:
-            release()
+            if release is not None:
+                release()
+            for other in destination.parent.iterdir():
+                if other.name != version:
+                    _remove(other)
         if left is not None:
             _remove(left)
-        for other in destination.parent.iterdir():
-            if other.name != version:
-                _remove(other)

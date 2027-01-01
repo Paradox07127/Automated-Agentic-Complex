@@ -67,7 +67,7 @@ def parse(raw):
     """Its entries but those this version cannot read: a newer app's index may hold kinds of packages unknown here."""
     try:
         doc = json.loads(raw)
-    except ValueError:
+    except (ValueError, RecursionError):
         raise BadIndex("document") from None
     if not isinstance(doc, dict) or doc.get("schema") != SCHEMA or not isinstance(doc.get("generated_at"), str) \
             or not isinstance(doc.get("components"), list):
@@ -160,7 +160,7 @@ class Index:
                 raw = self._get()
             except urllib.error.HTTPError as error:
                 return self._set("failed", "unpublished" if error.code == 404 else "fetch")
-            except (OSError, http.client.HTTPException):
+            except (OSError, http.client.HTTPException, ValueError):  # ValueError: a redirect to no address
                 return self._set("failed", "fetch")
             try:
                 entries = parse(raw)
@@ -181,4 +181,3 @@ class Index:
     def _set(self, state, reason):
         with self._state_lock:
             self._state, self._reason = state, reason
-
