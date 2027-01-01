@@ -83,7 +83,7 @@ Turn on [Keep Listening While Collaborating](app:features/liveOpenMic) and you n
 ## How to stop and end
 
 - **Stop just this step**: click “Stop”. While she is acting, you can also press Esc twice in any app. What she has done is not undone.
-- **Take over**: move the mouse or type. She steps aside first, and continues once you have stopped. If you keep working for more than 20 seconds, the task is yours. You can also say “I’ll do it myself”.
+- **Take over**: click, drag, scroll or type. She steps aside first; once you have stopped, she looks at the screen again and continues. Just moving the mouse does not interrupt her, except during a countdown. If you keep working for more than 20 seconds, the task is yours. You can also say “I’ll do it myself”.
 - **End everything**: click “End”, or right-click her and choose “Stop Collaborating”.
 
 > [!NOTE]
@@ -162,7 +162,7 @@ Set “Collaboration Scope” to “Whole Screen”, keep both windows visible, 
 In Chrome, Safari, Edge and other browsers she can click, fill in, scroll, go back and reload, as in any other app. For example, “Fill in this form, but don’t submit it yet” or “Go back a page”.
 
 - Just say what you want. She does not ask before she types or clicks.
-- She steps aside when you move the mouse, and stops when you press Esc twice.
+- She steps aside when you click, scroll or type, and stops when you press Esc twice.
 
 ### Hand work to the background
 
