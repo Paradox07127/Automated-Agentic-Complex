@@ -82,8 +82,8 @@ export function startInstalls(o: {
   };
   const place = (id: string, version: string) => { placed[id] = { id, version, state: 'installing', fraction: null, bytes: null, reason: null }; };
 
-  /** Saves what waited for `ids` and has them used, by agentd's restart but for the card table and the services. */
-  const finish = (ids: string[]) => {
+  /** Saves what waited for `ids` and has them used, by agentd's restart but for the card table and the services. Whether it restarts. */
+  const finish = (ids: string[]): boolean => {
     const asked = ids.filter((id) => id in wishes), waited = { ...wishes };
     const values: Record<string, SettingValue> = Object.assign({}, ...asked.map((id) => wishes[id]));
     let ready = ids;
@@ -112,7 +112,9 @@ export function startInstalls(o: {
       ready = ready.filter((id) => id !== CARD_TABLE);
     }
     tell();
-    if (ready.length > 0) o.restart([...ready, ...idsOfKeys(ready.flatMap((id) => Object.keys(waited[id] ?? {})))]);
+    if (ready.length === 0) return false;
+    o.restart([...ready, ...idsOfKeys(ready.flatMap((id) => Object.keys(waited[id] ?? {})))]);
+    return true;
   };
 
   const follow = async (alive: () => boolean) => {
@@ -189,7 +191,7 @@ export function startInstalls(o: {
         if (Object.keys(now).length === 0 && wanted().every((id) => seen.includes(id))) {
           turn = null;
           // Installed before this agentd started, which tells of no end.
-          if (stored.length > 0) return finish(stored);
+          if (stored.length > 0 && finish(stored)) return;
           tell();
           const offline = () => [...unread].filter((id) => ended.has(id));
           if (offline().length === 0) return;

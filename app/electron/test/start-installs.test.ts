@@ -241,6 +241,19 @@ test('a choice waits through a start without a network, and its download begins 
   assert.deepEqual([t.sent, disk.wishes], [['refresh', 'install voice.gsv 1.0.0', 'save {"voice_provider":"gsv_cpp"}', 'restart voice.gsv,voiceProvider'], {}]);
 });
 
+test('a card table already stored is used at once, and the voice beside it still waits for the network', async () => {
+  const t = app([], () => {
+    if (t.body.index.state === 'failed') {
+      Object.assign(t.body.index, { state: 'ready', reason: null });
+      t.body.available.push(...both);
+    } else t.job('voice.gsv', { state: 'done' });
+  }, { wishes: { 'voice.gsv': {}, 'props.cardtable': {} }, config: {} });
+  Object.assign(t.body.index, { state: 'failed', reason: 'fetch' });
+  t.body.store.installed.push({ id: 'props.cardtable', version: '1.1.0', broken: null } as WireComponents['store']['installed'][number]);
+  await t.run();
+  assert.deepEqual(t.sent, ['refresh', 'recompose', 'install voice.gsv 1.0.0', 'restart voice.gsv']);
+});
+
 test('a download asked for once the backend started again with nothing to download begins', async () => {
   const polls = [() => { t.job('voice.gsv', { state: 'done' }); t.state.live = false; }, () => t.job('props.cardtable', { state: 'done' })];
   const t = app(both, () => polls.shift()!(), { wishes: {}, config: { 'plugins.voice': true, voice_provider: 'gsv_cpp' } });

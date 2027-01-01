@@ -27,30 +27,26 @@ export function spawnWithLog(logPath: string, launch: (fd: number, size: number)
   }
 }
 
-/** `ask`, then up to `graceMs` for `child` to exit before SIGKILL; resolves once it exited or the SIGKILL is sent. */
+/** `ask`, then up to `graceMs` for `child` to exit before SIGKILL; resolves once it exited. */
 export function stopChild(child: ChildProcess, ask: () => void, graceMs: number): Promise<void> {
   ask();
   if (!running(child)) return Promise.resolve();
   return new Promise((resolve) => {
-    const exited = () => { clearTimeout(timer); resolve(); };
-    const timer = setTimeout(() => {
-      child.off('exit', exited);
-      if (running(child)) child.kill('SIGKILL');
-      resolve();
-    }, graceMs);
-    child.once('exit', exited);
+    const timer = setTimeout(() => child.kill('SIGKILL'), graceMs);
+    child.once('exit', () => { clearTimeout(timer); resolve(); });
   });
 }
 
-/** What a run that exited on its own last wrote to `path` from byte `from` on (its last 64 KiB): its last Python traceback,
- *  else its last `error:` line, else all of it; the first MAX_DETAIL characters of an `error:`
+/** What a run that exited on its own last wrote to `path` from byte `from` on (its last 64 KiB): the refusal (errorLineFailure)
+ *  after its last Python traceback, else that traceback, else its last `error:` line, else all of it; the first MAX_DETAIL characters of an `error:`
  *  line, the last of anything else, null when it wrote nothing. */
 export function exitCause(path: string, from: number): string | null {
   const text = lastWords(path, from);
   if (text === null) return null;
   const traceback = text.lastIndexOf(TRACEBACK);
   // agentd stamps each stderr line `<time> pid=<n> ` (daemon/main.py TimestampedStderr).
-  const error = traceback !== -1 ? undefined : text.split('\n').map((l) => l.replace(STAMP, '')).findLast((l) => l.startsWith('error:'));
+  const error = text.slice(Math.max(traceback, 0)).split('\n').map((l) => l.replace(STAMP, ''))
+    .findLast((l) => (traceback === -1 ? l.startsWith('error:') : errorLineFailure(l) !== null));
   if (error !== undefined) return [...error].slice(0, MAX_DETAIL).join('');
   return [...(traceback !== -1 ? text.slice(traceback) : text)].slice(-MAX_DETAIL).join('');
 }

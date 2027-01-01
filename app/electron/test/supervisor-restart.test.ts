@@ -121,12 +121,13 @@ test('local data is wiped while no agentd runs, by the launcher and state direct
   });
 });
 
-test('an agentd that ends on its own time-and-pid-stamped error: line fails with that code instead of backing off', async () => {
+test('an agentd that ends on its own time-and-pid-stamped error: line fails with that code instead of backing off, also after an error it went on from', async () => {
   await withAgentd(async ({ supervisor }) => {
     supervisor.start();
     assert.ok(await until(20, () => supervisor.state.kind === 'failed' || supervisor.state.kind === 'backoff'), JSON.stringify(supervisor.state));
     assert.equal((supervisor.state as { code?: string }).code, 'local_data_newer_version');
-  }, { body: String.raw`console.error('2026-12-03T22:00:00.000-05:00 pid=4242 error: local_data_newer_version: agentd.sqlite is from a newer version');
+  }, { body: String.raw`console.error('2026-12-03T22:00:00.000-05:00 pid=4242 Traceback (most recent call last):\nOSError: went on');
+console.error('2026-12-03T22:00:00.000-05:00 pid=4242 error: local_data_newer_version: agentd.sqlite is from a newer version');
 process.exit(2);` });
 });
 

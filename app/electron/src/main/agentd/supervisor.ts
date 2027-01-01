@@ -237,9 +237,7 @@ export abstract class ChildSupervisor<O extends ChildOptions<C>, C extends { sup
     this.timers.clear();
     if (child !== null) {
       this.run.asked ??= reason;
-      const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
       await stopChild(child, () => this.ask(child, reason), this.grace * 1000);
-      await exited;
     }
     this.setState(end);
   }
