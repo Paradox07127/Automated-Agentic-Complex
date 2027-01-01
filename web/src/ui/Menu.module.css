@@ -59,9 +59,11 @@
   position: fixed;
   z-index: calc(var(--ef-z-modal) + 1);
   min-width: 200px;
+  max-width: calc(100vw - 2 * var(--ef-sp-8));
   max-height: min(320px, calc(100vh - 16px));
   overflow-y: auto;
   overscroll-behavior: contain;
+  overflow-wrap: anywhere;
   padding: var(--ef-sp-4) 0;
   background: var(--ef-raised);
   box-shadow: var(--ef-shadow-popup);

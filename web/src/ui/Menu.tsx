@@ -30,8 +30,8 @@ export interface MenuProps {
   align?: 'left' | 'right';
   narrowed?: boolean;
   look?: 'bar' | 'dots';
-  /** Of the dots: md 22 px square, lg wider, bar as high as the strip it is in, disc a 32 px round black key. */
-  size?: 'md' | 'lg' | 'bar' | 'disc';
+  /** Of the dots: md 22 px square, bar as high as the strip it is in, disc a 32 px round black key. */
+  size?: 'md' | 'bar' | 'disc';
   /** The trigger in the caller's own style: its class and the words on it, named by `label`; the list is then named `listLabel`. */
   trigger?: { className: string; text: ReactNode; listLabel: string };
 }
@@ -284,7 +284,7 @@ export function ContextMenu({ label, items, at, theme, onClose }: ContextMenuPro
     const m = pop.current;
     const w = m?.offsetWidth ?? 0, h = m?.scrollHeight ?? 0;
     const left = Math.max(8, Math.min(at.x, window.innerWidth - 8 - w));
-    const top = at.y + h > window.innerHeight - 8 ? Math.max(8, at.y - h) : at.y;
+    const top = Math.max(8, at.y + h > window.innerHeight - 8 ? at.y - h : at.y);
     setPlace({ left, top, maxHeight: window.innerHeight - 16 });
     setFocusOn(actionable[0] ?? null);
   }, [at]);
@@ -297,6 +297,7 @@ export function ContextMenu({ label, items, at, theme, onClose }: ContextMenuPro
     const close = () => closeRef.current();
     // Only a scroll of what holds its point moves what it was opened on: a stream growing beside a header's menu does not.
     const scrolled = (e: Event) => {
+      if (pop.current?.contains(e.target as Node)) return;
       const r = e.target instanceof Element && e.target !== document.body ? e.target.getBoundingClientRect() : null;
       if (!r || (at.x >= r.left && at.x <= r.right && at.y >= r.top && at.y <= r.bottom)) close();
     };

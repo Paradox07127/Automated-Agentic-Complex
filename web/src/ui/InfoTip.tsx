@@ -1,14 +1,8 @@
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { useExitFade } from './overlay';
+import { ExitFade } from './overlay';
 import styles from './InfoTip.module.css';
-
-/** The open tip in <body>; it mounts per opening, so its exit plays once it closes. */
-function OpenTip({ tip, children }: { tip: RefObject<HTMLElement | null>; children: ReactNode }) {
-  useExitFade(tip);
-  return createPortal(children, document.body);
-}
 
 const TIP_MAX = 275;
 
@@ -45,7 +39,7 @@ export function useTip(anchor: RefObject<HTMLElement | null>, text: string | und
       window.removeEventListener('resize', put);
       document.removeEventListener('keydown', onKey, true);
     };
-  }, [anchor, shown]);
+  }, [anchor, shown, text]);
   const el = text != null && (
     <span ref={tip} id={id} role="tooltip" data-theme="dark" className={styles.tip} style={place} hidden={!shown}>
       {text}
@@ -56,7 +50,7 @@ export function useTip(anchor: RefObject<HTMLElement | null>, text: string | und
     hover: { onMouseEnter: () => setOpen(true), onMouseLeave: () => setOpen(false) },
     focus: { 'aria-describedby': text == null ? undefined : id, onFocus: () => setOpen(true), onBlur: () => setOpen(false) },
     // Open, it goes to <body>: a row's own stacking context would paint the rows after it over the tip.
-    tip: !shown ? el : fades ? <OpenTip tip={tip}>{el}</OpenTip> : createPortal(el, document.body),
+    tip: !shown ? el : createPortal(<>{el}{fades && <ExitFade of={tip} />}</>, document.body),
   };
 }
 

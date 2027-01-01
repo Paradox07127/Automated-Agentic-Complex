@@ -54,14 +54,6 @@
   mask: url('/game-ui/kit/deco_mission_end.png') right center / 42px 4px no-repeat;
 }
 
-.no {
-  flex: none;
-  color: var(--ef-text-2);
-  font: var(--ef-fw-semibold) var(--ef-fs-caption) / 1 var(--ef-font-ui);
-  font-stretch: var(--ef-wide);
-  font-variant-numeric: tabular-nums;
-}
-
 .title {
   margin: 0;
   color: var(--sec-ink);
@@ -119,8 +111,7 @@
   font: var(--ef-fw-medium) var(--ef-fs-caption) / 18px var(--ef-font-num);
 }
 
-.head[data-variant='panel'] .right,
-.head[data-rule='off'] .right {
+.head[data-variant='panel'] .right {
   padding-right: 0;
 }
 
@@ -128,13 +119,9 @@
   padding-right: 0;
 }
 
-.head:not([data-variant='panel'], [data-rule='off']) > [data-stub='MicroLabel'] {
+.head:not([data-variant='panel']) > [data-stub='MicroLabel'] {
   flex: none;
   margin-right: calc(var(--ef-sp-48) + var(--ef-sp-2));
-}
-
-.head[data-rule='off'] .right::before {
-  content: none;
 }
 
 .count[data-block] {

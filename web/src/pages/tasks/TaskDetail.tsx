@@ -215,7 +215,7 @@ export function TaskDetail({ task, desk, who, convTitle, note, onWrite, onNote, 
               {(got) => (
                 <>
                   {got.length > SHOWN_LINES && (
-                    <Fold id="session-lines" label={t('detail.earlierLines')} count={got.length - SHOWN_LINES} rule={false}>
+                    <Fold id="session-lines" label={t('detail.earlierLines')} count={got.length - SHOWN_LINES}>
                       <pre className={styles.logs}>{logText(got.slice(0, -SHOWN_LINES))}</pre>
                     </Fold>
                   )}

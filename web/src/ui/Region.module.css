@@ -28,7 +28,9 @@
 }
 
 .why {
+  min-width: 0;
   color: var(--ef-text-1);
+  overflow-wrap: anywhere;
 }
 
 .fail {

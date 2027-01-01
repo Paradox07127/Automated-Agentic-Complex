@@ -24,13 +24,6 @@
   outline-offset: -3px;
 }
 
-/* lg: the key, and the light on hover, 10 px wider than the dots each side. */
-.more[data-size='lg'] > button {
-  width: auto;
-  padding: 0 var(--ef-sp-10);
-  letter-spacing: 0;
-}
-
 /* bar (.cr-bar i): the strip's own size and weight, as wide as the dots. The key reaches past the dots by its padding, taken
    back by the margin: 24 high with the ink centred, 10 px each side. */
 .more[data-size='bar'] > button {

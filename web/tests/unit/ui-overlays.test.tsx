@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { Dialog, InfoTip, Menu, SearchField, Sheet } from '../../src/ui';
+import { ContextMenu, Dialog, InfoTip, Menu, SearchField, Sheet } from '../../src/ui';
 
 afterEach(cleanup);
 
@@ -108,4 +108,35 @@ it('a menu opened again while the last one still fades is the only one with its 
   fireEvent.click(key);
   expect(document.querySelectorAll(`[id="${id}"]`)).toHaveLength(1);
   style.mockRestore();
+});
+
+it.each([['dialog', Dialog], ['sheet', Sheet]] as const)('Tab out of a menu whose key is the last control of a %s stays inside it', (_, Overlay) => {
+  render(
+    <Overlay open title="导入动作" onClose={() => {}}>
+      <input aria-label="名称" />
+      <Menu label="更多" items={[{ kind: 'item', label: '删除' }]} />
+    </Overlay>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: '更多' }));
+  const item = screen.getByRole('menuitem');
+  fireEvent.mouseEnter(item);
+  expect(document.activeElement).toBe(item);
+  // false: the key was taken, so the browser does not move on from the trigger, out of the overlay.
+  expect(fireEvent.keyDown(item, { key: 'Tab' })).toBe(false);
+  expect(screen.queryByRole('menu')).toBeNull();
+  expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true);
+  expect(document.activeElement).not.toBe(screen.getByRole('button', { name: '更多' }));
+});
+
+it('a long context menu scrolls without closing; the page scrolling under it closes it', () => {
+  const onClose = vi.fn();
+  const at = { x: 20, y: 20 };
+  render(<div data-testid="page"><ContextMenu label="加到列表" at={at} items={[{ kind: 'item', label: '练习' }]} onClose={onClose} /></div>);
+  const over = new DOMRect(0, 0, 400, 400);
+  const menu = screen.getByRole('menu'), page = screen.getByTestId('page');
+  for (const el of [menu, page]) vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(over);
+  fireEvent.scroll(menu);
+  expect(onClose).not.toHaveBeenCalled();
+  fireEvent.scroll(page);
+  expect(onClose).toHaveBeenCalledTimes(1);
 });

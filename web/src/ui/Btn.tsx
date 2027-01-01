@@ -45,7 +45,7 @@ const LONG: ReadonlySet<Size> = new Set(['lg', 'deck', 'md']);
 
 export function Btn({ variant: v = 'ghost', size: asked, minWidth, dense, icon, tail, go, label, kbd, loading, pressed, disabled, disabledReason, tip, tabIndex, onClick, children, ref, ...aria }: BtnProps) {
   const btn = useRef<HTMLButtonElement>(null);
-  useImperativeHandle(ref, () => btn.current as HTMLButtonElement);
+  useImperativeHandle(ref, () => btn.current as HTMLButtonElement, []);
   const reason = useTip(btn, (disabled && disabledReason) || undefined);
   const compact = useCompact(), here = useContext(BtnSizeCtx);
   const size = v === 'link' ? 'xs' : (asked ?? (compact ? 'xs' : here));

@@ -170,7 +170,6 @@ function UsagePanel({ view, processes = false }: { view: LoadView; processes?: b
         <Fold
           id="components-load"
           label={t('components.load.label')}
-          rule={false}
           summary={[...uses.map((u) => u.part), 'others'].map((part) => (
             <span key={part} className={styles.key}><i className={styles.swatch} data-part={part} aria-hidden="true" />{name(part)}</span>
           ))}

@@ -3,9 +3,8 @@ import { MicroLabel } from './game/Marks';
 import { InfoTip } from './InfoTip';
 import styles from './SecHead.module.css';
 
-export interface SecHeadProps {
+interface SecHeadProps {
   title: string;
-  no?: string;
   count?: number | string;
   info?: string;
   hue?: 'yellow' | 'white' | 'ink';
@@ -15,7 +14,6 @@ export interface SecHeadProps {
   block?: boolean;
   /** panel：面板里的小节头，30 高，计数 12 px 不带括号，没有尾部刻线 */
   variant?: 'band' | 'panel';
-  rule?: boolean;
   fold?: SecHeadFold | undefined;
 }
 
@@ -28,17 +26,8 @@ interface SecHeadFold {
   onKeyDown: (e: KeyboardEvent<HTMLButtonElement>) => void;
 }
 
-export function SecHead({ title, no, count, info, hue = 'white', right, micro, block, variant = 'band', rule = true, fold }: SecHeadProps) {
-  const pre = (
-    <>
-      <i className={styles.bar} aria-hidden="true" />
-      {no && (
-        <span className={styles.no} aria-hidden="true">
-          {no}
-        </span>
-      )}
-    </>
-  );
+export function SecHead({ title, count, info, hue = 'white', right, micro, block, variant = 'band', fold }: SecHeadProps) {
+  const pre = <i className={styles.bar} aria-hidden="true" />;
   const bracket = variant === 'band' && !block;
   // A chapter of the task list is read with its count.
   const counted = (block && count != null) || undefined;
@@ -51,7 +40,7 @@ export function SecHead({ title, no, count, info, hue = 'white', right, micro, b
   );
   const tip = info != null && <InfoTip>{info}</InfoTip>;
   return (
-    <div className={styles.head} data-stub="SecHead" data-hue={hue} data-variant={variant} data-fold={fold ? '' : undefined} data-rule={rule ? undefined : 'off'}>
+    <div className={styles.head} data-stub="SecHead" data-hue={hue} data-variant={variant} data-fold={fold ? '' : undefined}>
       {fold ? (
         <h3 className={styles.title}>
           <button type="button" className={styles.toggle} aria-expanded={fold.open} aria-controls={fold.open ? fold.bodyId : undefined} onClick={fold.onToggle} onKeyDown={fold.onKeyDown}>
@@ -81,7 +70,7 @@ export function SecHead({ title, no, count, info, hue = 'white', right, micro, b
       )}
       <span className={styles.right}>{right}</span>
       {micro && <MicroLabel>{micro}</MicroLabel>}
-      {rule && variant !== 'panel' && <i className={styles.end} aria-hidden="true" />}
+      {variant !== 'panel' && <i className={styles.end} aria-hidden="true" />}
     </div>
   );
 }

@@ -25,7 +25,7 @@ export interface IconBtnProps {
 
 export function IconBtn({ icon, label, size = 'md', shape, primary, pressed, expanded, disabled, disabledReason, onClick, ref, ...aria }: IconBtnProps) {
   const btn = useRef<HTMLButtonElement>(null);
-  useImperativeHandle(ref, () => btn.current as HTMLButtonElement);
+  useImperativeHandle(ref, () => btn.current as HTMLButtonElement, []);
   const why = disabled && disabledReason ? disabledReason : undefined;
   const reason = useTip(btn, why);
   return (

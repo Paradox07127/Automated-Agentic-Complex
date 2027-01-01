@@ -67,7 +67,7 @@ function Turn({ turn }: { turn: NonNullable<CodingSessionResponse['turn']> }) {
             </div>
           )}
           {files.length > 0 && (
-            <Fold id="session-files" label={t('coding.files', { count: files.length })} rule={false}>
+            <Fold id="session-files" label={t('coding.files', { count: files.length })}>
               <pre className={styles.logs}>{files.join('\n')}</pre>
             </Fold>
           )}

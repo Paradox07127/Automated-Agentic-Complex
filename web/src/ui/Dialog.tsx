@@ -59,6 +59,9 @@ export function useOverlayFocus(panel: RefObject<HTMLElement | null>, onClose: (
         // A field can lose focus while the panel stays open. Its own key handler then misses Tab.
         e.preventDefault();
         enter();
+      } else if (e.key === 'Tab' && el?.contains(document.activeElement)) {
+        // A popup in <body> gave the focus back to its trigger here; the key itself never passed the panel.
+        step(e);
       }
     };
     document.addEventListener('keydown', onKey);
@@ -69,12 +72,8 @@ export function useOverlayFocus(panel: RefObject<HTMLElement | null>, onClose: (
     };
   }, []);
 
-  // React's and the DOM's key events alike: Sheet listens natively.
-  return (e: Pick<globalThis.KeyboardEvent, 'key' | 'shiftKey' | 'target' | 'defaultPrevented' | 'preventDefault'>) => {
-    if (e.key !== 'Tab' || !panel.current) return;
-    // A nested overlay bubbles through this one in the React tree; it has already moved focus.
-    if (e.defaultPrevented || !panel.current.contains(e.target as Node)) return;
-    const list = tabStops(panel.current);
+  const step = (e: Pick<globalThis.KeyboardEvent, 'shiftKey' | 'preventDefault'>) => {
+    const list = tabStops(panel.current!);
     e.preventDefault();
     if (list.length === 0) return;
     // A control reached by pointer can be outside the tab stops. Continue from its position in the DOM.
@@ -85,6 +84,12 @@ export function useOverlayFocus(panel: RefObject<HTMLElement | null>, onClose: (
     const to = next ?? list[0]!;
     to.focus({ preventScroll: true });
     to.scrollIntoView({ block: 'nearest' });
+  };
+
+  // React's and the DOM's key events alike: Sheet listens natively.
+  return (e: Pick<globalThis.KeyboardEvent, 'key' | 'shiftKey' | 'target' | 'defaultPrevented' | 'preventDefault'>) => {
+    // A nested overlay bubbles through this one in the React tree; it has already moved focus.
+    if (e.key === 'Tab' && !e.defaultPrevented && panel.current?.contains(e.target as Node)) step(e);
   };
 }
 

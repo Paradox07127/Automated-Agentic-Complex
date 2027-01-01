@@ -2,7 +2,7 @@ import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'rea
 import { useCompact } from './compact';
 import { InfoTip } from './InfoTip';
 import { useExitFade } from './overlay';
-import { SecHead, type SecHeadProps } from './SecHead';
+import { SecHead } from './SecHead';
 import styles from './Fold.module.css';
 
 export interface FoldProps {
@@ -14,14 +14,12 @@ export interface FoldProps {
   /** 受控：给了就按它开合，不再读写 sessionStorage */
   open?: boolean;
   onToggle?: (open: boolean) => void;
-  rule?: boolean;
   summary?: ReactNode;
   defaultOpen?: boolean;
   autoOpen?: boolean;
   rows?: number;
   right?: ReactNode;
   variant?: 'row' | 'head';
-  head?: Pick<SecHeadProps, 'no'>;
   children: ReactNode;
 }
 
@@ -32,7 +30,7 @@ const KEY = 'ef.fold:';
 /** The page a fold belongs to: the hash route (main window) or the document (desktop surfaces). */
 const pageKey = () => (location.hash.replace(/^#/, '').split('?')[0] || location.pathname) + ':';
 
-export function Fold({ id, label, count, info, open: given, onToggle, rule = true, summary, defaultOpen = false, autoOpen = false, rows, right, variant = 'row', head, children }: FoldProps) {
+export function Fold({ id, label, count, info, open: given, onToggle, summary, defaultOpen = false, autoOpen = false, rows, right, variant = 'row', children }: FoldProps) {
   const controlled = given !== undefined;
   const compact = useCompact();
   const [own, setOpen] = useState(() => {
@@ -81,7 +79,7 @@ export function Fold({ id, label, count, info, open: given, onToggle, rule = tru
   if (variant === 'head')
     return (
       <section className={styles.sec} data-stub="Fold" data-variant="head" data-open={shown || undefined} aria-label={label}>
-        <SecHead title={label} count={count} info={info} right={right} {...head} fold={toggle} rule={rule} />
+        <SecHead title={label} count={count} info={info} right={right} fold={toggle} />
         {shown && (
           <Reveal id={bodyId} atOnce={atOnce} className={styles.secBody}>
             {children}
