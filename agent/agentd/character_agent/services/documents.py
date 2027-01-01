@@ -27,9 +27,10 @@ class DocumentError(ValueError):
         super().__init__(self.message)
 
 
-def extract(path, *, max_chars, pages=None, offset=0, clean=str, max_bytes=MAX_BYTES):
+def extract(path, *, max_chars, pages=None, offset=0, clean=str, max_bytes=MAX_BYTES, joined=False):
     """pages: the 1-based inclusive (first, last) pages, sheets or slides. offset: characters of their text to skip. clean(text)
-    masks a section before it is cut, since a mask must see the whole of what it hides; offset counts in the masked text."""
+    masks a section before it is cut, since a mask must see the whole of what it hides; offset counts in the masked text.
+    joined: the pages of a PDF are one section, for a mask must also see what goes on over the end of a page."""
     path = Path(path)
     kind = FORMATS.get(path.suffix.lower())
     if kind is None: raise DocumentError('document_unsupported')
@@ -44,7 +45,7 @@ def extract(path, *, max_chars, pages=None, offset=0, clean=str, max_bytes=MAX_B
     result = partial(_result, offset, offset + max_chars, clean)
     try:
         if kind == 'pdf':
-            with _PDFIUM: return _pdf(data, pages, result)
+            with _PDFIUM: return _pdf(data, pages, result, joined)
         return {'docx': _docx, 'xlsx': _xlsx, 'pptx': _pptx}[kind](data, pages, result)
     except DocumentError: raise
     except Exception as error:
@@ -93,7 +94,7 @@ def _result(begin, end, clean, kind, title, unit, count, sections):
     return {'format': kind, 'title': title or None, 'unit': unit, 'count': count, 'sections': out, 'next_offset': cut}
 
 
-def _pdf(data, pages, result):
+def _pdf(data, pages, result, joined):
     # Not at module level, nor the other parsers below: they slow agentd's start.
     import pypdfium2
     import pypdfium2.raw as pdfium_c
@@ -109,9 +110,10 @@ def _pdf(data, pages, result):
             textpage = page.get_textpage()
             try: value = textpage.get_text_range()
             finally: textpage.close(); page.close()
-            yield value.replace('\r\n', '\n').replace('\r', '\n')
+            return value.replace('\r\n', '\n').replace('\r', '\n')
 
-        sections = ((index + 1, None, text(index)) for index in _range(pages, count))
+        indexes = _range(pages, count)
+        sections = [(1, None, map(text, indexes))] if joined else ((index + 1, None, map(text, [index])) for index in indexes)
         return result('pdf', pdf.get_metadata_dict().get('Title'), 'page', count, sections)
     finally:
         pdf.close()

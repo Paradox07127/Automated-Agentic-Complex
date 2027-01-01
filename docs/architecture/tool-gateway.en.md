@@ -169,12 +169,13 @@ The character's `desktop_act` is recorded in the ledger.
 
 An engine without a page reader of its own (Pi, for one) uses `web_fetch`. It requests this one address and runs no scripts.
 
-- A web page (`page_text.py`) is read whole, in its own order. Every paragraph is in the result, also one in a closed tab, a collapsed section, a footer or a menu. The result is Markdown with headings, nested and numbered lists, tables, code with its lines and indent, superscripts and formulas.
-- Only this is left out: a part without a paragraph that is mostly links, when there are three links or more and they are short (a menu); data for scripts and the hidden numbers that put a table in order; and a second copy of a part that is closed or stands right after the first (one for phones, one for computers). Lists of longer links, such as headlines, are read, except in navigation and footers.
+- A web page (`page_text.py`) is read whole, in its own order. Every paragraph is in the result, also one in a closed tab, a collapsed section, a footer or a menu. The result is Markdown with headings, nested and numbered lists, tables, code with its lines and indent, superscripts, formulas, struck-out text and the words that stand for a picture (`alt`). A cell over several columns or rows leaves the other columns empty, so each value stays under its heading; only a row with a list, a heading, a `<pre>` block or another table in a cell, or with a long cell of several lines, is read as ordinary text without columns.
+- Only this is left out: a part without a paragraph that is mostly links, when there are three links or more and they are short (a menu); data for scripts and the hidden numbers that put a table in order; and a second copy of a part (one for phones, one for computers) that stands right after the first, or that is closed and brings its own heading. The same answer under two questions is read twice. Lists of longer links, such as headlines, are read, except in navigation and footers.
 - The smallest part that holds most of the paragraphs keeps its short links too: there they are part of the article. On a page with few paragraphs (a list, a table, a shop page) that part is the whole page.
-- The encoding is UTF-8, else what the server says, else what the page says. A page without a type is read as HTML.
-- A PDF is read with all its text.
-- One call returns `max_chars` characters (20,000 by default, at most 50,000) and stops at the end of a line. When there is more, `notice` says which characters these are, how many there are in total, and the `start_index` to read on from. Reading on in the same run uses the page already fetched and sends no new request.
+- The encoding is the one the text begins with a mark of, else what the server says, else UTF-8, else what the page says. UTF-8 comes before Latin-1, which some servers say of every page. A page without a type is read as HTML.
+- A PDF is decoded up to the part that is asked for. Until its end is reached, `total_chars` is null and `notice` says how many pages it has.
+- The text is masked before it is cut into parts, and `start_index` counts in the masked text: a part that ends in the middle of an address or a key does not show half of it.
+- One call returns `max_chars` characters (20,000 by default, at most 50,000) and stops at the end of a line. When there is more, `notice` says which characters these are, how many a web page has in total, and the `start_index` to read on from. Reading on in the same run uses the page already fetched and sends no new request.
 - When a page has almost no text but has scripts, `notice` gives the likely reasons: a browser has to run the scripts, or the site first asks for a sign-in or a check that a person is there.
 
 ## Computer control

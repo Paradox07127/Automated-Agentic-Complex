@@ -3,6 +3,7 @@ reaches the model marked as external. No request leaves the machine: search runs
 fake net_guard.fetch."""
 import json
 from pathlib import Path
+import re
 import sys
 import tempfile
 import threading
@@ -20,6 +21,7 @@ from brain.egress import EgressPolicy
 from infra.secrets import MemorySecrets
 from tool_gateway import web
 from tool_gateway.net_guard import FetchResult
+from tool_gateway.page_text import page_text
 
 KEY = 'api_key=sk-' + 'a' * 30
 PAGE = (b'<html><head><title>Lake trip</title></head><body><nav>menu</nav><article><h1>Lake trip</h1>'
@@ -164,21 +166,38 @@ class FetchTests(unittest.TestCase):
         self.assertEqual(result['title'], 'Quarterly notes')
         self.assertIn('Charlie page three', result['content'])
 
-    def test_a_long_pdf_is_read_to_its_end(self):
-        text = b''.join(b'(Line %d of the report.) Tj T* ' % i for i in range(6000))
-        body = (b'%%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n'
-                b'3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 8000]/Contents 4 0 R/Resources<</Font<</F '
-                b'<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>>>endobj\n'
-                b'4 0 obj<</Length %d>>stream\nBT /F 1 Tf 1 TL 9 7990 Td %sET\nendstream endobj\ntrailer<</Root 1 0 R>>' % (len(text) + 27, text))
-        result = turn(fetch=lambda url, **_: FetchResult(url, 200, 'application/pdf', body)).call(
-            'web_fetch', {'url': 'https://lake.example/long.pdf', 'start_index': 130_000})
-        self.assertIn('Line 5999 of the report.', result['content'])
+    def test_a_long_pdf_is_read_to_its_end_but_no_further_than_asked(self):
+        body = pdf_of(*([f'Line {i} of page {page}.' for i in range(600)] for page in range(40)))
+        session = turn(fetch=lambda url, **_: FetchResult(url, 200, 'application/pdf', body))
+        from pypdfium2 import PdfPage
+        with patch.object(PdfPage, 'get_textpage', autospec=True, side_effect=PdfPage.get_textpage) as decoded:
+            first = session.call('web_fetch', {'url': 'https://lake.example/long.pdf'})
+        self.assertLess(decoded.call_count, 10)
+        self.assertIn('a PDF with 40 pages', first['notice'])
+        self.assertIsNone(first['total_chars'])
+        start, text = 0, ''
+        while start is not None:
+            page = session.call('web_fetch', {'url': 'https://lake.example/long.pdf', 'start_index': start, 'max_chars': web.MAX_FETCH_CHARS})
+            text, start = text + page['content'].partition('\n')[2].removesuffix('\n</external_content>'), page['next_index']
+        self.assertEqual(text.split('\n'), [f'Line {i} of page {page}.' for page in range(40) for i in range(600)])
+        self.assertEqual((page['total_chars'], page['notice']), (len(text), web.NOTICE))
 
     def test_an_address_of_unknown_origin_passes_redact_before_it_leaves(self):
         fetch = FakeFetch()
         turn(fetch=fetch).call('web_fetch', {'url': 'https://lake.example/a?' + KEY})
         self.assertNotIn('sk-aaaa', fetch.urls[0])
         self.assertIn('[已遮蔽:密钥]', fetch.urls[0])
+
+
+def pdf_of(*pages):
+    """A PDF with these pages, each a list of lines."""
+    objects = [b'<</Type/Catalog/Pages 2 0 R>>',
+               b'<</Type/Pages/Kids[%s]/Count %d>>' % (b' '.join(b'%d 0 R' % (3 + 2 * i) for i in range(len(pages))), len(pages))]
+    for lines in pages:
+        text = b'BT /F 1 Tf 1 TL 9 7990 Td ' + b''.join(b'(%s) Tj T* ' % line.encode() for line in lines) + b'ET'
+        objects += [b'<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 8000]/Contents %d 0 R/Resources<</Font<</F <</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>>>'
+                    % (len(objects) + 2), b'<</Length %d>>stream\n%s\nendstream' % (len(text), text)]
+    return b'%PDF-1.4\n' + b''.join(b'%d 0 obj%s endobj\n' % (i, o) for i, o in enumerate(objects, 1)) + b'trailer<</Root 1 0 R>>'
 
 
 def filler(topic, count=6):
@@ -198,8 +217,8 @@ class PageTextTests(unittest.TestCase):
         page = FetchResult('https://lake.example/a', 200, 'text/html', body)._replace(**result)
         return turn(fetch=lambda url, **_: page).call('web_fetch', {'url': 'https://lake.example/a', 'max_chars': web.MAX_FETCH_CHARS})
 
-    def lines(self, body):
-        return self.read(body)['content'].split('\n')[1:-1]
+    def lines(self, body, **result):
+        return self.read(body, **result)['content'].split('\n')[1:-1]
 
     def assertInOrder(self, parts, text):
         places = [text.find(part) for part in parts]
@@ -273,6 +292,10 @@ class PageTextTests(unittest.TestCase):
                               f'<ul>{goods}</ul>{table}'))['content']
         self.assertInOrder(['Paragraph 39', 'Pier 0', 'Pier 8', 'Map', 'Key', 'Tent 0', '€89.50', '| Tent | Boat | Lamp |'], text)
 
+    def test_a_menu_without_a_list_is_left_out_and_two_links_stay_apart(self):
+        links = '<a href="/">Home</a><a href="/in">Login</a>'
+        self.assertEqual(self.lines(f'<nav>{links}<a href="/cart">Cart</a></nav>{filler("lake", 1)}<nav>{links}</nav>'.encode())[1:], ['Home Login'])
+
     def test_answers_and_tables_beside_the_text_are_read(self):
         questions = [f'Question {i} about the boat?' for i in range(8)]
         folded = ''.join(f'<div><div>{q}</div><nav class="list"><div><p>{"Yes." if i % 2 else "It lies at the pier from May on, and the key is kept in the house by the gate."} ({i})</p></div></nav></div>'
@@ -299,19 +322,43 @@ class PageTextTests(unittest.TestCase):
             text = self.read(site(filler('lake') + copies))['content']
             self.assertEqual([text.count(words) for words in ('## Prices', 'Paragraph 2 about the price', 'Free.')], [1, 1, 1])
         rule = '<p>The server should send the address of the page in the header of its answer.</p>'
-        self.assertEqual(self.read(site(f'<h2>301</h2>{rule}<h2>302</h2>{rule}'))['content'].count('The server should'), 2)
+        for folded in (rule, f'<div hidden>{rule}</div>'):
+            self.assertEqual(self.read(site(f'<h2>301</h2>{folded}<h2>302</h2>{folded}'))['content'].count('The server should'), 2)
 
     def test_the_shape_of_the_text_is_kept(self):
         self.assertEqual(self.lines(
             b'<h2>Set <b>up</b></h2><ul><li>first<ul><li>inner</li></ul></li><li><p>second</p><p>more of it</p></li></ul><pre>if a:\n    b()\n</pre>'
             b'<table><tr><th>Name</th><th>Price</th></tr><tr><td><a href="/x">Tent</a></td><td><span style="display:none">0007</span>10<sup>6</sup></td></tr></table>'
             b'<blockquote>quoted<br>twice</blockquote><p>10<sup>6</sup> as before<sup>[2]</sup></p><math alttext="x^2"><mi>x</mi></math>'
-            b'<div>def a():</div><div>    return 1</div><ol start="3"><li>third</li><li>fourth<ul><li>any</li></ul></li><li>fifth</li></ol>'),
+            b'<div>def a():</div><div>    return 1</div><ol start="3"><li>third</li><li>fourth<ul><li>any</li></ul></li><li>fifth</li></ol>'
+            b'<ol start="-1"><li>a</li><li>b</li><li value="3">c</li><li>d</li></ol><ol reversed><li>silver</li><li>gold</li></ol>'
+            b'<p>10<sup>&minus;3</sup> 2<sup>(a+b)</sup> 2<sup>n+<i>1</i></sup> lake<sup>*</sup></p>'
+            b'<p>Now <del>$10</del><ins>$5</ins> <img src="/w" alt="Do not dive"><img src="/x" alt=""><img src="/f" alt="x^2" aria-hidden="true"></p>'),
             ['## Set up', '- first', '  - inner', '- second', '  more of it', '```', 'if a:', '    b()', '```', '| Name | Price |', '| Tent | 10^6 |',
-             '> quoted', '> twice', '10^6 as before[2]', 'x^2', 'def a():', '    return 1', '3. third', '4. fourth', '  - any', '5. fifth'])
+             '> quoted', '> twice', '10^6 as before[2]', 'x^2', 'def a():', '    return 1', '3. third', '4. fourth', '  - any', '5. fifth',
+             '-1. a', '0. b', '3. c', '4. d', '2. silver', '1. gold', '10^\u22123 2^(a+b) 2^(n+1) lake*', 'Now ~~$10~~$5 ![Do not dive]'])
+
+    def test_a_cell_stays_under_its_heading(self):
+        self.assertEqual(self.lines(
+            b'<table><tr><th>Day</th><th>Tent</th><th>Price</th></tr><tr><td rowspan="2">Monday</td><td><p>small|low</p></td><td><p>10</p></td></tr>'
+            b'<tr><td>large<br>with a porch</td><td>20</td></tr><tr><td colspan="2">Any other day</td><td>5</td></tr></table>'),
+            ['| Day | Tent | Price |', '| Monday | small\\|low | 10 |', '|| large<br>with a porch | 20 |', '| Any other day || 5 |'])
+        self.assertEqual(self.lines(
+            b'<table><tr><td>Mass<br>of it</td><td><math alttext="5 \\times 10^{6}"><mn>5</mn><mo>x</mo><msup><mn>10</mn><mn>6</mn></msup></math></td></tr>'
+            b'<tr><td><p>Run</p></td><td><p><code>if a:\n    b()</code></p></td></tr><tr><td></td><td><p>yes</p></td></tr></table>'),
+            ['| Mass<br>of it | 5 \\times 10^{6} |', '| Run | if a:<br>    b() |', '|| yes |'])
+        story = '<br><br>'.join(re.findall('<p>(.*?)</p>', filler('lake')))
+        text = self.lines(f'<table><tr><td><div>Home</div><div>News</div></td><td>{story}</td></tr></table>'.encode())
+        self.assertEqual((text[:2], len(text)), (['Home', 'News'], 8))
+
+    def test_a_line_break_at_the_edge_of_code_in_a_cell_parts_what_stands_on_each_side(self):
+        for cell, text in ((b'<code>10<br></code><code>20<br></code>', '10<br>20'), (b'<code>rm build<br></code>Then stop', 'rm build<br>Then stop'),
+                           (b'Call <code>\nrun()\n</code> first', 'Call run() first')):
+            with self.subTest(cell):
+                self.assertEqual(self.lines(b'<table><tr><td>Range</td><td>' + cell + b'</td></tr></table>'), [f'| Range | {text} |'])
 
     def test_code_keeps_its_lines_however_the_page_ends_them(self):
-        for code in ('<pre>if a:\n    b()\n\nc()</pre>', '<div><code>if a:\n    b()\n\nc()</code></div>',
+        for code in ('<pre>if a:\n    b()\n\nc()</pre>', '<pre><a id="1"></a><a href="#1"></a>if a:\n    <s>b</s>()\n\nc()</pre>', '<div><code>if a:\n    b()\n\nc()</code></div>',
                      '<pre><code><span>if a:<br></span><span>    b()<br></span><span><br></span><span>c()<br></span></code></pre>',
                      '<pre><div>if a:</div><div>    b()\n</div><div><br></div><div>c()</div></pre>'):
             with self.subTest(code):
@@ -343,10 +390,13 @@ class PageTextTests(unittest.TestCase):
                            ('closed parts of one length', ''.join(f'<div hidden>x{words}</div>' for words in said)),
                            ('a thousand sup', '<sup>' * 1000 + 'word ' * 400_000),
                            ('a thousand closed numbers', '<table><tr><td>' + '<span hidden>' * 1000 + '1234 ' * 400_000 + 'a'),
-                           ('a thousand code', '<code>' * 1000 + '<b>x</b>' * 100_000), ('a thousand blocks of code', '<pre>' + '<div>' * 1000 + '<b>x</b>' * 100_000)):
+                           ('a thousand closed copies', '<div hidden>' * 1000 + ''.join(said[:12_000]) + '</div>' * 1000 + '<div hidden>' * 1000 + ''.join(said[:12_000])),
+                           ('two hundred rows, one in the other', '<table><tr><td>a<td>' * 200 + '<p>x</p>' * 100_000),
+                           ('cells over all rows', '<table><tr>' + '<td rowspan=999999 colspan=999>a' * 1000 + '<tr><td>b' * 20_000),
+                           ('a thousand math', '<math>' * 1000 + '<mi>x</mi>' * 100_000), ('a thousand code', '<code>' * 1000 + '<b>x</b>' * 100_000), ('a thousand blocks of code', '<pre>' + '<div>' * 1000 + '<b>x</b>' * 100_000)):
             with self.subTest(name):
                 started = time.process_time()
-                self.assertGreaterEqual(self.read(body.encode())['total_chars'], 100_000)
+                self.assertGreaterEqual(len(page_text(body.encode())[1]), 100_000)
                 self.assertLess(time.process_time() - started, 5)  # a look at all the words of each part takes 8 or more
 
     def test_a_page_in_an_older_encoding_is_read_as_its_server_says(self):
@@ -356,13 +406,17 @@ class PageTextTests(unittest.TestCase):
         for body, charset in (('<?xml version="1.0" encoding="gbk"?><p>湖边的帐篷和船</p>'.encode('gbk'), None),
                               ('<meta charset="gbk"><p>湖边的帐篷和船</p>'.encode('gbk'), 'undefined')):
             self.assertIn('湖边的帐篷和船', self.read(body, charset=charset)['content'])
+        for body, charset, wanted in (('<p>路</p>'.encode('gbk'), 'gbk', '路'), ('<p>Gone fishing.</p>'.encode('utf-16-le'), 'utf-16le', 'Gone fishing.'),
+                                      ('<p>Gone fishing.</p>'.encode('utf-16'), None, 'Gone fishing.'),
+                                      ('<p>湖边的帐篷和船</p>'.encode(), 'iso-8859-1', '湖边的帐篷和船')):  # what many servers say of any page
+            self.assertEqual(self.lines(body, charset=charset), [wanted])
         damaged = '<meta charset="gbk"><p>湖边的帐篷和船</p>'.encode() + b'\xff'
         self.assertIn('湖边的帐篷和船', self.read(damaged, charset='utf-8')['content'])
 
     def test_a_page_that_needs_a_browser_says_so(self):
         check = b'<!DOCTYPE html><html><head><title>Lake</title></head><body>Loading<script>check()</script></body></html>'
-        for content_type in ('text/html', ''):
-            self.assertIn('Almost no text', self.read(check, content_type=content_type)['notice'])
+        for body, content_type in (check, 'text/html'), (check, ''), (check.replace(b'script', b'SCRIPT'), 'text/html'):
+            self.assertIn('Almost no text', self.read(body, content_type=content_type)['notice'])
         for body in (PAGE, PAGE.replace(b'</body>', b'<script>count()</script></body>'), b'<p>Gone fishing.</p>'):
             self.assertEqual(self.read(body)['notice'], web.NOTICE)
 
@@ -378,6 +432,22 @@ class PageTextTests(unittest.TestCase):
         self.assertEqual((text.count('Paragraph'), len(text), len(fetch.urls)), (400, page['total_chars'], 1))
         session.call('web_fetch', {'url': 'https://lake.example/a'})
         self.assertEqual(len(fetch.urls), 2)
+
+    def test_the_end_of_a_part_uncovers_nothing_that_is_masked(self):
+        key = '-----BEGIN PRIVATE KEY-----\n' + 'Zm9yZXN0\n' * 300 + '-----END PRIVATE KEY-----'
+        text = f'Contacts:\nWrite to me test@example.com or call 13812345678.\n{key}\nThe end.'
+        pdf = pdf_of(['Contacts:', 'Write to me test@example.com or call 13812345678.', *key.split('\n')[:150]], [*key.split('\n')[150:], 'The end.'])
+        for body, content_type in ((text.encode(), 'text/plain'), (pdf, 'application/pdf')):
+            for size in (7, 20, 31):
+                with self.subTest(content_type, size=size):
+                    session, start, parts = turn(fetch=lambda url, **_: FetchResult(url, 200, content_type, body)), 0, []
+                    while start is not None:
+                        page = session.call('web_fetch', {'url': 'https://lake.example/a', 'start_index': start, 'max_chars': size})
+                        parts.append(page['content'].partition('\n')[2].removesuffix('\n</external_content>'))
+                        start = page['next_index']
+                    for secret in ('test', 'example', '.com', '138', '5678', 'Zm9y', 'ZXN0'):
+                        self.assertNotIn(secret, '|'.join(parts))
+                    self.assertEqual(''.join(parts).split(), 'Contacts: Write to me [已遮蔽:邮箱] or call [已遮蔽:电话]. [已遮蔽:私钥] The end.'.split())
 
 
 class SearchTests(unittest.TestCase):
