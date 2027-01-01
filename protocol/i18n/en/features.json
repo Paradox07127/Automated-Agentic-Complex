@@ -438,10 +438,8 @@
     "logsOpened": "Log folder opened",
     "logsUnsupported": "Opening the log folder isn’t available here",
     "voicePassed": "Voice service test passed │ first audio in {{ms}} ms",
-    "voiceFailed": "Voice service test failed",
     "voiceFailedWhy": "Voice service test failed: {{why}}",
     "modelPassed": "Connected │ {{detail}}",
-    "modelFailed": "Couldn’t connect │ {{detail}}",
     "modelFailedWhy": "Couldn’t connect: {{why}}",
     "actions": {
       "copy_diagnostics": "Copy Diagnostics",

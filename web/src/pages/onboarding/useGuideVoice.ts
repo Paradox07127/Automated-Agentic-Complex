@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  AgentdCallError, activateVoiceModel, cancelVoiceBase, cancelVoiceModel, downloadVoiceModel, readVoiceBase, readVoiceModels, retryVoiceBase, testVoice,
+  activateVoiceModel, cancelVoiceBase, cancelVoiceModel, downloadVoiceModel, readVoiceBase, readVoiceModels, retryVoiceBase, testVoice,
 } from '../../bridge/agentd';
 import type { WireVoiceBase, WireVoiceModel } from '../../domain/wire';
 import i18next from '../../i18n';
-import { failure } from '../settings/api';
+import { failure, voiceTestError } from '../settings/api';
 import { breezeBase, defaultModel, writeFailure } from '../settings/groups/breezeLibrary';
-import { voiceTestFailure } from '../settings/groups/SpeakService';
+import { voiceTestFailure } from '../settings/testFailure';
 import { useNoMicrophone } from '../settings/perms';
 import { backendReachable } from './useGuideBackend';
 import { IDLE, type GuideSettings, type ModelTest } from './useGuideSettings';
@@ -131,7 +131,7 @@ export function useGuideVoice(g: GuideSettings, on: boolean, hasVoice: boolean, 
         setTest(r.ok ? { state: 'ok', text: i18next.t('onboarding:voice.testOk', { seconds: ((r.total_ms ?? 0) / 1000).toFixed(1) }) } : { state: 'bad', text: voiceTestFailure(r.reason) });
         reload('diag');
       },
-      (e: unknown) => setTest({ state: 'bad', text: e instanceof AgentdCallError && e.code === 'no_tts' ? i18next.t('settingsGroups:voiceTest.ttsOff') : failure(e).text }),
+      (e: unknown) => setTest({ state: 'bad', text: voiceTestError(e) }),
     );
   }, [reload, who]);
   useEffect(() => {

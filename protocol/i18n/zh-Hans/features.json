@@ -436,10 +436,8 @@
     "logsOpened": "已打开日志目录",
     "logsUnsupported": "当前环境暂不支持打开日志目录",
     "voicePassed": "语音服务测试通过 │ 首段语音用时 {{ms}} ms",
-    "voiceFailed": "语音服务测试未通过",
     "voiceFailedWhy": "语音服务测试未通过：{{why}}",
     "modelPassed": "已连通 │ {{detail}}",
-    "modelFailed": "未能连通 │ {{detail}}",
     "modelFailedWhy": "未能连通：{{why}}",
     "actions": {
       "copy_diagnostics": "复制诊断信息",

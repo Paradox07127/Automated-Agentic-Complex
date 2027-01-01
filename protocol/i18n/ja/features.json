@@ -436,10 +436,8 @@
     "logsOpened": "ログフォルダを開きました",
     "logsUnsupported": "この環境ではログフォルダを開けません",
     "voicePassed": "音声サービスのテストに合格 │ 最初の音声まで {{ms}} ms",
-    "voiceFailed": "音声サービスのテストに失敗しました",
     "voiceFailedWhy": "音声サービスのテストに失敗しました：{{why}}",
     "modelPassed": "接続しました │ {{detail}}",
-    "modelFailed": "接続できません │ {{detail}}",
     "modelFailedWhy": "接続できません：{{why}}",
     "actions": {
       "copy_diagnostics": "診断情報をコピー",

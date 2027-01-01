@@ -12,7 +12,7 @@ import { labelOf } from '../../src/pages/settings/registry';
 import { VoiceRows } from '../../src/pages/settings/groups/Speak';
 import { diagView } from '../../src/pages/settings/diag';
 import { pluginKey } from '../../src/shell/plugins';
-import { voiceTestFailure } from '../../src/pages/settings/groups/SpeakService';
+import { voiceTestFailure } from '../../src/pages/settings/testFailure';
 import { applyService, type ServiceDraft } from '../../src/pages/settings/servicesDraft';
 import { SRowCompactScope } from '../../src/ui';
 import { pluginsOn, pluginsReset } from './plugins';

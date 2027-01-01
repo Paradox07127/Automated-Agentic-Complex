@@ -14,7 +14,7 @@ import { type PluginState } from '../../shell/plugins';
 import { prerequisiteReason, switchRoute, unmetRequires } from '../../shell/switches';
 import { LIVE_WHY } from '../settings/groups/LiveScreen';
 import { mocapOwn } from '../settings/groups/ServiceSecrets';
-import { testFailure } from '../settings/groups/SpeakService';
+import { testFailure } from '../settings/testFailure';
 import { PLUGIN_ROW, ROW_IDS, SERVICE_ROW, type RowId } from './coverage';
 import { capReason, KERNEL_CAPS, lampOf, processesOf, type DiagIssue, type DiagProcess } from './status';
 

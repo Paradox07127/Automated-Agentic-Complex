@@ -191,3 +191,6 @@ export function failure(e: unknown, unknown: string = i18next.t('settings:api.re
   const detail = agentdDetail(e);
   return { text: detail ? `${reason}\n${detail}` : reason, reason };
 }
+
+/** Why POST /voice/test itself was refused. */
+export const voiceTestError = (e: unknown): string => (e instanceof AgentdCallError && e.code === 'no_tts' ? i18next.t('settingsGroups:voiceTest.ttsOff') : failure(e).text);

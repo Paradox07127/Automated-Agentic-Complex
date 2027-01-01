@@ -10,7 +10,8 @@ import { labelOf } from '../registry';
 import { serviceName } from '../servicesDraft';
 import { SetRow } from '../SetRow';
 import { KeyEditor } from './ApiKey';
-import { testFailure, testFailureNote, TestRow } from './SpeakService';
+import { testFailure, testFailureNote } from '../testFailure';
+import { TestRow } from './SpeakService';
 import { useConnectionTest } from './useModelTest';
 
 const PARAMETERS = [
