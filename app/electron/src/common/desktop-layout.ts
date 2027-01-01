@@ -466,7 +466,7 @@ class Pass {
   }
 
   /** `r`'s card `GAP` out from `side` of the keep-out `k`: beside it with its top at `top`, above or below it centred on `mx`,
-   *  the free axis clamped into the visible frame; null without the room. */
+   *  the free axis clamped into the visible frame; further out where she is off the screen; null without the room. */
   beside(side: PanelSide, r: PanelRequest, k: Rect, top: number, mx: number): Rect | null {
     const { w, h } = r.size, i = r.cardInsets, v = this.v, g = GAP * this.u;
     if (w > v.w || h > v.h) return null;
@@ -474,19 +474,19 @@ class Pass {
     const x = clamp(mx - (w - i.left - i.right) / 2 - i.left, v.x, maxX(v) - w);
     switch (side) {
       case 'right': {
-        const rx = maxX(k) + g - i.left;
+        const rx = Math.max(maxX(k) + g - i.left, v.x);
         return maxX(v) - rx >= w ? { x: rx, y, w, h } : null;
       }
       case 'left': {
-        const lx = k.x - g + i.right - w;
+        const lx = Math.min(k.x - g + i.right, maxX(v)) - w;
         return lx >= v.x ? { x: lx, y, w, h } : null;
       }
       case 'above': {
-        const ay = maxY(k) + g - i.bottom;
+        const ay = Math.max(maxY(k) + g - i.bottom, v.y);
         return maxY(v) - ay >= h ? { x, y: ay, w, h } : null;
       }
       case 'below': {
-        const by = k.y - g + i.top - h;
+        const by = Math.min(k.y - g + i.top, maxY(v)) - h;
         return by >= v.y ? { x, y: by, w, h } : null;
       }
       default:

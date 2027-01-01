@@ -410,6 +410,59 @@ test('with her head over the top edge and her feet under the bottom one her word
   assert.equal(b.anchors.at(-1)?.docked, 'offscreen', 'none of her shows');
 });
 
+test('with only an edge of her on the screen her words and her buttons are whole on it', () => {
+  const at = (body: Rect) => place({ body, head: r(body.x + body.w / 2, body.y + body.h, 0, 0), screen: 1, lastScreen: 1, screens: [main], docked: null, mouse: { x: 0, y: 0 },
+    requests: [talkOnly, buttons], memory: null, now: 0, reserved: [], scale: 1, bust: null, face: r(body.x + body.w / 2 - 30, body.y + body.h - 60, 60, 60), holdSides: false,
+    pixelsPerDip: () => 1 }).placements;
+  for (const body of [r(-290, 0, 300, 695), r(1502, 0, 300, 695), r(600, 940, 300, 695), r(600, -680, 300, 695), r(-290, -680, 300, 695)]) {
+    const p = at(body);
+    for (const kind of ['bubble', 'dock'] as const) assert.ok(!p[kind] || inside(p[kind].frame, main.visibleFrame), `${kind} with her at ${body.x}, ${body.y}: ${JSON.stringify(p[kind])}`);
+    assert.ok(p.bubble);
+  }
+});
+
+test('the bubble the user types in or points at stays as she jumps, changes display or something takes its place, and comes along once let go', () => {
+  const left: ScreenInfo = { id: 8, frame: r(-1920, 0, 1920, 1080), visibleFrame: r(-1920, 0, 1920, 1080) };
+  for (const hold of ['isKey', 'isFrozen'] as const) {
+    for (const to of [r(1100, 100, 200, 400), r(-900, 100, 200, 400), null]) {
+      const b = new Panel({ w: 380, h: 200 }), f = new DesktopFollow({ bubble: b }, () => {}, () => {}, () => {}, memoryStore(), () => 1);
+      let now = 0;
+      const run = (body: Rect) => {
+        for (const end = now + 1; now < end; now += 1 / 30) f.tick({ ...sample(body, now), screens: [wide, left] }, { x: 0, y: 0 });
+        return b.frame!;
+      };
+      const stood = r(300, 100, 200, 400), from = run(stood), moves = b.moves.length;
+      b[hold] = true;
+      run(stood);
+      const taken = { ...from, h: 40 };
+      if (!to) f.reserve([taken]);
+      run(to ?? stood);
+      assert.equal(b.moves.length, moves, `${hold}: moved to ${JSON.stringify(b.frame)}`);
+      // A longer text makes it larger where it is.
+      b.contentSize = { w: 380, h: 224 };
+      if (to) assert.ok(Math.abs(run(to).x - from.x) < 1, `${hold}: ${JSON.stringify(b.frame)}`);
+      b[hold] = false;
+      const after = run(to ?? stood);
+      if (to) assert.ok(Math.abs(after.x - from.x - (to.x - stood.x)) < 600 && Math.abs(after.x + after.w / 2 - to.x - to.w / 2) < 420, `${hold}: ${JSON.stringify(after)}`);
+      else assert.ok(!overlaps(after, taken), `${hold}: still on what is reserved`);
+    }
+  }
+});
+
+test('the bubble the user types in goes to a display that is left as its own is unplugged', () => {
+  const left: ScreenInfo = { id: 8, frame: r(-1920, 0, 1920, 1080), visibleFrame: r(-1920, 0, 1920, 1080) };
+  const b = new Panel({ w: 380, h: 200 }), f = new DesktopFollow({ bubble: b }, () => {}, () => {}, () => {}, memoryStore(), () => 1);
+  let now = 0;
+  const run = (body: Rect, screens: ScreenInfo[]) => {
+    for (const end = now + 1; now < end; now += 1 / 30) f.tick({ ...sample(body, now), screens }, { x: 0, y: 0 });
+    return b.frame!;
+  };
+  assert.ok(inside(run(r(-900, 100, 200, 400), [wide, left]), left.visibleFrame));
+  b.isKey = true;
+  const at = run(r(900, 100, 200, 400), [wide]);
+  assert.ok(inside(at, wide.visibleFrame), JSON.stringify(at));
+});
+
 test('before she is first heard only the box the user opened has a place', () => {
   const chip = new Panel({ w: 120, h: 60 }), bubble = new Panel({ w: 380, h: 200 });
   const f = new DesktopFollow({ chip, bubble }, () => {}, () => {}, () => {}, memoryStore(), () => 1);

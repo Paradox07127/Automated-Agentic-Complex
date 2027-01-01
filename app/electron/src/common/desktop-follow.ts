@@ -136,7 +136,7 @@ export class DesktopFollow {
     if (sameList(areas, this.reserved, sameRect)) return;
     this.reserved = areas;
     for (const kind of KINDS.filter(byFace)) {
-      if (this.applied[kind] && !this.pins[kind]) this.placeNow.add(kind);
+      if (this.applied[kind] && !this.pins[kind] && !this.held(kind)) this.placeNow.add(kind);
     }
   }
   private faceSince: number | null = null;
@@ -158,6 +158,8 @@ export class DesktopFollow {
   private laidOut: { input: LayoutInput; placements: Partial<Record<PanelKind, PanelPlacement>>; memory: SideMemory | null; resting: boolean } | null = null;
   private made: Partial<Record<PanelKind, { from: unknown[]; screens: ScreenInfo[]; anchor: AnchorPayload }>> = {};
   private live: Rect | null = null;
+  private unheard = true;
+  private screens: ScreenInfo[] = [];
   private going = false;
   /** The size her hover buttons had last, in CSS px: their page goes while they are closed. */
   private dockSize: { w: number; h: number } | null = null;
@@ -187,6 +189,9 @@ export class DesktopFollow {
   get atFrameRate(): boolean { return this.going && this.wantsTicks; }
 
   get wheelOpen(): boolean { return this.openCommand !== null; }
+
+  /** Until she is first heard there is no place beside her: only what the user opened shows. */
+  get bubbleWaits(): boolean { return this.unheard && this.input === null; }
 
   get closesOnOutsideClick(): boolean { return this.consoleOpen || this.wheelOpen || this.input !== null; }
 
@@ -264,6 +269,7 @@ export class DesktopFollow {
   tick(input: AnchorInput, mouse: Point): void {
     if (input.placement) this.scale = input.placement.w / 540;
     const { screens, now } = input;
+    this.screens = screens;
     // The shares of `bust` are of what shows of her: her capsules go on below the screen.
     const snapshot = this.tracker.update(this.bust ? { ...input, stand: input.visual } : input);
     const cmd = this.panels.cmd;
@@ -300,8 +306,8 @@ export class DesktopFollow {
       }
     }
     const consoleWaits = this.consoleOpen && this.consoleOldSize !== null;
-    // Until she is first heard there is no place beside her: only what the user opened shows.
-    const unplaced = (k: PanelKind) => !docked && !snapshot.box && k !== 'console' && k !== 'cmd' && !(k === 'bubble' && this.input);
+    this.unheard = !docked && !snapshot.box;
+    const unplaced = (k: PanelKind) => k === 'bubble' ? this.bubbleWaits : this.unheard && k !== 'console' && k !== 'cmd';
     const shown = KINDS.filter((k) => this.panels[k]?.isShown && this.panels[k]!.contentSize !== null && !(k === 'console' && consoleWaits) && !unplaced(k));
     for (const kind of KINDS) {
       if (shown.includes(kind)) continue;
@@ -350,10 +356,10 @@ export class DesktopFollow {
     }
     // The settled panels wait for her box to hold, so they never go to one it passed.
     if (input.placement && now - this.anchorSince < ANCHOR_SETTLE && (next === 'settled' || next === 'glide')) follow = false;
-    // On another screen the panels go there at once, on her way too; so they do after a leap. Her sway over the seam is neither.
+    // On another screen the panels go there at once, on her way too; so they do after a leap, unless the user holds one. Her sway over the seam is neither.
     const on = (head: Rect | null) => layoutScreen({ head, screen: snapshot.screen?.id ?? null, lastScreen: snapshot.lastScreen?.id ?? null, screens, mouse })?.id;
-    const crosses = !!box && !!this.followed && shift(box, this.followed) > headRadius(box.h, this.unit) && on(this.head(box)) !== on(lastHead);
-    const leaps = !!this.faceTarget && !!snapshot.face && shift(this.faceTarget, snapshot.face) > FADE_DISTANCE * this.unit;
+    const crosses = !frozen && !!box && !!this.followed && shift(box, this.followed) > headRadius(box.h, this.unit) && on(this.head(box)) !== on(lastHead);
+    const leaps = !frozen && !!this.faceTarget && !!snapshot.face && shift(this.faceTarget, snapshot.face) > FADE_DISTANCE * this.unit;
     if (!box || !this.followed || docked || next === 'dragging' || crosses || (follow && this.leavesDeadZone(box, shown, screens, now))) {
       this.followed = box;
       this.headDX = box && snapshot.face ? midX(snapshot.face) - midX(box) : 0;
@@ -566,9 +572,10 @@ export class DesktopFollow {
     return KINDS.some((k) => this.panels[k]?.isShown && this.held(k));
   }
 
+  /** In use where it stands, which is nowhere once its display is gone. */
   private held(kind: PanelKind): boolean {
-    const panel = this.panels[kind];
-    return !!panel && (panel.isFrozen || panel.isKey);
+    const panel = this.panels[kind], at = panel?.frame;
+    return !!panel && (panel.isFrozen || panel.isKey) && (!at || this.screens.some((s) => overlaps(s.frame, at)));
   }
 
   private request(kind: PanelKind): PanelRequest {

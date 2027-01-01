@@ -125,6 +125,8 @@ export class DesktopAssembly {
   private readonly command = new PushSource('command', { replay: false });
   private readonly consoleCommand = new PushSource('command', { replay: false });
   private bubbleStartup: DesktopCommand[] = [];
+  /** Those of `bubbleStartup` that open the input. */
+  private inputStartup: DesktopCommand[] = [];
   /** For each pending open, the topics deleted since it began. */
   private readonly openingUnread = new Set<Set<string>>();
   private bubbleStartupPage: { page: PageSession; generation: number } | null = null;
@@ -198,6 +200,7 @@ export class DesktopAssembly {
         },
         unregister: options.unregister, guard: options.guard, log: options.log, passAll: options.clickThroughAll, appHidden: options.appHidden,
         ...(isFed(kind) && { covers: options.covers }), ...(options.blur && { blur: options.blur }), ...(kind === 'mood' && { inert: true }),
+        ...(kind === 'bubble' && { waits: () => this.follow.bubbleWaits }),
       });
       p.onVisibility = () => this.kick();
       p.onUserMoved = (frame) => this.follow.userMoved(kind, frame);
@@ -501,8 +504,10 @@ export class DesktopAssembly {
   openQuickInput(first?: DesktopCommand, localId?: string): string {
     const input: InputOpen = { kind: 'open', mode: 'input', inputId: localId ?? randomUUID() };
     if (this.follow.input?.inputId === input.inputId) return input.inputId;
-    this.bubbleStartup = [];
-    if (!localId) this.wakeBubble([...(first ? [first] : []), input]);
+    this.bubbleStartup = this.panels.bubble.isPutOff ? this.startupWithoutInput() : [];
+    this.resetOutsideClicks();
+    this.inputStartup = [...(first ? [first] : []), input];
+    if (!localId) this.wakeBubble(this.inputStartup);
     this.follow.openQuickInput(input, first, localId !== undefined);
     this.heardWalks();
     this.kick();
@@ -515,9 +520,13 @@ export class DesktopAssembly {
     else this.openQuickInput();
   }
 
+  private startupWithoutInput(): DesktopCommand[] {
+    return this.bubbleStartup.filter((c) => !this.inputStartup.includes(c));
+  }
+
   closeQuickInput(inputId: string): void {
     if (this.follow.input?.inputId !== inputId) return;
-    this.bubbleStartup = [];
+    this.bubbleStartup = this.bubbleStartupPage === null ? this.startupWithoutInput() : [];
     this.follow.closeQuickInput();
     this.heardWalks();
     this.kick();
@@ -563,10 +572,11 @@ export class DesktopAssembly {
   private outsideTick(mouse: Point): void {
     const at = this.pressedOutside;
     if (!at) return;
-    if (!this.o.buttonsDown()) {
+    if (Math.hypot(mouse.x - at.x, mouse.y - at.y) > CLICK_SLOP * this.unitAt(at)) this.pressedOutside = null;
+    else if (!this.o.buttonsDown()) {
       this.pressedOutside = null;
       this.follow.leaveQuickInput('outside');
-    } else if (Math.hypot(mouse.x - at.x, mouse.y - at.y) > CLICK_SLOP * this.unitAt(at)) this.pressedOutside = null;
+    }
   }
 
   private pushed(ids: string[]): void {
@@ -591,8 +601,8 @@ export class DesktopAssembly {
   private wakeBubble(commands: DesktopCommand[] = []): void {
     if (!this.panels.bubble.loaded) this.bubbleStartup = [];
     if (commands.length > 0 && !this.panels.bubble.isShown) {
-      // What opened an input that no page has taken yet stays before it.
-      this.bubbleStartup = [...(this.bubbleStartupPage === null && this.quickInputOpen ? this.bubbleStartup : []), ...commands];
+      // What opened an input that no page has taken yet stays before it, and so does all that a page not asked for yet is to get.
+      this.bubbleStartup = [...(this.bubbleStartupPage === null && (this.quickInputOpen || this.panels.bubble.isPutOff) ? this.bubbleStartup : []), ...commands];
       this.bubbleStartupPage = null;
     }
     if (!this.panels.bubble.loaded) this.startPanel('bubble');
@@ -601,7 +611,10 @@ export class DesktopAssembly {
 
   private startPanel(kind: Fed): void {
     if (!this.panels[kind].loaded) this.openingFeed[kind] = [];
+    // Tells whether she has been heard.
+    if (kind === 'bubble' && !this.panels.bubble.loaded) this.followTick();
     this.panels[kind].start();
+    this.syncClock();
   }
 
   /** A reminder, a failure, what the talk key has to say and what is told about her voice show in a bubble not loaded yet too. */
@@ -647,7 +660,7 @@ export class DesktopAssembly {
   }
 
   private wantsFollow(): boolean {
-    return !this.o.systemPaused() && (this.follow.wantsTicks || Object.values(this.panels).some((p) => p.isHeld));
+    return !this.o.systemPaused() && (this.follow.wantsTicks || Object.values(this.panels).some((p) => p.isHeld || p.isPutOff));
   }
 
   syncClock(): void {
@@ -756,10 +769,11 @@ export class DesktopAssembly {
     return !this.o.avatarHidden() && this.presenceShown !== false;
   }
 
-  /** A reopened wheel or console must not inherit the previous panel's press subscription. */
+  /** A reopened wheel, console or quick input must not inherit the previous one's press subscription, nor a press still down. */
   private resetOutsideClicks(): void {
     this.stopOutsideClicks?.();
     this.stopOutsideClicks = null;
+    this.pressedOutside = null;
   }
 
   private kick(reads: Reads = this.o): void {

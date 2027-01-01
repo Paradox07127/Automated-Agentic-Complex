@@ -33,7 +33,7 @@ function fakeWindow(route: string, id: number, shown: (route: string) => void, m
 
 /** An assembly on fake windows until `done`, with config.json in a temporary support dir. */
 function setup(o: { mouseDowns?: DesktopOptions['mouseDowns']; buttonsDown?: () => boolean; request?: AgentdApi['text']; feed?: EventSource; makeWindow?: (kind: string) => void;
-  unread?: DesktopOptions['unread']; state?: () => Record<string, unknown>; hidden?: () => boolean; lookTarget?: DesktopOptions['lookTarget']; systemPaused?: () => boolean; idleSeconds?: () => number; hover?: DesktopOptions['hover']; reserved?: DesktopOptions['reserved']; config?: object; body?: () => Rect; moving?: () => boolean; appHidden?: () => boolean; performing?: () => boolean; mouse?: DesktopOptions['mouse']; blacklist?: object;
+  unread?: DesktopOptions['unread']; state?: () => Record<string, unknown>; hidden?: () => boolean; lookTarget?: DesktopOptions['lookTarget']; systemPaused?: () => boolean; idleSeconds?: () => number; hover?: DesktopOptions['hover']; reserved?: DesktopOptions['reserved']; config?: object; body?: () => Rect | null; moving?: () => boolean; appHidden?: () => boolean; performing?: () => boolean; mouse?: DesktopOptions['mouse']; blacklist?: object;
   group?: (make: (kind: string) => BrowserWindow) => DesktopOptions['group'] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'desktop-assembly-'));
   writeFileSync(join(dir, 'config.json'), JSON.stringify(o.config ?? {}));
@@ -87,9 +87,9 @@ function setup(o: { mouseDowns?: DesktopOptions['mouseDowns']; buttonsDown?: () 
     lookTarget: o.lookTarget ?? (async () => ({ why: 'no_focus' })),
     feed: o.feed ?? null,
     sample: () => {
-      const now = performance.now() / 1000, body = o.body?.() ?? { x: 600, y: 100, w: 200, h: 400 };
+      const now = performance.now() / 1000, body = o.body ? o.body() : { x: 600, y: 100, w: 200, h: 400 };
       return { now, body, stand: null, visual: null, head: null, bodyAt: now, moving: o.moving?.() ?? false, dragging: false,
-        placement: { x: body.x + body.w / 2, y: body.y, scale: 1, displayId: 1 } };
+        placement: body && { x: body.x + body.w / 2, y: body.y, scale: 1, displayId: 1 } };
     },
     avatarHidden: o.hidden ?? (() => false), frontFullscreen: () => false,
     hover: o.hover ?? (() => ({ present: false, within: () => false })),
@@ -548,11 +548,28 @@ test('a click outside of quick input tells its page, not one on her, on a panel 
   const box = h.bounds.get('/bubble')!, inBox = { x: box.x + 30, y: 1000 - box.y - 40 };
   assert.deepEqual(click({ x: 60, y: 900 }), ['outside']);
   assert.deepEqual(click({ x: 60, y: 900 }, { x: 200, y: 700 }), [], 'a drag');
+  const hold = (at: { x: number; y: number }) => {
+    [mouse, down] = [at, true];
+    press(at);
+  };
+  const release = (to: { x: number; y: number }) => {
+    commands.length = 0;
+    [mouse, down] = [to, false];
+    t.mock.timers.tick(100);
+    return commands.filter((c) => c.kind === 'leaveInput').length;
+  };
+  hold({ x: 60, y: 900 });
+  assert.equal(release({ x: 200, y: 700 }), 0, 'a drag between two ticks');
   assert.deepEqual(click(inBox), [], 'the box');
   assert.deepEqual(click({ x: inBox.x, y: 1000 - box.y - 200 }), ['outside'], 'the clear part of its window');
   assert.deepEqual(click({ x: 1300, y: 60 }), [], 'the downloads');
   onHer = true;
   assert.deepEqual(click({ x: 700, y: 300 }), [], 'her');
+  onHer = false;
+  hold({ x: 60, y: 900 });
+  h.desktop.openQuickInput();
+  assert.equal(release({ x: 60, y: 900 }), 0, 'a press on the box before this one');
+  assert.deepEqual(click({ x: 60, y: 900 }), ['outside']);
   const shortcut = () => {
     commands.length = 0;
     h.desktop.toggleQuickInput();
@@ -779,6 +796,62 @@ test('a list of the only windows to read and title patterns of an earlier versio
   assert.deepEqual(forgets, []);
   h.call('/bubble', 'stack.collapse', ['only-listed']);
   assert.deepEqual(forgets, [['/blacklist', { field: 'mode', value: 'allow' }]]);
+});
+
+test('until she is on the screen the bubble page is not loaded, so no time of its cards runs out unseen; then it is, with the words that came', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  let body: Rect | null = null;
+  const h = setup({ body: () => body });
+  h.desktop.start();
+  h.desktop.notice('failed');
+  t.mock.timers.tick(5000);
+  assert.ok(!h.grouped.includes('bubble'));
+  body = { x: 600, y: 100, w: 200, h: 400 };
+  t.mock.timers.tick(100);
+  assert.deepEqual(h.grouped.filter((k) => k === 'bubble'), ['bubble']);
+  assert.deepEqual(h.watch('/bubble', 'desktop.onCommand'), [{ kind: 'notice', text: 'failed' }]);
+  h.done();
+});
+
+test('what waits for the bubble page is still told when the user opens the input box meanwhile, and after one that closes', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  const notice = { kind: 'notice', text: 'failed' };
+  const waiting = () => {
+    const h = setup({ body: () => null });
+    h.desktop.start();
+    h.desktop.notice('failed');
+    t.mock.timers.tick(3000);
+    assert.ok(!h.grouped.includes('bubble'));
+    return h;
+  };
+  const opened = waiting(), closed = waiting();
+  const inputId = opened.desktop.openQuickInput();
+  t.mock.timers.tick(100);
+  assert.deepEqual(opened.watch('/bubble', 'desktop.onCommand'), [notice, { kind: 'open', mode: 'input', inputId }]);
+  const gone = closed.desktop.openQuickInput({ kind: 'scope', path: '/work' } as never);
+  t.mock.timers.tick(100);
+  closed.desktop.closeQuickInput(gone);
+  assert.deepEqual(closed.watch('/bubble', 'desktop.onCommand'), [notice]);
+  for (const h of [opened, closed]) h.done();
+});
+
+test('without her on the screen the input box opens at once, and a bubble with a card after 10 s', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  const clock = t.mock.method(performance, 'now', () => at);
+  let at = 1000;
+  const typed = setup({ body: () => null }), told = setup({ body: () => null });
+  for (const h of [typed, told]) h.desktop.start();
+  typed.desktop.openQuickInput();
+  assert.ok(typed.grouped.includes('bubble'));
+  told.desktop.notice('failed');
+  at += 9000;
+  t.mock.timers.tick(100);
+  assert.ok(!told.grouped.includes('bubble'));
+  at += 1100;
+  t.mock.timers.tick(100);
+  assert.ok(told.grouped.includes('bubble'));
+  clock.mock.restore();
+  for (const h of [typed, told]) h.done();
 });
 
 test('a cold bubble page that subscribes late still hears the command that woke it, and a later page does not', (t) => {

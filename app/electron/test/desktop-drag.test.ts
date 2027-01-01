@@ -125,6 +125,29 @@ test('the panel window: a long way is gone out of sight, to where it is wanted b
   assert.deepEqual(seen, ['html { opacity: 0 !important; } at 1000', 'in at 90']);
 });
 
+test('the panel window: a click where it fades out goes to the window behind, and it moves only once it is out', async () => {
+  const { win, contents, setBounds } = fakeWindow(), ignored: boolean[] = [];
+  win.setIgnoreMouseEvents = (ignore: boolean) => { ignored.push(ignore); };
+  let out = (_key: string) => {};
+  Object.assign(contents, { insertCSS: () => new Promise<string>((done) => { out = done; }), removeInsertedCSS: async () => {} });
+  let cursor = { x: 1050, y: 50 };
+  const p = panelOn(win, { cursor: () => cursor });
+  p.start();
+  p.setInteractiveRegions([{ x: 0, y: 0, width: 100, height: 100, drag: false }], []);
+  p.move(r(1000, 0, 100, 100), 'set');
+  assert.equal(ignored.at(-1), false);
+  const placed = setBounds.length;
+  p.move(r(100, 0, 100, 100), 'fade');
+  assert.equal(ignored.at(-1), true);
+  await new Promise((done) => setTimeout(done, 200));
+  assert.equal(setBounds.length, placed, 'its page still draws');
+  out('k');
+  cursor = { x: 150, y: 50 };
+  await new Promise((done) => setTimeout(done, 200));
+  assert.deepEqual([setBounds.at(-1)!.x, ignored.at(-1)], [100, false]);
+  p.stop();
+});
+
 test('the panel window: a pointer that moves onto a region takes the next click at once, and one that moves off gives it back, before any tick', () => {
   const { win, contents } = fakeWindow();
   const ignored: boolean[] = [];

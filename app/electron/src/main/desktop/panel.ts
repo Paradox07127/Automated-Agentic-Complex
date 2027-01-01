@@ -25,6 +25,8 @@ export interface PanelOptions {
   url: string;
   group: Pick<PanelGroup, 'request' | 'opens'>;
   keep?(): boolean;
+  /** Its page is not loaded yet while this holds: the time of what it shows would run unseen. */
+  waits?(): boolean;
   toDip(r: Rect): Rectangle;
   cursor(): Point;
   mouse(): Point;
@@ -69,6 +71,8 @@ export class DesktopPanel implements FollowPanel {
   isShown = false;
   /** Has content while the user hides the app: a window shown now would bring the whole app back. */
   isHeld = false;
+  /** Started, its page not asked for while `waits` holds. */
+  isPutOff = false;
   onVisibility: () => void = () => {};
   onBlur: () => void = () => {};
   onUserMoved: (frame: Rect) => void = () => {};
@@ -106,7 +110,7 @@ export class DesktopPanel implements FollowPanel {
   /** Where the running glide ends. */
   private glideTo: Rect | null = null;
   /** The page is out while it changes its place. */
-  private faded: { css: Promise<string>; timer: ReturnType<typeof setTimeout> } | null = null;
+  private faded: { css: Promise<string>; timer: ReturnType<typeof setTimeout> | null } | null = null;
   private clipPath = '';
   private clipCss: Promise<string> | null = null;
 
@@ -158,6 +162,13 @@ export class DesktopPanel implements FollowPanel {
     const now = Date.now();
     if (this.crashes.filter((t) => now - t < CRASH_WINDOW_MS).length > CRASH_RELOADS) return;
     this.reapWhenIdle();
+    if (this.o.waits?.()) {
+      this.isPutOff = true;
+      this.waiting = () => { this.isPutOff = false; };
+    } else this.load();
+  }
+
+  private load(): void {
     let taken = false;
     const cancel = this.o.group.request(this.o.kind, this.o.url, (win, loading) => {
       taken = true;
@@ -419,19 +430,23 @@ export class DesktopPanel implements FollowPanel {
       this.desk(`fade failed: ${errorText(e)}`);
       return '';
     });
-    this.faded = { css, timer: setTimeout(() => {
-      this.frame = this.glideTo!;
-      win.setBounds(this.o.toDip(this.frame), false);
-      this.endFade();
-      if (this.isShown) this.poll();
-    }, FADE_MS) };
+    const faded: NonNullable<typeof this.faded> = this.faded = { css, timer: null };
+    void css.then(() => {
+      if (this.faded !== faded) return;
+      faded.timer = setTimeout(() => {
+        this.frame = this.glideTo!;
+        win.setBounds(this.o.toDip(this.frame), false);
+        this.endFade();
+        if (this.isShown) this.poll();
+      }, FADE_MS);
+    });
     this.setBlur(this.blur);
   }
 
   private endFade(): void {
     const { faded, win } = this;
     if (!faded) return;
-    clearTimeout(faded.timer);
+    if (faded.timer) clearTimeout(faded.timer);
     this.faded = null;
     if (!win || win.isDestroyed()) return;
     const contents = win.webContents;
@@ -451,6 +466,10 @@ export class DesktopPanel implements FollowPanel {
   }
 
   tick(cursor?: Point): void {
+    if (this.isPutOff && !this.o.waits!()) {
+      this.isPutOff = false;
+      this.load();
+    }
     if (this.isHeld) this.updateShown();
     if (this.isShown) this.poll(cursor);
   }
@@ -467,16 +486,16 @@ export class DesktopPanel implements FollowPanel {
     const win = this.win;
     if (!win || win.isDestroyed()) return;
     const b = win.getBounds(), m = cursor ?? this.o.cursor(), passAll = this.o.inert === true || this.o.passAll();
-    const holes = this.holes(b);
+    const holes = this.holes(b), regions = this.faded ? [] : this.regions;
     this.clip(win.webContents, holes);
-    const keyNow = `${m.x},${m.y},${b.x},${b.y},${b.width},${b.height},${this.regionsKey},${this.isKey},${this.pressedInRegion},${passAll},${this.clipPath}`;
+    const keyNow = `${m.x},${m.y},${b.x},${b.y},${b.width},${b.height},${this.faded ? '' : this.regionsKey},${this.isKey},${this.pressedInRegion},${passAll},${this.clipPath}`;
     if (keyNow === this.lastPollKey && this.thawFrom === null) return;
     this.lastPollKey = keyNow;
     const x = m.x - b.x, y = m.y - b.y;
-    const inside = this.regions.some((r) => within(r, x, y)) && !holes.some((h) => within(h, x, y));
+    const inside = regions.some((r) => within(r, x, y)) && !holes.some((h) => within(h, x, y));
     const interactive = !passAll && (inside || this.pressedInRegion);
     const slop = this.ignoring === 'forward' ? FORWARD_FAR : FORWARD_NEAR;
-    const forward = !traits(this.o.platform).forwardHooksMouse || (!passAll && this.regions.some((r) => within(r, x, y, slop)));
+    const forward = !traits(this.o.platform).forwardHooksMouse || (!passAll && regions.some((r) => within(r, x, y, slop)));
     const ignoring = !interactive && (forward ? 'forward' : true);
     if (this.ignoring !== ignoring) {
       this.ignoring = ignoring;
@@ -485,7 +504,7 @@ export class DesktopPanel implements FollowPanel {
     const inPanel = x >= 0 && y >= 0 && x < b.width && y < b.height;
     if (inPanel || !this.pointerOutside) this.pointer.send({ x, y, inside });
     this.pointerOutside = !inPanel;
-    const hold = this.isKey || (!this.o.inert && this.regions.some((r) => within(r, x, y, FREEZE_SLOP))) || (this.frozen && this.pressedInRegion);
+    const hold = this.isKey || (!this.o.inert && regions.some((r) => within(r, x, y, FREEZE_SLOP))) || (this.frozen && this.pressedInRegion);
     if (hold) {
       this.thawFrom = null;
       if (this.frozen) return;
