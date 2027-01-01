@@ -661,10 +661,10 @@ enum Mic {
         // A mic.start still running finishes first.
         _ = recording.starting.wait(timeout: .now() + 8)
         let taken = lock.withLock { () -> Bool in
-            guard current === recording, recording.isRunning else { return false }
+            guard current === recording else { return false }
             current = nil
             if paused == id { paused = nil }
-            return true
+            return recording.isRunning
         }
         guard taken else { throw notRecording }
         var said = ""

@@ -336,6 +336,16 @@ final class MediaTests: XCTestCase {
         Mic.release(next)
     }
 
+    /// A stop that gives up on a start whose input has not opened still ends that session: the input must not open later.
+    func testAStopBeforeTheInputOpensEndsTheStart() throws {
+        let recording = try XCTUnwrap(Mic.reserve("v-slow"))
+        defer { Mic.release(recording) }
+        recording.starting.leave()
+        XCTAssertThrowsError(try Mic.stop(["session": "v-slow"]))
+        XCTAssertFalse(Mic.active, "the session still holds the microphone")
+        XCTAssertThrowsError(try Mic.open(recording) { Mic.Audio() })
+    }
+
     /// A mic.start cancelled while SenseVoice loads lets go of a recognizer that never started, without ending the helper.
     func testARecognizerThatNeverStartedGoesQuietly() throws {
         let recording = try XCTUnwrap(Mic.reserve("v-unstarted"))
