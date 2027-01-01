@@ -214,12 +214,13 @@ class ContextInputMixin:
         if not fields:
             if body.get("error") not in TEXT_FAILURES:
                 return self.json(400, {"error": "invalid_payload"})
-            if body["error"] == "permission_denied":
+            status, answer = self.server.capture.failure(body["request_id"], body["window_id"], body["error"])
+            if status == 200 and body["error"] == "permission_denied":
                 record = self.server.capture.observations.get(body["request_id"]) or {}
                 grant, what = ("accessibility", "window text") if record.get("mode") == "text" \
                     else ("screen_recording", "window capture")
                 self.server.errors.record("permission_denied", f"{grant} denied: {what}")
-            return self.json(*self.server.capture.failure(body["request_id"], body["window_id"], body["error"]))
+            return self.json(status, answer)
         if len(fields) > 1:
             return self.json(400, {"error": "invalid_payload"})
         try:
@@ -227,7 +228,7 @@ class ContextInputMixin:
         except binascii.Error:
             return self.json(400, {"error": "invalid_payload"})
         size = image_size(image)
-        if size is None or size[0] != {"png_base64": "image/png", "jpeg_base64": "image/jpeg"}[fields[0]]:
+        if size is None or min(size[1:]) < 1 or size[0] != {"png_base64": "image/png", "jpeg_base64": "image/jpeg"}[fields[0]]:
             return self.json(400, {"error": "invalid_payload"})
         if max(size[1], size[2]) > MAX_IMAGE_EDGE or size[1]*size[2]>64_000_000:
             return self.json(413, {"error": "too_large"})

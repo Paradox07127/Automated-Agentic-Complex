@@ -18,6 +18,7 @@ from character.routine import Routine  # noqa: E402
 from character_agent.job_runner import JobRunner  # noqa: E402
 from sessions.claude_log import ClaudeLog  # noqa: E402
 from daemon.line import Message  # noqa: E402
+from infra import plugins  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 from test_character_agent_integration import IntegrationFixture, history_rows  # noqa: E402
 
@@ -341,6 +342,17 @@ class MoodSourcesTest(test_server.FeedServerCase):
         self.server.mood.take_temper("aster", Temper(reactions={"splash": "happy"}))
         self.record("splash")
         self.assertEqual(self.looks(), (["happy"], ["happy"]), "her nature names another")
+
+    def test_late_water_reaches_nothing_once_its_plug_in_is_off_or_she_is_hidden(self):
+        self.seen = self.server.feed.seq
+        self.record("splash"); self.looks()
+        with unittest.mock.patch.object(self.server.desk, "count", side_effect=AssertionError("counted")):
+            with unittest.mock.patch.dict(plugins.resolved, water_play=False):
+                self.record("splash")
+                self.record("spraying", seconds=60)
+            self.server.set_avatar(False, "user")
+            self.record("splash")
+        self.assertEqual((self.looks(), self.habits()), (([], []), {"splash": 1}))
 
     def test_a_gift_and_a_return_count_and_a_clear_of_her_memory_takes_her_back_to_usual(self):
         for path in ("/memory?scope=facts", "/memory?scope=character_facts&character=aster"):

@@ -8,6 +8,7 @@ from character.binding import given_names
 from character.looks import package_appearances
 from character.pack_rows import emotions, listed
 from character_library import DAMAGE, PackageError, package_failure, read_json
+from infra import plugins
 from infra.platform import plain_path
 from motion.edits import NotStored, changed_links
 from personal.rituals import SPRAYED_ENOUGH
@@ -88,8 +89,12 @@ def _listed(library, row, package, refusal):
     entry["outfits"] = part("outfits", lambda: _outfits(library, package), [])
     for kind in ("head", "portrait", "card"):
         if art := part(kind, lambda: _art(package, kind), None): entry["art"][kind] = art
-    entry["stickers"] = part("stickers", lambda: {one["name"]: _picture(package, one) for one in package.stickers()}, {})
-    entry["fan_stickers"] = part("stickers", lambda: [one["name"] for one in package.stickers() if one.get("fan")], [])
+    entry["stickers"], entry["fan_stickers"] = {}, []
+
+    def sticker(one):
+        entry["stickers"][one["name"]] = _picture(package, one)
+        if one.get("fan"): entry["fan_stickers"].append(one["name"])
+    for one in part("stickers", package.stickers, []): part("sticker", lambda: sticker(one), None)
     for path in (package.root / "provenance").glob("outfit-*.json"):
         entry["warnings"][path.name.removeprefix("outfit-").removesuffix(".json")] = part(path.name, lambda: read_json(path).get("warnings", []), [])
     return entry
@@ -311,6 +316,8 @@ class CharacterMixin:
                 self.json(500, {"error": "not_stored", "detail": str(failure)})
 
     def _record(self, body):
+        if body["kind"] in ("splash", "spraying") and (self.server.hidden() or not plugins.on("water_play")):
+            return self._no_content()
         seconds = body.get("seconds", 0)  # of being sprayed since the drone came out
         if body["kind"] == "spraying":
             self.server.sprayed(seconds)

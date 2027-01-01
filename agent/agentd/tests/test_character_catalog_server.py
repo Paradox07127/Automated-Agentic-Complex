@@ -48,7 +48,8 @@ class CatalogSwitchTest(helpers.FeedServerCase):
         birch_doc = json.loads((Path(self.packages.name) / "birch/character.json").read_text(encoding="utf-8"))
         birch_doc["components"]["ui"]["stickers"] = dict(file="ui/stickers.json")
         write_json(overlay / "character.json", birch_doc)
-        write_json(overlay / "ui/stickers.json", {"stickers": [dict(name="wave", file="ui/head.png", means="hello"), dict(name="bow", file="ui/head.png", means="thanks", fan=True)]})
+        write_json(overlay / "ui/stickers.json", {"stickers": [dict(name="wave", file="ui/head.png", means="hello"), dict(name="bow", file="ui/head.png", means="thanks", fan=True),
+                                                            dict(name="gone", file="ui/gone.png", means="sorry"), dict(file="ui/head.png", means="no name")]})
         write_json(overlay / "provenance/outfit-mod_rain.json", {"warnings": ["no material"]})
         write_json(self.library.import_index("birch", "outfit"), {"imports": [
             dict(appearance=a, name=a, created_at="2026-12-01T00:00:00Z", removed_at=gone) for a, gone in (("mod_rain", None), ("mod_old", "2026-12-02T00:00:00Z"))]})
@@ -63,7 +64,7 @@ class CatalogSwitchTest(helpers.FeedServerCase):
             self.assertEqual(data[place["offset"]:][:place["size"]], picture or b'{"fixture": "image bytes are opaque to the library"}\n')
         self.assertEqual((aster["stickers"], birch["stickers"]), ({}, dict.fromkeys(("wave", "bow"), birch["art"]["head"])))
         self.assertEqual((aster["fan_stickers"], birch["fan_stickers"]), ([], ["bow"]))
-        self.assertEqual([one["name"] for one in self.server.characters.package("birch").stickers(fan=False)], ["wave"])
+        self.assertEqual([one.get("name") for one in self.server.characters.package("birch").stickers(fan=False)], ["wave", "gone", None])
         self.assertEqual((birch["imports"], [(o["id"], o["folder"]) for o in birch["outfits"]], birch["warnings"]),
                          ({"outfits": 1, "motions": 0}, [("mod_rain", False)], {"mod_rain": ["no material"]}))
 

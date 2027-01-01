@@ -12,11 +12,11 @@ def runs(h):
 
 def choose(h):
     changes = h.body()
-    game = changes.pop("game")
-    h.server.memory.set_setting("dailies_game", game)
-    if (tell := changes.pop("tell_progress", None)) is not None:
-        h.server.memory.set_setting("dailies_progress", "1" if tell else None)
+    game, tell = changes.pop("game"), changes.pop("tell_progress", None)
     h.server.dailies[game].choose(**changes)
+    if tell is not None:
+        h.server.memory.set_setting("dailies_progress", "1" if tell else None)
+    h.server.memory.set_setting("dailies_game", game)
     show(h)
 
 

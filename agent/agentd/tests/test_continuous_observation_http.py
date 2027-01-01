@@ -67,6 +67,9 @@ class ObservationHTTPTests(test_server.FeedServerCase):
     def test_a_window_the_shell_may_not_show_is_no_missing_system_permission(self):
         self.ready();recorded=[]
         self.server.errors.record=lambda code,text,**_:recorded.append((code,text))
+        self.assertEqual(self.request('POST','/context/image',{'request_id':'0'*32,'window_id':7,'error':'permission_denied'})[0],404)
+        self.assertNotIn('permission_denied',[code for code,_ in recorded],'nobody asked for that picture')
+        recorded.clear()
         for error,told in (('blocked',[]),('permission_denied',[('permission_denied','screen_recording denied: window capture')])):
             with self.subTest(error=error):
                 ident=self.server.capture.look()[1]['request_id']

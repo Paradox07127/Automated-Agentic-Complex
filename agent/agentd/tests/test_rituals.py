@@ -13,6 +13,7 @@ from test_thoughts import FakeSemantic
 from daemon.line import Line
 from brain.egress import EgressPolicy
 from daemon.start_behavior import start_thoughts
+from infra import plugins
 from infra.store import open_store
 from personal.memory import Memory
 from personal.rituals import Rituals, month_day
@@ -197,6 +198,8 @@ class FirstGreetingTest(test_server.FeedServerCase):
         with patch.object(self.server, "_line_lane", lambda: False):
             self.assertEqual((soak(), self.said()), (204, []))
         with patch.object(self.server.spatial, "at_table", lambda: True):
+            self.assertEqual((soak(), self.said()), (204, []))
+        with patch.dict(plugins.resolved, water_play=False):
             self.assertEqual((soak(), self.said()), (204, []))
         self.server.set_avatar(False, "user")
         with patch.object(self.server, "_line_lane", side_effect=AssertionError("asked for a model while hidden")):

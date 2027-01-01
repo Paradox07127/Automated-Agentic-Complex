@@ -116,7 +116,7 @@ class RitualsGlueMixin:
 
     def soaked(self):
         """The user has sprayed her for a while: she says a line about it where a tap would have been answered."""
-        may = lambda: not (self.hidden() or self.spatial.dancing() or self.spatial.at_table())  # noqa: E731
+        may = lambda: plugins.on("water_play") and not (self.hidden() or self.spatial.dancing() or self.spatial.at_table())  # noqa: E731
         with self._switch_lock:
             if self.character is None or self.mouth is None or not may() or not self._line_lane() or self.live.active() \
                     or self.boarded is not None or self.busy() or self._live_lines:
