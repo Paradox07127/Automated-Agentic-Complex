@@ -31,6 +31,7 @@ class Inbox:
         self._launch = None
         self._run = secrets.token_hex(4)
         self._unread = []
+        self._withdrawn = set()  # line ids
         self._pending = set()  # topic deletes whose file write must be retried
         self._recent = []  # {id, text, at, session_id, unread}, newest first; at in epoch seconds
         self._progress = {}
@@ -88,9 +89,10 @@ class Inbox:
 
     def add_unread(self, item, owner=None):
         with self._lock:
-            entry = _unread_item(item, owner)
-            self._unread = [entry, *(x for x in self._unread if x["id"] != entry["id"])][:UNREAD_LIMIT]
-            self._changed()
+            if item["id"] not in self._withdrawn:
+                entry = _unread_item(item, owner)
+                self._unread = [entry, *(x for x in self._unread if x["id"] != entry["id"])][:UNREAD_LIMIT]
+                self._changed()
             return self._view()
 
     def open_unread(self, conversations=None):
@@ -109,9 +111,11 @@ class Inbox:
             self._changed()
             return _unread_item(item, topic)
 
-    def drop_unread(self, ident):
+    def drop_unread(self, *idents):
+        """For good: a bubble still up may report one of them later."""
         with self._lock:
-            kept = [x for x in self._unread if x["id"] != ident]
+            self._withdrawn.update(idents)
+            kept = [x for x in self._unread if x["id"] not in idents]
             if len(kept) != len(self._unread):
                 self._unread = kept
                 self._changed()

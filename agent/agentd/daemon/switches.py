@@ -198,10 +198,11 @@ class SwitchesMixin:
                 if self.memory is not None:
                     checkpoint(self.memory)
                 self._assembled = None
-                for line in tuple(self._live_lines):
+                lines = tuple(self._live_lines)
+                for line in lines:
                     line.context_cut = True
                     line.set()
-                if self._live_lines:
+                if lines or self.speech is not None and self.speech.busy():
                     self.cancel_turn("context_cleared")
                 self.consent.applied(revoked, read)
                 self.keep_scope()

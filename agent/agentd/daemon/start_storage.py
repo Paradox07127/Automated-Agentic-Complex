@@ -123,14 +123,13 @@ def make_coding_tasks_jobs(db):
             db.execute("DELETE FROM tasks WHERE task_id=?", (ident,))
 
 
-def merge_text_consents(memory, activity, path):
+def merge_text_consents(memory, path):
     """Once per store: what an earlier version kept under page_text needs window_text now, and so does all it made of the
     ten-minute summaries, which did not say when actions were in them. With the switch off nothing is marked: the start
     deletes what needs it."""
-    for db, table, column, mark in ((memory.db, "session_summaries", "requires", ""),
-                                    (memory.db, "day_summaries", "requires", ""), (memory.db, "episodes", "threads", ""),
-                                    (memory.db, "facts", "evidence", "requires:"), (activity, "observation_frames", "requires", "")):
-        with db.lock, db:
+    with memory.lock, memory.db as db:
+        for table, column, mark in (("session_summaries", "requires", ""), ("day_summaries", "requires", ""),
+                                    ("episodes", "threads", ""), ("facts", "evidence", "requires:")):
             db.execute(f"UPDATE {table} SET {column} = replace({column}, ?1, ?2) WHERE instr({column}, ?1)",
                        (f'"{mark}page_text"', f'"{mark}window_text"'))
     try:
@@ -172,7 +171,7 @@ def open_stores(server, store_db, memory, lists):
     server.summaries = Summaries(store_db, lists, server.kept_allowed)
     server.summaries.retention = server.history_retention
     server.proactive_log = ProactiveLog(store_db)
-    server.proactive_log.forget_trigger(WATCH)  # a kill came before the end of what they watched
+    server.inbox.drop_unread(*server.proactive_log.forget_trigger(WATCH))  # a kill came before the end of what they watched
     server.episodes = Episodes(store_db, blacklist=lists)
     server.worklog = WorkLog(store_db, lambda: server.character, blacklist=lists)
     server.worklog.on_gone = lambda: server.feed.publish("observation_brief", {"state": "deleted"})
@@ -206,7 +205,7 @@ def start(server, args, store_db, memory, models, mouth_factory, secret_store):
     follow_work_records(memory)
     make_coding_tasks_jobs(store_db)
     if not args.settings_unread and not memory.setting("text_consents_merged"):
-        merge_text_consents(memory, server.activity_db, args.privacy_config)
+        merge_text_consents(memory, args.privacy_config)
     if server.character is not None:
         server.character_since = memory.character_came(server.character)
     server.allowed_pilots, server.bots = AllowedPilots(paths.pilots(state_dir)), Bots(paths.bots(state_dir), secret_store)

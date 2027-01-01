@@ -530,9 +530,8 @@ class UserStoreMigrationsTest(unittest.TestCase):
     def test_a_stored_value_that_is_not_json_does_not_stop_a_start(self):
         """A row an older version left stays as it is; a setting reads as absent."""
         def consents(db):
-            with closing(store.open_activity(Path(self.tmp.name) / "activity.sqlite")) as activity, \
-                    mock.patch.object(start_storage, "read_consent", return_value=(None, True)):
-                start_storage.merge_text_consents(Memory(db), activity, None)
+            with mock.patch.object(start_storage, "read_consent", return_value=(None, True)):
+                start_storage.merge_text_consents(Memory(db), None)
 
         def sources(db):
             db.execute("ALTER TABLE session_summaries RENAME COLUMN sources_sha256 TO sources")

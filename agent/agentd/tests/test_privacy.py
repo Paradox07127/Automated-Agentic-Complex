@@ -16,7 +16,7 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
-from support import (KernelLines, add_episode, add_session, budget_store, clock_tick, enable_plugins, give_stores, open_timeline,
+from support import (FakeRelay, KernelLines, add_episode, add_session, budget_store, clock_tick, enable_plugins, give_stores, open_timeline,
                      request, serve_in_thread, typed)
 from observation.capture import CaptureManager
 from observation.timeline import COLUMNS, Timeline
@@ -106,14 +106,19 @@ class PrivacyRevocationTest(unittest.TestCase):
         add_session(s.worklog,'page record',['page_text','typed_text']);add_session(s.worklog,'typed record',['typed_text'])
         add_episode(s.episodes,1,2,'t','d',[{'subject':'"page_text"'}],requires=['page_text'])
         s.memory.add('from a page','observed_context',evidence=['requires:page_text'])
-        with s.activity_db as activity:
-            activity.execute('INSERT INTO observation_frames VALUES (?,?,?,?,?,?,?,?)',('frame','c',1.0,'["page_text"]','k','{}','h',None))
-        merge_text_consents(s.memory,s.activity_db,self.config)
-        self.assertEqual(s.activity_db.execute('SELECT requires FROM observation_frames').fetchall(),[('["window_text"]',)])
+        merge_text_consents(s.memory,self.config)
         self.assertEqual(json.loads(db.execute('SELECT threads FROM episodes').fetchone()[0])[0]['subject'],'"page_text"')
         self.save(share_screen_text=False);s.sync_privacy()
         self.assertEqual([r['title'] for r in s.worklog.sessions()],['typed record'])
         self.assertEqual((db.execute('SELECT COUNT(*) FROM episodes').fetchone(),db.execute("SELECT COUNT(*) FROM facts WHERE state='active'").fetchone()),((0,),(0,)))
+
+    def test_what_she_is_still_reading_out_ends_with_the_permission_it_came_from(self):
+        for busy in (True,False):
+            with self.subTest(busy=busy):
+                self.save();self.server.sync_privacy()
+                self.server.speech=relay=FakeRelay();relay.busy=lambda busy=busy:busy
+                self.save(share_screen_text=False);self.server.sync_privacy()
+                self.assertEqual([call[0] for call in relay.calls],['cancel'] if busy else [])
 
     def earlier(self,root):
         """The stores as an earlier version left them; what() -> what is left of the summaries, days, episodes and memories."""
@@ -140,7 +145,7 @@ class PrivacyRevocationTest(unittest.TestCase):
             with self.subTest(saved=saved):
                 what=self.earlier(self.root/str(saved));s=self.server
                 self.save(share_screen_text=saved);s.sync_privacy()
-                merge_text_consents(s.memory,s.activity_db,self.config)
+                merge_text_consents(s.memory,self.config)
                 self.assertEqual(what(),self.EARLIER)
                 with closing(Timeline(paths.timeline_db(s.state_dir),self.attention.blacklist)) as s.idle_timeline:  # Screen Awareness is off
                     timeline=s.idle_timeline
@@ -153,13 +158,13 @@ class PrivacyRevocationTest(unittest.TestCase):
     def test_with_the_text_switch_off_already_an_update_deletes_nothing_an_earlier_version_kept(self):
         what=self.earlier(self.root/'off');s=self.server
         self.save(share_screen_text=False);s.sync_privacy()
-        merge_text_consents(s.memory,s.activity_db,self.config)
+        merge_text_consents(s.memory,self.config)
         s.forget_switched_off(frozenset({'typed_text','background_screenshots'}))
         self.assertEqual(what(),self.EARLIER)
 
     def test_a_start_that_cannot_read_the_switches_leaves_the_marks_to_a_later_one(self):
         what=self.earlier(self.root/'later');s=self.server
-        start=lambda:merge_text_consents(s.memory,s.activity_db,self.config)  # noqa: E731
+        start=lambda:merge_text_consents(s.memory,self.config)  # noqa: E731
         self.config.write_text('{', encoding='utf-8');start()
         self.assertEqual((what(),s.memory.setting('text_consents_merged')),(self.EARLIER,None))
         self.save();start()

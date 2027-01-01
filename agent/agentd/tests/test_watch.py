@@ -113,16 +113,27 @@ class WatchTest(unittest.TestCase):
         server.gate.dnd = False
         said = lambda: [row[0] for row in server.proactive_log.db.execute("SELECT text FROM proactive_log WHERE trigger = 'watch'")]  # noqa: E731
         self.assertEqual(said(), ["原来是他！"])
+        remark = next(item["data"]["line_id"] for item in server.feed.since(0) if item["data"].get("text_delta") == line)
+        server.inbox.keep(server.state_dir / "inbox.json", "launch")
+        unseen = {"kind": "thought", "id": remark, "text": line}  # as the bubble reports it
+        self.assertEqual(self.request("POST", "/desktop/inbox/unread", unseen)[1]["unread"]["text"], line)
         server.watch.stop("user")
         self.assertEqual(said(), [""])
-        self.assertNotIn(line, str(server.feed.since(0)), "nor in what a page that opens later is sent")
+        for late in (False, True):
+            with self.subTest(late=late):
+                if late:  # its bubble was still up
+                    self.assertIsNone(self.request("POST", "/desktop/inbox/unread", unseen)[1]["unread"])
+                self.assertNotIn(line, str(server.feed.since(0)), "nor in what a page that opens later is sent")
+                self.assertNotIn(line, (server.state_dir / "inbox.json").read_text(encoding="utf-8"))
 
     def test_what_she_said_over_a_film_is_gone_at_the_start_after_a_kill(self):
         self.server.proactive_log.shown("w1", "thought", "watch", None, "原来是他！", None, None, time.time())
         again = AgentdServer(("127.0.0.1", 0), support.HOOK, support.UI)
         self.addCleanup(again.server_close)
+        again.inbox.add_unread({"kind": "thought", "id": "w1", "text": "原来是他！"})  # as the file of this launch gives it back
         support.give_stores(self, again, self.server.state_dir)
         self.assertEqual(again.proactive_log.recent(5), [])
+        self.assertIsNone(again.inbox.view()["unread"])
 
     def test_no_model_looks_at_the_window_while_they_play_cards(self):
         alone, table = self.server.watch.viewer._alone, self.server.spatial.table
