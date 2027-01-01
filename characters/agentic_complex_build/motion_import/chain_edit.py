@@ -187,6 +187,8 @@ def change(package, links, edits):
     if not same(waiting):
         kept = {}
         for clip, left in waiting.items():
-            if same({**kept, clip: left}): kept[clip] = left
+            for part in (left, *({f: v} for f, v in left.items())):
+                more = {**kept, clip: {**kept.get(clip, {}), **part}}
+                if same(more): kept = more
         waiting = kept
     return beside(waiting)

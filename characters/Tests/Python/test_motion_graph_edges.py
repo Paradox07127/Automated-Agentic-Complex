@@ -85,6 +85,15 @@ class ChainProposalTest(unittest.TestCase):
         self.assertEqual(self.change(links, {"op": "insert", "chain": "a", "index": 2, "clip": "game_loop"}),
                          {"own_loop": {"hold_seconds": 3}, "b": {"next": "game_loop"}, "game_loop": {"next": "c"}})
 
+    def test_a_link_to_a_clip_that_is_gone_stays_when_another_of_its_clip_goes(self):
+        """A new version has no clip gone and leads own_loop on to b; the edit ends the cycle that left own_loop's hold out."""
+        clips = {"own_loop": {"next": "c"}, "c": {"next": "b"}}
+        (self.root / "animation/intent-motion-map.json").write_text(json.dumps({**NOTHING_DRAWN, "clips": clips}), encoding="utf-8")
+        links = {"b": {"next": "own_loop"}, "own_loop": {"next": "gone", "hold_seconds": 3}}
+        kept = self.change(links, {"op": "replace", "chain": "own_loop", "index": 2, "clip": "game_loop"})
+        self.assertEqual(kept["own_loop"], {"next": "gone"})
+        self.assertEqual(kept["c"], {"next": "game_loop"})
+
     def test_a_clip_that_would_be_no_motion_of_its_own_any_more_is_not_taken(self):
         """The renderer refuses an action row whose first clip starts no chain."""
         from agentic_complex_build.motion_import import chain_edit
