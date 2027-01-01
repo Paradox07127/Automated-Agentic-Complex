@@ -15,6 +15,7 @@ let frame: FrameRequestCallback, at: number, canvas: HTMLCanvasElement, scene: W
 const lost = vi.fn();
 
 beforeEach(async () => {
+  lost.mockClear();
   const gl = new Proxy({ canvas: undefined as unknown, getExtension: () => ({ loseContext() {} }) }, { get: (own, key) => Reflect.get(own, key) ?? (() => ({})) });
   canvas = gl.canvas = document.createElement('canvas');
   Object.defineProperties(canvas, { clientWidth: { value: PAGE.x }, clientHeight: { value: PAGE.y } });
@@ -114,4 +115,20 @@ it('says that its graphics were lost, but not when it ends them itself', () => {
   scene.stop();
   canvas.dispatchEvent(new Event('webglcontextlost'));
   expect(lost).toHaveBeenCalledTimes(1);
+});
+
+it('says so when a frame cannot be drawn, so that the drone is put away', () => {
+  strips = null as never;
+  scene.pressing = true;
+  expect(() => { for (let i = 0; i < 60; i++) frame((at += FRAME)); }).not.toThrow();
+  expect(lost).toHaveBeenCalled();
+});
+
+it('draws the water of a click two frames long', () => {
+  scene.pressing = true;
+  run(2);
+  scene.pressing = false;
+  let drawn = 0;
+  run(20, () => (drawn += strips.length));
+  expect(drawn).toBeGreaterThan(0);
 });

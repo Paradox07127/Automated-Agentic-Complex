@@ -70,7 +70,7 @@ export class WaterScene {
   private readonly effects: Effects;
   /** The water at the pointer, in whole points, and the side it comes from, null while none is there; told at every frame. */
   private readonly reaching: (at: Aim | null, from: Side) => void;
-  private readonly lost: () => void;
+  private readonly lost: (why: unknown) => void;
   private readonly picture;
   private readonly corners: WebGLBuffer;
   private readonly metre: number;
@@ -101,7 +101,7 @@ export class WaterScene {
   /** Where and which way the water came down last. */
   private met: { at: Aim; way: Aim; when: number } | null = null;
 
-  private constructor(gl: WebGL2RenderingContext, drone: Drone, effects: Effects, aim: Aim, height: number, reaching: WaterScene['reaching'], lost: () => void) {
+  private constructor(gl: WebGL2RenderingContext, drone: Drone, effects: Effects, aim: Aim, height: number, reaching: WaterScene['reaching'], lost: WaterScene['lost']) {
     this.gl = gl;
     this.drone = drone;
     this.effects = effects;
@@ -125,8 +125,8 @@ export class WaterScene {
     this.frame = requestAnimationFrame(this.step);
   }
 
-  /** `height`: hers on the screen, which the drone's size goes by; `lost`: the graphics card dropped what it draws with. */
-  static async open(canvas: HTMLCanvasElement, aim: Aim, height: number, reaching: WaterScene['reaching'], lost: () => void): Promise<WaterScene> {
+  /** `height`: hers on the screen, which the drone's size goes by; `lost`: it can draw no more. */
+  static async open(canvas: HTMLCanvasElement, aim: Aim, height: number, reaching: WaterScene['reaching'], lost: WaterScene['lost']): Promise<WaterScene> {
     const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false });
     if (!gl) throw new Error('no WebGL2');
     const [drone, effects] = await Promise.all([Drone.load(gl), Effects.load(gl)]);
@@ -184,6 +184,14 @@ export class WaterScene {
   }
 
   private readonly step = (ms: number): void => {
+    try {
+      this.draw(ms);
+    } catch (e) {
+      this.lost(e);
+    }
+  };
+
+  private draw(ms: number): void {
     const now = ms / 1000, dt = clamp(now - this.last, 0, 0.05), { gl } = this;
     this.last = now;
     const canvas = gl.canvas as HTMLCanvasElement, page = { x: canvas.clientWidth, y: canvas.clientHeight }, k = Math.min(window.devicePixelRatio, 2);
@@ -212,10 +220,11 @@ export class WaterScene {
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    this.effects.begin(page);
+    const lit = this.charge > 0.01 || this.parcels.length > 0 || this.effects.flying;
+    if (lit) this.effects.begin(page);
     if (this.charge > 0.01) this.effects.hold('halo', spot(seen.middle), m, this.charge, page, now - this.started);
     this.water(now, dt, spot(seen.muzzle), m, page);
-    this.effects.end();
+    if (lit) this.effects.end();
     const c = spot(seen.middle), r = REACH * m, left = this.clip === 'leave' ? clamp(1 - (now - this.clipAt) / GONE, 0, 1) : 1;
     const [x0, x1] = [c.x - r, c.x + r].map((x) => x / page.x * 2 - 1), [y0, y1] = [c.y + r, c.y - r].map((y) => 1 - y / page.y * 2);
     gl.useProgram(this.picture.program);
@@ -234,7 +243,7 @@ export class WaterScene {
       this.effects.end();
     }
     this.frame = requestAnimationFrame(this.step);
-  };
+  }
 
   /** What the drone does, and over it how it leans into its flight. */
   private poses(now: number): Pose[] {
@@ -278,9 +287,9 @@ export class WaterScene {
       if (was < p.due && p.age >= p.due) {
         // Where it was when it was due, not where this frame ends.
         const over = p.age - p.due;
-        met = { x: Math.round(p.x - p.vx * over), y: Math.round(p.y - p.vy * over) };
-        const v = Math.hypot(p.vx, p.vy) || 1;
-        way = { x: p.vx / v, y: p.vy / v };
+        met = { x: Math.round(p.x - p.vx * over), y: Math.round(p.y - p.vy * over + fall * over * over / 2) };
+        const vy = p.vy - fall * over, v = Math.hypot(p.vx, vy) || 1;
+        way = { x: p.vx / v, y: vy / v };
         came.push(p);
       }
     });
@@ -295,7 +304,7 @@ export class WaterScene {
     // One strip for each stretch without a gap: between two presses, and where water met her.
     let run: Parcel[] = [];
     const strip = () => {
-      if (run.length > 2) {
+      if (run.length > 1) {
         const way = curve(run);
         fx.line('dark', way, m * JET * 1.15, 0.75, 1, page, time);
         fx.line('dark', way, m * JET * 0.6, 0.75, 1, page, time * 1.3 + 5);

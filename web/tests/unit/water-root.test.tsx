@@ -12,7 +12,7 @@ vi.mock('../../src/surfaces/desktop/water/sound', () => ({ WaterSound: class { p
 stubMatchMedia();
 const STATE: WaterState = { her: { x: 700, y: 300, width: 200, height: 500 }, landing: false };
 const scene = { aim: { x: 0, y: 0 }, pressing: false, answered: vi.fn(), leave: vi.fn(), stop: vi.fn() };
-let push: (s: Partial<WaterState>) => Promise<void>, reaching: Parameters<typeof WaterScene.open>[3], left: () => void, lose: () => void;
+let push: (s: Partial<WaterState>) => Promise<void>, reaching: Parameters<typeof WaterScene.open>[3], left: () => void, lose: Parameters<typeof WaterScene.open>[4];
 let spray: ReturnType<typeof vi.fn>, close: ReturnType<typeof vi.fn>;
 beforeEach(async () => {
   Object.assign(scene, { pressing: false, answered: vi.fn(), leave: vi.fn(() => new Promise<void>((done) => (left = done))) });
@@ -109,7 +109,7 @@ it('tells the drone of each place whether the water meets her there, by what the
 
 it('closes when the graphics are lost', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
-  await act(async () => lose());
+  await act(async () => lose('no graphics'));
   expect(close).toHaveBeenCalledTimes(1);
 });
 

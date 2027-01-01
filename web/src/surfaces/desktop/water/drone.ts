@@ -18,15 +18,13 @@ export type Vec3 = [number, number, number];
 
 export const get = (name: string) => fetch(BASE + name).then((r) => (r.ok ? r : Promise.reject(new Error(`${name}: ${r.status}`))));
 
-export async function loadTexture(gl: WebGL2RenderingContext, name: string, repeat: boolean, srgb = false): Promise<WebGLTexture> {
+export async function loadTexture(gl: WebGL2RenderingContext, name: string, srgb = false): Promise<WebGLTexture> {
   const image = await get(name).then((r) => r.blob()).then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
   const tex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.texImage2D(gl.TEXTURE_2D, 0, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, image);
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE);
   image.close();
   return tex;
 }
@@ -149,7 +147,7 @@ export class Drone {
   static async load(gl: WebGL2RenderingContext): Promise<Drone> {
     const [file, data, base, bump, glow, metal] = await Promise.all([
       get('drone.json').then((r) => r.json() as Promise<DroneFile>), get('drone.bin').then((r) => r.arrayBuffer()),
-      ...['drone_d.jpg', 'drone_n.jpg', 'drone_e.jpg', 'drone_p.jpg'].map((n) => loadTexture(gl, n, true)),
+      ...['drone_d.jpg', 'drone_n.jpg', 'drone_e.jpg', 'drone_p.jpg'].map((n) => loadTexture(gl, n)),
     ] as [Promise<DroneFile>, Promise<ArrayBuffer>, ...Array<Promise<WebGLTexture>>]);
     return new Drone(gl, file, data, { base: base!, bump: bump!, glow: glow!, metal: metal! });
   }

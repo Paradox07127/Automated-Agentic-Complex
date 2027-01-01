@@ -58,7 +58,7 @@ export function WaterRoot() {
       console.error('the water cannot be drawn', e);
       if (live) void water.close();
     };
-    void WaterScene.open(canvas.current!, aim.current ?? { x: her.x + her.width / 2, y: her.y + her.height * 0.3 }, her.height, reaching, () => failed('its graphics were lost')).then((opened) => {
+    void WaterScene.open(canvas.current!, aim.current ?? { x: her.x + her.width / 2, y: her.y + her.height * 0.3 }, her.height, reaching, failed).then((opened) => {
       if (!live) return opened.stop();
       scene.current = opened;
       if (aim.current) opened.aim = aim.current;

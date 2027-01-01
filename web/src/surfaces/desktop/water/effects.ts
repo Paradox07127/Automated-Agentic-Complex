@@ -149,7 +149,7 @@ export class Effects {
   static async load(gl: WebGL2RenderingContext): Promise<Effects> {
     const file = await get('fx.json').then((r) => r.json() as Promise<EffectsFile>);
     const images = new Map(Object.values(file.materials).flatMap((m) => Object.values(m.slots).map((s) => [s.image, s.srgb] as const)));
-    return new Effects(gl, file, new Map(await Promise.all([...images].map(async ([name, srgb]) => [name, await loadTexture(gl, `fx/${name}.png`, true, srgb)] as const))));
+    return new Effects(gl, file, new Map(await Promise.all([...images].map(async ([name, srgb]) => [name, await loadTexture(gl, `fx/${name}.png`, srgb)] as const))));
   }
 
   /** Starts to gather the light of the layers that are drawn until `end`. */
@@ -157,6 +157,8 @@ export class Effects {
     const { gl } = this, fine = Math.min(window.devicePixelRatio, FINE), x = Math.round(page.x * fine), y = Math.round(page.y * fine);
     if (this.size.x !== x || this.size.y !== y) {
       this.size = { x, y };
+      // Not on the unit drawn with last: a layer without a picture there would read what it is drawn into.
+      gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.light);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, x, y, 0, gl.RGBA, gl.HALF_FLOAT, null);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -224,7 +226,7 @@ export class Effects {
     for (const d of this.due) {
       if (now < d.at) continue;
       const p = this.file.layers[d.layer].particles!;
-      if (d.ends) this.emit(d.layer, d.frame, now, dt);
+      if (d.ends) this.emit(d.layer, d.frame, now, Math.min(now, d.ends) - Math.max(now - dt, d.at));
       else for (let i = 0; i < d.count; i++) this.add(d.layer, p, d.frame, now);
     }
     this.due = this.due.filter((d) => now < d.at || now < d.ends);
@@ -241,7 +243,7 @@ export class Effects {
       }
       b.x += b.vx * dt;
       b.y += b.vy * dt;
-      if (p.spin) b.turn += at(p.spin, age) * b.spin * dt;
+      if (p.spin?.length) b.turn += at(p.spin, age) * b.spin * dt;
       this.bits[kept++] = b;
     }
     this.bits.length = kept;
