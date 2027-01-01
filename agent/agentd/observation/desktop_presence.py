@@ -196,7 +196,8 @@ def snapshot(server, now=None):
             # The page tells one failure or end from the next by its time; another state's moves with every tool.
             'agent': {'state': agent['state'], 'since': agent['since'] if agent['state'] in ('failed', 'done') else None},
             'focus': server.focus.presence(), 'dailies': _dailies(server), 'voice': {'muted': server.muted},
-            'pilot': server.boarded.name if server.boarded is not None else None}
+            'pilot': server.boarded.name if server.boarded is not None else None,
+            'answering': getattr(server.pilot, 'name', None)}
 
 
 class PresenceFeed:

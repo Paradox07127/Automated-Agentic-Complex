@@ -1238,6 +1238,7 @@ export interface DesktopPresenceResponse {
   dailies: Array<{ game: 'endfield' | 'arknights'; task: string | null; done: number; total: number; stopping: boolean }>;
   voice: { muted: boolean };
   pilot: string | null;
+  answering: string | null;
 }
 
 /** protocol/C6-agentd-api/schemas/desktop-inbox.json */

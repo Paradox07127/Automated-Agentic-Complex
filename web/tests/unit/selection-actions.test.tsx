@@ -19,16 +19,16 @@ const SELECTION: Extract<DesktopCommand, { kind: 'selection' }> = { kind: 'selec
 const QUOTE = { quote: { text: SELECTION.text, app: '备忘录' } };
 const WINDOW: DesktopCommand = { kind: 'window', windowId: 77, pid: 123, app: '预览', bundleId: 'com.apple.Preview', title: 'a.pdf' };
 
-/** 快速输入 opened as native opens it, with `attached` sent just before; `pilot` answers in her place. */
-async function openInput(attached: DesktopCommand, pilot: string | null = null) {
+/** 快速输入 opened as native opens it, with `attached` sent just before; the program `pilot` drives her and `answering` is who gets the line. */
+async function openInput(attached: DesktopCommand, pilot: string | null = null, answering = pilot) {
   const bridge = createFakeBridge({ surface: 'stack', still: true });
   window.agenticComplex = bridge;
   const listeners = new Set<(c: DesktopCommand) => void>();
   vi.spyOn(bridge.desktop, 'onCommand').mockImplementation((cb) => (listeners.add(cb), () => listeners.delete(cb)));
   const watchers = new Set<(p: DesktopPresence) => void>();
-  const presence = { pilot } as DesktopPresence;
+  const presence = { pilot, answering } as DesktopPresence;
   vi.spyOn(bridge.desktop, 'onPresence').mockImplementation((cb) => (watchers.add(cb), cb(presence), () => watchers.delete(cb)));
-  const drives = (name: string | null) => flush(async () => watchers.forEach((cb) => cb({ ...presence, pilot: name })));
+  const drives = (name: string | null) => flush(async () => watchers.forEach((cb) => cb({ ...presence, pilot: name, answering: name })));
   const say = vi.spyOn(bridge.desktop, 'say');
   window.location.hash = '#/bubble?still=1';
   render(<BubbleRoot />);
@@ -140,6 +140,13 @@ describe('while a program answers in her place', () => {
     within(dialog).getByText(REFUSED);
     expect(say).not.toHaveBeenCalled();
     expect((within(dialog).getByRole('textbox') as HTMLTextAreaElement).value).toBe('看看');
+  });
+
+  it('a program that drives her and answers in another topic stops nothing', async () => {
+    const { say, dialog, press } = await openInput(SELECTION, 'AstrBot', null);
+    expect(within(dialog).queryByText(/AstrBot/)).toBeNull();
+    await press('记住');
+    expect(say).toHaveBeenCalledExactlyOnceWith({ text: `记住 ${SELECTION.text}`, surface: 'quick_input' });
   });
 
   it('typed words still go', async () => {

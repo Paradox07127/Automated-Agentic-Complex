@@ -460,6 +460,13 @@
         "null"
       ],
       "description": "The program that drives her"
+    },
+    "answering": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The program that gets what the user says now: it drives her and its topic is the open one. null: she answers herself"
     }
   },
   "required": [
@@ -473,7 +480,8 @@
     "focus",
     "dailies",
     "voice",
-    "pilot"
+    "pilot",
+    "answering"
   ],
   "additionalProperties": false
 }

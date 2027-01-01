@@ -254,7 +254,7 @@ class MultiSessionTest(unittest.TestCase):
         server = SimpleNamespace(spatial=still, usage=None, motion=None, mocap=None,
                                  registry=reg, sessions=None, _session_hidden=lambda row: False, _signals_open=lambda: True,
                                  broker=SimpleNamespace(cv=threading.Condition(), pending=lambda: []),
-                                 boarded=None, character=None, character_agent=None, _mouth_lock=threading.Lock(), _streaming_lines=0,
+                                 boarded=None, pilot=None, character=None, character_agent=None, _mouth_lock=threading.Lock(), _streaming_lines=0,
                                  timed=None, focus=SimpleNamespace(presence=lambda: None), dailies={}, muted=False, attention=None,
                                  mood=SimpleNamespace(why=lambda: None))
         desktop = snapshot(server, now=56.0)

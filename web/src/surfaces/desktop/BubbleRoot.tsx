@@ -299,7 +299,7 @@ export function BubbleRoot() {
   // Failed lines whose 重试 is going or went: each is sent again once, and once more only if that did not go out.
   const [retried, setRetried] = useState<ReadonlySet<string>>(() => new Set());
   // Who answers her user now, and since when: a line written for another is not sent to this one.
-  const pilot = usePresence()?.pilot ?? null;
+  const pilot = usePresence()?.answering ?? null;
   const [answers, setAnswers] = useState({ pilot, since: 0 });
   if (answers.pilot !== pilot) setAnswers({ pilot, since: Date.now() });
   /** 重试 on her failed answer to a 快速输入 line still in the talk, where it can help: the same request again. */

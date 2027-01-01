@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { post } from '../../../bridge/agentd';
 import type { DesktopState } from '../../../bridge/protocol';
+import { usePresence } from '../hooks/usePresence';
 import { QuickInput } from '../cmd/input/QuickInput';
 import type { Attachment } from '../cmd/input/selection';
 import type { OpenInput, SentLine } from './useQuickInput';
@@ -32,11 +33,12 @@ export function BubbleInput({ open, inWindow, state, attachment, onDrop, onClose
   const [still] = useState(() => pageQuery().get('still') === '1');
   const [sent, setSent] = useState({ id: '', count: 0 });
   const rounds = sent.id === open.id ? sent.count : 0;
-  // Wait for the desktop's switches before warming a new input. A failed warm-up is reported on send.
-  const chatOn = state?.plugins.includes('light_ai');
+  // Wait for the desktop's switches, and for word that no program answers, before warming a new input. A failed warm-up is reported on send.
+  const presence = usePresence();
+  const sheAnswers = state?.plugins.includes('light_ai') && presence?.answering === null;
   useEffect(() => {
-    if (chatOn) void post('/chat/prewarm', {}).catch(() => {});
-  }, [chatOn, open.id, rounds]);
+    if (sheAnswers) void post('/chat/prewarm', {}).catch(() => {});
+  }, [sheAnswers, open.id, rounds]);
   const first = rounds === 0;
   return (
     <div className={styles.input} data-slot="input">

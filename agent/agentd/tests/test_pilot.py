@@ -11,10 +11,12 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import control_panel  # noqa: E402
 from character_agent.integration import CharacterAgentController  # noqa: E402
 from daemon.line import Line, Message  # noqa: E402
 from infra import plugins  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
+from observation.desktop_presence import snapshot  # noqa: E402
 from piloting import saved  # noqa: E402
 from piloting.bots import Bots  # noqa: E402
 from piloting.pilot import AllowedPilots  # noqa: E402
@@ -358,6 +360,15 @@ class PilotTest(PilotCase):
             for thread in threads:
                 thread.join(5)
         self.assertEqual((allowed.fits("a", key), allowed.names()), (False, ["b"]))
+
+    def test_the_desktop_hears_at_once_who_answers_when_the_user_opens_another_topic(self):
+        self.driving()
+        topic = self.topics.active
+        for opened, answers in ((self.home, None), (topic, "my-bot")):
+            with patch.object(self.server.presence_feed, "poke") as poke:
+                control_panel._update(self.server, opened, {"expected_version": self.topics.get(opened)["revision"]}, True)
+            now = snapshot(self.server)
+            self.assertEqual((poke.called, now["pilot"], now["answering"]), (True, "my-bot", answers))
 
     def test_a_name_settings_could_not_take_back_is_refused_and_every_other_one_may_ask(self):
         program = support.Program(self, self.server, KEY)

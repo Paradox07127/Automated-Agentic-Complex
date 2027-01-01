@@ -54,8 +54,10 @@ it('while she is hidden only what the user types warms the engine', async () => 
   expect(asked()).toBe(1);
 });
 
-it('快速输入 waits for the desktop to report AI 对话 on before it warms the engine', async () => {
+it('快速输入 warms the engine only once the desktop reports AI 对话 on and no program answering', async () => {
   const asked = watchWarmups('stack');
+  let hear: (p: object) => void = none;
+  vi.spyOn(window.agenticComplex!.desktop, 'onPresence').mockImplementation((on) => ((hear = on as typeof hear)({ pilot: 'AstrBot', answering: 'AstrBot' }), none));
   const input = (on: boolean | null) => (
     <BubbleInput open={{ id: 'reply' }} inWindow={false} attachment={null} onDrop={none} onClose={none} onEnd={none} onSent={none}
       state={on === null ? null : { character: null, pips: { voice: 'off' }, plugins: on ? ['light_ai'] : [] }} />
@@ -67,6 +69,9 @@ it('快速输入 waits for the desktop to report AI 对话 on before it warms th
   await act(async () => {});
   expect(asked()).toBe(0);
   rerender(input(true));
+  await act(async () => {});
+  expect(asked()).toBe(0);
+  act(() => hear({ pilot: 'AstrBot', answering: null }));
   await act(async () => {});
   expect(asked()).toBe(1);
 });

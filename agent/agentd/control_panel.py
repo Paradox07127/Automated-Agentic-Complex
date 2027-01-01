@@ -69,6 +69,7 @@ def _reload(server):
     _retire_pilot(server)
     server.retire_foreground()
     if server.character_agent.on_configured: server.character_agent.on_configured()
+    server.presence_feed.poke()
 
 
 def _own_session(h, ident, delete):

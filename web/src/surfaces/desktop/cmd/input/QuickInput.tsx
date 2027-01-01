@@ -119,7 +119,7 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
   const presence = usePresence();
   const offline = presence?.offline === true;
   /** The program that answers in her place and gets what is typed. */
-  const pilot = presence?.pilot ?? null;
+  const pilot = presence?.answering ?? null;
   // 「/」: the actions of the user's plug-ins that are on (shell/pluginTable.ts, the list ⌘K shows too).
   const slash = text.startsWith('/');
   const { table, failed: tableFailed, retry: rereadTable } = usePluginTableRead(slash);

@@ -543,6 +543,7 @@ describe('what the user writes', () => {
 
   it('is not sent again once someone else answers: a program got it or would get it', async () => {
     const h = mount();
+    await h.push.presence({ pilot: 'AstrBot', answering: null } as never);
     vi.spyOn(h.bridge.desktop, 'say').mockResolvedValue({ ok: true, line: 'u1' });
     await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
     await send('帮我保密');
@@ -550,7 +551,8 @@ describe('what the user writes', () => {
     await h.push.line('u1', '', { final: true, error: 'timeout' });
     within(win()!).getByRole('button', { name: '重试' });
     await act(async () => void (await new Promise((done) => setTimeout(done, 2))));
-    await h.push.presence({ pilot: 'AstrBot' } as never);
+    // AstrBot drives her already: what changes is that the user opens its topic.
+    await h.push.presence({ pilot: 'AstrBot', answering: 'AstrBot' } as never);
     expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
   });
 
