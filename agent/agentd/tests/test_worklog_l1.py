@@ -99,6 +99,17 @@ class WorkLogL1Test(worklog_case.WorkLogCase):
         self.service.tick(self.now)
         self.assertEqual(asked, [second, first])
 
+    def test_a_segment_that_grew_after_its_last_try_gets_all_its_tries_again(self):
+        self.session()
+        self.service.client = Client([summary(title="")] * 4 + [summary()])
+        for self.now in (T0 + 30 * MIN, T0 + 41 * MIN, T0 + 52 * MIN, T0 + 63 * MIN):
+            self.service.tick(self.now)
+        self.assertEqual(([r["state"] for r in self.rows()], len(self.service.client.calls)), (["failed"], 3))
+        self.obs.add(T0 + 7 * MIN, "stop", {"last_assistant_message": "又补了超时测试"})
+        for self.now in (T0 + 74 * MIN, T0 + 85 * MIN):
+            self.service.tick(self.now)
+        self.assertEqual(([r["state"] for r in self.rows()], len(self.service.client.calls)), (["completed"], 5))
+
     def test_an_item_without_words_is_left_out(self):
         self.session()
         self.service.client = Client([summary(did=[

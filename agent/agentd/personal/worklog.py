@@ -108,7 +108,7 @@ class WorkLog:
 
     def add_segment(self, kind, session_key, start, end, *, input_sha256, requires, sources, agent=None, project=None,
                     cwd=None, generation=None):
-        """One row per kind, session_key and start; a changed input makes it pending again. None after a deletion or switch."""
+        """One row per kind, session_key and start; a changed input makes it pending again, with all its tries. None after a deletion or switch."""
         character_id = self.character()
         ident = "ses-" + hashlib.sha256(_dump([character_id, kind, session_key, start]).encode()).hexdigest()[:32]
         now = self.clock()
@@ -125,6 +125,7 @@ class WorkLog:
                 " ON CONFLICT(id) DO UPDATE SET end = excluded.end, project = excluded.project, cwd = excluded.cwd,"
                 " requires = excluded.requires, sources_sha256 = excluded.sources_sha256,"
                 " state = CASE WHEN input_sha256 = excluded.input_sha256 THEN state ELSE 'pending' END,"
+                " attempts = CASE WHEN input_sha256 = excluded.input_sha256 THEN attempts ELSE 0 END,"
                 " input_sha256 = excluded.input_sha256, updated_at = excluded.updated_at", tuple(row.values()))
         return ident
 
