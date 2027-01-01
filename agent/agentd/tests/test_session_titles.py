@@ -267,6 +267,14 @@ class SessionLogTitleTest(unittest.TestCase):
         self.write(path, claude("a", "the salaries", cwd="/work/Payroll"), claude("a", "again"), stop("a"))
         self.assertEqual([step["text"] for step in self.read(id="claude:a")["steps"]], ["before", "after", "again", "done"])
 
+    def test_a_line_of_the_log_without_a_folder_stands_in_the_last_one_named_before_it(self):
+        def bare(text):
+            return {key: value for key, value in claude("a", text).items() if key != "cwd"}
+        self.attention.blacklist.add("titles", "Payroll")
+        self.write(self.claude_dir / "a.jsonl", claude("a", "before"), bare("still there"), claude("a", "the salaries", cwd="/work/Payroll"),
+                   bare("and the bonuses"), claude("a", "after"), bare("at last"))
+        self.assertEqual([step["text"] for step in self.read(id="claude:a")["steps"]], ["before", "still there", "after", "at last"])
+
     def test_a_line_of_secure_input_read_only_after_it_is_not_recorded(self):
         path = self.claude_dir / "a.jsonl"
         self.write(path, claude("a", [result("1", "Done")]))
@@ -635,6 +643,17 @@ class SessionLogTitleTest(unittest.TestCase):
                 self.assertIn("已遮蔽", command)
                 self.assertTrue(command.endswith(" -k 'a = b'"), command)
                 self.assertNotIn("sample", json.dumps(told))
+
+    def test_a_password_in_an_argument_is_not_kept_with_the_step(self):
+        for name in ("command", "cmd"):
+            with self.subTest(name):
+                self.write(self.codex_dir / f"rollout-{name}.jsonl", codex_meta(name), *codex_prompt("t", "Test it"),
+                           item("function_call", name="shell", call_id="1", arguments=json.dumps({name: ["pytest", "--password=fake sample pass", "-x"]})),
+                           item("function_call_output", call_id="1", output="3 passed"))
+                kept = [row[0] for row in self.server.coding.db.execute("SELECT text FROM coding_entries WHERE session = ? AND tag = 'check'", (name,))]
+                self.assertEqual(len(kept), 1)
+                self.assertRegex(kept[0], "^pytest .*已遮蔽.* -x → 3 passed$")
+                self.assertNotIn("sample", kept[0])
 
     def test_what_the_app_or_a_plugin_says_begins_no_turn_and_work_after_an_end_goes_on(self):
         path = self.claude_dir / "n.jsonl"

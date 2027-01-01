@@ -139,6 +139,23 @@ def _backwards(stream, end):
     yield 0, held
 
 
+def _in_folders(lines):
+    """(offset, line, record) of a Claude Code log's lines, the last first. A record without a folder gets the last one named before it."""
+    bare = []
+    for at, line in lines:
+        record = _parse(line)
+        if record is None:
+            continue
+        if not record.get("cwd"):
+            bare.append((at, line, record))
+            continue
+        for offset, text, later in bare:
+            yield offset, text, {**later, "cwd": record["cwd"]}
+        bare = []
+        yield at, line, record
+    yield from bare
+
+
 def _ends(text, kept):
     return text if len(text) <= kept else text[:kept // 2] + "…" + text[-kept // 2:]
 
@@ -173,10 +190,10 @@ def records(path, source, spans, excluded=lambda cwd: False):
                 start, folder = stream.tell(), log.cwd
         # Steps whose call, or for Codex whose folder too, stands earlier in the log, and {id: the latest time its call can have}.
         held, waits = [], {}
-        for at, line in _backwards(stream, stream.seek(0, os.SEEK_END)):
+        lines = _backwards(stream, stream.seek(0, os.SEEK_END))
+        for at, line, record in _in_folders(lines) if source == "claude" else ((at, line, _parse(line)) for at, line in lines):
             if at < start:
                 break
-            record = _parse(line)
             if source == "codex" and record and record.get("type") in ("session_meta", "turn_context"):
                 if not isinstance(cwd := (record.get("payload") or {}).get("cwd"), str):
                     continue

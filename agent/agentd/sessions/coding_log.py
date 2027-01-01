@@ -77,6 +77,8 @@ class CodingLog:
         content = {key: body[key] for key in FIELDS if body.get(key) is not None}
         if not content:
             return None
+        if command := command_text(content.get("tool_input"), mask=mask):
+            content["tool_input"] = {**content["tool_input"], "command": command}
         # Whole, as a field's name can say that it holds a secret, and before anything is cut, so no half of one stays.
         content = json.loads(mask(json.dumps(content, ensure_ascii=False)))
         for key in OUTPUTS:
