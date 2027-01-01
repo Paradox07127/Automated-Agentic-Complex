@@ -587,6 +587,9 @@ class PmxImport(unittest.TestCase):
                 data = packed([(b'a.gltf', ('{"images": [{"uri": "%s"}]}' % picture).encode()), (picture.encode(encoding), png(CLOTH))])
                 self.assertTrue(self.opened(encoding+'.zip', data).holds(picture))
 
+    def test_a_zip_with_names_of_no_such_encoding_opens(self):
+        found = self.opened('x.zip', packed([(b'box.pmx', Figure().bytes()), (b'tex/caf\x82.png', png(CLOTH))])); self.assertEqual(found.models, ['box.pmx']); self.assertTrue(found.holds('tex/caf\u00e9.png'))
+
     def test_a_zip_marked_as_utf_8_throughout_keeps_the_names_that_are(self):
         figure = Figure(); figure.textures = ['服.png']; data = bytearray(packed([('頭髪.pmx'.encode(), figure.bytes()), ('服.png'.encode('cp932'), png(CLOTH))]))
         for magic, flags in ((b'PK\3\4', 7), (b'PK\1\2', 9)):

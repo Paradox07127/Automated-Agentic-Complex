@@ -171,7 +171,11 @@ def archive(path, wanted=MODELS):
         try:found.append(named(encoding)); read.append(encoding)
         except UnicodeError:continue
         except ValueError as e:refused = refused or e
-    if not found:z.close(); raise refused or bad_model('archive_names', path.name)
+    try:
+        if refused and not found:raise refused
+        # Names in none of these encodings are read as zipfile reads them: cp437 has a letter for every byte.
+        found = found or [named('cp437')]
+    except ValueError:z.close(); raise
     if len(found) == 1:return found[0]
     # Each model file is read once, by its ZIP entry, and scored in every encoding: one at a time is held.
     models = [{opened.args[0]: own for own, opened in s.files.values() if own.lower().endswith(wanted)} for s in found]; counts = [0]*len(found)
