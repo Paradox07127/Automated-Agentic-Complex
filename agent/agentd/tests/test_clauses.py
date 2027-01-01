@@ -46,6 +46,8 @@ class ClauseTest(unittest.TestCase):
         every_cut(self, "地址是https://example.com/a?b=1，打开看看吧。", ["地址是，打开看看吧。"])
         every_cut(self, "打开 http://example.com/x 就能看到结果。", ["打开  就能看到结果。"])
         every_cut(self, "请打开https://example.com/docs看看说明再告诉我。", ["请打开看看说明再告诉我。"])
+        every_cut(self, "请打开 https://example.com/合同-v2?token=DEMO 查看。", ["请打开  查看。"])
+        every_cut(self, "请打开https://example.com/合同?token=DEMO看看说明。", ["请打开看看说明。"])
         every_cut(self, "看[维基](https://example.com/wiki/A_(B))这一页，然后再说。", ["看维基这一页，", "然后再说。"])
 
     def test_a_formula_is_not_spoken_and_what_only_looks_like_one_is(self):

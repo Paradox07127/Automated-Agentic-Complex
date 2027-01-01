@@ -30,9 +30,11 @@ _FIRST_PAUSE_END = re.compile(rf"(?:{_PAUSE}|—+(?![0-9])){_CLOSER}*(?!—|{_CL
 FIRST_CLAUSE_CJK = 8
 FIRST_CLAUSE_NON_CJK = 18
 LONGEST = 60
-# Markdown that is shown but not spoken: a bare address runs to a space, a kana, a Han character or a Chinese
-# punctuation mark; a link's address may hold parentheses in pairs.
-_URL = re.compile(r"https?://[^\s\u3000-\u9fff！？，；：（）“”‘’…]*")
+# Markdown that is shown but not spoken: a bare address runs to a space or a Chinese punctuation mark, or to the kana
+# or Han characters after its last / ? # & = or %; a link's address may hold parentheses in pairs.
+_NOT_URL = r"\s\u3000-\u303f！？，；：（）“”‘’…"
+_URL = re.compile(rf"https?://(?:[^{_NOT_URL}]*[/?#&=%])?[^{_NOT_URL}\u3040-\u9fff]*")
+_URL_PART = re.compile(rf"https?://[^{_NOT_URL}]*")  # where a fed address may still go on
 _TARGET = r"\((?:[^()\n]|\([^()\n]*\))*"
 _LINK = re.compile(rf"\[([^\[\]\n]*)\]{_TARGET}\)")
 _LINK_PART = re.compile(rf"\[[^\[\]\n]*(?:\](?:{_TARGET}(?:\([^()\n]*)?)?)?")  # a fed text a link may still complete
@@ -207,7 +209,7 @@ class ClauseSplitter:
                 i += sound.end() if sound else 1
             elif rest[0] == "h":
                 url = _URL.match(rest)
-                if not final and (url and url.end() == len(rest)
+                if not final and (url and _URL_PART.match(rest).end() == len(rest)
                                   or url is None and ("https://".startswith(rest) or "http://".startswith(rest))):
                     break
                 if url is None:
