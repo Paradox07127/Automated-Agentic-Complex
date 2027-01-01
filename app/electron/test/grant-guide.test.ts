@@ -23,16 +23,17 @@ function guideWith() {
     destroy: () => calls.push('destroy'),
   };
   let grant: OpAnswer<'permissions.guide'> = 'notDetermined';
-  let settings = { x: 400, y: 100, width: 700, height: 520 };
+  let settings: Rectangle | null = { x: 400, y: 100, width: 700, height: 520 };
+  let owner = true, reads = 0;
   let ops: ReadonlyMap<string, (args: unknown[], page: PageSession) => unknown> = new Map();
   const icon = { resize: () => icon, toDataURL: () => 'data:icon' } as unknown as NativeImage;
   const guide = new GrantGuide({
     url: 'agentic-complex-ui://app/stack.html#/grant', makeWindow: () => win as unknown as BrowserWindow,
     register: (_c, _p, m) => { ops = m; }, unregister: () => {}, baseOps: new Map(),
-    cursor: () => ({ x: 0, y: 0 }), workArea: () => AREA,
-    settingsWindow: async () => ({ bounds: settings, front: true }),
-    state: async () => grant,
-    owner: async () => ({ path: '/Applications/Agentic Complex.app', name: 'Agentic Complex', icon }),
+    cursor: () => ({ x: 0, y: 0 }), workArea: (r) => (r.x < 1440 ? AREA : { ...AREA, x: 1440 }),
+    settingsWindow: async () => { reads++; return settings && { bounds: settings, front: true }; },
+    state: async (kind) => kind === 'accessibility' ? grant : 'notDetermined',
+    owner: async () => owner ? ({ path: '/Applications/Agentic Complex.app', name: 'Agentic Complex', icon }) : null,
     drops: true,
   });
   const pushed: Array<Record<string, unknown>> = [];
@@ -41,7 +42,9 @@ function guideWith() {
     guide, calls, pushed,
     call: (op: string, ...args: unknown[]) => ops.get(op)!(args, page),
     grant: (s: OpAnswer<'permissions.guide'>) => { grant = s; },
-    move: (r: Rectangle) => { settings = r; },
+    move: (r: Rectangle | null) => { settings = r; },
+    noOwner: () => { owner = false; },
+    get reads() { return reads; },
   };
 }
 
@@ -50,8 +53,9 @@ const until = async (ok: () => boolean) => {
   assert.ok(ok());
 };
 
-test('the card stands under System Settings, follows it, and leaves with granted once the grant reads granted', async () => {
+test('the card stands under System Settings, follows it, and leaves with granted once the grant reads granted', async (t) => {
   const g = guideWith();
+  t.after(() => g.guide.stop());
   const result = g.guide.begin('accessibility', { x: 100, y: 700, width: 96, height: 28 });
   await until(() => g.calls.includes('show'));
   g.call('grant.onState', 1);
@@ -65,6 +69,52 @@ test('the card stands under System Settings, follows it, and leaves with granted
   assert.equal(await result, 'granted');
   assert.deepEqual(g.pushed.slice(-2).map((s) => s.phase), ['granted', 'leave']);
   assert.equal(g.calls.at(-1), 'destroy');
+});
+
+test('a guide opened while the one before it says its goodbye stays until its own permission is granted', async (t) => {
+  const g = guideWith();
+  t.after(() => g.guide.stop());
+  const first = g.guide.begin('accessibility', { x: 100, y: 700, width: 96, height: 28 });
+  await until(() => g.calls.includes('show'));
+  g.call('grant.onState', 1);
+  g.grant('granted');
+  await until(() => g.pushed.at(-1)?.phase === 'granted');
+  let second: string | null = null;
+  void g.guide.begin('inputMonitoring', { x: 100, y: 700, width: 96, height: 28 }).then((s) => { second = s; });
+  assert.equal(await first, 'granted');
+  await until(() => g.guide.open);
+  await new Promise((r) => setTimeout(r, 1900));
+  assert.deepEqual([g.guide.open, second], [true, null]);
+  g.guide.stop();
+  await until(() => second === 'notDetermined');
+});
+
+test('a guide stopped before System Settings is there opens no window and looks for it no longer', async (t) => {
+  const g = guideWith();
+  t.after(() => g.guide.stop());
+  g.move(null);
+  const result = g.guide.begin('accessibility', { x: 100, y: 700, width: 96, height: 28 });
+  await until(() => g.reads > 0);
+  g.guide.stop();
+  g.move({ x: 400, y: 100, width: 700, height: 520 });
+  assert.equal(await result, 'notDetermined');
+  assert.deepEqual([g.guide.open, g.calls], [false, []]);
+  const unknown = guideWith();
+  unknown.noOwner();
+  unknown.move(null);
+  assert.equal(await unknown.guide.begin('accessibility', { x: 100, y: 700, width: 96, height: 28 }), 'notDetermined');
+  assert.ok(unknown.reads <= 1, 'with no app to show there is nothing to wait for');
+});
+
+test('System Settings moved to the same place on another display takes the card away from the button it came from', async (t) => {
+  const g = guideWith();
+  t.after(() => g.guide.stop());
+  void g.guide.begin('accessibility', { x: 100, y: 700, width: 96, height: 28 });
+  await until(() => g.calls.includes('show'));
+  g.call('grant.onState', 1);
+  g.move({ x: 1840, y: 100, width: 700, height: 520 });
+  await until(() => g.calls.some((c) => c.startsWith('bounds 1440')));
+  await until(() => g.pushed.at(-1)?.from === null);
 });
 
 test("the window poll reads no titles and finds System Settings' front window by its app id", async () => {

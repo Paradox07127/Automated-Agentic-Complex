@@ -48,8 +48,12 @@ export class GrantGuide extends InteractiveOverlay<GrantGuideOptions> {
   private cover: Rectangle | null = null;
   private source: Rectangle | null = null;
   private timers: ReturnType<typeof setInterval>[] = [];
+  private next: ReturnType<typeof setTimeout> | null = null;
+  /** Rises at each `stop`: what a read answers after it belongs to a guide that is over. */
+  private run = 0;
   private missingSince = 0;
   private reading = false;
+  private looking = false;
   private finish: ((state: GrantState) => void) | null = null;
 
   constructor(options: Omit<GrantGuideOptions, 'toDip' | 'fromC3'>) {
@@ -61,9 +65,9 @@ export class GrantGuide extends InteractiveOverlay<GrantGuideOptions> {
 
   async begin(kind: DragGrantKind, from: Rectangle): Promise<GrantState> {
     this.stop();
-    const [owner, settings] = await Promise.all([this.o.owner(), this.waitForSettings()]);
-    if (!owner || !settings) return this.o.state(kind);
-    this.stop();
+    const { run } = this, owner = await this.o.owner();
+    const settings = owner && await this.waitForSettings(run);
+    if (!settings || run !== this.run) return this.o.state(kind);
     this.dragPath = owner.path;
     this.dragIcon = owner.icon.resize({ width: DRAG_ICON, height: DRAG_ICON });
     const cover = this.cover = this.o.workArea(settings.bounds);
@@ -76,8 +80,8 @@ export class GrantGuide extends InteractiveOverlay<GrantGuideOptions> {
     return new Promise((resolve) => { this.finish = resolve; });
   }
 
-  private async waitForSettings(): Promise<{ bounds: Rectangle; front: boolean } | null> {
-    for (const until = Date.now() + APPEAR_MS; Date.now() < until; await new Promise((r) => setTimeout(r, FOLLOW_MS))) {
+  private async waitForSettings(run: number): Promise<{ bounds: Rectangle; front: boolean } | null> {
+    for (const until = Date.now() + APPEAR_MS; run === this.run && Date.now() < until; await new Promise((r) => setTimeout(r, FOLLOW_MS))) {
       const s = await this.o.settingsWindow();
       if (s) return s;
     }
@@ -96,9 +100,11 @@ export class GrantGuide extends InteractiveOverlay<GrantGuideOptions> {
   }
 
   private async follow(): Promise<void> {
-    if (!this.state || this.state.phase !== 'wait') return;
-    const s = await this.o.settingsWindow();
-    if (!this.state || this.state.phase !== 'wait') return;
+    if (this.state?.phase !== 'wait' || this.looking) return;
+    const { run } = this;
+    this.looking = true;
+    const s = await this.o.settingsWindow().finally(() => { this.looking = false; });
+    if (run !== this.run || this.state.phase !== 'wait') return;
     if (!s) {
       if (this.missingSince === 0) this.missingSince = Date.now();
       else if (Date.now() - this.missingSince > GONE_MS) this.stop();
@@ -106,23 +112,25 @@ export class GrantGuide extends InteractiveOverlay<GrantGuideOptions> {
     }
     this.missingSince = 0;
     const area = this.o.workArea(s.bounds);
-    if (this.cover && (area.x !== this.cover.x || area.y !== this.cover.y || area.width !== this.cover.width || area.height !== this.cover.height)) {
+    const moved = this.cover !== null && (area.x !== this.cover.x || area.y !== this.cover.y || area.width !== this.cover.width || area.height !== this.cover.height);
+    if (moved) {
       this.cover = area;
       this.win?.setBounds(area);
     }
     const anchor = inPage(s.bounds, area), a = this.state.anchor;
-    if (anchor.x !== a.x || anchor.y !== a.y || anchor.width !== a.width || anchor.height !== a.height || s.front !== this.state.shown) {
+    if (moved || anchor.x !== a.x || anchor.y !== a.y || anchor.width !== a.width || anchor.height !== a.height || s.front !== this.state.shown) {
       this.send({ anchor, shown: s.front, from: this.fromIn(area) });
     }
   }
 
   private async check(): Promise<void> {
-    if (!this.state || this.state.phase !== 'wait' || this.reading) return;
+    if (this.state?.phase !== 'wait' || this.reading) return;
+    const { run } = this;
     this.reading = true;
     const now = await this.o.state(this.state.kind).finally(() => { this.reading = false; });
-    if (now !== 'granted' || !this.state || this.state.phase !== 'wait') return;
+    if (now !== 'granted' || run !== this.run || this.state.phase !== 'wait') return;
     this.send({ phase: 'granted', shown: true });
-    setTimeout(() => this.leave('granted'), GRANTED_MS);
+    this.next = setTimeout(() => this.leave('granted'), GRANTED_MS);
   }
 
   private leave(result: string): void {
@@ -130,7 +138,8 @@ export class GrantGuide extends InteractiveOverlay<GrantGuideOptions> {
     this.send({ phase: 'leave' });
     this.regions = [];
     this.tick();
-    setTimeout(() => this.stop(result), LEAVE_MS);
+    if (this.next) clearTimeout(this.next);
+    this.next = setTimeout(() => this.stop(result), LEAVE_MS);
   }
 
   protected ops(): PageOps {
@@ -151,7 +160,10 @@ export class GrantGuide extends InteractiveOverlay<GrantGuideOptions> {
   protected end(): void { this.stop(); }
 
   override stop(result?: string): void {
+    this.run++;
     for (const t of this.timers) clearInterval(t);
+    if (this.next) clearTimeout(this.next);
+    this.next = null;
     this.timers = [];
     const kind = this.state?.kind, finish = this.finish;
     this.state = null;
