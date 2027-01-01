@@ -280,6 +280,24 @@ class MocapServerTests(unittest.TestCase):
             self.assertGreater(answers[0]['timing_ms']['find'], 40)
             self.assertLess(answers[1]['timing_ms']['find'], 40)
 
+    def test_no_pose_follows_one_that_failed(self):
+        """It would be sent as that of the picture that failed."""
+        def pose(backend, stream, frame):
+            waiting = stream.setdefault('waiting', [])
+            waiting += [frame] if frame else []
+            answers = []
+            while len(waiting) > bool(frame):
+                told = waiting.pop(0)
+                if told['step'] == 0:
+                    raise ValueError('broken')
+                answers.append({'detected_person': True, 'step': told['step']})
+            return answers
+        with mock.patch.object(MockBackend, 'pose', pose), self._stream() as ws:
+            ws.send(FRAME)
+            ws.send(FRAME)
+            answers = [a for a in self._answers(ws) if 'region' not in a]
+        self.assertEqual(answers, [{'status': 400, 'error': 'broken'}])
+
     def _answers(self, ws):
         """What comes until the stream closes."""
         answers = []

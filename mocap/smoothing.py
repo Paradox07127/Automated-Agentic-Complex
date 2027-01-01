@@ -82,7 +82,7 @@ class PoseSmoother:
 
     def __init__(self, believed=BELIEVED):
         self._believed = believed
-        self._pictures, self._untold = deque(), deque()
+        self._pictures, self._untold = [], deque()  # those that others still need, and those not told yet
         self._last = None  # the last picture whose turn was believed
         self._since = 0.0  # when the pictures doubted since then began to agree on a turn
         self._legs = None  # the last picture whose legs had not leapt
@@ -162,22 +162,22 @@ class PoseSmoother:
         """The steady joints of the oldest picture added and not yet told, from between the hips."""
         picture = self._untold.popleft()
         t, facing = picture.t, picture.facing
-        while self._pictures[0].t < min(t, self._last.t) - AROUND:
-            self._pictures.popleft()
+        reached = list(takewhile(lambda p: p.t <= t, self._pictures))
+        last = next(p for p in reversed(reached) if p.believed)
+        self._pictures[:len(reached)] = [p for p in reached if p.t >= t - AROUND or p.believed and p.t >= last.t - AROUND]
         around = takewhile(lambda p: p.t <= t + AROUND, self._pictures)
         near = [p for p in around if p.believed and p.facing == facing]
         now = min(t, near[-1].t)  # while a turn is doubted the pose stays: past its places a parabola runs away
         joints = _together(_place(np.array([p.t - now for p in near]), np.array([p.joints for p in near]), np.array([p.held for p in near])))
-        turn = next((p.turn for p in reversed(near) if p.t <= t), near[0].turn)  # after a long doubt only the picture that ended it is near
         if self._told is not None:
             at, faced, before, turned = self._told
             if faced != facing:
-                self._back, self._left = _vector(turned @ turn.T), 1.0
+                self._back, self._left = _vector(turned @ last.turn.T), 1.0
                 self._change = before @ _matrix(self._back) - joints
             self._left = max(0.0, self._left - TURNING * (t - at) / max(np.linalg.norm(self._back), 1e-6))
         back = _matrix(self._left * self._back)
         joints = (joints + self._left * self._change) @ back.T
-        self._told = t, facing, joints, back @ turn
+        self._told = t, facing, joints, back @ last.turn
         return joints
 
 

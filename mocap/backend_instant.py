@@ -524,6 +524,8 @@ class InstantHmrBackend:
             now, _ = self._find_video(change > 0)
             if now is not None:
                 self._take_change(st, bgr, change, now)
+            else:
+                st['person'].pop('outdone', None)
         st['whole'] = st['t_sim'], luma
 
     def _take_change(self, st, bgr, change, now):
@@ -537,9 +539,10 @@ class InstantHmrBackend:
         # A page draws all of itself anew now and then.
         box, sure = self._find_video(np.sum(moves, axis=0) >= max(2, VIDEO_OFTEN * len(moves)))
         if sure:
+            same = known is not None and np.abs(box - known).max() <= VIDEO_SAME
+            st['agreed'] = same and not beyond  # the next look tells whether the video is larger now
             st['doubt'] = beyond = False
-            st['agreed'] = known is not None and np.abs(box - known).max() <= VIDEO_SAME
-            if not st['agreed']:
+            if not same:
                 st['video'] = box
         elif beyond and len(moves) > 1:
             st.update(video=None, doubt=False)
@@ -583,7 +586,7 @@ class InstantHmrBackend:
             person.update(smoothed=t, seen=t)
         found = still or self._find_person(bgr, st, t, region, video)
         aspect = bgr.shape[1] / (region[2] - region[0]) / (bgr.shape[0] / (region[3] - region[1]))
-        if t - st['whole'][0] >= (VIDEO_CHECK if st['agreed'] else VIDEO_GAP):
+        if st['whole'] is None or t - st['whole'][0] >= (VIDEO_CHECK if st['agreed'] else VIDEO_GAP):
             wanted = WHOLE
         else:
             wanted = st['part'] = self._around(person['bbox'], aspect, st['part'] if still else region) if found else video
@@ -633,12 +636,13 @@ class InstantHmrBackend:
         joints = self._joints(*frame['pose'])
         if frame['new']:
             told(0)
-            st['body'] = dict(smoother=PoseSmoother(), limbs=LimbSmoother(), ground=Ground(), steps=Steps(), at=frame['t'] - frame['dt'])
+            st['body'] = dict(smoother=PoseSmoother(), limbs=LimbSmoother(), ground=Ground(), steps=Steps(), moves=[], at=frame['t'] - frame['dt'])
         body = st['body']
         body['smoother'].add(frame['t'], frame['pose'][0], joints)
         # The speed is an average over the pictures before, so that of this picture tells better which foot carries in the one that waits.
         since = frame['t'] - (waiting[-1]['t'] if waiting else body['at'])
         body['speed'] = body['steps'](frame['flat'] * [frame['aspect'], 1], joints, frame['camera'], since)
+        body['moves'].append((body['speed'], since))
         waiting.append(frame)
         told(0 if frame['still'] else sum(frame['t'] - w['t'] < AHEAD for w in waiting))
         return answers
@@ -649,7 +653,8 @@ class InstantHmrBackend:
         t, flat, seen, face = (frame[k] for k in ('t', 'flat', 'seen', 'face'))
         since, body['at'] = t - body['at'], t
         joints = body['limbs'](body['smoother'].tell(), seen, since, still=frame['still'])
-        joints, down = body['ground'](joints, seen, since, body['speed'])
+        joints, down = body['ground'](joints, seen, since, body['speed'], body['moves'])
+        body['moves'] = []
 
         semantic = face.result() if face else None
         return {

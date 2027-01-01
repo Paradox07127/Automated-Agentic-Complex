@@ -76,10 +76,10 @@ class Ground:
         self._high, self._rest, self._air = np.zeros(2), np.zeros(2), np.zeros(2, bool)
         self._apart = deque()  # (seconds ago, from the right foot to the left one), the oldest first
 
-    def __call__(self, joints, seen, dt, steps=None):
+    def __call__(self, joints, seen, dt, steps=None, moves=None):
         """(the 70 joints from between the hips with +Y up, whether the left and the right foot carry them) of `joints`, RH Y-up
         metres in the camera's axes; `seen` says which of them are in the picture and
-        `steps` is that of Steps."""
+        `steps` is that of Steps. `moves` are those of Steps that no call had yet, each with the seconds it is over: `steps` over `dt` unless given."""
         joints = joints - joints[HIPS].mean(0)
         there = bool(seen[13] or seen[14])
         if self.legs is None:
@@ -103,7 +103,7 @@ class Ground:
         else:
             share = self.legs * self.legs * (3 - 2 * self.legs)
             joints[LEGS] = share * joints[LEGS] + (1 - share) * self._made_up(yaw, dt)
-        return joints, self._carrying(joints, dt, steps)
+        return joints, self._carrying(joints, dt, steps, [(steps, dt)] if moves is None else moves)
 
     def _made_up(self, yaw, dt):
         """Legs that stand. Each foot stays where it came down, and one after the other they step back under a body that turned."""
@@ -153,7 +153,7 @@ class Ground:
         self.up = self.up + dt / self._known * (line - self.up)
         self.up /= np.linalg.norm(self.up)
 
-    def _carrying(self, joints, dt, steps):
+    def _carrying(self, joints, dt, steps, moves):
         soles = [joints[sole] for _, sole in (LEFT, RIGHT)]
         height = np.array([sole[:, 1].min() for sole in soles])
         apart = soles[0].mean(0) - soles[1].mean(0)
@@ -164,12 +164,16 @@ class Ground:
         self._apart.append((0.0, apart))
         over = height - min(height.min(), joints[HANDS, 1].min() + 0.05, joints[HIPS + KNEES, 1].min() - 0.05)
         steps = steps if self._there else None
-        self._jump(steps, dt)
+        for move, seconds in moves:
+            self._jump(move if self._there else None, seconds)
         if steps is not None:
             # Nearer than the background, the floor goes past it when the camera goes along with a walk: the one foot that stands shows how fast.
-            low = int(np.argmin(over))
-            if over[low] < DOWN[0] < over[1 - low] and not self._air.any():
-                self._floor += min(1, dt / FLOOR_SECONDS) * (steps[low] - self._floor)
+            # So do both while they go alike and do not rise.
+            low = over < DOWN[0]
+            alike = np.linalg.norm(steps[0] - steps[1]) < DOWN[1] and self._high.max() < DOWN[0]
+            if low.any() and (not low.all() or alike) and not self._air.any():
+                off = min(steps[low] - self._floor, key=np.linalg.norm)  # of two, the one that starts to move tells less
+                self._floor += min(1, dt / FLOOR_SECONDS) * off
             steps = steps - self._floor
         # A foot lifted a little looks like one further back on the floor: which of them moves tells better than which is lower.
         still = height if steps is None else np.linalg.norm(steps, axis=1)

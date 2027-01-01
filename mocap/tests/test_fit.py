@@ -10,6 +10,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from mocap.fit import ANGLES, INNER, PLACES, SIDES, SIGNS, TimedFit  # noqa: E402
+from mocap.smoothing import _angle, _from_euler  # noqa: E402
 
 SEEN, HIDDEN = 3 + 30, 3 + 40  # an angle that the 2D joints tell, and one that they tell nothing of
 
@@ -50,6 +51,15 @@ class TimedFitTests(unittest.TestCase):
         other[SEEN] += .2
         [pose] = self.fit((view(self.params), view(other, mirrored=True)))
         self.assertAlmostEqual(pose[SEEN], self.params[SEEN] + .1, places=3)
+
+    def test_a_side_on_turn_that_the_two_write_otherwise_is_one_turn(self):
+        """Near a quarter turn the same way to face is written with the other two angles half a turn on."""
+        side, same = self.params.copy(), self.params.copy()
+        side[3:6], same[3:6] = [.1, 1.56, .1], [.1 + np.pi, np.pi - 1.56, .1 - np.pi]
+        for straight, other in ((side, same), (same, side)):
+            pictures = [(view(straight), view(other, mirrored=True)), (view(side), None), (view(same), None)]
+            for pose in self.fit(*pictures, fps=100):
+                self.assertLess(_angle(_from_euler(pose[3:6]), _from_euler(side[3:6])), .01)
 
     def test_the_one_that_took_front_for_back_is_left_out(self):
         turned = self.params.copy()

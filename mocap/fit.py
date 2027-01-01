@@ -50,6 +50,17 @@ def _told(view):
     return sure[:BODY, :BODY] - sure[:BODY, BODY:] @ np.linalg.solve(sure[BODY:, BODY:], sure[BODY:, :BODY]), angles
 
 
+def _written_as(angles, sure, near):
+    """(angles, sure) of the same pose with the turn of the body in that one of the two ways to write it as Euler angles that is closer to `near`."""
+    other = np.array([angles[0] + np.pi, np.pi - angles[1], angles[2] + np.pi])
+    off, other_off = (np.remainder(way - near[:3] + np.pi, 2 * np.pi) - np.pi for way in (angles[:3], other))
+    if np.abs(off).sum() <= np.abs(other_off).sum():
+        return angles, sure
+    signs = np.ones(BODY)
+    signs[1] = -1
+    return np.r_[near[:3] + other_off, angles[3:]], sure * np.outer(signs, signs)
+
+
 class TimedFit:
     """The pose of one person from picture to picture. The network errs otherwise in a picture than in its mirror image, so what both say is
     nearer the truth. Neither says much of how far a limb is from the camera, which the network guesses anew each time: the pose is held to the
@@ -66,10 +77,13 @@ class TimedFit:
         """(MHR parameters, shape, places of the joints) at t seconds, by the network's answers to the picture and to its mirror image, both with
         the joints where they are in the picture. Without `mirrored` it differs from the picture as it did last."""
         (sure, angles), rest = _told(straight), [straight[name][0] for name in ('mhr_params', 'shape_params', 'joints_2d')]
+        if self._pose is not None:
+            angles, sure = _written_as(angles, sure, self._pose)
         if mirrored is not None:
             other_sure, other = _told(mirrored)
             signs, places = SIGNS[ANGLES], PLACES[ANGLES] - ANGLES.start
             other_sure, other = (other_sure * np.outer(signs, signs))[np.ix_(places, places)], (other * signs)[places]
+            other, other_sure = _written_as(other, other_sure, angles)
             other_rest = [(mirrored['mhr_params'][0] * SIGNS)[PLACES], mirrored['shape_params'][0], mirrored['joints_2d'][0][SIDES]]
             ways = [_from_euler(way[:3]) for way in (angles, other)]
             if _angle(*ways) <= OTHER_WAY:

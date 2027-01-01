@@ -14,6 +14,7 @@ if str(ROOT) not in sys.path:
 
 from mocap.backend_instant import WHOLE, Ground, InstantHmrBackend, LimbSmoother  # noqa: E402
 from mocap.fit import INNER, SIDES  # noqa: E402
+from mocap.tests.mock_service import _pose  # noqa: E402
 
 SIZE = 416
 DANCER = (100, 100, 60, 140)  # centre x, centre y, width, height
@@ -92,6 +93,25 @@ class VideoInWindowTests(unittest.TestCase):
             found = self.look(*[moved] if moved else [])
         self.assertEqual(found, self.VIDEO)
         self.assertEqual([self.look((0, 0, 200, 100)), self.look(self.VIDEO)], [self.VIDEO] * 2)
+        self.assertTrue(self.stream['agreed'])
+
+    def test_a_video_that_fills_the_window_now_is_looked_at_often_until_it_is_found(self):
+        self.look()
+        for _ in range(10):
+            self.look(self.VIDEO)
+        self.assertTrue(self.stream['agreed'])
+        for _ in range(4):
+            found = self.look((0, 0, 200, 100))
+            self.assertFalse(self.stream['agreed'])
+        self.assertEqual(found, (0, 0, 200, 100))
+
+    def test_somebody_who_moves_now_and_then_does_not_take_the_place_of_the_dancer(self):
+        self.look()
+        self.stream.update(person={'raw': np.array([.3, .3, .4, .7])}, change=np.zeros((100, 200), np.uint8))
+        self.be._outdone = lambda *args: True
+        for moved in [self.VIDEO, *[()] * 12, self.VIDEO]:
+            self.look(*[moved] if moved else [])
+            self.assertTrue(self.stream['person'])
 
     def test_somebody_who_moves_in_front_of_a_still_background_is_no_video(self):
         self.look()
@@ -130,6 +150,24 @@ class FollowPersonTests(unittest.TestCase):
             answer = self.step(np.zeros((SIZE, SIZE, 3), np.uint8), dt=1 / 30)
         x0, y0, x1, y1 = self.be.fitted[-1] if self.be.fitted else (0, 0, 0, 0)
         return answer, ((x0 + x1) / 2, (y0 + y1) / 2)
+
+    def test_a_follow_may_start_with_a_part_of_the_window(self):
+        self.be.video, self.be.scene = {}, [(DANCER, 0.9)]
+        answer = self.step(np.zeros((SIZE, SIZE, 3), np.uint8), dt=1 / 30, region=(0.0, 0.0, 0.9, 1.0))
+        self.assertEqual((answer['detected_person'], answer['region']), (True, list(WHOLE)))
+
+    def test_somebody_back_after_a_while_is_in_the_air_only_by_what_they_rose(self):
+        """The quick move after the pause is not taken to have gone on for as long as the pause."""
+        low, tall = np.array([.3, .2, .5, .7]), _pose(0) * [1, -1, -1]
+        self.be._hmr.body.run = lambda names, feeds, opts: [tall[None].astype(np.float32)]
+        answers, high = [], 0.0
+        for n in range(12):
+            high += .067 * (n == 8)  # metres, in the picture after the one that shows them again
+            flat = tall[:, :2] * [.4, .4] + [.5, .8 - .4 * high]
+            dt = .42 if n == 7 else 1 / 30
+            answers += self.be.pose(self.stream, dict(t=1 + n / 30 + (.42 if n >= 7 else 0), dt=dt, box=low, new=n == 0, still=False, camera=np.eye(2, 3), aspect=1.0,
+                                                      face=None, flat=flat, seen=np.ones(70, bool), pose=(np.zeros(204), np.zeros(45))))
+        self.assertTrue(all(a['foot_contacts'] == [1.0] * 4 for a in answers), [a['foot_contacts'] for a in answers])
 
     def test_every_follow_reads_faces_with_the_one_model_and_a_memory_of_its_own(self):
         self.be._face_model = types.SimpleNamespace(load=lambda: None, ready=False)

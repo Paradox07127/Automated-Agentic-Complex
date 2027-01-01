@@ -110,6 +110,21 @@ class GroundTests(unittest.TestCase):
                 self.assertTrue(down[1 - swings], (step, s))
                 self.assertFalse(down[swings] and 0.25 < s < 0.75, (step, s))
 
+    def test_the_foot_that_stands_carries_once_the_camera_has_stopped(self):
+        """Both feet on the floor show that it no longer goes past."""
+        stand = ground.Ground()
+        for _ in range(60):
+            joints, speeds = _pose(0).astype(float), np.array([[-1.4, 0], [1.4, 0]])
+            joints[[14, 18, 19, 20], 1] += 0.06
+            stand(joints, SEEN, DT, speeds)
+        for _ in range(60):
+            stand(_pose(0).astype(float), SEEN, DT, np.zeros((2, 2)))
+        for k in range(10):
+            joints = _pose(0).astype(float)
+            joints[[14, 18, 19, 20]] += [-1.5 * DT * k, 0.01, 0]
+            down = stand(joints, SEEN, DT, np.array([[0, 0], [-1.5, 0]]))[1]
+        self.assertEqual(down, [True, False])
+
     def test_both_feet_let_go_in_a_jump_and_carry_again_after_it(self):
         for rate in (30, 60):
             stand, steps, down = ground.Ground(), ground.Steps(), []

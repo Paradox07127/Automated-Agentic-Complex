@@ -170,20 +170,17 @@ def _answer_frames(ws, workers, backend):
         return status == 200
 
     def answer(status, frame, spent, until):
-        """Sends the poses that are ready with `frame`, None for the end of the pictures; else the one that still waits and the error. Whether
-        there was none."""
+        """Sends the poses that are ready with `frame`, None for the end of the pictures; else the one that still waits and the error, or the
+        error alone when a pose failed: what comes after that one belongs to other pictures. Whether there was none."""
         nonlocal posed
         if ws.state is not State.OPEN:
             return False
-        result, until, error = frame, min(until, time.perf_counter() + limit()), None
-
-        def poses(frame):
-            return poser.run(lambda: timed(spent, 'pose', lambda: backend.pose(stream, frame)), until - time.perf_counter())
-        if status == 200:
-            status, result = poses(frame)
+        until, error = min(until, time.perf_counter() + limit()), None
         if status != 200:
-            error = {'status': status, **result}
-            status, result = poses(None)
+            error, frame = {'status': status, **frame}, None
+        status, result = poser.run(lambda: timed(spent, 'pose', lambda: backend.pose(stream, frame)), until - time.perf_counter())
+        if status != 200:
+            error = error or {'status': status, **result}
         with contextlib.suppress(ConnectionClosed), sending:
             for pose in result if status == 200 else ():
                 steps, came = untold.popleft()

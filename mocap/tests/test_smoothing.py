@@ -126,8 +126,21 @@ class SmoothingTests(unittest.TestCase):
             self.assertLess(max(map(degrees, real[wrong + 3:], out[wrong + 3:])), 10, rate)
 
     def test_a_turn_no_two_pictures_agree_on_leaves_the_pose_as_it_was(self):
-        out = follow(STANDS * 10 + [[0, a, 0] for a in [3, -1.5] * 8] + STANDS * 5, HANGS * 31)
-        self.assertLess(turned(out).max(), 1)
+        for doubted in (16, 22, 900):
+            turns = STANDS * 10 + [[0, a, 0] for a in [3, -1.5] * (doubted // 2)] + STANDS * 20
+            out = follow(turns, HANGS * len(turns))
+            self.assertLess(turned(out).max(), 1, doubted)
+            steady = smoothing.steady_whole([(parameters(turn, 0), body(turn, 0)) for turn in turns], DT)
+            self.assertLess(turned(np.array(steady)).max(), 1, doubted)
+
+    def test_a_long_doubt_keeps_no_more_pictures_than_a_short_one(self):
+        smoother, kept = smoothing.PoseSmoother(), []
+        for k in range(900):
+            turn = [0, 0 if k < 10 else (3, -1.5)[k % 2], 0]
+            smoother.add(k * DT, parameters(turn, 0), body(turn, 0))
+            smoother.tell()
+            kept.append(len(smoother._pictures))
+        self.assertEqual(kept[-1], kept[60])
 
     def test_a_raised_leg_taken_for_the_other_one_stays_up(self):
         """For a third of a second at the most, as in a dark picture: she crouched, for both feet came to the middle."""
