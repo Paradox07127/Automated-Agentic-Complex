@@ -98,7 +98,7 @@ import { SystemNotifier } from './notify/system.ts';
 import { onboardingWindow } from './onboarding/window.ts';
 import { adoptPasted, adoptPaths, dropOldPasted, filePage, SCOPE_FILE_TYPES } from './ops/adopt.ts';
 import { bundleBuild } from './ops/app.ts';
-import { dropImportFiles, endLiveFollows, importMotion, stopTools as stopCharacterTools } from './ops/character.ts';
+import { dropImportFiles, endLiveFollows, finishUndo, importMotion, stopTools as stopCharacterTools } from './ops/character.ts';
 import { Dances, isDance } from './dances.ts';
 import { reloadAvatar } from './ops/holding.ts';
 import { watch } from './ops/events.ts';
@@ -348,6 +348,14 @@ const config = ((): Config => {
 const blacklistPath = join(config.agentdStateDir, 'blacklist.json');
 /** Why config.json did not load: every part below is there, none starts, and the pages have unloadedRegistry's ops. */
 const configError = runtime.snapshot().config_error;
+// Before anyone reads her look: the app may have ended between an undo and this.
+if (configError === null && config.characterCatalog) {
+  try {
+    finishUndo({ path: configPath, supportDir }, config.characterCatalog);
+  } catch (e) {
+    companionLog(`ERROR undo not finished, tried again at the next start: ${errorText(e)}`);
+  }
+}
 /** The packages that did not load in this run. */
 const unloadable = config.characterCatalog ? new UnloadablePackages(catalogPackage(config.characterCatalog)) : null;
 const childCharacter = (c: Config) => launchCharacter(c, lastCharacter(c.supportDir), (id) => unloadable?.has(id) === true);

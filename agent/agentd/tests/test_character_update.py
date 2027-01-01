@@ -732,6 +732,23 @@ class CharacterUpdateTests(unittest.TestCase):
                 self.assertEqual(self.content(), before, (name, n))
                 if not interrupted: break
 
+    def test_what_the_shell_kept_with_a_change_is_there_to_put_back_exactly_when_its_undo_is_made(self):
+        self.dressed(); self.library.install(self.package("1.0.1"), replace=True, undo=NEW)
+        revision, looks = self.library.snapshot()["revision"], b'[{"character": "fixture"}]'
+        (self.library.undo_dir / str(revision) / "looks.json").write_bytes(looks)
+        start = shutil.copytree(self.library.root, self.root / "start")
+        for n in itertools.count(1):
+            interrupted = self.interrupted(n, start)
+            self.library.settle()
+            made = self.library.snapshot()["revision"] - revision
+            held = {path.relative_to(self.library.undo_dir).as_posix(): path.read_bytes() for path in self.library.undo_dir.glob("[0-9]*/*.json") if path.name != "state.json"}
+            old, new = {f"{revision}/looks.json": looks}, {f"{revision + 1}/undone.json": looks}
+            self.assertIn(held, (new, {**old, **new}) if made else (old,), n)
+            self.assertEqual(Library.prune(self.library.root / "current.json", self.fail), "pruned")
+            self.assertEqual([path for path in tree(self.library.undo_dir) if path.endswith("undone.json")], list(new) if made else [], n)
+            if not interrupted: break
+        self.assertIsNone(self.library.last_change())
+
 
 # A change to her outfits that never ends.
 RUNNING = """

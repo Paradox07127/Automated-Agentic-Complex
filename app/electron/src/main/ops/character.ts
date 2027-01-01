@@ -98,7 +98,8 @@ function importFailed(ctx: OpsContext, source: string, failure: MotionFailure): 
 /** A look that a change brought `character` or took from her, or the change of her package. */
 interface KeptLook {
   character: string;
-  /** Absent for her package. */
+  /** The looks of her package before the change of it, as agentd read them; `look` is absent then. */
+  looks?: string[];
   look?: {
     id: string;
     /** Its switches before the change; absent for none. */
@@ -106,12 +107,14 @@ interface KeptLook {
     /** What she wears after the change unless the user has chosen another since. */
     wears: string | null;
   };
-  /** What she wore before the change. */
+  /** What she wore before the change; null: the first look of her package. */
   wore: string | null;
 }
 
-/** Beside what `character_tool.py undo` puts back: the KeptLooks of the change that made the library what it is. */
-const keptLooks = (root: string) => join(root, '.undo', String(asObject(readDoc(root, 'current.json'))?.revision), 'looks.json');
+/** The KeptLooks of the change that made the library what it is. `looks`: beside what `character_tool.py undo` puts back; `undone`:
+ *  the undo itself left them, in the step that changed the library back, and finishUndo has not put them back yet. */
+const keptLooks = (root: string, of: 'looks' | 'undone' = 'looks') =>
+  join(root, '.undo', String(asObject(readDoc(root, 'current.json'))?.revision), `${of}.json`);
 
 /** False when undo can take the change back but `kept` was not written for it. */
 function keepLook(ctx: OpsContext, root: string, kept: KeptLook): boolean {
@@ -125,6 +128,25 @@ function keepLook(ctx: OpsContext, root: string, kept: KeptLook): boolean {
 function withSwitches(config: Json, character: string, appearance: string, switches?: ModValues): Json {
   const { [appearance]: _now, ...others } = storedModSettings(config, character);
   return withModSettings(config, character, switches === undefined ? others : { ...others, [appearance]: switches });
+}
+
+/** Puts back the switches and the looks worn before the change that the last undo took back; again at the start of the app, which
+ *  may have ended before. The characters whose look changed. */
+export function finishUndo(config: { path: string; supportDir: string }, catalog: string): string[] {
+  const file = keptLooks(dirname(catalog), 'undone'), kept = (readDoc(file) as KeptLook[] | null ?? []).reverse();
+  if (kept.length === 0) return [];
+  configStore.update(config.path, (now) => kept.reduce((next, { character, look }) => (look ? withSwitches(next, character, look.id, look.switches) : next), now));
+  const redressed: string[] = [], { entries } = readCatalogDocument(catalog);
+  for (const { character, look, looks = [], wore } of kept) {
+    const now = lastAppearance(config.supportDir, character);
+    const lacks = now !== null && looks.length > 0 && !looks.includes(now) && !entries.some((e) => e.id === now && e.worn_by === character);
+    if (wore === now || !(look ? now === look.wears : lacks)) continue;
+    if (wore === null) forgetAppearance(config.supportDir, character);
+    else saveLastAppearance(config.supportDir, character, wore);
+    redressed.push(character);
+  }
+  rmSync(file);
+  return redressed;
 }
 
 /** A thrown failure as motion_tool's `{reason, detail}`. */
@@ -373,12 +395,6 @@ function readDoc(...parts: string[]): unknown {
   } catch {
     return null;
   }
-}
-
-/** She leaves the model she wears as a look for her own package's first look. */
-async function takeOffModel(ctx: OpsContext, character: string): Promise<void> {
-  forgetAppearance(ctx.config.supportDir, character);
-  await reloadAvatar(ctx);
 }
 
 /** A model of the user's as a look of the character `of`. */
@@ -838,6 +854,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           continue;
         }
         const replace = c.relation !== 'new';
+        if (replace) await ctx.library.roster.ask();
+        const looks = ownLooks(ctx.library.roster.of(c.id)).map((a) => a.id);
         index++;
         try {
           const lost = await imports(ctx).run('package', i18n.t('appMain:character.packProgress', { index, total, name: c.name }), async (progress) => {
@@ -846,7 +864,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
             installed.push(c.id);
             if (replace) {
               replaced.push(c.id);
-              keepLook(ctx, library, { character: c.id, wore: lastAppearance(ctx.config.supportDir, c.id) });
+              keepLook(ctx, library, { character: c.id, looks, wore: lastAppearance(ctx.config.supportDir, c.id) });
             }
             repaired ||= c.damaged;
             return lostIn(line);
@@ -899,40 +917,24 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   function undoChange(catalog: string, change: string): Promise<OpAnswer<'character.undo'>> {
     const library = ['--library', dirname(catalog)];
     return answered(ctx.switcher.hold(async (switchTo) => {
+      configStore.readStrict(ctx.config.path); // finishUndo writes it: one that cannot be read refuses the undo
       const last = asObject((await run(ctx, 'character_tool', ['last-change', ...library])).change);
       const changed = (last?.characters ?? []) as { id: string; kind: string }[];
       const before = readCatalogDocument(catalog);
       const gone = changed.filter((c) => c.kind === 'imported').map((c) => c.id), left = await leave(before, gone, switchTo);
       if ('refused' in left) return left.refused;
-      if (left.current !== null && gone.includes(ctx.avatar.dressed(left.current))) await takeOffModel(ctx, left.current);
-      const kept = (readDoc(keptLooks(dirname(catalog))) as KeptLook[] | null ?? []).reverse();
-      const looks: { character: string; id: string; switches?: ModValues }[] = [...kept.flatMap(({ character, look }) => (look ? [{ character, ...look }] : [])),
-        ...before.entries.flatMap((e) => (e.worn_by !== undefined && gone.includes(e.id) ? [{ character: e.worn_by, id: e.id }] : []))];
-      const settings = configStore.read(ctx.config.path) ?? {}, now = looks.map((k) => ({ ...k, switches: storedModSettings(settings, k.character)[k.id] }));
-      const put = (values: typeof looks) => {
-        if (values.length > 0) configStore.update(ctx.config.path, (config) => values.reduce((next, k) => withSwitches(next, k.character, k.id, k.switches), config));
-      };
-      // The undo deletes the library's copy of the switches, so config.json has them first.
-      put(looks);
-      const { ids, characters } = await run(ctx, 'character_tool', ['undo', ...library, '--change', change]).catch((e: unknown) => {
-        put(now);
-        throw e;
-      }) as { ids: string[]; characters: string[] };
-      const redressed: string[] = [], { entries } = readCatalogDocument(catalog);
-      if (kept.some((k) => !k.look)) await ctx.library.roster.ask();
-      /** Whether her package, as agentd last read it, has no look `id` and she wears no model of that id. */
-      const lacks = (character: string, id: string) => {
-        const own = ownLooks(ctx.library.roster.of(character));
-        return own.length > 0 && !own.some((a) => a.id === id) && !entries.some((e) => e.id === id && e.worn_by === character);
-      };
-      for (const { character, look, wore } of kept) {
-        const now = lastAppearance(ctx.config.supportDir, character);
-        if (wore === null || wore === now || !(look ? now === look.wears : now !== null && lacks(character, now))) continue;
-        saveLastAppearance(ctx.config.supportDir, character, wore);
-        redressed.push(character);
+      const models = before.entries.flatMap((e) => (e.worn_by !== undefined && gone.includes(e.id) ? [{ character: e.worn_by, look: { id: e.id, wears: e.id }, wore: null }] : []));
+      const kept = keptLooks(dirname(catalog));
+      // First in the file, so put back last: no switches.
+      if (models.length > 0) writeJson(kept, [...models, ...readDoc(kept) as KeptLook[] | null ?? []], ctx.log);
+      const { ids, characters } = await run(ctx, 'character_tool', ['undo', ...library, '--change', change]) as { ids: string[]; characters: string[] };
+      let redressed: string[] = [];
+      try {
+        redressed = finishUndo(ctx.config, catalog);
+      } finally {
+        if (restartedWithout(ids, left.current, 'change undone')) rosterChanged();
+        else await published({ installed: characters, replaced: [...characters, ...redressed] });
       }
-      if (restartedWithout(ids, left.current, 'change undone')) rosterChanged();
-      else await published({ installed: characters, replaced: [...characters, ...redressed] });
       return { ok: true as const };
     }));
   }
@@ -1098,13 +1100,15 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         };
         if (readCatalogDocument(ctx.library.catalog!).entries.some((e) => e.id === appearance && e.worn_by === character)) {
           const wore = worn();
-          if (link.currentAppearance === appearance) await takeOffModel(ctx, character);
-          const wears = worn();
           await run(ctx, 'character_tool', ['remove', appearance, '--library', library]);
+          rosterChanged();
+          const taken = worn() === appearance; // not when the user chose another look meanwhile
+          if (taken) forgetAppearance(supportDir, character);
           try {
-            forget(wore, wears);
+            if (link.currentAppearance === appearance) await reloadAvatar(ctx);
           } finally {
-            rosterChanged();
+            // After the reload: the renderer names the look of her own that she has now.
+            forget(wore, taken ? worn() : wore);
           }
           return { ok: true, appearance: { id: appearance } };
         }

@@ -6,7 +6,8 @@
   user/<id>/<version>/<entry>                     overlay: entries the user's imports changed or added; they win
   user/<id>/imports/<kind>/                       import records and kept sources of kind outfit, motion or model
   user/<id>/imports/update-<version>[-N].json     what the update to that package changed, until the user closes its card (character/pack_changes.py)
-  .undo/<revision>/                               what the change that made the catalog's revision started from
+  .undo/<revision>/                               what the change that made the catalog's revision started from, with the shell's looks.json;
+                                                  after an undo only that file, as undone.json, until the shell has put it back
   .stage/                                         the files of the outfit or motion change that runs (staging)
 """
 from contextlib import ExitStack, contextmanager, suppress
@@ -830,6 +831,9 @@ class Library:
             need(state is not None and change in (None, state["id"]), "nothing_to_undo")
             folder, rows, moves = self.undo_dir / str(before["revision"]), {e["id"]: e for e in before["characters"]}, []
             stage = self._undo_stage(before["revision"]); stage.mkdir()
+            # Under the revision to come, so that the catalog makes it the shell's to put back.
+            if (looks := folder / "looks.json").is_file():
+                undone = self.undo_dir / str(before["revision"] + 1); undone.mkdir(); link(looks, undone / "undone.json")
 
             def ready(kept, live):
                 """Have the directory live become what kept is, or go where there is no kept; returns its new directory."""
@@ -895,8 +899,9 @@ class Library:
 
     def _settle_undo(self):
         """Take back the moves of an undo that stopped."""
-        stage = self._undo_stage(self.snapshot()["revision"])
+        revision = self.snapshot()["revision"]; stage = self._undo_stage(revision)
         if not stage.exists(): return
+        if (undone := self.undo_dir / str(revision + 1)).exists(): shutil.rmtree(undone)
         for n, (name, there) in enumerate(read_json(stage / "moves.json") if (stage / "moves.json").exists() else ()):
             live, old, new = self.root / name, stage / f"old-{n}", stage / f"new-{n}"
             if live.exists() and not new.exists() and (old.exists() or not there): fsutil.replace(live, new)

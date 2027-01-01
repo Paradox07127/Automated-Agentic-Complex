@@ -1,6 +1,6 @@
 // `character.*` and `mmd.*` over fakes of the panels, the tools and the renderer link.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -15,7 +15,7 @@ import { flushLogs } from '../src/main/log.ts';
 import type { AvatarHost } from '../src/main/ops/avatar.ts';
 import { DropHandover } from '../src/main/handover/drop.ts';
 import { Dances } from '../src/main/dances.ts';
-import { characterOps, dropImportFiles, handDroppedDance, handDroppedImport, importMotion, type ImportPicker, mmdOps, stopTools } from '../src/main/ops/character.ts';
+import { characterOps, dropImportFiles, finishUndo, handDroppedDance, handDroppedImport, importMotion, type ImportPicker, mmdOps, stopTools } from '../src/main/ops/character.ts';
 import type { OpsContext, ToolResult } from '../src/main/ops/context.ts';
 import { runAgentdTool } from '../src/main/ops/tools.ts';
 import { lastCharacter, pickFolder, type PickKind, saveLastCharacter, savePickFolder } from '../src/main/placement/store.ts';
@@ -149,6 +149,18 @@ const catalog = (f: Fixture, ids: string[], def = ids[0]) =>
 function changedLibrary(f: Fixture, revision: number, rows: { id: string }[]): void {
   writeLibrary(f.library, rows, { default_character: rows[0]!.id, revision });
   mkdirSync(join(f.library, '.undo', String(revision)), { recursive: true });
+}
+
+/** The library after character_tool's undo of the change that changedLibrary made. */
+function undoneLibrary(f: Fixture, revision: number, rows: { id: string }[]): void {
+  const kept = join(f.library, '.undo', String(revision - 1)), undone = join(f.library, '.undo', String(revision));
+  rmSync(undone, { recursive: true, force: true });
+  if (existsSync(kept) && readdirSync(kept, { withFileTypes: true }).some((e) => e.name === 'looks.json' && e.isFile())) {
+    mkdirSync(undone);
+    renameSync(join(kept, 'looks.json'), join(undone, 'undone.json'));
+  }
+  writeLibrary(f.library, rows, { default_character: rows[0]!.id, revision });
+  rmSync(kept, { recursive: true, force: true });
 }
 
 const SCANS = (f: Fixture) => join(f.dir, 'tmp', 'mmd-scan');
@@ -548,7 +560,7 @@ over('character.list names the outfits of hers that her package lacks, whether t
   }
 });
 
-over('a model of the user\'s worn as a look is one of her looks and no character; taken away or undone while she wears it, she changes back first', async (f) => {
+over('a model of the user\'s worn as a look is one of her looks and no character; taken away or undone while she wears it, she keeps it until it is gone, then changes back', async (f) => {
   writeLibrary(f.library, [{ id: 'si' }, { id: 'robe', name: '袍子', worn_by: 'si' }, { id: 'cedar' }], { default_character: 'si' });
   Object.assign(f.says, { si: { appearances: [{ id: 'default', name: '默认' }, { id: 'summer' }] }, robe: { name: '袍子', worn_by: 'si', installed_at: 5 } });
   const wears = (body: string) => {
@@ -568,14 +580,20 @@ over('a model of the user\'s worn as a look is one of her looks and no character
   assert.equal(arg(f.ran('list')[0]!, '--character'), 'robe', 'a motion is made for the body she has');
   const order: string[] = [], tool = f.tool;
   f.tool = (script, args) => {
-    order.push(`${args[0]} in ${f.link.body}`);
+    order.push(`${args[0]} in ${f.link.body}, ${remembered().si} remembered`);
     if (args[0] === 'remove') changedLibrary(f, 2, [{ id: 'si' }, { id: 'cedar' }]);
     return tool(script, args);
   };
+  const removes = f.tool;
+  f.tool = () => refused('package_busy: in use\n');
+  assert.deepEqual(await f.call('character.removeOutfit', 'si', 'robe'), { error: 'package_busy' });
+  assert.deepEqual([remembered(), f.restarts], [{ si: 'robe' }, []], 'a removal refused leaves it on her');
+  f.tool = removes;
+  f.tools.length = 0;
   writeFileSync(join(f.dir, 'config.json'), JSON.stringify({ mod_settings: { si: { robe: { hat: 1 }, summer: { hat: 1 } } } }));
   assert.deepEqual(await f.call('character.removeOutfit', 'si', 'robe'), { ok: true, appearance: { id: 'robe' } });
   assert.deepEqual(JSON.parse(readFileSync(join(f.dir, 'config.json'), 'utf8')), { mod_settings: { si: { summer: { hat: 1 } } } });
-  assert.deepEqual([order, f.restarts, f.ran('remove').map((t) => [t[0], t[2]])], [['remove in si'], ['her own'], [['character_tool.py', 'robe']]]);
+  assert.deepEqual([order, f.restarts, f.ran('remove').map((t) => [t[0], t[2]])], [['remove in robe, robe remembered'], ['her own'], [['character_tool.py', 'robe']]]);
 
   // Undo of that removal: its switches and she in it are back, and what the user set for her other look since stays.
   const withRobe = [{ id: 'si' }, { id: 'robe', name: '袍子', worn_by: 'si' }, { id: 'cedar' }];
@@ -584,17 +602,29 @@ over('a model of the user\'s worn as a look is one of her looks and no character
   let kind = 'removed';
   f.tool = (_script, [name]) => {
     if (name === 'last-change') return done({ change: { id: 'abc', until: 0, bytes: 0, characters: [{ id: 'robe', name: '袍子', kind }] } });
-    order.push(`undo in ${f.link.body}`);
-    writeLibrary(f.library, kind === 'removed' ? withRobe : [{ id: 'si' }, { id: 'cedar' }], { default_character: 'si', revision: 3 });
-    return done({ revision: 3, ids: ['si', 'cedar'], characters: ['robe'] });
+    order.push(`undo in ${f.link.body}, ${remembered().si} remembered`);
+    const revision = (JSON.parse(readFileSync(join(f.library, 'current.json'), 'utf8')) as { revision: number }).revision + 1;
+    undoneLibrary(f, revision, kind === 'removed' ? withRobe : [{ id: 'si' }, { id: 'cedar' }]);
+    return done({ revision, ids: ['si', 'cedar'], characters: ['robe'] });
   };
   assert.deepEqual(await f.call('character.undo', 'abc'), { ok: true });
   assert.deepEqual([JSON.parse(readFileSync(config, 'utf8')), f.link.body], [{ mod_settings: { si: { summer, robe: { hat: 1 } } } }, 'robe']);
 
-  // Undo of its import: she changes back first, and its switches go.
+  // Undo of its import: she changes back, and its switches go.
   kind = 'imported';
+  const undoes = f.tool, edited = readFileSync(config, 'utf8');
+  f.restarts.length = 0;
+  f.tool = (script, args) => (args[0] === 'undo' ? refused('package_busy: in use\n') : undoes(script, args));
+  assert.equal((await f.call('character.undo', 'abc') as Installed).ok, false);
+  assert.deepEqual([remembered(), f.restarts], [{ si: 'robe' }, []], 'an undo refused leaves it on her');
+  f.tool = undoes;
+  const ran = order.length;
+  writeFileSync(config, '{');
+  assert.deepEqual(await f.call('character.undo', 'abc'), { error: 'op_failed' });
+  assert.deepEqual([remembered(), order.length], [{ si: 'robe' }, ran], 'switches that cannot be put back refuse the undo');
+  writeFileSync(config, edited);
   assert.deepEqual(await f.call('character.undo', 'abc'), { ok: true });
-  assert.deepEqual([order.at(-1), f.switcher.current, JSON.parse(readFileSync(config, 'utf8'))], ['undo in si', 'si', { mod_settings: { si: { summer } } }]);
+  assert.deepEqual([order.at(-1), f.switcher.current, f.restarts, f.link.body, JSON.parse(readFileSync(config, 'utf8'))], ['undo in robe, robe remembered', 'si', ['her own'], 'si', { mod_settings: { si: { summer } } }]);
 });
 
 /** character_tool's check of three packages, of another one it cannot read, and the request that inspected them. */
@@ -802,8 +832,7 @@ over('undo puts back what the change took, leaves what the user chose since, and
     if (args[0] === 'install') packed('default', 'mod_1', 'mod_2', 'swim');
     if (args[0] === 'undo') {
       packed('default', 'mod_1', 'mod_2');
-      writeLibrary(f.library, both, { default_character: 'birch', revision: 3 });
-      rmSync(join(f.library, '.undo'), { recursive: true, force: true });
+      undoneLibrary(f, 3, both);
       return done({ revision: 3, ids: kind === 'imported' ? ['birch'] : ['birch', 'si'], undone: 'abc', characters: ['si'] });
     }
     if (args[0] !== 'check' && args[0] !== 'inspect') changedLibrary(f, 2, both);
@@ -819,10 +848,10 @@ over('undo puts back what the change took, leaves what the user chose since, and
   const before = { si: { mod_1: { coat: 1 }, mod_2: { hat: 0 } }, birch: { mod_9: { hat: 0 } } };
   const since = { si: { mod_1: { coat: 0 }, mod_2: { hat: 1 } }, birch: { mod_9: { hat: 1 } } };
 
+  packed('default', 'mod_1', 'mod_2');
   for (const [worn, after] of [['mod_2', 'mod_2'], ['robe', 'robe'], ['swim', 'mod_1']] as const) {
     user(before, 'mod_1');
     assert.equal((await f.import({ step: 'start', task: await inspect(), items: [{ index: 1, replace: true }] })).ok, true);
-    await f.ctx.library.roster.ask();
     user(since, worn);
     assert.deepEqual(await undo(), [since, after], `an update, she wears ${worn} since`);
   }
@@ -864,7 +893,10 @@ over('a removal leaves a look chosen while it runs, for undo too, and the switch
     wear(id);
     f.tool = (_script, [name]) => {
       if (name === 'last-change') return done({ change: { id: 'abc', until: 0, bytes: 0, characters: [{ id: 'si', name: 'Si', kind: 'edited' }] } });
-      if (name === 'undo') return done({ revision: 3, ids: ['si'], characters: ['si'] });
+      if (name === 'undo') {
+        undoneLibrary(f, 3, rows);
+        return done({ revision: 3, ids: ['si'], characters: ['si'] });
+      }
       changedLibrary(f, 2, rows);
       // A folder in its place refuses the file.
       if (!writable) mkdirSync(join(f.library, '.undo', '2', 'looks.json'));
@@ -879,22 +911,66 @@ over('a removal leaves a look chosen while it runs, for undo too, and the switch
   }
 });
 
-over('undo has the switches back before the library drops its copy of them, and as they were when it fails', async (f) => {
-  const config = join(f.dir, 'config.json'), read = () => (JSON.parse(readFileSync(config, 'utf8')) as { mod_settings: unknown }).mod_settings;
-  const now = { si: { mod_2: { hat: 1 }, mod_3: { hat: 1 } } }, back = { si: { mod_1: { coat: 1 }, mod_2: { hat: 1 } } };
-  changedLibrary(f, 2, [{ id: 'si' }]);
-  writeFileSync(join(f.library, '.undo', '2', 'looks.json'), JSON.stringify([
-    { character: 'si', look: { id: 'mod_1', switches: { coat: 1 }, wears: 'mod_2' }, wore: 'mod_2' }, { character: 'si', look: { id: 'mod_3', wears: 'mod_3' }, wore: 'mod_2' }]));
-  const during: unknown[] = [];
-  let undone: ToolResult = refused('package_busy: in use\n');
-  f.tool = (_script, [name]) => (name === 'last-change' ? done({ change: { id: 'abc', until: 0, bytes: 0, characters: [{ id: 'si', name: 'Si', kind: 'edited' }] } })
-    : (during.push(read()), undone));
-  writeFileSync(config, JSON.stringify({ mod_settings: now }));
-  assert.deepEqual(await f.call('character.undo', 'abc'), { ok: false, reason: 'package_busy', detail: 'in use' });
-  assert.deepEqual(read(), now);
-  undone = done({ revision: 3, ids: ['si'], characters: ['si'] });
-  assert.deepEqual(await f.call('character.undo', 'abc'), { ok: true });
-  assert.deepEqual([read(), during], [back, [back, back]]);
+over('an undo that fails or is cut off leaves the switches and the look as they were until the library is changed back, and the next start puts them back after', async (f) => {
+  const config = join(f.dir, 'config.json'), state = join(f.dir, 'state.json'), rows = [{ id: 'si' }], undone = join(f.library, '.undo', '3', 'undone.json');
+  const user = (si: object, worn: string) => {
+    writeFileSync(config, JSON.stringify({ mod_settings: { si } }));
+    writeFileSync(state, JSON.stringify({ last_appearance: { si: worn } }));
+  };
+  const has = () => [(JSON.parse(readFileSync(config, 'utf8')) as { mod_settings: Record<string, unknown> }).mod_settings.si,
+    (JSON.parse(readFileSync(state, 'utf8')) as { last_appearance: Record<string, string> }).last_appearance.si];
+  const now = { mod_2: { hat: 1 }, mod_3: { hat: 1 } }, back = { mod_1: { coat: 1 }, mod_2: { hat: 1 } };
+  const start = () => finishUndo(f.ctx.config, join(f.library, 'current.json'));
+  const undoing = (undo: () => ToolResult | Promise<ToolResult>) => {
+    rmSync(join(f.library, '.undo'), { recursive: true, force: true });
+    changedLibrary(f, 2, rows);
+    writeFileSync(join(f.library, '.undo', '2', 'looks.json'), JSON.stringify([{ character: 'si', look: { id: 'mod_1', switches: { coat: 1 }, wears: 'mod_2' }, wore: 'mod_1' },
+      { character: 'si', looks: ['default', 'mod_2'], wore: 'mod_2' }, { character: 'si', look: { id: 'mod_3', wears: 'mod_3' }, wore: 'swim' }]));
+    user(now, 'mod_3');
+    f.switcher.held = false;
+    f.tool = (_script, [name]) => (name === 'undo' ? undo() : done({ change: { id: 'abc', until: 0, bytes: 0, characters: [{ id: 'si', name: 'Si', kind: 'edited' }] } }));
+    return f.call('character.undo', 'abc');
+  };
+
+  assert.deepEqual(await undoing(() => refused('package_busy: in use\n')), { ok: false, reason: 'package_busy', detail: 'in use' });
+  assert.deepEqual(has(), [now, 'mod_3']);
+
+  // The app ends while the tool runs: nothing after it in the op does.
+  for (const made of [false, true]) {
+    const { promise: running, resolve } = Promise.withResolvers<void>();
+    void undoing(() => {
+      if (made) undoneLibrary(f, 3, rows);
+      resolve();
+      return new Promise(() => {});
+    });
+    await running;
+    assert.deepEqual(has(), [now, 'mod_3'], `cut off, library changed back: ${made}`);
+    start();
+    assert.deepEqual(has(), made ? [back, 'mod_1'] : [now, 'mod_3'], `started again, library changed back: ${made}`);
+  }
+
+  // It is put back once: what the user sets after that stays.
+  user(now, 'mod_3');
+  start();
+  assert.deepEqual([has(), existsSync(undone)], [[now, 'mod_3'], false]);
+
+  assert.deepEqual(await undoing(() => {
+    undoneLibrary(f, 3, rows);
+    return done({ revision: 3, ids: ['si'], characters: ['si'] });
+  }), { ok: true });
+  assert.deepEqual([has(), existsSync(undone)], [[back, 'mod_1'], false]);
+
+  // config.json cannot be read just then: she loads what the undo made, and the next start puts the rest back.
+  f.restarts.length = 0;
+  await undoing(() => {
+    undoneLibrary(f, 3, rows);
+    writeFileSync(config, '{');
+    return done({ revision: 3, ids: ['si'], characters: ['si'] });
+  });
+  assert.deepEqual(f.restarts, ['reload held=true']);
+  writeFileSync(config, JSON.stringify({ mod_settings: { si: now } }));
+  start();
+  assert.deepEqual(has(), [back, 'mod_1']);
 });
 
 over('a motion imported again is on, and one deleted keeps its switch for undo', async (f) => {
