@@ -32,6 +32,8 @@ export interface ConnectionOptions {
   /** An illegal message, or a stuck helper with the `op` it does not answer; the connection is dead after it. */
   onBroken: (reason: string, op?: HelperOp) => void;
   log?: (line: string) => void;
+  /** The helper failed at `op` through an error of its own, or answered against the protocol. */
+  onFault?: (op: HelperOp, error: string) => void;
   onEvent?: (event: HelperEvent) => void;
   /** Multiplies every timeout but hello's; tests shorten them. A loaded machine can take longer than a shortened hello to start a process. */
   timeScale?: number;
@@ -128,6 +130,8 @@ export class HelperConnection {
     clearTimeout(p.timer);
     this.pending.delete(id);
     this.timeouts.delete(p.op);
+    // `retryable`: another program was in the way.
+    if (!reply.ok && (reply.error.code === 'protocol_error' || reply.error.code === 'internal' && !reply.error.retryable)) this.options.onFault?.(p.op, reply.error.message);
     p.resolve(reply);
   }
 

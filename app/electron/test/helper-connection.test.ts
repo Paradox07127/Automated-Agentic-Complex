@@ -44,3 +44,16 @@ test('a stray answer, an unknown event and an answer without a result leave the 
     assert.deepEqual([b.ok, broken.length, events, logged.length], [!ended, ended ? 1 : 0, ['presence.edge'], 2]);
   }
 });
+
+test('a failure of the helper itself is told with its op; a refusal or what another program held up is not', async () => {
+  const faults: string[] = [];
+  const connection = new HelperConnection({ write: () => {}, onBroken: assert.fail, onFault: (op, error) => faults.push(`${op}: ${error}`) });
+  const errors = [{ code: 'internal', message: 'threw' }, { code: 'internal', message: 'held', retryable: true }, { code: 'permission_denied', message: 'no' }];
+  const asked = [...errors.map(() => connection.request('screens.list')), connection.request('screens.list')];
+  for (const [i, error] of errors.entries()) connection.feed(Buffer.from(`${JSON.stringify({ v: 1, id: i + 1, ok: false, error })}\n`));
+  connection.feed(Buffer.from('{"v":1,"id":4,"ok":true,"result":{"screens":7}}\n'));
+  await Promise.all(asked);
+  assert.equal(faults[0], 'screens.list: threw');
+  assert.match(faults[1]!, /^screens\.list: the screens\.list result does not fit/);
+  assert.equal(faults.length, 2);
+});

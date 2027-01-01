@@ -17,6 +17,7 @@ import { type SurfaceLink, type SurfacePorts, SurfaceSource } from '../surfaces/
 import { TimelineRecorder } from '../timeline/recorder.ts';
 import type { BlacklistFile } from './blacklist.ts';
 import { MouseDowns } from './mouse-downs.ts';
+import { slip } from '../log.ts';
 
 interface WatcherOptions {
   helper: HelperPort;
@@ -253,7 +254,8 @@ export function shellRecorders(o: RecorderOptions): ShellRecorders {
     post: async (body) => {
       try {
         return (await o.agentd.request('POST', '/context/timeline', body)).status;
-      } catch {
+      } catch (e) {
+        slip(e);
         return 0;
       }
     },

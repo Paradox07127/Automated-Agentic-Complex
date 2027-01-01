@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <cwchar>
 #include <deque>
 #include <exception>
@@ -281,7 +282,8 @@ void send_event(const char* name, json::Value data, const std::atomic<bool>& liv
     });
     if (!write_message(message)) {
         --g_seq;
-        std::fprintf(stderr, "ac-helper: dropped a %s event that is longer than max_line_bytes\n", name);
+        // The shell makes an error record of such a line (app/electron/src/main/child-faults.ts).
+        std::fprintf(stderr, "fault %s %lld: dropped one that is longer than max_line_bytes\n", name, static_cast<long long>(std::time(nullptr)));
         std::fflush(stderr);
     }
 }

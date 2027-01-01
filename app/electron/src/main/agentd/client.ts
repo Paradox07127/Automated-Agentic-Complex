@@ -8,6 +8,7 @@ import { parseJson } from '../../common/json.ts';
 import { sleep } from '../../common/sleep.ts';
 import { LineReader } from '../line-reader.ts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
+import { slip } from '../log.ts';
 
 /** One `GET /health` probe on a connection of its own, as one kept alive would not show that agentd takes no new ones: `idle`
  *  seconds without a byte or `total` in all is unreachable. */
@@ -230,6 +231,7 @@ export class FeedClient {
           const reason = errorText(e);
           if (!abort.signal.aborted && reason !== logged) this.log(`feed ${this.path}: ${reason}`);
           logged = reason;
+          slip(e);
         }
         if (abort.signal.aborted || !onEnd(error)) break;
         failures += 1;

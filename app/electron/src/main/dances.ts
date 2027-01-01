@@ -13,6 +13,7 @@ import { PushSource } from '../common/push.ts';
 import { readCatalogDocument } from './catalog.ts';
 import { configStore } from './config-store.ts';
 import type { OpsContext, ToolResult } from './ops/context.ts';
+import { slip } from './log.ts';
 
 /** `BAKE` of dance_tool.py: a song of an earlier one is made again. */
 const BAKE = 8;
@@ -99,6 +100,7 @@ export class Dances {
         : { lines: JSON.parse(readFileSync(join(this.sources, sung.file), 'utf8')) as LyricLine[] }) } };
     } catch (e) {
       this.options.log(`lyrics of ${id} not read: ${errorText(e)}`);
+      slip(e);
       return { ...shown, lyrics: null };
     }
   }
@@ -167,6 +169,7 @@ export class Dances {
     } catch (e) {
       if (bake?.stop.signal.aborted) return false;
       this.options.log(`dance ${id} not made ahead: ${errorText(e)}`);
+      slip(e);
     }
     return true;
   }

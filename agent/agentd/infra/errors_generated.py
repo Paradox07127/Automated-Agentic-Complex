@@ -132,6 +132,7 @@ ERRORS = {'switching': 'renderer',
  'frame_too_large': 'agentd',
  'plugin_invalid_setting': 'agentd',
  'helper_exit': 'helper',
+ 'part_failed': 'renderer',
  'helper_protocol_mismatch': 'helper',
  'permission_denied': 'helper'}
 # How a process ends that the system or the user ended (protocol/errors/faults.json).

@@ -27,6 +27,7 @@ import {
 import { SharedSource } from '../common/push.ts';
 import { Inbox, MENU_ROUTES, processStatus } from '../common/menus.ts';
 import { hookCommand } from '../common/onboarding.ts';
+import { ChildFaults } from './child-faults.ts';
 import { configStore } from './config-store.ts';
 import { PageSession } from '../common/page.ts';
 import { oneChatSwitch, PLUGIN_IDS, pluginsInUse, readsOn, shellPlan, type Subsystem } from '../common/plugins.ts';
@@ -83,7 +84,7 @@ import { HotkeyRecorder } from './hotkeys/record.ts';
 import { type DanceHotkey, type ShellHotkeys, shellHotkeys, unregisteredHotkeys } from './hotkeys/shell.ts';
 import { recordCrashes } from './crash.ts';
 import { interactionShell } from './interaction/shell.ts';
-import { appendLog, flushErrors, flushLogs, logPath, recordError, setErrorBuild } from './log.ts';
+import { appendLog, flushErrors, flushLogs, logPath, recordError, setErrorBuild, slip } from './log.ts';
 import { reloadOnceGone, startupWindow } from './main-window.ts';
 import { shellMainWindow } from './main-window-shell.ts';
 import { messageBoxes } from './message-box.ts';
@@ -242,7 +243,7 @@ const supportDir = supportDirOf(configPath);
 const companionLog = (line: string): void => appendLog(supportDir, 'companion', line);
 const BUILD_GIT = typeof AAC_BUILD_GIT === 'string' ? AAC_BUILD_GIT : '', BUILD = bundleBuild(CONTENTS, companionLog, shellPlatform());
 const BUILD_ID = `${app.getVersion()}${BUILD && `-${BUILD}`}+${BUILD_GIT}`;
-setErrorBuild(BUILD_ID);
+setErrorBuild(BUILD_ID, supportDir);
 const hostlinkLog = (line: string): void => appendLog(supportDir, 'hostlink', `HOSTLINK ${line}`);
 const log = (line: string): void => appendLog(supportDir, 'web-main', line);
 const CAPTURE_DIR = join(picturesFolder(app), 'Agentic Complex');
@@ -261,6 +262,7 @@ if (!singleInstance({ requestLock: () => app.requestSingleInstanceLock(),
   language: () => uiLanguage(readObject().ui_language, app.getPreferredSystemLanguages()),
   lockHeld: () => singletonLockHeld(app.getPath('userData')), alert: (title, detail) => dialog.showErrorBox(title, detail) })) process.exit(0);
 recordCrashes(supportDir, app, crashReporter, BUILD_ID);
+const childFaults = new ChildFaults(supportDir);
 // Sole instance for this support dir: now safe to apply any downloaded update waiting for next launch.
 if (velopackFailure === null && !explicitConfig) {
   velopackFailure = await velopackStartup(undefined, undefined, true);
@@ -881,6 +883,7 @@ async function readConnections(): Promise<unknown> {
     return reply.status === 200 ? JSON.parse(reply.body) : null;
   } catch (e) {
     companionLog(`voice state: /diag/state failed: ${errorText(e)}`);
+    slip(e);
     return null;
   }
 }
@@ -1502,6 +1505,7 @@ function opsContext(surface: Surface): OpsContext {
           void roster.ask().then(rosterRead);
         } catch (e) {
           companionLog(`roster not refreshed: ${errorText(e)}`);
+          slip(e);
         }
       },
     },
@@ -1962,6 +1966,7 @@ app.on('will-quit', (e) => {
       await f();
     } catch (err) {
       companionLog(`quit: ${what} stop failed: ${errorText(err)}`);
+      slip(err);
     }
   };
   void stop('error records', async () => flushErrors());
@@ -1987,6 +1992,7 @@ app.on('will-quit', (e) => {
     await Promise.all([...services].map(([id, s]) => stop(`service ${id}`, () => s.stop())));
     await controlStopped;
     await stop('helper', () => helper.stop());
+    await stop('part errors', async () => childFaults.collect());
     await flushLogs();
     childrenStopped = true;
     app.quit();
@@ -2146,8 +2152,9 @@ void app.whenReady().then(async () => {
   else if (process.argv.includes(SHOW_MAIN)) openMainAt('/home', false);
   started();
   updater.start();
-  after(60_000, () => void errorReports.send());
-  setInterval(() => void errorReports.send(), REPORTING.every * 1000).unref();
+  const report = () => { childFaults.collect(); void flushLogs().then(() => errorReports.send()); };
+  after(60_000, report);
+  setInterval(report, REPORTING.every * 1000).unref();
   setInterval(() => void machineLog.sample(), MEMORY.everyMs).unref();
   // A test run records what came up, then quits as the tray's 退出 does.
   const quitAfter = quitAfterFromArgs(process.argv);

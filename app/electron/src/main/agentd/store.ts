@@ -5,6 +5,7 @@ import type { Cancel, EventSource, StreamEvent } from '../../common/page.ts';
 import type { AgentdConnection } from '../../common/runtime.ts';
 import { FeedClient, FeedStatusError } from './client.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
+import { slip } from '../log.ts';
 
 export class AgentStore implements EventSource {
   private connection: AgentdConnection = 'offline';
@@ -76,6 +77,7 @@ export class AgentStore implements EventSource {
         f();
       } catch (err) {
         this.log(`feed ${what} threw on ${e.event}: ${errorText(err)}`);
+        slip(err);
       }
     };
     for (const handler of [...this.subscribers]) call('subscriber', () => handler(event));

@@ -499,6 +499,10 @@
     "reason": "The system helper quit unexpectedly",
     "next": "Check the log; the app restarts it automatically, and if it keeps failing, reopen the app"
   },
+  "part_failed": {
+    "reason": "One feature of the character display or the system helper failed; the rest keeps running",
+    "next": "Nothing to do; if it keeps happening, copy the diagnostics"
+  },
   "helper_protocol_mismatch": {
     "reason": "The system helper’s version doesn’t match this app",
     "next": "Reinstall the app"

@@ -6,7 +6,7 @@ import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import type { App } from 'electron';
 import { crashDumps, recordCrashes } from '../src/main/crash.ts';
-import { flushLogs, recordError } from '../src/main/log.ts';
+import { flushLogs, recordError, setErrorBuild, slip } from '../src/main/log.ts';
 import { dumpCrash } from '../src/main/native-crash.ts';
 
 test('a crash leaves a record and at most three dumps, uploads nothing; a clean exit or one at quit leaves none', async (t) => {
@@ -109,4 +109,15 @@ test('what the system or the user ended is no error: by how it ended, or one wit
   await flushLogs();
   assert.deepEqual(readFileSync(join(dir, 'logs', 'error.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line).message),
     ['SIGKILL', 'SIGSEGV', `${0xc0000142}`, `${0xc0000005}`, 'with a traceback', 'still told', '2']);
+});
+
+test('an error the app goes on after is recorded when the program made it, and not for a network, a file or a refusal', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'crash-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  setErrorBuild('1', dir);
+  for (const e of [new TypeError('fetch failed', { cause: Object.assign(new Error('x'), { code: 'ECONNREFUSED' }) }), new Error('HTTP 500'), 'text',
+    Object.assign(new Error('gone'), { code: 'ENOENT' }), new Error('wrapped', { cause: new TypeError('x of undefined') })]) slip(e);
+  await flushLogs();
+  const [line, ...more] = readFileSync(join(dir, 'logs', 'error.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.deepEqual([line.code, line.message, line.cause, more], ['shell_exception', 'wrapped', 'internal', []]);
 });

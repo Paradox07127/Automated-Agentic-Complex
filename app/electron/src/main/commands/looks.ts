@@ -4,6 +4,7 @@ import type { StreamEvent } from '../../common/page.ts';
 import type { HostLink } from '../renderer/link.ts';
 import type { AvatarLooks } from '../renderer/looks.ts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
+import { slip } from '../log.ts';
 
 interface LooksCommandOptions {
   looks: Pick<AvatarLooks, 'setAppearance' | 'saveModSettings' | 'modSettings'>;
@@ -36,6 +37,7 @@ async function run(o: LooksCommandOptions, c: FeedLooks): Promise<void> {
       }
     } catch (error) {
       reason = errorText(error).slice(0, 200);
+      slip(error);
     }
   }
   const now = o.link.currentCharacter, appearance = o.link.currentAppearance;

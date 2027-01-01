@@ -28,6 +28,7 @@ import { AvatarBody } from './body.ts';
 import { PACKAGE_CODES } from './unloadable.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
 import { Refusal } from '../../../../../protocol/errors/fault.ts';
+import { slip } from '../log.ts';
 
 export const hostSocketPath = (supportDir: string, uid: number): string => runEndpoint(supportDir, 'avatar', 'mac', uid);
 
@@ -825,6 +826,7 @@ export class HostLink {
       line = encodeLine('character' in m && typeof m.character === 'string' && m.type !== 'capture_looks' ? { ...m, character: this.dressed(m.character) } : m);
     } catch (e) {
       this.options.log(errorText(e));
+      slip(e);
       return false;
     }
     const key = ['surfaces', 'window_play'].includes(m.type) ? m.type

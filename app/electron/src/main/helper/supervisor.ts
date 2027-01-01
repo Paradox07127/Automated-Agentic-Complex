@@ -8,6 +8,7 @@ import { ChildSupervisor } from '../agentd/supervisor.ts';
 import { running, stopChild } from '../child.ts';
 import type { Link } from '../../../../../protocol/errors/fault.ts';
 import { recordCrash, recordError } from '../log.ts';
+import { memoryCause } from '../../../../../protocol/errors/fault.ts';
 import { trackActions } from '../stream/activity.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import { HelperConnection, type HelperEvent, localError, opsOf, PROTOCOL } from './client.ts';
@@ -147,6 +148,7 @@ export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: 
         this.log(`KILL helper reason=${reason}`);
         this.terminate(child);
       },
+      onFault: (op, error) => recordError(this.options.supportDir, { component: 'helper', code: 'part_failed', message: op, detail: error, req: op, fault: { cause: memoryCause(error) ?? 'internal' } }),
       onEvent: this.options.onEvent,
       log: (line) => this.log(line),
       timeScale: this.options.requestTimeScale ?? 1,

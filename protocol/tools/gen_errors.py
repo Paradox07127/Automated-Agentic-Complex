@@ -36,6 +36,7 @@ SHAPE = strict(schema={"const": SCHEMA}, detail_max={"type": "integer", "minimum
 
 CODES = {"type": "array", "items": {"type": "string", "pattern": SNAKE + "_?$"}, "uniqueItems": True}
 FAULTS_SHAPE = strict(schema={"const": FAULTS_SCHEMA}, causes=CODES, not_reported=CODES, stages=CODES, reported=CODES,
+                      parts={"type": "array", "items": {"type": "string", "pattern": r"^[a-z]+\.[a-z_]+$"}, "uniqueItems": True},
                       outside_exits={"type": "array", "items": {"type": ["string", "integer"]}, "uniqueItems": True})
 
 

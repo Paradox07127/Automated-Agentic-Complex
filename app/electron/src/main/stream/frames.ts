@@ -5,6 +5,7 @@ import { readGate } from '../../common/capture-rules.ts';
 import type { ControlTarget } from '../../common/computer-control.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
 import { decodeWindows } from '../../common/screen-context.ts';
+import { slip } from '../log.ts';
 
 export interface DesktopFrame {
   picture: Picture;
@@ -438,7 +439,7 @@ export class FrameHub {
       this.desktop = null;
       // Motion keeps the page alive, but a native share must not wait behind its own first frame.
       if (this.motion) this.p.reader.stopDesktop?.();
-      void this.sync().catch(() => {});
+      void this.sync().catch(slip);
     };
     const run = async () => {
       const tiles = await this.p.displays();
@@ -663,7 +664,7 @@ export class FrameHub {
   stopMotion(stream?: string) {
     if (!this.motion || (stream && this.motion.stream !== stream)) return;
     this.motion = null;
-    void this.sync().catch(() => {});
+    void this.sync().catch(slip);
   }
 
   /** The followed window's next picture, or only its `part`, its `time` and the seconds since the one before; with `whole`, all of it too. */
@@ -730,6 +731,9 @@ export class FrameHub {
       const shot = await this.p.reader.read({ tiles: [tile], crop: target.frame, masks: [], shown: before.shown, side: 2560,
         purpose: 'control', generation: view.epoch });
       return shot && shot.data.length <= 4 * 1024 * 1024 && valid(await snapshot(this.p, look)) ? shot.data : null;
-    } catch { return null; }
+    } catch (e) {
+      slip(e);
+      return null;
+    }
   }
 }

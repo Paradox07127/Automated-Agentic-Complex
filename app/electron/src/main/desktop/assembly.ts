@@ -31,6 +31,7 @@ import { finite, MAX_REGIONS, parseRegions } from '../interactive-overlay.ts';
 import { placementScale } from '../platform/screens.ts';
 import { HANG_MS, type PanelGroup } from './group.ts';
 import { DesktopPanel, type PanelOptions, type Region } from './panel.ts';
+import { slip } from '../log.ts';
 
 export interface DesktopOptions {
   configPath: string;
@@ -728,7 +729,8 @@ export class DesktopAssembly {
       const reply = await this.o.request('GET', '/desktop/presence');
       if (reply.status !== 200) throw new Error(`HTTP ${reply.status}`);
       if (this.presenceWanted && this.presenceRead === read) this.takePresence(JSON.parse(reply.body));
-    } catch {
+    } catch (e) {
+      slip(e);
       // She was hidden when agentd went.
       if (this.offline && this.chipWanted()) this.startPanel('chip');
     }

@@ -3,7 +3,8 @@ import { appendFileSync, chmodSync, lstatSync, mkdirSync, readdirSync } from 'no
 import { appendFile, copyFile, lstat, truncate } from 'node:fs/promises';
 import { join } from 'node:path';
 import { localIso } from '../../../../protocol/ui-bridge/time.mts';
-import type { Link } from '../../../../protocol/errors/fault.ts';
+import { faultOf, type Link, slipped } from '../../../../protocol/errors/fault.ts';
+import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 import { ERROR_LOG, type ErrorInput, ErrorLog } from '../common/error-record.ts';
 import { endedByCrash, endedOutside } from '../common/report.ts';
 import { ERROR_FILES, LOG_SOURCES } from '../common/log-line.ts';
@@ -141,11 +142,12 @@ export function appendLog(supportDir: string, component: string, line: string, s
 }
 
 const errorLogs = new Map<string, ErrorLog>();
-let build: string | undefined;
+let build: string | undefined, ownDir: string | undefined;
 
-/** `id`: the build every record from here on names (common/report.ts BUILD). */
-export function setErrorBuild(id: string): void {
+/** `id`: the build every record from here on names (common/report.ts BUILD); `supportDir`: where `slip` records. */
+export function setErrorBuild(id: string, supportDir: string): void {
   build = id;
+  ownDir = supportDir;
 }
 
 /** How long after Windows asked to end the session a process's end is the system's doing; another app can still call it off. */
@@ -173,6 +175,11 @@ export function recordError(supportDir: string, input: ErrorInput): void {
   log.record(input);
 }
 
+/** For an error the app goes on after: recorded when the program itself made it. */
+export function slip(e: unknown): void {
+  if (ownDir !== undefined && slipped(e)) recordError(ownDir, { component: 'shell', code: 'shell_exception', message: errorText(e), fault: faultOf(e) });
+}
+
 const waiting = new Set<() => void>();
 
 /** Records how a native process ended once `crash` tells where; without its place at quit. */
@@ -192,5 +199,9 @@ export function recordCrash(supportDir: string, input: ErrorInput, crash: Promis
 /** At quit: every count still held. */
 export function flushErrors(): void {
   for (const record of [...waiting]) record();
+  flushCounts();
+}
+
+export function flushCounts(): void {
   for (const log of errorLogs.values()) log.flush(true);
 }

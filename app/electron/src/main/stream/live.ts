@@ -12,6 +12,7 @@ import type { HelperPort } from '../../common/push-to-talk.ts';
 import { type AgentdReply, OwnCapture } from '../../common/screen-context.ts';
 import { finite, parseJson, str } from '../../common/json.ts';
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
+import { slip } from '../log.ts';
 
 export interface LiveStreamPorts {
   changed(state: CollaborationState): void;
@@ -605,7 +606,8 @@ export class LiveStream {
   private async call(method: 'GET' | 'POST', path: string, body?: Record<string, unknown>): Promise<AgentdReply> {
     try {
       return await this.ports.agentd.json(method, path, body);
-    } catch {
+    } catch (e) {
+      slip(e);
       return { status: 0, body: null };
     }
   }

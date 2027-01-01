@@ -51,6 +51,12 @@ function causeOf(error: Error): Cause | null {
   return SLIPS.some((slip) => error instanceof slip) ? 'internal' : null;
 }
 
+/** Whether the program itself made the error: no network, file, service or user input can. */
+export function slipped(error: unknown): boolean {
+  const first = chain(error)[0];
+  return first instanceof TypeError || first instanceof ReferenceError || first instanceof RangeError;
+}
+
 /** The script of the app `file` is, by its name in a report: the shell's own, or one of the pages'. */
 const ownScript = (file: string): string | null => /[\\/]dist[\\/](main\.mjs|preload\.cjs)$/.exec(file)?.[1]
   ?? /^agentic-complex-ui:.*\/(assets\/[\w.~-]+\.js)$/.exec(file)?.[1] ?? null;

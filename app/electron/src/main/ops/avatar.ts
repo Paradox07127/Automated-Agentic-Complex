@@ -24,6 +24,7 @@ import { watch } from './events.ts';
 import { changedShelf, type DancesChange, type DancesPlay, type DancesState, type DancesPlayResult } from '../../../../../protocol/ui-bridge/dances.mts';
 import { agentdError } from '../../../../../protocol/ui-bridge/shell.mts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
+import { slip } from '../log.ts';
 
 /** Runs each call it gets after the one before it ended; a failure reaches only its own caller. */
 export const inTurn = () => {
@@ -377,6 +378,7 @@ export function stopDances(ctx: OpsContext): void {
     endDances(ctx);
   } catch (e) {
     ctx.log(`dances: stop_action not sent: ${errorText(e)}`);
+    slip(e);
   }
 }
 
@@ -394,6 +396,7 @@ async function playDances(ctx: OpsContext, o: DancesPlay): Promise<DancesPlayRes
     songs = await host.songs(character);
   } catch (e) {
     ctx.log(`dances: library not read: ${errorText(e)}`);
+    slip(e);
     return notStarted;
   }
   host.follow();

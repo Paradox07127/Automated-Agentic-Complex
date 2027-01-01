@@ -209,7 +209,7 @@ enum DirectInput {
 
     private static func giveBack(_ kept: [NSPasteboardItem], to board: NSPasteboard) {
         board.clearContents()
-        if !kept.isEmpty, !put(board, kept) { logError("the clipboard could not be given back") }
+        if !kept.isEmpty, !put(board, kept) { logFault("control.act", "the clipboard could not be given back") }
     }
 
     /// Text on the pasteboard that tells when an app reads it.

@@ -7,6 +7,7 @@ import { parseJson } from '../../common/json.ts';
 import { shellPlatform } from '../platform/index.ts';
 import type { LinkEvent, LinkOptions, MotionEdits } from './link.ts';
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
+import { slip } from '../log.ts';
 
 interface ReportPorts {
   agentd: Pick<AgentdApi, 'request'>;
@@ -46,7 +47,8 @@ export function rendererReports(o: ReportPorts) {
     try {
       const r = await o.agentd.request(method, path, json);
       return { status: r.status, reply: asObject(parseJson(Buffer.from(r.body).toString('utf8'))) ?? {} };
-    } catch {
+    } catch (e) {
+      slip(e);
       return { status: 0, reply: {} };
     }
   };

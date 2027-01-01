@@ -11,6 +11,7 @@ import type { PreviewRect } from '../ops/preview.ts';
 import { shellPlatform } from '../platform/index.ts';
 import { type CameraView, previewOutput, PreviewSession, type PreviewSelection, type PreviewSurface, type PreviewTransport } from './session.ts';
 import { errorText } from '../../../../../protocol/ui-bridge/values.mts';
+import { slip } from '../log.ts';
 
 /** The macOS addon (native/mac/preview.m): the Mach bootstrap name the renderer gets as
  *  `--agentic-complex-preview-rendezvous`, the same on every call, each line as its text, windows that must not activate
@@ -190,6 +191,7 @@ export class WindowPreview {
       });
     } catch (e) {
       this.options.log(`character preview import failed: ${errorText(e)}`);
+      slip(e);
       return done(false);
     }
     try {

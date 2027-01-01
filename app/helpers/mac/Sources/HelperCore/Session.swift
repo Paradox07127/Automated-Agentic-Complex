@@ -112,7 +112,7 @@ public final class Session: @unchecked Sendable {
         seq += 1
         if let problem = write(["v": C12Ops.protocolVersion, "event": name, "seq": seq, "data": data]) {
             seq -= 1
-            logError("dropped a \(name) event that \(problem)")
+            logFault(name, "dropped one that \(problem)")
         }
     }
 
@@ -226,6 +226,12 @@ public final class Session: @unchecked Sendable {
         DesktopStream.shared.shutdown()
         exit(0)
     }
+}
+
+/// An error the helper goes on after, which the shell makes an error record of (app/electron/src/main/child-faults.ts). `part`: an op
+/// or an event of ops.json.
+func logFault(_ part: String, _ error: String) {
+    FileHandle.standardError.write(Data("fault \(part) \(Int(Date().timeIntervalSince1970)): \(error)\n".utf8))
 }
 
 func logError(_ message: String) { FileHandle.standardError.write(Data("ac-helper: \(message)\n".utf8)) }

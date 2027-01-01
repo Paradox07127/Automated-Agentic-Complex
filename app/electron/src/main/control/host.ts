@@ -19,6 +19,7 @@ import { PushSource } from '../../common/push.ts';
 import { decodeWindows } from '../../common/screen-context.ts';
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 import type { C12ControlStep, HelperOp, HelperResults } from '../../common/ops.generated.ts';
+import { slip } from '../log.ts';
 import { windowsFolders } from '../platform/index.ts';
 
 const PIPES = '\\\\.\\pipe\\';
@@ -403,6 +404,7 @@ export class ControlHost {
         return { id, error: { code: e.code, message: e.message, ...(undone && { dispatched: false as const }) } };
       }
       this.ports.log(`computer control: ${String(e)}`);
+      slip(e);
       this.publish('failed', i18n.t('appMain:control.failed'));
       return errorResponse(id, 'native_error', '桌面工具未能完成');
     }

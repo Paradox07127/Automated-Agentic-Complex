@@ -18,6 +18,7 @@ const ERROR_CODES = {
   agentd_exit: 'agentd exited on its own, not on an `error: <code>` line of its own (that code is its state): `status=<n>` or `signal=<name>`, `detail` its last traceback or other `error:` line',
   agentd_unresponsive: 'agentd ran but stopped answering, and the shell ended it to start it again: `no /health answer for <n> s: ` and how it ended, as in agentd_exit',
   helper_exit: 'the platform helper exited on its own, `detail` the tail of its stderr, or the shell ended it, `detail` why, `req` the op without an answer: `status=<n>` or `signal=<name>`',
+  part_failed: 'the renderer or the helper failed at a part of its work and went on: the part (protocol/errors/faults.json `parts`) or the helper\'s op or event, also in `req`, `detail` the error',
   switch_failed: 'a character switch failed: `<from> -> <to> <code>`, `<code>` from protocol/errors/errors.json, `detail` its detail',
   preview_failed: 'the live preview failed: `<character> <code>`, `<code>` from protocol/errors/errors.json, `detail` its detail',
   install_failed: 'an update was not found, downloaded or put in (`stage`): `update`, `detail` the reason',
@@ -86,7 +87,7 @@ export class ErrorLog {
       held.lastAt = at;
       return;
     }
-    this.open.set(key, { start: at, repeats: 0, last: e, lastAt: at });
+    this.open.set(key, { start: this.now(), repeats: 0, last: e, lastAt: at });
     this.line(e, at, 1);
   }
 

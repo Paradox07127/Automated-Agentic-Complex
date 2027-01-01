@@ -9,6 +9,7 @@ import { contextPolicy, type LookResult } from '../../common/screen-context.ts';
 import type { BlacklistFile } from '../attention/blacklist.ts';
 import { NO_ANSWER, type UserAnswer } from '../attention/sampler.ts';
 import { ContextCapturer, type ContextPorts } from './capturer.ts';
+import { slip } from '../log.ts';
 
 interface ShellContextOptions extends Pick<ContextPorts, 'helper' | 'axWatch' | 'refreshAttention' | 'ownPids' | 'log' | 'onLook'> {
   blacklist: BlacklistFile;
@@ -28,7 +29,8 @@ export function agentdPost(agentd: Pick<AgentdApi, 'json'>): ContextPorts['post'
   return async (path, body) => {
     try {
       return await agentd.json('POST', path, body);
-    } catch {
+    } catch (e) {
+      slip(e);
       return { status: 0, body: null };
     }
   };

@@ -152,6 +152,7 @@
     {"code": "plugin_invalid_setting", "component": "agentd", "severity": "error", "actions": []},
 
     {"code": "helper_exit", "component": "helper", "severity": "error", "actions": ["reveal_logs"]},
+    {"code": "part_failed", "component": "renderer", "severity": "warning", "actions": ["reveal_logs", "copy_diagnostics"]},
     {"code": "helper_protocol_mismatch", "component": "helper", "severity": "error", "actions": []},
     {"code": "permission_denied", "component": "helper", "severity": "error", "actions": ["open_permissions"]}
   ]

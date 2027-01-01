@@ -8,7 +8,7 @@ import { letters, type MmdScan, type MmdSong, NAME_MAX } from '../../../../../pr
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
 import { detailOf, MAX_DETAIL } from '../../common/c3.ts';
-import { recordError } from '../log.ts';
+import { recordError, slip } from '../log.ts';
 import {
   ART_TYPES, type ArtKind, importedMotions, mmdEntries, type MotionFailure,
   MotionFailureError, motionID, motionTitle, resultLine, toolFailure,
@@ -117,6 +117,7 @@ function keepingSwitches(ctx: OpsContext): () => void {
 function motionFailure(e: unknown): MotionFailure {
   if (e instanceof MotionFailureError) return e.failure;
   if (e instanceof BridgeFailure) return { reason: e.code, detail: e.detail };
+  slip(e);
   return { reason: 'internal', detail: errorText(e) };
 }
 
@@ -410,6 +411,7 @@ async function make(ctx: OpsContext, path: string, body: Json, key: string, idle
     if (reply.status === 200 && isObject(made)) return { made };
     return { ok: false, reason: reply.status === 400 && invalid ? invalid : typeof error === 'string' ? error : `HTTP ${reply.status}` };
   } catch (e) {
+    slip(e);
     return { ok: false, reason: e instanceof NotSentError ? 'offline' : errorText(e) };
   }
 }
@@ -1188,6 +1190,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         return { ok: true, streamId };
       } catch (e) {
         if (following === ticket) endFollowing();
+        slip(e);
         return { ok: false, streamId, reason: errorText(e) === 'permission_denied' ? 'permission_denied' : 'capture_unavailable' };
       }
     },

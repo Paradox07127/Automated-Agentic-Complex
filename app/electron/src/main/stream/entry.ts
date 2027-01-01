@@ -6,6 +6,7 @@ import { contains, overlaps } from '../../common/capture.ts';
 import type { CollaborationAction } from '../../common/desktop-action.ts';
 import type { HelperAnswer } from '../../common/push-to-talk.ts';
 import type { AgentdReply } from '../../common/screen-context.ts';
+import { slip } from '../log.ts';
 
 export type Scope = 'display' | 'window';
 /** What a session runs on: a signed-in Claude or ChatGPT account, an OpenAI key, or the chat's own model where there is none. */
@@ -103,7 +104,8 @@ export function collaborationEntry(p: Ports) {
         return enter('start', panel);
       }
       if (current() && result?.status !== 200 && result?.body?.error !== 'stopped') p.inform(problem(result?.body?.error));
-    } catch {
+    } catch (e) {
+      slip(e);
       if (current()) p.inform('connection');
     } finally {
       if (request === ticket) request = null;

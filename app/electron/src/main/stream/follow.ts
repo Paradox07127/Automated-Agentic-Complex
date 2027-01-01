@@ -4,6 +4,7 @@ import type { Part } from '../../common/capture.ts';
 import { isObject, parseJson } from '../../common/json.ts';
 import type { LivePosePayload } from '../renderer/link.ts';
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
+import { slip } from '../log.ts';
 
 interface Picture {
   jpeg: Uint8Array;
@@ -97,6 +98,7 @@ export class LiveFollow {
       try {
         picture = await this.p.frame(part);
       } catch (error) {
+        slip(error);
         // Our windows or her figure kept moving over the picture: the next one is read instead.
         if (this.ended || !(error instanceof Error && error.message === 'motion_unsettled')) return this.end('capture_unavailable');
       }

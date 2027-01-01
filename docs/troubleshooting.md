@@ -263,6 +263,7 @@ python3 -I tools/dev/inspect_activity.py events "<后台服务状态目录>" --k
 | `frame_too_large` | agentd | 这次要传给模型的内容太大，没能送出 | 缩短内容或少带几个文件后再试 | — |
 | `plugin_invalid_setting` | agentd | 这个设置值插件不接受 | 重新选择或输入 | — |
 | `helper_exit` | helper | 系统助手进程意外退出 | 查看日志；应用会自动重启它，一直不好时重新打开应用 | 打开日志目录 |
+| `part_failed` | renderer | 角色画面或系统助手的一个功能出错，其他功能继续运行 | 无需处理；反复出现时复制诊断信息 | 打开日志目录、复制诊断信息 |
 | `helper_protocol_mismatch` | helper | 系统助手与当前应用的版本不一致 | 重新安装应用 | — |
 | `permission_denied` | helper | 系统没有授予应用这项操作所需的权限 | macOS：在系统设置里授权后重试。Windows：在系统设置里授权后重试；目标窗口以管理员身份运行时也会这样，请以管理员身份运行应用，或换一个窗口 | 打开系统权限 |
 <!-- END:error-codes -->

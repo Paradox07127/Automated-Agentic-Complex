@@ -3,6 +3,7 @@
 import type { Rect } from '../../common/attention.ts';
 import { PUSHED_FEED, type MediaReader, type MotionRequest, type SourceTile, type VideoPicture } from '../../common/capture.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
+import { slip } from '../log.ts';
 
 interface DisplayPage extends MediaReader {
   /** Draws one display's key frame on its feed, or ends the feed (null); resolves once it is drawn. */
@@ -79,7 +80,7 @@ export class HelperDisplays implements MediaReader {
       this.leave = [...new Set(windowIds)].sort((a, b) => a - b);
     }
     if (!w) return [];
-    if (JSON.stringify(w.exclude) !== JSON.stringify(this.leave)) void this.capture(w.displays, w.fps).catch(() => {});
+    if (JSON.stringify(w.exclude) !== JSON.stringify(this.leave)) void this.capture(w.displays, w.fps).catch(slip);
     return windowIds.filter(windowId => w.displays.every(id => this.feeds.get(id)?.drawn?.includes(windowId)));
   }
 
@@ -149,6 +150,7 @@ export class HelperDisplays implements MediaReader {
     } catch (error) {
       if (this.feeds.get(id) !== feed) return;
       this.p.log(`LIVE desktop picture failed display=${id} error=${error instanceof Error ? error.message : 'unknown'}`);
+      slip(error);
       this.fail();
     } finally { feed.busy = false; }
   }

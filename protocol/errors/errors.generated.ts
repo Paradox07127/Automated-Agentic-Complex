@@ -149,6 +149,7 @@ export type FailureCode =
   | 'frame_too_large'
   | 'plugin_invalid_setting'
   | 'helper_exit'
+  | 'part_failed'
   | 'helper_protocol_mismatch'
   | 'permission_denied';
 

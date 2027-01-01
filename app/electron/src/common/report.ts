@@ -59,7 +59,7 @@ const COMPONENTS = new Set(['shell', 'renderer-link', 'bridge', 'page', 'agentd'
 const CODES = new Set(faults.reported), CAUSES = new Set(faults.causes), KEPT = new Set(faults.not_reported), STAGES = new Set(faults.stages);
 const SOURCES = ['text', 'voice', 'proactive', 'background', 'announce', 'tap', 'gift', 'game', 'glance'].map((s) => `turn ${s}`);
 const ENGINES = ['breeze-server', 'gsv.cpp', 'mocap', 'motion'].map((s) => `engine ${s}`);
-const OPERATIONS = new Set([...BRIDGE_OPS, ...Object.keys(helper.ops), ...SOURCES, ...ENGINES]);
+const OPERATIONS = new Set([...BRIDGE_OPS, ...Object.keys(helper.ops), ...Object.keys(helper.events), ...faults.parts, ...SOURCES, ...ENGINES]);
 const MODULES = new Set(['AgenticComplexMetalAvatar', 'ac-helper', 'efw.exe', 'ac-helper.exe', 'electron']);
 const SHELL_SCRIPTS = new Set(['main.mjs', 'preload.cjs']);
 const PYTHON = ['ArithmeticError', 'AssertionError', 'AttributeError', 'BlockingIOError', 'BrokenPipeError', 'BufferError', 'ChildProcessError',
