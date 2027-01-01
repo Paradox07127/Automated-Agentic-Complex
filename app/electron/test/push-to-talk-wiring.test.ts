@@ -12,6 +12,7 @@ import { PushToTalk, type VoiceHint, voiceFrontWindow } from '../src/common/push
 import { AgentdClient } from '../src/main/agentd/client.ts';
 import { opsOf } from '../src/main/helper/client.ts';
 import { HelperSupervisor } from '../src/main/helper/supervisor.ts';
+import { flushLogs } from '../src/main/log.ts';
 import { until } from './wait.ts';
 
 /** A helper with every grant whose user holds the key 0.4 s once it is registered and says 明天 下午三点 meanwhile. */
@@ -114,6 +115,7 @@ test('ptt.down → hold, mic.start, speech.started → barge-in, ptt.up → mic.
     await helper.stop();
     server.closeAllConnections();
     server.close();
+    await flushLogs();
     rmSync(dir, { recursive: true, force: true });
   }
 });

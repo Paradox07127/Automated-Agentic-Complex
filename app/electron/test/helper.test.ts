@@ -277,6 +277,7 @@ test('the real macOS helper: hello, screens.list, shutdown', { skip: REAL_MAC_HE
     assert.ok(screens.ok && Array.isArray(screens.result.screens) && screens.result.screens.length > 0);
   } finally {
     await helper.stop();
+    await flushLogs();
     rmSync(dir, { recursive: true, force: true });
   }
 });

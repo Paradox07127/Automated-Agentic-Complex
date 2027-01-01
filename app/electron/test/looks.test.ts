@@ -15,6 +15,7 @@ import { CharacterSwitch, type SwitchPorts } from '../src/common/switch.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
 import { looksCommands } from '../src/main/commands/looks.ts';
+import { flushLogs } from '../src/main/log.ts';
 import { avatarOps } from '../src/main/ops/avatar.ts';
 import { characterOps } from '../src/main/ops/character.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
@@ -129,10 +130,11 @@ async function stack(o: { state?: Record<string, unknown>; config?: Record<strin
     assert.ok(await until(2, () => switcher.current === 'aster' && a.got.length > 0), lines.join('\n'));
     return a;
   };
-  const done = () => {
+  const done = async () => {
     for (const a of avatars) a.close();
     link.stop();
     looks.stop();
+    await flushLogs();
     rmSync(dir, { recursive: true, force: true });
   };
   return { support, lines, link, looks, switcher, agentd, call, avatar, done,
@@ -152,7 +154,7 @@ test("a switch the renderer refuses, or does not answer, keeps the character and
     a.send({ type: 'character_changed', req: a.sent('set_character').at(-1)!.req, id: 'birch', ms: 9000 });
     assert.ok(await until(2, () => a.sent('set_character').at(-1)!.id === 'aster'), s.lines.join('\n'));
   } finally {
-    s.done();
+    await s.done();
   }
 });
 
@@ -166,7 +168,7 @@ test('a switch to a text-only character lets the one on the desktop leave before
       [['set_visible', false, true], ['quit', undefined, undefined]]);
     assert.equal(s.link.hidden, false);
   } finally {
-    s.done();
+    await s.done();
   }
 });
 
@@ -180,7 +182,7 @@ test('an appearance or weapon change the renderer does not answer fails, and wha
     const { last_appearance: appearance, hidden_layers: hidden } = readState(s.support);
     assert.deepEqual([appearance, hidden], [{ aster: 'summer' }, { aster: ['weapon'] }]);
   } finally {
-    s.done();
+    await s.done();
   }
 });
 
@@ -215,7 +217,7 @@ test('weapon switches clicked faster than the renderer answers are all applied',
     assert.deepEqual(replies.map((r) => r.ok), [true, true, true]);
     assert.deepEqual(a.hidden, []);
   } finally {
-    s.done();
+    await s.done();
   }
 });
 
@@ -234,7 +236,7 @@ test('her start neither sends nor drops stored mod settings, also of an outfit h
     assert.deepEqual(await s.call('avatar.modSettings.get', { character: 'aster' }), { ok: true, value: { appearances: { ...stored, summer: { coat: 1, color: 0 } } } });
   } finally {
     a.close();
-    s.done();
+    await s.done();
   }
 });
 
@@ -265,7 +267,7 @@ test('a switch sends her remembered looks and keeps the other state.json and con
     const { last_character: _a, last_appearance: _b, ...others } = before;
     assert.deepEqual([last, recent, kept, s.config().onboarding_done], ['birch', ['birch', 'aster'], others, true]);
   } finally {
-    s.done();
+    await s.done();
   }
 });
 
@@ -285,7 +287,7 @@ test('a character is prepared in the look a switch to her asks for, and nothing 
     assert.ok(await until(1, () => prepared().length === 4));
     assert.deepEqual(prepared().slice(1), Array(3).fill({ v: 1, type: 'prepare_character' }));
   } finally {
-    s.done();
+    await s.done();
   }
 });
 
@@ -306,7 +308,7 @@ test("a model of the user's worn as a look is drawn in her place, and she stays 
     assert.equal(a.sent('set_character').at(-1)!.id, 'aster');
     assert.deepEqual(at(), ['aster', 'summer', 'aster', 'aster']);
   } finally {
-    s.done();
+    await s.done();
   }
 });
 
@@ -321,7 +323,7 @@ test('the switches of a model she wears are kept under its id and drawn on the o
     assert.deepEqual([sent.character, sent.appearance, sent.values], ['robe', 'default', { coat: 0 }]);
     assert.deepEqual(s.config().mod_settings, { aster: { default: { coat: 2 }, robe: { coat: 0 } } });
   } finally {
-    s.done();
+    await s.done();
   }
 });
 
@@ -333,7 +335,7 @@ test('a worn model that does not load leaves her in her own look, now and at the
     assert.deepEqual([s.link.currentCharacter, s.link.currentAppearance, s.switcher.busy], ['aster', 'default', false]);
     assert.deepEqual(readState(s.support).last_appearance, { aster: 'default' });
   } finally {
-    s.done();
+    await s.done();
   }
 });
 
@@ -355,7 +357,7 @@ test('a look a new version of her package lacks is worn again once a version has
     assert.equal((await s.call('avatar.setAppearance', 'spare')).ok, true);
     assert.deepEqual(await load([...APPEARANCES, spare]), ['spare', { aster: 'spare' }]);
   } finally {
-    s.done();
+    await s.done();
   }
 });
 
@@ -373,7 +375,7 @@ test('a mod switch a new version lacks keeps its value while she and the user se
       { ok: true, value: { values: { coat: 0, color: 2 }, adjusted: [] } });
     assert.deepEqual(s.config().mod_settings, { aster: { summer: { coat: 0, color: 2, hood: 1 } } });
   } finally {
-    s.done();
+    await s.done();
   }
 });
 

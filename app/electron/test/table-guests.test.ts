@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { Config } from '../src/common/config.ts';
+import { flushLogs } from '../src/main/log.ts';
 import { TableGuests } from '../src/main/renderer/table-guests.ts';
 import { until } from './wait.ts';
 
@@ -50,6 +51,7 @@ test('a guest who wears an imported model takes the seat in it',
       assert.ok(tiers.length > 0 && tiers.every((m) => m.tier === 'paused'), JSON.stringify(tiers));
     } finally {
       await guests.stop();
+      await flushLogs();
       rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -73,6 +75,7 @@ test('a guest stays seated for the results and goes as the lobby opens',
       assert.deepEqual(guests.pids(), []);
     } finally {
       await guests.stop();
+      await flushLogs();
       rmSync(dir, { recursive: true, force: true });
     }
   });

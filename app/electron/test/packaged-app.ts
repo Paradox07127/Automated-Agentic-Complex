@@ -3,6 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { ShellPlatform } from '../../../protocol/ui-bridge/shell.mts';
+import { flushLogs } from '../src/main/log.ts';
 
 const ID = 'local.agenticcomplex.distribution-test';
 function write(path: string, text: string | Buffer, mode = 0o644): void {
@@ -11,9 +12,12 @@ function write(path: string, text: string | Buffer, mode = 0o644): void {
   chmodSync(path, mode);
 }
 
-export function temp(t: { after: (fn: () => void) => void }): string {
+export function temp(t: { after: (fn: () => Promise<void>) => void }): string {
   const dir = mkdtempSync(join(tmpdir(), 'packaged-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.after(async () => {
+    await flushLogs();
+    rmSync(dir, { recursive: true, force: true });
+  });
   return dir;
 }
 

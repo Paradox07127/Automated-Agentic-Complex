@@ -16,6 +16,7 @@ import { opsContext } from './ops-context.ts';
 import type { GroundLine } from '../src/common/avatar-resize.ts';
 import { AvatarPlacer, type PlacementLink } from '../src/main/placement/controller.ts';
 import { OffsetFile } from '../src/main/desktop/offsets.ts';
+import { flushLogs } from '../src/main/log.ts';
 import { wishFile } from '../src/main/component-wishes.ts';
 import { forgetRemovedCharacter, readPlaces, readState, saveGround, saveLastCharacter } from '../src/main/placement/store.ts';
 import type { FakeAnswer } from './fake-helper.ts';
@@ -49,7 +50,10 @@ test('one malformed place drops only itself; a file that is no JSON is set aside
 
 test('a save preserves an unreadable original when moving it aside failed', (t) => {
   const { dir, done } = tempDir();
-  t.after(done);
+  t.after(async () => {
+    await flushLogs();
+    done();
+  });
   const files = ['state.json', 'offsets.json', 'component-wishes.json'].map((name) => join(dir, name));
   for (const file of files) {
     writeFileSync(file, '{"unfinished":');
