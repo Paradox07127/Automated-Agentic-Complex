@@ -31,7 +31,7 @@ export type VoiceHint =
   | { kind: 'downloadAsk'; bytes: number | null; source: string }
   | { kind: 'downloading'; fraction: number; receivedMB: number; totalMB: number }
   | { kind: 'downloaded' }
-  | { kind: 'downloadFailed'; reason: string }
+  | { kind: 'downloadFailed'; code: string }
   | { kind: 'sent'; text: string }
   | { kind: 'discarded'; reason: string }
   | { kind: 'micDenied' };
@@ -54,9 +54,6 @@ function startFailed(why: StartFailure | null): string {
 
 /** What a recording without words to send shows. */
 const stopFailed = { recognition_failed: () => words('recognitionFailed'), nothing_heard: () => words('nothingHeard') };
-
-/** C12 `speech.fetch` errors with words of their own. */
-const FETCH_FAILED = ['download_failed', 'locale_unsupported'] as const;
 
 /** Right Option alone counts as push-to-talk once held this long. */
 const PRESS_WINDOW_MS = 150;
@@ -495,9 +492,7 @@ export class PushToTalk {
     this.cancelDismissal?.();
     if (code !== null) {
       this.ports.log(`VOICE failed model_download ${code}`);
-      return this.show({ kind: 'downloadFailed', reason: code === 'disk_space' ? i18n.t('appCommon:cards.base.failures.disk_space')
-        : oneOf(FETCH_FAILED, code) ? i18n.t(`appCommon:pushToTalk.fetchFailed.${code}`)
-        : i18n.t('appCommon:downloadError') });
+      return this.show({ kind: 'downloadFailed', code });
     }
     this.ports.log('VOICE model_fetched');
     this.recorder.readyLocale = asked.locale;

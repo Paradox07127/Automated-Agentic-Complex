@@ -482,6 +482,19 @@ test('the recognition model ask stays until 下载 or 以后再说; its result l
   assert.equal(phase(), undefined);
 });
 
+test('a failed model download on screen tells its reason in the language chosen later', async (t) => {
+  t.after(() => i18n.changeLanguage('zh-Hans'));
+  const h = new Harness();
+  for (const [code, key] of [['disk_space', 'cards.base.failures.disk_space'], ['locale_unsupported', 'pushToTalk.fetchFailed.locale_unsupported'], ['helper_gone', 'downloadError']] as const) {
+    await i18n.changeLanguage('zh-Hans');
+    h.source.setVoiceHint({ kind: 'downloadFailed', code });
+    const before = h.card('voice-hint')?.text;
+    await i18n.changeLanguage('en');
+    assert.equal(h.card('voice-hint')?.text, i18n.t(`appCommon:${key}`), code);
+    assert.notEqual(h.card('voice-hint')?.text, before, code);
+  }
+});
+
 test('the ask for the voice model says once that it replaces the tier no longer offered', () => {
   const h = new Harness(), ask = { reason: 'base_absent', bytes_total: 790_000_000, sources: ['huggingface.co'] };
   const words = { size: '790 MB', sources: 'Hugging Face' };

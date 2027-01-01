@@ -536,14 +536,13 @@ test('agentd downloads the model of SenseVoice: its progress shows, a failure of
 });
 
 test('a model download that fails for a full disk says so on its card, not to check the network', async () => {
-  const says = { disk_space: i18n.t('appCommon:cards.base.failures.disk_space'), 'download:model.onnx': i18n.t('appCommon:pushToTalk.fetchFailed.download_failed') };
-  for (const [why, reason] of Object.entries(says)) {
+  for (const [why, code] of [['disk_space', 'disk_space'], ['download:model.onnx', 'download_failed']]) {
     const failed = model('failed');
     const s = senseVoiceModel({ ...failed, body: { ...failed.body, reason: why } }, failed);
     await s.up();
     await s.hold(800);
     await s.ptt.download();
-    assert.deepEqual(s.hints.at(-1), { kind: 'downloadFailed', reason });
+    assert.deepEqual(s.hints.at(-1), { kind: 'downloadFailed', code });
   }
 });
 

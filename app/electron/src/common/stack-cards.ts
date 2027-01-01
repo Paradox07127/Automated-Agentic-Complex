@@ -21,6 +21,9 @@ export const VOICE_HINT_ID = 'voice-hint';
 /** The hints a card shows; a download's progress is in the downloads window. */
 export type CardHint = Exclude<VoiceHint, { kind: 'downloading' }>;
 
+/** C12 `speech.fetch` errors with words of their own. */
+const FETCH_FAILED = ['download_failed', 'locale_unsupported'] as const;
+
 export function voiceCard(hint: CardHint): Json {
   const card: Json = { id: VOICE_HINT_ID, kind: 'notice', variant: 'voice' };
   if (hint.kind === 'listening') Object.assign(card, { phase: 'listening', title: i18n.t('appCommon:cards.voice.listening') });
@@ -30,7 +33,9 @@ export function voiceCard(hint: CardHint): Json {
     text: hint.source === 'apple' ? i18n.t('appCommon:cards.voice.appleSource')
       : i18n.t('appCommon:cards.voice.sizeSource', { size: baseSize(hint.bytes ?? 0), source: hint.source.split(', ').map((host) => BASE_SOURCES[host] ?? host).join(' / ') }) });
   else if (hint.kind === 'downloaded') Object.assign(card, { phase: 'downloaded', title: i18n.t('appCommon:cards.voice.downloaded'), text: i18n.t('appCommon:cards.voice.downloadedText') });
-  else if (hint.kind === 'downloadFailed') Object.assign(card, { phase: 'download_failed', title: i18n.t('appCommon:cards.voice.downloadFailed'), text: hint.reason });
+  else if (hint.kind === 'downloadFailed') Object.assign(card, { phase: 'download_failed', title: i18n.t('appCommon:cards.voice.downloadFailed'),
+    text: hint.code === 'disk_space' ? i18n.t('appCommon:cards.base.failures.disk_space')
+      : i18n.t(oneOf(FETCH_FAILED, hint.code) ? `appCommon:pushToTalk.fetchFailed.${hint.code}` : 'appCommon:downloadError') });
   else Object.assign(card, { phase: 'mic_denied', title: i18n.t('appCommon:cards.voice.micDenied'), text: i18n.t('appCommon:cards.voice.micDeniedText') });
   return card;
 }
