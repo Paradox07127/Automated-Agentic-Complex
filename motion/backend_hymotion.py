@@ -1,7 +1,6 @@
 """HY-Motion 1.0 or its Lite on cuda, mps or cpu. It moves a body of SMPL's 22 joints; what goes out is the same motion on SOMA-30,
 in the arrays the other backends give. It takes no constraints; of several acts in a row each is made alone and joined to the one before."""
 import time
-from itertools import accumulate
 from pathlib import Path
 
 import numpy as np
@@ -25,6 +24,7 @@ for side, (collar, shoulder, elbow, wrist, hip, knee, ankle, toe) in (('Left', (
 # How high a joint is above the ground its part of the body rests on, metres.
 ABOVE = {'ToeBase': .017, 'Foot': .067, 'Shin': .05, 'Hand': .03, 'ForeArm': .04, 'Hips': .1, 'Chest': .1, 'Head': .1}
 STAND_M = .02  # a foot this little above the lower one stands too
+AIR_M = .15  # with her lowest joint this much higher than ever in a motion nothing carries her: one that lies is higher than a toe that stands
 SMOOTH = np.exp(-.5*np.arange(-4, 5)**2)  # frames
 JOINED = 12  # frames in which an act fades into the next
 FADE = ((t := (np.arange(JOINED)+1)/(JOINED+1))*t*(3-2*t))[:, None]
@@ -113,22 +113,24 @@ class HyMotionBackend:
         across = rotations(frame[3:9].reshape(3, 2)) @ (self.joints[1]-self.joints[2])
         return np.arctan2(-across[2], across[0])
 
-    def _footing(self, frame):
-        """The yaws [2] of the feet in one frame [FEATURES] and which of them stand. A foot's sideways axis tells its yaw: its toes point
-        down or back as she kneels or lifts it behind her."""
-        joint, yaws, heights = rotations(frame[3:3+6*len(PARENTS)].reshape(-1, 3, 2)), [], []
-        for leg in ((0, 1, 4, 7, 10), (0, 2, 5, 8, 11)):
-            at, turns = self.joints[list(leg)], list(accumulate(joint[list(leg[:-1])], np.matmul))
-            yaws.append(np.arctan2(-turns[-1][2, 0], turns[-1][0, 0]))
-            bones = [turn @ bone for turn, bone in zip(turns, np.diff(at, axis=0))]
-            heights.append((np.cumsum(bones, 0)-at[1:]+at[0])[-2:, 1].min())  # of the ankle or the toe, over where it is at rest
-        return np.array(yaws), np.array(heights) <= min(heights)+STAND_M
+    def _footing(self, made):
+        """The yaws [F, 2] of the feet in made [F, FEATURES] and which of them [2] she stands on at the end, none in the air or over her hips.
+        A foot's sideways axis tells its yaw: its toes point down or back as she kneels or lifts it behind her."""
+        turns, at = rotations(made[:, 3:3+6*len(PARENTS)].reshape(len(made), -1, 3, 2)), made[:, None, :3].repeat(len(PARENTS), 1)
+        for joint in range(1, len(PARENTS)):
+            over = PARENTS[joint]
+            at[:, joint] = at[:, over]+turns[:, over] @ (self.joints[joint]-self.joints[over])
+            turns[:, joint] = turns[:, over] @ turns[:, joint]
+        ankles, soles, low = [7, 8], [[7, 10], [8, 11]], at[..., 1].min(1)
+        height = (at[-1, soles, 1]-self.joints[soles, 1]).min(1)  # of the ankle or the toe, over where it is at rest
+        stands = (height <= height.min()+STAND_M) & (at[-1, ankles, 1] < at[-1, 0, 1]) & (low[-1] <= low.min()+AIR_M)
+        return np.arctan2(-turns[:, ankles, 2, 0], turns[:, ankles, 0, 0]), stands
 
     def _faced(self, made):
         """made with the turn of the feet she stands on at the end taken back little by little; where she goes stays."""
-        (began, _), (ends, stands) = self._footing(made[0]), self._footing(made[-1])
+        yaws, stands = self._footing(made)
         away = np.linspace(0, 1, len(made))
-        away = away*away*(3-2*away)*np.angle(np.exp(1j*(began-ends)[stands]).sum())
+        away = away*away*(3-2*away)*np.angle(np.exp(1j*(yaws[0]-yaws[-1])[stands]).sum())
         return np.concatenate((made[:, :3], np.stack([turned(frame[None], yaw)[0, 3:] for frame, yaw in zip(made, away)])), 1)
 
     def _joined(self, before, after):

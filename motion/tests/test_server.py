@@ -254,7 +254,8 @@ class ActsTest(unittest.TestCase):
                               'A person skips happily.', 'A person moves to the right.', 'A person strides ahead.',
                               'A person slides to the left.', 'A person backs away.', 'A person moves quickly across the room.',
                               'A person rushes over.', 'A person takes a bow, then heads to the door.', 'A person hops two steps back.')),
-                (True, True, ('A person jumps back a little in fright.', 'A person jumps to their left.', 'A person jumps over a puddle.')),
+                (True, True, ('A person jumps back a little in fright.', 'A person jumps to their left.', 'A person jumps over a puddle.',
+                              'A person jumps left.', 'A person jumps right and lands softly.', 'A person jumps sideways.')),
                 (False, True, ('A person turns left.', 'A person turns to the left.', 'A person turns sideways to take a look.',
                                'A person does one full twirl on the spot.',
                                'A person crosses both arms over their chest and turns away.', 'A person turns on their toes like a ballet dancer.',
@@ -264,15 +265,18 @@ class ActsTest(unittest.TestCase):
                                'A person turns on the spot.', 'A person turns on the heel and looks back.', 'A person pivots on one heel.',
                                'A person faces away and looks over one shoulder.', 'A person shows their back to the viewer.',
                                'A person spins the other way.', 'A person spins a full circle.', 'A person twirls one time.',
-                               'A person twirls a full 360 degrees.', 'A person turns a little to the left.')),
+                               'A person twirls a full 360 degrees.', 'A person turns a little to the left.',
+                               'A person turns the body to the right.', 'A person spins their entire body.', 'A person turns on the left heel.',
+                               'A person turns on the ball of one foot.', 'A person spins arms outstretched.')),
                 (False, False, ('A person jogs on the spot with high knees.', 'A person waves.', 'A person steps on a box.',
                                 'A person skips a rope.', 'A person is running late and looks at their watch.',
                                 'A person moves their hand to the right.', 'A person turns their head to the left.',
                                 'A person turns a page with their right hand.', 'A person turns up both palms and shrugs.',
                                 'A person holds their fist out in front and turns it down.', 'A person spins a pen between their fingers.',
-                                'A person rotates both wrists.', 'A person turns on the lamp.', 'A person makes a big circle over their head with both arms.',
+                                'A person rotates both wrists.', 'A person rotates head clockwise.', 'A person turns palms up.',
+                                'A person turns left hand over.', 'A person takes turns lifting each foot.', 'A person turns on the lamp.', 'A person makes a big circle over their head with both arms.',
                                 'A person jumps up in place.', 'A person jumps to their feet.', 'A person jumps right up with joy.',
-                                'A person is jumping to catch something.', 'A person jumps over a rope.',
+                                'A person is jumping to catch something.', 'A person jumps over a rope.', 'A person jumps over a skipping rope.', 'A person skips with a jump rope.',
                                 'A person raises both hands in turn.', 'A person turns off the light.', 'A person shows the back of one hand.',
                                 'A person dances to the music.', 'A person moves side to side.', 'A person hops back and forth.'))):
             for prompt in prompts:
@@ -310,12 +314,18 @@ class FacingTest(unittest.TestCase):
             twist[:, 3+6*hip:9+6*hip] = columns(-share*.5)
         raised, kneeling = twist.copy(), twist.copy()
         raised[:, 15:21] = columns(share, share*2)  # her right leg up behind her and turned
-        for knee in (4, 5):
-            kneeling[:, 3+6*knee:9+6*knee] = columns(still, share*3)  # the backs of her feet on the floor, the toes pointing back
-        for name, made in (('twist', twist), ('raised', raised), ('kneeling', kneeling)):
+        for joint in (4, 5, 7, 8):
+            kneeling[:, 3+6*joint:9+6*joint] = columns(still, share*1.5)  # the backs of her feet on the floor, the toes pointing back
+        kneeling[:, 1] = -.4*share
+        jump, handstand = made.copy(), made.copy()
+        jump[:, 1] = .47*np.clip(share*6-5, 0, 1)
+        handstand[:, 1], handstand[:, 3:9] = -.75*share, columns(still, share*np.pi)
+        for clip in (jump, handstand):
+            clip[:, 45:51] = columns(share*np.pi/2)  # her left ankle turns in the air
+        for name, made in (('twist', twist), ('raised', raised), ('kneeling', kneeling), ('jump', jump), ('handstand', handstand)):
             np.testing.assert_allclose(backend._faced(made), made, atol=1e-9, err_msg=name)
         back = backend._faced(drift)
-        yaws = np.degrees(np.unwrap([backend._footing(frame)[0][0] for frame in back]))
+        yaws = np.degrees(np.unwrap(backend._footing(back)[0][:, 0]))
         self.assertAlmostEqual(yaws[-1], yaws[0], places=4)
         self.assertLess(np.abs(np.diff(yaws)).max(), 1.5)  # no snap
         np.testing.assert_array_equal(back[:, :3], drift[:, :3])
