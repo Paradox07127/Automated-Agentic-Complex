@@ -277,9 +277,12 @@ async function lists(entries: MmdEntry[] = LIBRARY, state: Partial<DanceBarState
   await dances.play({ ids: ['mmd_a', 'mmd_b'], from: 'all', start: 'mmd_a' });
   await dances.change({ op: 'create', id: 'work', name: '上班', ids: ['mmd_c'] });
   vi.spyOn(win, 'setContentSize').mockImplementation(({ height }) => void push({ ...state, open: height > 72 }));
+  let changed = async (_library: number) => {};
+  const { onChange } = dances;
+  vi.spyOn(dances, 'onChange').mockImplementation((cb) => ((changed = (library) => act(async () => cb({ ...await dances.get(), library }))), onChange(cb)));
   const change = vi.spyOn(dances, 'change'), play = vi.spyOn(dances, 'play'), takeKey = vi.spyOn(win, 'takeKey');
   await click('展开列表');
-  return { change, play, takeKey, win };
+  return { change, play, takeKey, win, changed };
 }
 const click = (name: string, role = 'button') => act(async () => void fireEvent.click(screen.getByRole(role, { name })));
 /** The key of a dance's row, which plays it. */
@@ -317,9 +320,10 @@ it('opens the queue over the strip, which stays; a press on a dance plays the qu
 });
 
 it('shows a dance imported while the lists are open, and queues none she cannot play', async () => {
-  const { play } = await lists([LIBRARY[0]!, LIBRARY[1]!]);
+  const { play, changed } = await lists([LIBRARY[0]!, LIBRARY[1]!]);
   vi.mocked(window.agenticComplex!.mmd.list).mockResolvedValue({ ok: true, entries: [...LIBRARY.slice(0, 3), { ...LIBRARY[3]!, failed: { si: 'missing_bones' } }] });
   await act(async () => void (await window.agenticComplex!.dances.change({ op: 'add', to: 'work', ids: ['mmd_d'] })));
+  await changed(1);
   await click('上班 2', 'tab');
   expect(rows()).toEqual(['丙', '丁']);
   await press('丙');
@@ -366,6 +370,57 @@ it('says why a dance does not play, that a list is empty and that the dances wer
   expect(screen.getByText(/^没读到舞蹈，收起再展开试试/)).toBeTruthy();
 });
 
+it('keeps what the newest read of the library says: an older answer changes nothing, and a read that works takes the error away', async () => {
+  const { mmd } = window.agenticComplex!;
+  const { changed } = await lists();
+  await click('全部 4', 'tab');
+  type Answer = Awaited<ReturnType<typeof mmd.list>>;
+  const reads: ((a: Answer) => void)[] = [];
+  vi.mocked(mmd.list).mockImplementation(() => new Promise((resolve) => reads.push(resolve)));
+  const answer = (i: number, a: Answer) => act(async () => reads[i]!(a));
+  await changed(1);
+  await answer(0, { ok: false, reason: 'busy', detail: '' });
+  expect(screen.getByText(/^没读到舞蹈/)).toBeTruthy();
+  await click('乙：更多操作');
+  await changed(2);
+  await changed(3);
+  await answer(2, { ok: true, entries: [LIBRARY[0]!, { ...LIBRARY[1]!, failed: { si: 'missing_bones' } }] });
+  await answer(1, { ok: true, entries: LIBRARY });
+  expect([screen.queryByText(/^没读到舞蹈/), rows()]).toEqual([null, ['甲', '乙']]);
+  expect(isDisabled(screen.getByRole('menuitem', { name: /^下一支播放/ })), 'the open menu follows').toBe(true);
+});
+
+it('finds a dance by its project, as the library does', async () => {
+  await lists([...LIBRARY.slice(0, 3), { ...LIBRARY[3]!, project: '远星' }]);
+  await click('全部 4', 'tab');
+  await act(async () => void fireEvent.change(screen.getByRole('textbox', { name: '搜索舞蹈' }), { target: { value: '远星' } }));
+  expect(rows()).toEqual(['丁']);
+});
+
+it('plays a dance only once the change made before it is in', async () => {
+  const { change, play } = await lists();
+  const { dances } = window.agenticComplex!;
+  const state = await dances.get();
+  let read = () => {};
+  vi.spyOn(dances, 'get').mockImplementationOnce(() => new Promise((resolve) => (read = () => resolve(state))));
+  await more('乙', '移出「播放队列」');
+  await click('全部 4', 'tab');
+  await press('乙');
+  expect(play).not.toHaveBeenCalled();
+  await act(async () => read());
+  expect(change.mock.invocationCallOrder[0]).toBeLessThan(play.mock.invocationCallOrder[0]!);
+  expect((await dances.get()).queue).toContain('mmd_b');
+});
+
+it('goes while another motion plays: its keys would act on that one', async () => {
+  const bar = () => screen.queryByRole('region', { name: '舞蹈播放条', hidden: true });
+  await plays(false, { id: 'wave', durationS: 4 });
+  expect(bar()).toBeNull();
+  await plays(false);
+  await plays(false, { id: 'mmd_b' });
+  expect(bar(), 'the next dance of the list').not.toBeNull();
+});
+
 it('asks for the keyboard at the search field alone; Escape clears it, then closes the lists', async () => {
   const { takeKey } = await lists();
   await act(async () => void fireEvent.pointerDown(dance('乙')));
@@ -410,4 +465,13 @@ it('shows as a dance begins that was counted in for longer than it shows', async
   expect(on()).toBe(true);
   await run(3100);
   expect(on()).toBe(false);
+});
+
+it('counts on when a second of the count ends a moment early', async () => {
+  vi.useFakeTimers();
+  const begins = Date.now() + 2000;
+  await push({ startsAt: begins });
+  vi.spyOn(Date, 'now').mockReturnValue(begins - 1001);
+  await act(async () => void vi.advanceTimersByTime(1000));
+  expect(screen.queryByRole('timer')?.textContent).toBe('1');
 });

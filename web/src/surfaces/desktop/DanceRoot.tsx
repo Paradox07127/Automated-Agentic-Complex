@@ -61,11 +61,12 @@ export function DanceRoot() {
     return () => window.removeEventListener('keydown', esc);
   }, [open]);
   const run = (act: Promise<unknown>) => void act.catch((e: unknown) => tell(t('dance.failed', { reason: reasonText(e) })));
-  // Between two dances of a list the last one's bar stays.
+  const mine = progress?.id === id ? progress : null;
+  // Between two dances of a list the last one's bar stays. Another motion has none: the keys would act on it.
   const last = useRef<ActionProgress | null>(null);
-  if (progress !== null) last.current = progress;
-  const shown = progress ?? last.current;
-  const at = useMemo(() => progress && progress.id === id ? { t: progress.tS, paused: progress.paused } : null, [progress, id]);
+  if (mine !== null) last.current = mine;
+  const shown = mine ?? (progress === null || progress.id.startsWith('mmd_') ? last.current : null);
+  const at = useMemo(() => mine && { t: mine.tS, paused: mine.paused }, [mine]);
   const on = state !== null && shown !== null && (state.near || fresh || held || level || open || shown.paused || note !== null);
   return (
     <div ref={ref} className={panel.cover} data-theme="dark">
@@ -105,7 +106,7 @@ function CountIn({ to }: { to: number }) {
   const [left, setLeft] = useState(secondsLeft);
   useEffect(() => {
     if (left <= 0) return;
-    const timer = setTimeout(() => setLeft(secondsLeft()), Math.max(20, to - Date.now() - (left - 1) * 1000));
+    const timer = setTimeout(() => setLeft(Math.min(left - 1, secondsLeft())), Math.max(20, to - Date.now() - (left - 1) * 1000));
     return () => clearTimeout(timer);
   }, [left]);
   return left > 0 && <b key={left} className={styles.count} role="timer">{left}</b>;

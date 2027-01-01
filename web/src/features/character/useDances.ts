@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { changedShelf, type DanceList, type DancesChange, type DanceShelf, type DancesState } from '../../../../protocol/ui-bridge/dances.mts';
+import { changedShelf, type DanceList, type DancesChange, type DanceShelf, type DancesPlay, type DancesPlayResult, type DancesState } from '../../../../protocol/ui-bridge/dances.mts';
 import { getBridge } from '../../bridge';
 
 type Kept = Pick<DanceShelf, 'queue' | 'from' | 'favorites' | 'lists'>;
@@ -45,6 +45,8 @@ export interface Dances {
   error: unknown;
   /** Resolves with what takes the change back; null when it changed nothing that undo covers. Rejects when it was not saved. */
   change(change: DancesChange): Promise<(() => Promise<unknown>) | null>;
+  /** After the changes asked for before it, which would otherwise be made to the queue it starts. */
+  play(o: DancesPlay): Promise<DancesPlayResult>;
 }
 
 /** The queue, 收藏 and the user's lists as every window has them; nothing is read while `on` is false. */
@@ -90,5 +92,5 @@ export function useDances(on: boolean): Dances {
       return dances.change({ op: 'restore', shelf });
     });
   });
-  return { state, error, change };
+  return { state, error, change, play: (o) => turn(() => getBridge().dances.play(o)) };
 }

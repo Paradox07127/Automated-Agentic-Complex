@@ -6,6 +6,7 @@ import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { minSec } from '../../domain/time';
 import { motionImportReason } from '../../features/character/labels';
 import { useDances } from '../../features/character/useDances';
+import { found, notPlayable } from '../../pages/mmd/shelfRows';
 import { Btn, Icon, IconBtn, SearchField } from '../../ui';
 import { useAway } from '../../ui/popup';
 import { useBrief } from '../../ui/useBrief';
@@ -46,8 +47,8 @@ function PanelMenu({ label, items, at, opener, onClose }: { label: string; items
   }, [at, items]);
   return (
     <div ref={ref} role="menu" aria-label={label} className={styles.menu}>
-      {items.map(({ label: name, onPick, checked, off }) => (
-        <button key={name} type="button" role={checked === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={checked} aria-disabled={off != null || undefined} title={name} onClick={() => off == null && onPick()}>
+      {items.map(({ label: name, onPick, checked, off }, i) => (
+        <button key={i} type="button" role={checked === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={checked} aria-disabled={off != null || undefined} title={name} onClick={() => off == null && onPick()}>
           <span>{name}</span>
           {off != null && <small>{off}</small>}
           {checked && <Icon name="check" size={14} />}
@@ -60,31 +61,33 @@ function PanelMenu({ label, items, at, opener, onClose }: { label: string; items
 /** The queue, the library, 收藏 and the user's lists over the strip, one at a time. `now` is the dance on the desktop. */
 export const DancePanel = memo(function DancePanel({ now, paused }: { now: string; paused: boolean }) {
   const { t } = useTranslation(['surfaces', 'common']);
-  const { dances, mmd, window: shell } = getBridge();
-  const { state: shelf, error, change } = useDances(true);
+  const { mmd, window: shell } = getBridge();
+  const { state: shelf, error, change, play: start } = useDances(true);
   const current = useRuntimeSnapshot()?.character.current ?? '';
   const [library, setLibrary] = useState<MmdEntry[] | null>(null);
   const [unread, setUnread] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
   const [note, tell] = useBrief<{ text: string; undo?: (() => Promise<unknown>) | null }>(NOTE_MS);
-  const [menu, setMenu] = useState<{ of: 'loop' | 'dance' | 'lists'; dance?: MmdEntry; at: Anchor } | null>(null);
+  const [menu, setMenu] = useState<{ of: 'loop' | 'dance' | 'lists'; dance?: string; at: Anchor } | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const list = useRef<HTMLUListElement>(null);
-  const read = () => void mmd.list().then((r) => (r.ok ? setLibrary(r.entries) : setUnread(motionImportReason(r.reason, r.detail))), (e: unknown) => setUnread(reasonText(e)));
-  useEffect(read, [shelf?.library ?? 0]);
+  const version = shelf?.library;
+  useEffect(() => {
+    if (version === undefined) return;
+    let stale = false;
+    const read = (entries: MmdEntry[] | null, why: string | null) => {
+      if (stale) return;
+      if (entries) setLibrary(entries);
+      setUnread(why);
+    };
+    void mmd.list().then((r) => (r.ok ? read(r.entries, null) : read(null, motionImportReason(r.reason, r.detail))), (e: unknown) => read(null, reasonText(e)));
+    return () => void (stale = true);
+  }, [version]);
   // The queue first, unless there is none; it stays when a dance picked elsewhere makes one.
   if (picked === null && shelf) setPicked(shelf.queue.length > 0 ? 'queue' : 'all');
 
   const byId = useMemo(() => new Map(library?.map((e) => [e.id, e])), [library]);
-  // An import fills a list while the panel is open. The ids of deleted dances stay in the lists: each is asked for once.
-  const met = useRef(new Set<string>());
-  const strange = !library || !shelf ? [] : [...shelf.queue, ...shelf.favorites, ...shelf.lists.flatMap((l) => l.items)].filter((id) => !byId.has(id) && !met.current.has(id));
-  useEffect(() => {
-    if (strange.length === 0) return;
-    for (const id of strange) met.current.add(id);
-    read();
-  }, [strange.join()]);
   const known = (ids: string[]) => ids.flatMap((id) => byId.get(id) ?? []);
   const places = shelf && library ? [
     { id: 'queue', name: t('dance.queue'), dances: known(shelf.queue) },
@@ -93,7 +96,7 @@ export const DancePanel = memo(function DancePanel({ now, paused }: { now: strin
     ...shelf.lists.map((l) => ({ id: l.id, name: l.name, dances: known(l.items) })),
   ] : [];
   const place = places.find((p) => p.id === picked) ?? places[1];
-  const rows = place?.dances.filter((e) => e.title.toLowerCase().includes(filter.trim().toLowerCase())) ?? [];
+  const rows = found(place?.dances ?? [], filter);
   useEffect(() => void list.current?.querySelector('[aria-current]')?.scrollIntoView?.({ block: 'nearest' }), [place?.id]);
 
   const failed = (e: unknown) => tell({ text: t('dance.failed', { reason: reasonText(e) }) });
@@ -105,27 +108,28 @@ export const DancePanel = memo(function DancePanel({ now, paused }: { now: strin
     apply({ op: 'remove', from, ids: [e.id] }, done, done);
   };
   const favorite = (e: MmdEntry) => (shelf!.favorites.includes(e.id) ? remove : add)(e, 'favorites', t('dance.favorites'));
-  const notPlayable = (e: MmdEntry) => (e.failed[current] === undefined ? null : motionImportReason(e.failed[current], undefined));
   const play = (e: MmdEntry) => {
     const missed = (reason: string) => tell({ text: t('ring.receipt.danceFailed', { name: e.title, reason }) });
-    const why = notPlayable(e);
+    const why = notPlayable(e, current);
     if (why !== null) return missed(why);
-    dances.play(place!.id === 'queue' ? { start: e.id } : { ids: rows.filter((r) => notPlayable(r) === null).map((r) => r.id), from: place!.id, start: e.id })
+    start(place!.id === 'queue' ? { start: e.id } : { ids: rows.filter((r) => notPlayable(r, current) === null).map((r) => r.id), from: place!.id, start: e.id })
       .then((r) => !r.ok && missed(t(r.reason === 'empty' ? 'dance.nonePlayable' : 'ring.receipt.noResponse')), failed);
   };
 
-  const open = (e: MouseEvent<HTMLElement>, of: 'loop' | 'dance', dance?: MmdEntry) => {
+  const open = (e: MouseEvent<HTMLElement>, of: 'loop' | 'dance', dance?: string) => {
     e.preventDefault();
     const again = e.type === 'click' && menu !== null && opener.current === e.currentTarget;
     opener.current = e.currentTarget;
     setMenu(again ? null : { of, ...(dance && { dance }), at: anchorOf(e) });
   };
   const items = (): Item[] => {
-    const { of, dance: e } = menu!, { lists, favorites, loop, now: playing } = shelf!;
-    if (e === undefined) return DANCE_LOOPS.map((l) => ({ label: t(`dance.loops.${l}`), checked: l === loop, onPick: () => void change({ op: 'loop', loop: l }).catch(failed) }));
+    const { of, dance } = menu!, { lists, favorites, loop, now: playing } = shelf!;
+    if (dance === undefined) return DANCE_LOOPS.map((l) => ({ label: t(`dance.loops.${l}`), checked: l === loop, onPick: () => void change({ op: 'loop', loop: l }).catch(failed) }));
+    const e = byId.get(dance);
+    if (!e) return [];
     if (of === 'lists') return lists.map((l) => ({ label: l.name, onPick: () => add(e, l.id, l.name) }));
     return [
-      ...(e.id === playing ? [] : [{ label: t('dance.playNext'), off: notPlayable(e), onPick: () => apply({ op: 'next', ids: [e.id] }, t('dance.done.next', { name: e.title }), t('dance.done.isNext', { name: e.title })) }]),
+      ...(e.id === playing ? [] : [{ label: t('dance.playNext'), off: notPlayable(e, current), onPick: () => apply({ op: 'next', ids: [e.id] }, t('dance.done.next', { name: e.title }), t('dance.done.isNext', { name: e.title })) }]),
       { label: t('dance.addLast'), onPick: () => add(e, 'queue', t('dance.queue')) },
       { label: t('dance.addTo'), off: lists.length === 0 ? t('dance.noLists') : null, onPick: () => setMenu({ ...menu!, of: 'lists' }) },
       { label: t(favorites.includes(e.id) ? 'dance.unfavorite' : 'dance.favorite'), onPick: () => favorite(e) },
@@ -160,16 +164,16 @@ export const DancePanel = memo(function DancePanel({ now, paused }: { now: strin
       {nothing !== null && <p className={styles.nothing}>{nothing}</p>}
       <ul key={place?.id} ref={list} className={styles.rows} onScroll={() => setMenu(null)}>
         {rows.map((e, i) => {
-          const off = notPlayable(e), liked = shelf!.favorites.includes(e.id);
+          const off = notPlayable(e, current), liked = shelf!.favorites.includes(e.id);
           return (
-            <li key={e.id} onContextMenu={(ev) => open(ev, 'dance', e)}>
+            <li key={e.id} onContextMenu={(ev) => open(ev, 'dance', e.id)}>
               <button type="button" className={styles.play} aria-current={e.id === now || undefined} aria-disabled={off !== null || undefined} aria-description={off ?? undefined} onClick={() => play(e)}>
                 <span className={styles.no}>{e.id === now ? <span className={styles.bars} data-paused={paused || undefined} aria-hidden="true"><i /><i /><i /></span> : i + 1}</span>
                 <span className={styles.name} title={[e.title, off].filter(Boolean).join('\n')}>{e.title}</span>
                 <span className={styles.length}>{minSec(e.durationS)}</span>
               </button>
               <IconBtn icon="star" shape="bare" pressed={liked} label={t('dance.favorites')} onClick={() => favorite(e)} />
-              <IconBtn icon="more" shape="bare" aria-haspopup="menu" expanded={menu?.dance === e} label={t('dance.more', { name: e.title })} onClick={(ev) => open(ev, 'dance', e)} />
+              <IconBtn icon="more" shape="bare" aria-haspopup="menu" expanded={menu?.dance === e.id} label={t('dance.more', { name: e.title })} onClick={(ev) => open(ev, 'dance', e.id)} />
             </li>
           );
         })}
@@ -180,7 +184,7 @@ export const DancePanel = memo(function DancePanel({ now, paused }: { now: strin
           {note.undo && <Btn size="sm" variant="primary" onClick={() => (tell(null), void note.undo!().catch(failed))}>{t('common:actions.undo')}</Btn>}
         </div>
       )}
-      {menu && shelf && <PanelMenu label={menu.dance?.title ?? t('dance.loop', { loop: t(`dance.loops.${shelf.loop}`) })} at={menu.at} opener={opener} onClose={() => setMenu(null)}
+      {menu && shelf && (menu.dance === undefined || byId.has(menu.dance)) && <PanelMenu label={menu.dance !== undefined ? byId.get(menu.dance)!.title : t('dance.loop', { loop: t(`dance.loops.${shelf.loop}`) })} at={menu.at} opener={opener} onClose={() => setMenu(null)}
         items={items().map((it) => ({ ...it, onPick: () => (setMenu(null), it.onPick()) }))} />}
     </section>
   );
