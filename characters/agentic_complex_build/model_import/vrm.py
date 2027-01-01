@@ -4,6 +4,7 @@ import re
 import numpy as np
 
 from . import glb
+from .bone_names import ABOVE
 from .glb import text
 from .gltf_scene import Scene, materials, spared, there
 from .model import GAZE, Bone, Constraint, Expression, Info, Look, Model, check
@@ -12,6 +13,7 @@ from .model import GAZE, Bone, Constraint, Expression, Info, Look, Model, check
 THUMBS = {'ThumbProximal': 'ThumbMetacarpal', 'ThumbIntermediate': 'ThumbProximal'}
 PRESETS = dict(a='aa', i='ih', u='ou', e='ee', o='oh', blink='blink', blink_l='blinkLeft', blink_r='blinkRight', joy='happy', angry='angry', sorrow='sad', fun='relaxed',
                neutral='neutral', **{n.lower(): n for n in GAZE})
+SLOTS = {*ABOVE, 'jaw'}
 # How VRM names the four ways the eyes turn.
 WAYS = dict(inner='HorizontalInner', outer='HorizontalOuter', down='VerticalDown', up='VerticalUp')
 LICENSE = ('licenseName', 'licenseUrl', 'otherLicenseUrl', 'otherPermissionUrl', 'thirdPartyLicenses', 'copyrightInformation', 'avatarPermission', 'allowedUserName', 'commercialUsage', 'commercialUssageName',
@@ -29,7 +31,8 @@ def members(groups, numbers):
 def modern(source, vrm):
     s = Scene(source, np.eye(3)); doc, meta = s.doc, vrm.get('meta', {}); found = vrm.get('expressions', {}); expressions, slots, left_out = {}, {}, []
     for slot, b in vrm['humanoid']['humanBones'].items():
-        with spared(left_out, slot):slots[slot] = s.bone(b['node'])
+        if slot in SLOTS:
+            with spared(left_out, slot):slots[slot] = s.bone(b['node'])
     for name, e in {**found.get('custom', {}), **found.get('preset', {})}.items():
         with spared(left_out, name):
             expressions[name] = Expression([], e.get('overrideBlink', 'none') != 'none')
@@ -67,7 +70,8 @@ def legacy(source, vrm):
     s = Scene(source, np.diag([-1., 1, -1])); doc, meta, slots, left_out = s.doc, vrm.get('meta', {}), {}, []
     for b in vrm['humanoid']['humanBones']:
         side, name = next(((x, b['bone'][len(x):]) for x in ('left', 'right') if b['bone'].startswith(x)), ('', b['bone']))
-        with spared(left_out, b['bone']):slots[side+THUMBS.get(name, name)] = s.bone(b['node'])
+        if (slot := side+THUMBS.get(name, name)) in SLOTS:
+            with spared(left_out, b['bone']):slots[slot] = s.bone(b['node'])
     nodes, expressions = {}, {}
     for i, n in enumerate(doc['nodes']):
         if 'mesh' in n:nodes.setdefault(n['mesh'], []).append(i)

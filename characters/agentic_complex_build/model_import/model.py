@@ -1,5 +1,4 @@
 """Axes of the model every reader fills: metres, Y up, she faces +Z and her left is +X; texture coordinates are glTF's, v down."""
-from collections import Counter
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -328,9 +327,11 @@ def check(model):
     sound(model)
     missing = [slot for slot in REQUIRED if slot not in model.humanoid]
     if missing:raise bad_model('missing_bone', ','.join(missing))
-    # An optional slot on a bone another slot names would drive that bone twice: the model goes without it.
-    taken = Counter(model.humanoid.values())
-    for slot in [s for s, b in model.humanoid.items() if s not in REQUIRED and taken[b] > 1]:del model.humanoid[slot]; model.left_out.append('damaged:'+slot)
+    # Two slots on one bone would drive it twice: a required one keeps it, else the first; of both eyes neither, for it would carry both irises.
+    taken = {model.humanoid[slot] for slot in REQUIRED} | {model.humanoid.get('leftEye')} & {model.humanoid.get('rightEye')}
+    for slot, b in [(s, b) for s, b in model.humanoid.items() if s not in REQUIRED]:
+        if b in taken:del model.humanoid[slot]; model.left_out.append('damaged:'+slot)
+        taken.add(b)
     count = len(model.bones); body = [model.humanoid[slot] for slot in REQUIRED]
     if len(set(body)) < len(body) or not all(0 <= b < count for b in body):raise bad_model('skeleton', 'humanoid')
     if not model.meshes:raise bad_model('no_mesh')

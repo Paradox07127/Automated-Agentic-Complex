@@ -199,6 +199,17 @@ class ModelImport(unittest.TestCase):
                 model = self.model(edit=edit); self.assertEqual(any(told and l.startswith(told) for l in model.left_out), told is not None, model.left_out); self.assertEqual(len(model.meshes), 2)
         # Two slots on one bone: the one she cannot do without keeps it, and the other is told.
         model = self.model(edit=lambda doc: doc['extensions']['VRMC_vrm']['humanoid']['humanBones'].update(jaw=dict(node=head))); self.assertEqual((model.humanoid.get('jaw'), model.left_out.count('damaged:jaw')), (None, 1))
+        # Of two she can do without, the first keeps it.
+        def chests(doc):doc['extensions']['VRMC_vrm']['humanoid']['humanBones'].update({s: dict(node=len(doc['nodes'])) for s in ('chest', 'upperChest')}); doc['nodes'].append(dict(name='chest'))
+        model = self.model(edit=chests); self.assertEqual((model.bones[model.humanoid['chest']].name, model.humanoid.get('upperChest'), model.left_out), ('chest', None, ['damaged:upperChest']))
+        # One bone for both eyes is neither's: as the left one's it would carry both irises and leave the right eye without a gaze.
+        model = self.model(edit=lambda doc: (b := doc['extensions']['VRMC_vrm']['humanoid']['humanBones']).update(rightEye=b['leftEye']))
+        self.assertEqual(({s for s in model.humanoid if s.endswith('Eye')}, model.left_out), (set(), ['damaged:leftEye', 'damaged:rightEye']))
+        # A slot no format has takes no bone from one that is known.
+        eye = list(BODY).index('leftEye')
+        for old, edit in ((False, lambda doc: doc['extensions']['VRMC_vrm']['humanoid'].update(humanBones={'exporterEye': dict(node=eye), **doc['extensions']['VRMC_vrm']['humanoid']['humanBones']})),
+                          (True, lambda doc: doc['extensions']['VRM']['humanoid']['humanBones'].insert(0, dict(bone='exporterEye', node=eye)))):
+            with self.subTest(old=old):model = self.model(old, edit=edit); self.assertEqual((model.humanoid, model.left_out), (self.model(old).humanoid, []))
         # A bind that names nothing leaves the others of its expression.
         def half(doc):binds = doc['extensions']['VRMC_vrm']['expressions']['preset']['lookLeft']['morphTargetBinds']; binds.insert(0, dict(index=0))
         self.assertEqual(self.model(edit=half).expressions['lookLeft'].binds, self.model().expressions['lookLeft'].binds)
