@@ -941,6 +941,8 @@ test('only windows in the latest successful refresh can start a live follow', as
     await assert.rejects(live.listSources(), { code });
   }
   await assert.rejects(live.start('d', fresh));
+  h.paused = true;
+  assert.deepEqual(await live.listSources(), [], 'paused, no picture of a window is taken for the list');
 
   // A follow under way has her body only while agentd says so, and however it ends she is free.
   const reads: boolean[] = [];

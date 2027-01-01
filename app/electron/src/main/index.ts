@@ -1066,7 +1066,11 @@ const attention = workspaceWatch && axWatch && sharedBlacklist ? shellAttention(
     live?.sampled(s);
     collaboration.refresh();
   },
-  onIntake: (on) => { recorders?.intake(on); context?.intake(on); },
+  onIntake: (on) => {
+    recorders?.intake(on);
+    context?.intake(on);
+    if (!on) endLiveFollows();
+  },
   helperY: traits().helperY,
   ownCaptureRecent: (): boolean => (context?.ownCaptureRecent() ?? false) || (live?.ownCaptureRecent() ?? false) || mocap.captureRecent(),
 }) : null;

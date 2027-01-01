@@ -94,7 +94,8 @@ async function sources(ids: string[], fps: number, owner: number | null, motion:
   }
   if (followed && (followed.id !== motion || !followed.open())) {
     followed.close();
-    followed = null;
+    followed = sent = null;
+    for (const name of ['motion', 'preview']) buffers.delete(name);
   }
   if (motion !== null && !followed) {
     const stream = await open(motion, 60);

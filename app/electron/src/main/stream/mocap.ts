@@ -37,7 +37,7 @@ export class MocapLive {
     this.clearSources();
     const offered = this.offered;
     const { frames } = this;
-    if (!frames) return [];
+    if (!frames || frames.closed()) return [];
     const current = () => offered === this.offered && this.frames === frames;
     const sources = await desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: { width: 240, height: 150 }, fetchWindowIcons: false })
       .catch((e: unknown) => {

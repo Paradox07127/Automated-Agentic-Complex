@@ -12,7 +12,7 @@ class FakeTrack {
 }
 /** How the next `getUserMedia` of a source answers; each track it gave, by source; the size of the next pushed picture; whether pictures
  *  differ, how often the page told of a change, and who waits for the next frame of a track. */
-const media = { open: async (_id: string) => {}, tracks: [] as [string, FakeTrack][], pushed: { width: 100, height: 100 }, differs: false, told: 0, waiting: [] as (() => void)[] };
+const media = { open: async (_id: string) => {}, tracks: [] as [string, FakeTrack][], pushed: { width: 100, height: 100 }, differs: false, told: 0, surfaces: 0, waiting: [] as (() => void)[] };
 
 // Electron's Chromium has it; Node 24, which runs the tests on Windows, has not.
 Uint8Array.fromBase64 ??= text => Uint8Array.from(Buffer.from(text, 'base64'));
@@ -57,7 +57,9 @@ const mediaPage = (() => {
       flush() { return Promise.resolve(); }
       close() { this.state = 'closed'; }
     }
-    Object.assign(globalThis, { window: { addEventListener() {} }, document, OffscreenCanvas: Canvas, VideoDecoder: Decoder,
+    Object.assign(globalThis, { window: { addEventListener() {} }, document, OffscreenCanvas: class extends Canvas {
+      constructor(width: number, height: number) { super(width, height); media.surfaces++; }
+    }, VideoDecoder: Decoder,
       EncodedVideoChunk: class {} });
     const { installCapture } = await import('../src/preload/capture.ts');
     installCapture();
@@ -148,6 +150,28 @@ test('a pushed picture with a change is told once until the desktop is read agai
   await desktop(false);
   assert.equal(await push(), 2);
   media.differs = false;
+  await ask({ ids: [], fps: 1, sharing: null, motion: null });
+});
+
+test('a follow that ends leaves none of its pictures behind while the desktop is still shared', async () => {
+  const ask = await mediaPage();
+  Object.assign(globalThis, { MediaStreamTrackProcessor: class {
+    readable = new ReadableStream({ start: c => { c.enqueue({ timestamp: 0, displayWidth: 64, displayHeight: 48, close() {} }); } });
+  } });
+  const follow = (motion: string | null) => ask({ ids: ['display:7'], fps: 1, sharing: 7, motion });
+  const picture = async () => {
+    const start = performance.now(), [reply, error] = await ask({ motion: [0, 0, 1, 1], side: 64, masks: [], bounds: null, whole: true });
+    assert.equal(error, undefined);
+    assert.ok(reply);
+    return performance.now() - start;
+  };
+  await follow('window:1:0');
+  await picture();
+  const made = media.surfaces;
+  await follow(null);
+  await follow('window:1:0');
+  assert.ok(await picture() < 200, 'the first picture is not held back as a repeat of the last follow');
+  assert.equal(media.surfaces - made, 2, 'nor drawn over what that one left');
   await ask({ ids: [], fps: 1, sharing: null, motion: null });
 });
 

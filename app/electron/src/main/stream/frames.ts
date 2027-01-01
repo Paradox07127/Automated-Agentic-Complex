@@ -651,7 +651,7 @@ export class FrameHub {
   }
 
   /** Observation is paused or the screen locked. */
-  private closed() {
+  closed(): boolean {
     const front = this.p.front();
     return this.p.paused() || !!front?.locked || !!front?.asleep;
   }
