@@ -7,7 +7,7 @@ import tempfile
 import threading
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from websockets.exceptions import ConnectionClosed
 
@@ -122,6 +122,16 @@ class PilotTest(PilotCase):
         self.assertEqual(self.server.history.search("羽管键琴", self.server.character, 5), [])
         self.assertEqual(self.server.history.exchanges(self.server.character, 5), [])
         self.assertEqual(self.server.window(), [])
+
+    def test_the_motion_it_asks_for_is_done_and_not_remembered(self):
+        program = self.driving()
+        self.server.motion = motion = MagicMock()
+        motion.settings.backend = "game"
+        self.say("跳一下")
+        program.tell("reply", turn=program.heard("user.message")["turn"], delta="好。[motion:jumps for the harpsichord|2]", done=True)
+        support.until(self, lambda: not self.server._live_lines)
+        [call] = motion.gesture.mock_calls
+        self.assertEqual((call.args[0], call.args[3]), ([("jumps for the harpsichord", 2.0)], False))
 
     def test_what_it_has_her_say_unasked_is_kept_apart_too(self):
         self.server.gate.enabled = True

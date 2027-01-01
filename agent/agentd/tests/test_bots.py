@@ -7,7 +7,7 @@ import threading
 import time
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from websockets.sync.server import serve
 
@@ -112,8 +112,10 @@ class OneBotTest(BotCase):
 
     def test_what_it_says_of_its_own_accord_is_said_with_its_markers_read(self):
         self.server.mouth, self.server.gate.enabled = None, True
+        self.server.motion = motion = MagicMock()
+        motion.settings.backend = "game"
         self.drive(self.bot)
-        self.framework.message(self, "[emotion:happy]该喝水了。")
+        self.framework.message(self, "[emotion:happy]该喝水了。[motion:jumps for the harpsichord|2]")
         support.until(self, lambda: self.tts.bodies)
         support.until(self, lambda: not self.server._live_lines)
         self.requested()
@@ -121,6 +123,43 @@ class OneBotTest(BotCase):
         self.assertEqual(self.rows(), [("pilot", "", "该喝水了。", "completed")])
         self.assertEqual(self.server.history.exchanges(self.server.character, 5), [])
         self.assertNotIn("喝水", str(self.server.memory.db.execute("SELECT * FROM proactive_log").fetchall()))
+        [call] = motion.gesture.mock_calls
+        self.assertEqual((call.args[0], call.args[3]), ([("jumps for the harpsichord", 2.0)], False), "done, and not remembered")
+
+    def test_it_does_not_say_its_own_words_over_a_line_that_began_while_it_waited(self):
+        """Her line and the words come at the same time: between the look at her and the wait's end."""
+        began = threading.Event()
+        pilot = onebot.OneBot({"name": "b", "url": self.framework.url, "user_id": "", "key_ref": "k"}, "secret", say=(said := []).append,
+                              busy=began.is_set, gone=lambda pilot: None)
+        wait_for = pilot._cv.wait_for
+
+        def both(*args):
+            if not began.is_set():
+                pilot._own.append(("该喝水了。", time.monotonic(), None))
+                began.set()
+            return wait_for(*args)
+        self.assertIsNone(pilot.connect())
+        self.addCleanup(pilot.left)
+        with patch.object(pilot._cv, "wait_for", both):
+            pilot.begin()
+            support.until(self, began.is_set)
+            time.sleep(3 * onebot.TICK)
+            self.assertEqual(said, [])
+            pilot._busy = lambda: False
+            support.until(self, lambda: said)
+
+    def test_the_text_it_marks_as_plain_is_said_as_it_is(self):
+        self.drive(self.bot)
+        self.say("代码怎么写")
+        self.framework.heard(self)
+        self.framework.do(self, "send_msg", "p", user_id=1002, message="写成&#91;CQ:at&#93;或[CQ:face,id=1]", auto_escape=True)
+        support.until(self, lambda: not self.server._live_lines)
+        self.assertEqual(self.rows()[-1][2], "写成&#91;CQ:at&#93;或[CQ:face,id=1]")
+
+    def test_who_it_asks_about_is_who_it_is_told_about(self):
+        self.drive(self.bot)
+        for user in (1001, 1002, 77):
+            self.assertEqual(self.framework.do(self, "get_stranger_info", user, user_id=user)["data"]["user_id"], user)
 
     def test_after_a_stop_the_rest_of_the_answer_is_not_said(self):
         self.drive(self.bot)

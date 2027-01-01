@@ -147,7 +147,6 @@ class OneBot(Pilot):
         try:
             self._send(dict(post_type="meta_event", meta_event_type="lifecycle", sub_type="connect"))
             while self._ws.close_code is None:
-                free = not self._busy()  # outside _cv: it takes the daemon's locks, under which cut() runs
                 with self._cv:
                     self._cv.wait_for(due, TICK)
                     if self._stopped:
@@ -156,9 +155,12 @@ class OneBot(Pilot):
                     if due():
                         question, self._question, self._asked, self._sent = self._question, None, now, self._turn
                         self._stale, self._latest = 0.0, now + SILENT
-                    own = self._own.pop(0) if self._own and (free or now - self._own[0][1] > WAITS) else None
                 if question is not None:
                     self._send(question)
+                free, own = not self._busy(), None  # outside _cv: it takes the daemon's locks, under which cut() runs
+                with self._cv:
+                    if self._own and (free or now - self._own[0][1] > WAITS):
+                        own = self._own.pop(0)
                 if own is not None:
                     self._say(own[0])
         except ConnectionClosed:
@@ -185,7 +187,8 @@ class OneBot(Pilot):
         """The data of its answer, None for what agentd does not do."""
         action, params = action.removesuffix("_async"), params if isinstance(params, dict) else {}
         if action in ("send_msg", "send_private_msg"):
-            text = words(params.get("message")).strip()
+            text = params.get("message")
+            text = (text if isinstance(text, str) and params.get("auto_escape") else words(text)).strip()
             if not text or params.get("group_id") or str(params.get("user_id")) != str(self._user):
                 return None
             self._said(text)
@@ -195,7 +198,8 @@ class OneBot(Pilot):
         if action == "get_login_info":
             return {"user_id": SELF_ID, "nickname": self.name}
         if action == "get_stranger_info":
-            return {"user_id": self._user, "nickname": str(self._user), "sex": "unknown", "age": 0}
+            user = params.get("user_id")
+            return {"user_id": user, "nickname": self.name if str(user) == str(SELF_ID) else str(user), "sex": "unknown", "age": 0}
         if action in ("get_friend_list", "get_group_list"):
             return [{"user_id": self._user, "nickname": str(self._user), "remark": ""}] if action == "get_friend_list" else []
         if action in ("can_send_image", "can_send_record"):

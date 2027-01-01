@@ -510,7 +510,8 @@ class Line(threading.Event):
                         if driver in ("generated", "game"):
                             play = motion.start if driver == "generated" and motion_service_available(daemon) else motion.gesture
                             for parts in markers.motions[performed:]:
-                                play(parts, generation, trace["trace_id"], trace["remember"], source in ("text", "voice"))
+                                play(parts, generation, trace["trace_id"], trace["remember"] and self.pilot is None and not self.apart,
+                                     source in ("text", "voice"))
                         performed = len(markers.motions)
                     marks += [(sum(map(len, spoken)) + offset, intent) for offset, intent in at]
                     felt += [(sum(map(len, spoken)) + offset, emotion) for offset, emotion in at_felt]
