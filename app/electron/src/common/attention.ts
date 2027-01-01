@@ -101,8 +101,8 @@ export interface BlacklistRules {
 
 export const HIDE_ALL: BlacklistRules = { all: true, bundles: new Set(), names: new Set(), domains: [], titles: [] };
 
-/** The Companion's own bundle, hidden whatever the blacklist file says. */
-const OWN_BUNDLES: readonly string[] = ['local.agenticcomplex.companion'];
+/** The Companion's own bundle and its Windows app id, hidden whatever the blacklist file says. */
+const OWN_BUNDLES: readonly string[] = ['local.agenticcomplex.companion', 'agentic complex.exe'];
 
 /** Python's str.casefold, as blacklist.py folds: equal exactly when the casefolded strings are (ß and ẞ fold as ss, ı
  *  stays apart from i). */
@@ -203,6 +203,10 @@ export class CaptureTracker {
   }
 }
 
+/** Samples further apart than this (s), or with the clock set back, are not one stretch: what happened between them is unknown. */
+const SAMPLE_GAP = 10;
+const follows = (ts: number, last: number) => ts >= last && ts - last <= SAMPLE_GAP;
+
 /** Seconds others than a call app must record and play before it counts as a call. */
 const CALL_MIC_AFTER = 300;
 /** macOS bundle ids and Windows app ids of call apps: their mic use is a call at once. avconferenced has it for FaceTime. */
@@ -224,6 +228,9 @@ const callAppRecords = (clients: readonly C12AudioClient[] | null): boolean | nu
  *  records: the clients tell of the others then. Times in Unix seconds. */
 export class CallMic {
   private since: number | null = null;
+  private lastTs = 0;
+  /** The programs of the call CALL_MIC_AFTER made known, which a gap does not end while one of them records and plays on. */
+  private known: (string | number)[] = [];
   /** Another program records. */
   others = false;
 
@@ -233,12 +240,17 @@ export class CallMic {
     const call = callAppRecords(clients) === true;
     // A browser may record in one process and play in another.
     const plays = (a: C12AudioClient) => clients!.some((c) => c.running_output && (c.pid === a.pid || (a.app_id !== null && c.app_id === a.app_id)));
-    if (micActive === false || !others.some(plays)) {
-      this.since = null;
+    const programs = micActive === false ? [] : others.filter(plays).map((a) => a.app_id ?? a.pid);
+    if (!follows(ts, this.lastTs)) this.since = programs.some((p) => this.known.includes(p)) ? ts - CALL_MIC_AFTER : null;
+    this.lastTs = ts;
+    if (programs.length === 0) {
+      [this.since, this.known] = [null, []];
       return call || (micActive === null ? null : false);
     }
     this.since ??= ts;
-    return call || ts - this.since >= CALL_MIC_AFTER;
+    const long = ts - this.since >= CALL_MIC_AFTER;
+    this.known = long ? programs : [];
+    return call || long;
   }
 }
 
@@ -250,16 +262,16 @@ export class InputActivity {
   private steps: { ts: number; keys: number; switches: number }[] = [];
 
   /** A null bundle (no front app) is skipped, so A, none, A is not a switch. Counters are UInt32s that wrap. The helper's
-   *  counters run while nothing records, so a step over a gap longer than the shortest window starts a fresh baseline. */
+   *  counters run while nothing records, so a step over a gap starts a fresh baseline. */
   record(ts: number, { keys }: C12InputCounters, frontBundleId: string | null, idles: C12InputIdles): InputSnapshot {
-    const step = { ts, keys: this.lastKeys !== null && ts - this.lastTs <= 10 ? (keys - this.lastKeys) >>> 0 : 0, switches: 0 };
+    const step = { ts, keys: this.lastKeys !== null && follows(ts, this.lastTs) ? (keys - this.lastKeys) >>> 0 : 0, switches: 0 };
     this.lastKeys = keys;
     this.lastTs = ts;
     if (frontBundleId !== null) {
       if (this.lastBundle !== null && this.lastBundle !== frontBundleId) step.switches = 1;
       this.lastBundle = frontBundleId;
     }
-    this.steps = this.steps.filter((s) => ts - s.ts < 60);
+    this.steps = this.steps.filter((s) => s.ts <= ts && ts - s.ts < 60);
     this.steps.push(step);
     const sum = (window: number, key: 'keys' | 'switches') =>
       this.steps.filter((s) => ts - s.ts < window).reduce((n, s) => n + s[key], 0);

@@ -398,8 +398,7 @@ test('a call in a browser counts as one after 5 minutes though our own microphon
   t.sampler.agentd(true);
   await t.beat();
   assert.deepEqual([t.sampler.othersRecord, t.sampler.checkedAt], [true, start * 1000 + 2000]);
-  at = 299;
-  await t.beat();
+  for (at = 9; at < 300; at += 10) await t.beat();
   assert.equal(t.coarse.at(-1)!.mic_active, false);
   at = 300;
   await t.beat();

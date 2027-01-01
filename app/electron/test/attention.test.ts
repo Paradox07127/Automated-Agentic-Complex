@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { BlacklistFile, leftFromBefore, stopAwarenessOfOnlyListed } from '../src/main/attention/blacklist.ts';
-import { appKitY, type AttentionSample, type BlacklistRules, browserAsks, browserState, CallMic, coarseBeat, composeSample, HIDE_ALL, hides,
+import { appKitY, type AttentionSample, type BlacklistRules, browserAsks, browserState, CallMic, coarseBeat, composeSample, HIDE_ALL, hides, InputActivity,
   pageOwner, parseBlacklist, type RawAttention, Reflex, windowPart } from '../src/common/attention.ts';
 
 const OWN = [4000];
@@ -60,7 +60,27 @@ test('a call app that records is a call at once; voice input by another app, a c
 test('a browser that records in one process and plays in another is in a call after 5 minutes', () => {
   const mic = new CallMic(), client = (pid: number, app_id: string, running_input: boolean) => ({ pid, app_id, name: '', running_input, running_output: !running_input });
   const read = (ts: number, other: string) => mic.update(ts, true, [client(8, 'com.example.browser', true), client(9, other, false)], OWN);
-  assert.deepEqual([read(0, 'com.example.browser'), read(300, 'com.example.browser'), read(301, 'com.example.player')], [false, true, false]);
+  const over = (from: number, to: number) => { for (let ts = from; ts < to; ts += 2) assert.equal(read(ts, 'com.example.browser'), false, `${ts}`); };
+  over(0, 300);
+  assert.deepEqual([read(300, 'com.example.browser'), read(301, 'com.example.player')], [true, false]);
+  over(302, 500);
+  over(900, 1000);
+  over(400, 700);
+  assert.equal(read(700, 'com.example.browser'), true, 'neither a time nobody looked nor a clock set back counts');
+  assert.deepEqual([read(760, 'com.example.browser'), read(600, 'com.example.browser')], [true, true], 'nor does either end a call that is known');
+  assert.deepEqual([mic.update(660, true, [client(9, 'com.example.player', true), client(9, 'com.example.player', false)], OWN), read(720, 'com.example.browser')],
+    [false, false], 'another program after a time nobody looked is no part of it');
+});
+
+test('a clock set back drops the input of the time that now lies ahead', () => {
+  const input = new InputActivity(), idles = { key: 1, pointer: 1, scroll: 1, click: 1 };
+  const keys = (ts: number, n: number, app = 'a') => {
+    const { keys10s, keys60s, switches60s } = input.record(ts, { keys: n, left_clicks: 0, right_clicks: 0, scrolls: 0, moves: 0 }, app, idles);
+    return [keys10s, keys60s, switches60s];
+  };
+  keys(5000, 0);
+  assert.deepEqual(keys(5002, 50, 'b'), [50, 50, 1]);
+  assert.deepEqual([keys(1400, 60, 'b'), keys(1402, 65, 'b')], [[0, 0, 0], [5, 5, 0]]);
 });
 
 test('a list or bubble without a title shows the page of the browser window it touches, not of one elsewhere', () => {
@@ -97,7 +117,7 @@ test('blacklist: no file, or one whose lists cannot be read, hides every window;
     assert.equal(hides(bl, NOTES, OWN), true);
     assert.equal(hides(bl, { ...NOTES, app: 'Safari', bundleId: 'com.apple.Safari', urlHost: 'github.com' }, OWN), true);
   }
-  assert.deepEqual([{ pid: 4000 }, { bundleId: 'local.agenticcomplex.companion' }, {}].map((o) => hides(parseBlacklist({}), { ...NOTES, ...o }, OWN)), [true, true, false]);
+  assert.deepEqual([{ pid: 4000 }, { bundleId: 'local.agenticcomplex.companion' }, { bundleId: 'agentic complex.exe' }, {}].map((o) => hides(parseBlacklist({}), { ...NOTES, ...o }, OWN)), [true, true, true, false]);
 });
 
 test('what an earlier version left: a list of the only windows to read hides every window until agentd forgets it and turns Screen Awareness off; a title pattern is told', () => {
