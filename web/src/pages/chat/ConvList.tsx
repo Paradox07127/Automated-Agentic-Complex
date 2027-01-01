@@ -58,7 +58,7 @@ function excerpt(texts: string[], low: string): string {
   return (from > 0 ? '…' : '') + (at?.text ?? said[0] ?? '').slice(from, from + 80);
 }
 
-/** The row's title box: Enter or leaving it saves, Esc keeps the title. `onDone` also gets the row as it was when the box opened: the save carries that revision. */
+/** The row's title box: Enter or leaving it saves, Esc keeps the title; either key gives the focus to the row. `onDone` also gets the row as it was when the box opened: the save carries that revision. */
 function TitleBox({ c, onDone }: { c: Conversation; onDone: (title: string | null, opened: Conversation) => void }) {
   const { t } = useTranslation('chat');
   const done = useRef(false);
@@ -93,6 +93,7 @@ function TitleBox({ c, onDone }: { c: Conversation; onDone: (title: string | nul
           e.preventDefault();
           finish(null);
         }
+        if (done.current) e.currentTarget.closest<HTMLElement>('[data-topic]')?.focus();
       }}
       onBlur={(e) => save(e.currentTarget.value)}
     />

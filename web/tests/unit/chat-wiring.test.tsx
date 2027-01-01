@@ -65,6 +65,15 @@ describe('changes to a topic', () => {
     expect(await screen.findByText(/超时阈值是 1.5 s/, { selector: 'div' })).toBeTruthy();
   });
 
+  it.each(['Enter', 'Escape'])('%s in the title box gives the focus back to its row', async (key) => {
+    chatBridge();
+    await mountChat(`&demo=history&conv=${C2}`, /超时阈值是 1.5 s/);
+    choose(TITLE, /重命名/);
+    fireEvent.keyDown(within(topics()).getByRole('textbox', { name: '话题名称' }), { key });
+    await waitFor(() => expect(within(topics()).queryByRole('textbox', { name: '话题名称' })).toBeNull());
+    expect(document.activeElement).toBe(within(topics()).getByText(TITLE).closest('[data-topic]'));
+  });
+
   it('撤销 of an archive leaves the user in the topic opened since', async () => {
     await mountChat(`&demo=history&conv=${C2}`, /超时阈值是 1.5 s/);
     choose(TITLE, '归档');
