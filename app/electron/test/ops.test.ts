@@ -279,7 +279,7 @@ test('a helper that does not answer leaves the devices and grants unknown, not e
   for (const op of ['settings.speakers', 'settings.microphones', 'permissions.status']) assert.equal(await call(op), 'unavailable', op);
 });
 
-const LOCAL = { mode: 'local', url: 'http://127.0.0.1:9880', command: ['/bin/sh', '-c', 'x'], cwd: '/srv' };
+const LOCAL = { mode: 'local', url: 'http://127.0.0.1:9880', command: ['/bin/sh', '-c', 'echo x; echo y', ''], cwd: '/srv' };
 
 test('services.save asks before a new command or folder runs; a no or an unreadable file writes and starts nothing', async (t) => {
   const dir = scratch(t), path = join(dir, 'config.json'), asked: string[] = [], started: string[] = [];
@@ -289,7 +289,7 @@ test('services.save asks before a new command or folder runs; a no or an unreada
     services: { view: () => ({ mode: 'off', state: null, pid: null, detail: null, reachable: null }), start: done, stop: done, restart: done, saved: (id) => { started.push(id); } } }));
   const save = async (record: object) => errorOf(await call('services.save', 'tts_api', record));
   assert.equal(await save(LOCAL), 'declined');
-  assert.ok(asked[0]!.includes('/bin/sh -c x') && asked[0]!.includes('/srv'));
+  assert.ok(asked[0]!.includes(`/bin/sh -c "echo x; echo y" "" `) && asked[0]!.includes('/srv'));
   assert.deepEqual([configOf(dir), started], [{}, []]);
 
   answer = true;

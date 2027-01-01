@@ -1,7 +1,7 @@
 import { labelOf } from './registry';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ServiceId, ServiceRecord } from '../../../../protocol/ui-bridge/shell.mts';
-import { serviceProblem } from '../../../../protocol/ui-bridge/services.mts';
+import { joinCommand, serviceProblem } from '../../../../protocol/ui-bridge/services.mts';
 import { getBridge } from '../../bridge';
 import { reread } from '../../data/queryClient';
 import type { ServicesSaveResult } from '../../bridge/services';
@@ -36,18 +36,6 @@ function splitCommand(text: string): string[] {
   return out;
 }
 
-/** One argument as splitCommand reads it back: bare, in the quotes it does not hold, or, holding both, as adjacent quoted spans. */
-function quoteArg(a: string): string {
-  if (a !== '' && !/[\s"']/.test(a)) return a;
-  if (!a.includes('"')) return `"${a}"`;
-  if (!a.includes("'")) return `'${a}'`;
-  return a
-    .split(/(["'])/)
-    .filter(Boolean)
-    .map((p) => (p === '"' ? `'"'` : p === "'" ? `"'"` : `'${p}'`))
-    .join('');
-}
-
 export const serviceName = (id: ServiceId): string => labelOf(serviceRow(id));
 
 /** The card's row id. */
@@ -56,7 +44,7 @@ export const serviceRow = (id: ServiceId) => `svc_${id}`;
 /** A record as the card's fields hold it: the command as typed. */
 export type ServiceDraft = Omit<ServiceRecord, 'command'> & { command: string };
 
-export const draftOf = (r: ServiceRecord): ServiceDraft => ({ ...r, command: r.command.map(quoteArg).join(' ') });
+export const draftOf = (r: ServiceRecord): ServiceDraft => ({ ...r, command: joinCommand(r.command) });
 
 /** What a draft saves: the fields without the blanks around them, the command as argv, in one key order. */
 export function recordOf(d: ServiceDraft): ServiceRecord {

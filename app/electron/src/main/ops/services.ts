@@ -12,6 +12,7 @@ import { GUIDE_SERVICE, GUIDE_SERVICE_MODES } from '../../common/onboarding.ts';
 import type { PageOps, OpsContext } from './context.ts';
 import { configStore } from '../config-store.ts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
+import { joinCommand } from '../../../../../protocol/ui-bridge/services.mts';
 import { SERVICE_IDS, type ServiceId, type ServiceRecord } from '../../../../../protocol/ui-bridge/shell.mts';
 
 const origin = (url: string) => URL.parse(url)?.origin ?? url;
@@ -42,8 +43,8 @@ export function servicesOps(ctx: OpsContext): PageOps {
     };
     if (!read()) return { ok: false, error: 'config_unreadable' };
     const ask = record.mode === 'local' && (old.mode !== 'local' || JSON.stringify(old.command) !== JSON.stringify(record.command) || old.cwd !== record.cwd)
-      ? (record.cwd === '' ? i18n.t('appMain:services.confirmLocal', { command: record.command.join(' ') })
-        : i18n.t('appMain:services.confirmLocalIn', { command: record.command.join(' '), cwd: record.cwd }))
+      ? (record.cwd === '' ? i18n.t('appMain:services.confirmLocal', { command: joinCommand(record.command) })
+        : i18n.t('appMain:services.confirmLocalIn', { command: joinCommand(record.command), cwd: record.cwd }))
       : null;
     if (ask !== null) {
       if (!(await ctx.confirm(ask))) return { ok: false, error: 'declined' };
@@ -72,7 +73,9 @@ export function servicesOps(ctx: OpsContext): PageOps {
       if (setAside !== null) {
         try {
           renameSync(setAside + '.revoked', setAside + '.ref');
-        } catch { /* the old service starts without its token */ }
+        } catch (failure) {
+          ctx.log(`services save ${id}: the old service starts without its token: ${errorText(failure)}`);
+        }
       }
       if ((e as NodeJS.ErrnoException).code === 'ENOSPC') {
         ctx.log(`services save ${id}: disk_full ${errorText(e)}`);

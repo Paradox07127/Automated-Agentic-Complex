@@ -40,6 +40,21 @@ export function serviceProblem(r: ServiceRecord): [field: 'url' | 'command', why
   return r.command[0] ? null : ['command', 'command'];
 }
 
+/** One argument as the command field of the settings page reads it back: bare, in the quotes it does not hold, or, holding both, as adjacent quoted spans. */
+function quoteArg(a: string): string {
+  if (a !== '' && !/[\s"']/.test(a)) return a;
+  if (!a.includes('"')) return `"${a}"`;
+  if (!a.includes("'")) return `'${a}'`;
+  return a
+    .split(/(["'])/)
+    .filter(Boolean)
+    .map((p) => (p === '"' ? `'"'` : p === "'" ? `"'"` : `'${p}'`))
+    .join('');
+}
+
+/** `argv` as the one line the settings page edits and the shell asks about. */
+export const joinCommand = (argv: readonly string[]): string => argv.map(quoteArg).join(' ');
+
 export type VoiceInterface = 'breeze' | 'gsv' | 'openai';
 
 /** Each voice interface's service, the `voice_provider` that speaks through it, and the built-in engine's one where it has one. */
