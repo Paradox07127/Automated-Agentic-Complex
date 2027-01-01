@@ -14,7 +14,11 @@ export interface SceneReport {
   compact: boolean;
 }
 
-export const firstPick = (actions: AvatarAction[]) => actions.find((a) => !a.requiredReason && a.playable !== false && !a.missing)?.id ?? actions[0]?.id ?? '';
+/** The motion shown while none is picked: one she can play, rather not one she must have. */
+export const firstPick = <R extends { a: AvatarAction }>(rows: R[]): R | undefined => {
+  const playable = rows.filter(({ a }) => a.playable !== false && !a.missing);
+  return playable.find(({ a }) => !a.requiredReason) ?? playable[0] ?? rows[0];
+};
 
 export const failed = (what: string, toast: Toast, about?: readonly string[]) => (e: unknown) => {
   toast(i18next.t('character:scene.failed', { what, reason: shellReason(e) }), { severity: 'danger', ...(about && { about }) });

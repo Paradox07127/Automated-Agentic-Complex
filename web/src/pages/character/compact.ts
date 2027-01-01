@@ -8,16 +8,16 @@ export const useCompact = () => useContext(Compact);
 
 /**
  * True while the scene `ref` sits in is in its compact layout (925 × 515 and alike), the same limits as the
- * `@container op (max-width: 1100px)` and `(max-height: 560px)` rules; a scene not laid out yet (0 × 0) is not compact.
+ * `@container op (max-width: 1100px)` and `(max-height: 560px)` rules; a scene not laid out yet (0 wide or tall) is not compact.
  */
 export function useCompactScene(ref: RefObject<HTMLElement | null>): boolean {
   const [on, setOn] = useState(false);
   useLayoutEffect(() => {
-    const scene = ref.current?.closest<HTMLElement>('[data-view="operator"]');
+    const scene = ref.current?.closest<HTMLElement>('[data-view]');
     if (!scene) return;
     const read = () => {
       const r = scene.getBoundingClientRect();
-      setOn(r.width + r.height > 0 && (r.width <= 1100 || r.height <= 560));
+      setOn(r.width > 0 && r.height > 0 && (r.width <= 1100 || r.height <= 560));
     };
     read();
     const ro = new ResizeObserver(read);

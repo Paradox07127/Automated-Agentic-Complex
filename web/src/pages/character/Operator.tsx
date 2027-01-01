@@ -191,9 +191,8 @@ export function Operator(p: OperatorProps) {
   useCharEntrance(opRef, midRef, listRef);
   useSwitchFade(midRef, p.current);
 
-  const listed = rows.map((r) => r.a);
-  const first = firstPick(listed);
-  const motion = listed.find((a) => a.id === sel) ?? listed.find((a) => a.id === first);
+  const pick = rows.find((r) => r.a.id === sel) ?? firstPick(rows);
+  const motion = pick?.a;
   const switching = p.switching;
   const importing = importState.running || outfit.state === 'busy';
   const why = blockedReason(motion, p.offline, switching);

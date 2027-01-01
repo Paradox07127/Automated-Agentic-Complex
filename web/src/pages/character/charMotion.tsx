@@ -1,15 +1,16 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { gameClips, type GameClip } from '../../design/gameClips.generated';
 import { useGameClip } from '../../ui';
 import { animate, fxCalm } from '../../ui/fx';
-import { runsEnd } from '../../ui/fx/ToggleClip';
+import { runsEnd, startClip } from '../../ui/fx/ToggleClip';
+import { keyframes } from '../../ui/fx/useGameClip';
 
 /** Up to this operator width the detail panel is a drawer over the stage (Operator.module.css). */
 const DRAWER_MAX = 1040;
 
 function runOn(el: Element | null | undefined, clip: GameClip, fill: FillMode): Animation[] {
   if (!el || fxCalm()) return [];
-  return clip.tracks.flatMap((t) => animate(el, t.keyframes.map((k) => ({ offset: k.offset, easing: k.easing, [t.property]: k.value })), { duration: clip.duration, fill }) ?? []);
+  return clip.tracks.flatMap((t) => animate(el, keyframes(t), { duration: clip.duration, fill }) ?? []);
 }
 
 export function useDrawer(op: RefObject<HTMLElement | null>) {
@@ -36,12 +37,14 @@ export function useDrawer(op: RefObject<HTMLElement | null>) {
       runs.current = runOn(panel(), gameClips.charRightIn, 'backwards');
       return;
     }
+    // Wider than a drawer the panel stays beside her: closing it would show only once the window is narrow.
+    if (open && !narrow()) return;
     stop();
     if (!open) {
       entering.current = narrow();
       return setOpen(true);
     }
-    const out = narrow() ? runOn(panel(), gameClips.charRightOut, 'forwards') : [];
+    const out = runOn(panel(), gameClips.charRightOut, 'forwards');
     if (out.length === 0) return setOpen(false);
     runs.current = out;
     closing.current = true;
@@ -63,11 +66,10 @@ export function useCharEntrance(op: RefObject<HTMLElement | null>, mid: RefObjec
 }
 
 export function useSwitchFade(mid: RefObject<HTMLElement | null>, current: string) {
-  const clip = useGameClip(gameClips.charBasicSwitch, mid);
   const last = useRef(current);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (last.current === current) return;
     last.current = current;
-    void clip.play();
-  }, [current, clip]);
+    startClip(gameClips.charBasicSwitch, mid.current);
+  }, [current, mid]);
 }
