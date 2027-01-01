@@ -7,6 +7,7 @@ import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { MockRoute } from '../../src/mock/types';
 import { CharacterPage } from '../../src/pages/character/Page';
 import { setNavRouter } from '../../src/shell/nav';
+import { FakeAudio, played } from './fakeAudio';
 import { mountPage } from './mountPage';
 import { pluginsReset, setPlugins } from './plugins';
 
@@ -16,6 +17,7 @@ afterEach(() => {
   pluginsReset();
   delete window.agenticComplex;
   window.location.hash = '';
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -65,9 +67,9 @@ it("puts the new version's in place of the user's by dropping the user's own, th
   await waitFor(() => expect(sent(/voice\/breeze$/)).toHaveLength(1));
   expect(weights.mock.lastCall![2].pools['session.thinking']).toEqual([{ clip: 'wave_a', weight: 1 }]);
   expect(chain.mock.lastCall![0]).toMatchObject({ character: 'si', package_key: 'si@1.2.105#0', edits: [] });
+  expect(new Set(weights.mock.calls.map(([, key]) => key))).toEqual(new Set(['si@1.2.105#0']));
   expect(sent(/binding$/)).toEqual([{ persona: { overrides: { relationship: '同事', temper: { likes: { tea: 1.2 } } } } }]);
   expect(sent(/voice\/breeze$/)[0]).toMatchObject({ tuning: { reference_id: null, emotion_references: {} } });
-  expect(new Set(weights.mock.calls.map(([, key]) => key))).toEqual(new Set(['si@1.2.105#0']));
 });
 
 /** Her links as agentd keeps them, and a voice save that fails while `lost`. */
@@ -186,14 +188,41 @@ it('reads the motions of the table again after a save', async () => {
   await waitFor(() => expect(actions).toHaveBeenCalled());
 });
 
-it('offers no listening while the voice feature is off', async () => {
+it('offers no listening while the voice feature is off, and stops what plays or is still being read', async () => {
+  vi.stubGlobal('AudioContext', FakeAudio);
+  played.length = 0;
+  const reads: Array<(ok: boolean) => void> = [];
   const update = { from: '1.2.104', version: '1.2.105', package_key: 'si@1.2.105#0', motions: 0, scenes: 0, persona: false, gone: [], added: [],
     both: [{ kind: 'voice', service: 'breeze_cpp', use: '', mine: 'reference-2', theirs: 'reference-1' }] };
-  const card = await mount('small', [{ method: 'GET', path: '/characters/:character_id/update', handler: () => ({ status: 200, body: { update } }) }]);
+  const card = await mount('small', [
+    { method: 'GET', path: '/characters/:character_id/update', handler: () => ({ status: 200, body: { update } }) },
+    { method: 'GET', path: '/voice/reference', handler: () => new Promise((resolve) =>
+      reads.push((ok) => resolve(ok ? { status: 200, body: { pcm_base64: 'AAAA', sample_rate: 32000 } } : { status: 500, body: { error: 'internal' } }))) },
+  ]);
   const listen = () => key(row(card, /^平时$/), '你的');
+  const answer = (ok: boolean) => act(async () => {
+    reads.at(-1)!(ok);
+    await new Promise((r) => setTimeout(r, 50));
+  });
+  const voice = (on: boolean) => act(() => setPlugins({ 'plugins.voice': on }));
   expect(listen().getAttribute('aria-disabled')).toBeNull();
-  act(() => setPlugins({ 'plugins.voice': false }));
+  await click(listen());
+  await waitFor(() => expect(reads).toHaveLength(1));
+  await answer(true);
+  await waitFor(() => expect(played).toHaveLength(1));
+  voice(false);
   expect(listen().getAttribute('aria-disabled')).toBe('true');
+  expect(played[0]!.source.stopped).toBe(true);
+  for (const ok of [true, false]) {
+    voice(true);
+    const asked = reads.length;
+    await click(listen());
+    await waitFor(() => expect(reads).toHaveLength(asked + 1));
+    voice(false);
+    await answer(ok);
+    expect(played).toHaveLength(1);
+    expect(screen.queryByText(/未完成/)).toBeNull();
+  }
 });
 
 it('stays closed when a read of the card from before comes late', async () => {

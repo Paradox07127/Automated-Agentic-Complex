@@ -1,5 +1,5 @@
 // The card on 总览 after her package was updated, until the user closes it: what the new version changed of what the user had changed.
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type ChainLinks } from '../../bridge';
@@ -194,6 +194,12 @@ export function UpdateCard({ character, name, update: u, lostLook, change, onUnd
   const player = usePcmPlayer();
   const { voice } = usePlugins();
   const asked = useRef(0);
+  const { stop } = player;
+  useEffect(() => {
+    if (voice) return;
+    asked.current++;
+    stop();
+  }, [voice, stop]);
   const [busy, setBusy] = useState(false);
   const [compared, setCompared] = useState<string | null>(null);
   const why = { disabled: busy || blocked !== null, ...(blocked !== null && { disabledReason: blocked }) };
@@ -250,7 +256,7 @@ export function UpdateCard({ character, name, update: u, lostLook, change, onUnd
         if (player.at === clip) return player.stop();
         readVoiceReference(character, clip).then(
           (r) => void (n === asked.current && player.play(clip, r.pcm_base64, r.sample_rate)),
-          (e: unknown) => void toast(t('scene.failed', { what: t('breeze.play'), reason: failText(e) }), { severity: 'danger' }),
+          (e: unknown) => void (n === asked.current && toast(t('scene.failed', { what: t('breeze.play'), reason: failText(e) }), { severity: 'danger' })),
         );
       }}
     >
