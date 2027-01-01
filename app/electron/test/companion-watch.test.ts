@@ -29,10 +29,10 @@ function setup() {
   const s = { windows: [FILM] as C12Window[] | null, front: { pid: 701, windowId: 1 }, dead: false, now: 0, rules: parseBlacklist({ app_names: ['Secret'], titles: ['bank'] }),
     refusal: null as Awaited<ReturnType<WindowReader['refusal']>>, framed: () => {},
     timers: [] as (() => void)[], told: [] as string[], agentd: { watch: null, ended: null } as WatchState,
-    shows: { why: 'paused' } as Awaited<ReturnType<WindowReader['picture']>>, next: { on: true, read: false, now: false, moments: [] as number[] }, indicatorRead: null as number | null, ocr: Promise.resolve(), readFrom: [] as unknown[], sent: [] as [string, Record<string, unknown>][] };
+    shows: { why: 'paused' } as Awaited<ReturnType<WindowReader['picture']>>, next: { on: true, read: false, now: false, moments: [] as number[] }, indicatorRead: null as number | null, paused: false, listed: 0, ocr: Promise.resolve(), readFrom: [] as unknown[], sent: [] as [string, Record<string, unknown>][] };
   const c = new CompanionWatch({
     helper: { request: async (op, params) => {
-      if (op !== 'ocr.recognize') return s.windows ? ok({ windows: s.windows }) : err('helper_exited');
+      if (op !== 'ocr.recognize') return s.listed++, s.windows ? ok({ windows: s.windows }) : err('helper_exited');
       s.readFrom.push(params!.image);
       await s.ocr;
       return ok({ lines: [{ text: 'a line' }] });
@@ -41,7 +41,8 @@ function setup() {
     front: () => ({ ...attentionSample().front!, ...s.front }),
     images: IMAGES,
     indicatorRead: () => s.indicatorRead,
-    reader: { picture: async () => s.shows, refusal: async () => s.refusal },
+    paused: () => s.paused,
+    reader: { picture: async (_w, current) => current() ? s.shows : { why: 'paused' }, refusal: async (_w, current) => current() ? s.refusal : 'paused' },
     agentd: async (method, path, body) => {
       if (path === '/watch/frame' || path === '/watch/words' || path === '/watch/picture') {
         s.sent.push([path, body!]);
@@ -164,6 +165,47 @@ test('一起看 sends neither picture nor words of a window excluded since its p
   s.next = { on: true, read: false, now: false, moments: [0, 1, 2] };
   await second();
   assert.deepEqual(s.sent.slice(3).map(([path]) => path), ['/watch/frame'], 'no moment from before is left');
+});
+
+test('一起看 reads no words off a picture that may not be sent any longer, and drops those whose reading a refusal fell into', async () => {
+  const { s, start, second } = setup();
+  s.shows = { image: Buffer.from([10]).toString('base64') };
+  await start();
+  for (const now of [true, false]) {
+    s.next = { on: true, read: true, now, moments: [] };
+    s.framed = () => { s.refusal = 'blacklisted'; };
+    await second();
+    assert.deepEqual(s.readFrom, [], `with a picture asked for: ${now}`);
+    s.refusal = null;
+  }
+  s.framed = () => {};
+  let read = () => {};
+  s.ocr = new Promise((resolve) => { read = resolve; });
+  await second();
+  s.shows = { why: 'secure_input' };
+  await second();
+  s.shows = { image: Buffer.from([20]).toString('base64') };
+  s.next = { on: true, read: false, now: false, moments: [] };
+  await second();
+  read();
+  await settle();
+  assert.deepEqual([s.readFrom.length, s.sent.filter(([path]) => path !== '/watch/frame')], [1, []]);
+});
+
+test('一起看 stops at once when she is hidden or the screen is not to be read, before agentd ends it', async () => {
+  const { s, start, second } = setup();
+  s.shows = { image: Buffer.from([10]).toString('base64') };
+  await start();
+  s.next = { on: true, read: true, now: true, moments: [0] };
+  s.framed = () => { s.paused = true; };
+  await second();
+  const listed = s.listed;
+  await second();
+  assert.deepEqual([s.sent.map(([path]) => path), s.readFrom, s.listed], [['/watch/frame', '/watch/frame'], [], listed]);
+  s.paused = false;
+  s.framed = () => {};
+  await second();
+  assert.deepEqual(s.sent.slice(2).map(([path]) => path), ['/watch/frame', '/watch/picture', '/watch/words'], 'no moment from before is left');
 });
 
 test('一起看 drops the moments of a window once it is excluded', async () => {

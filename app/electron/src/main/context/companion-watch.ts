@@ -21,6 +21,8 @@ interface WatchPorts {
   images: Images;
   /** When the capture indicator was last read without a capture of ours lighting it, as `now`; null where it cannot be read. */
   indicatorRead(): number | null;
+  /** She is hidden or 免打扰 is on: agentd ends the watch then, and until its word comes nothing is read or sent. */
+  paused(): boolean;
   /** Status 0 when agentd could not be reached. */
   agentd(method: 'GET' | 'POST', path: string, body?: Record<string, unknown>): Promise<AgentdReply>;
   /** Milliseconds. */
@@ -53,7 +55,7 @@ export class CompanionWatch {
   private told: string | null = null;
   private closedSince: number | null = null;
   private seq = 0;
-  /** The last moments by seq. */
+  /** The last moments by seq. Another map once the window may not be read: what was taken before that is not sent after it. */
   private moments = new Map<number, NativeImage>();
   private reading = false;
   /** The system lets no picture of the window be taken. */
@@ -95,7 +97,7 @@ export class CompanionWatch {
     if (state.watch?.id !== before.watch?.id) {
       this.cancel?.();
       this.cancel = this.told = this.closedSince = null;
-      this.moments.clear();
+      this.moments = new Map();
       this.denied = false;
       if (state.watch) void this.look(state.watch.id, state.watch.window);
     }
@@ -124,7 +126,7 @@ export class CompanionWatch {
 
   /** Gives agentd what the window shows now, and what it asks for of that. */
   private async show(id: string, window: WatchWindow): Promise<void> {
-    const current = () => this.state.watch?.id === id;
+    const current = () => this.state.watch?.id === id && !this.ports.paused();
     const taken = await this.ports.reader.picture(window, current);
     if (!current()) return;
     const denied = 'why' in taken && taken.why === 'permission_denied';
@@ -132,7 +134,10 @@ export class CompanionWatch {
       this.denied = denied;
       this.ports.changed();
     }
-    if ('why' in taken) return this.moments.clear();
+    if ('why' in taken) {
+      this.moments = new Map();
+      return;
+    }
     const image = this.ports.images.createFromBuffer(Buffer.from(taken.image, 'base64')), seq = this.seq++;
     this.moments.set(seq, momentOf(image));
     this.moments.delete(seq - KEPT);
@@ -140,19 +145,22 @@ export class CompanionWatch {
     if (!current() || next.status !== 200) return;
     const { on, read, now, moments } = next.body as unknown as { on: boolean; read: boolean; now: boolean; moments: number[] };
     if (!on) return this.load();
-    const allowed = () => this.allowed(window, current);
-    if (now && await allowed()) await this.ports.agentd('POST', '/watch/picture', { id, jpeg: wholeOf(image), now });
+    const kept = this.moments, allowed = () => this.allowed(window, current, kept);
+    if ((now || read) && !await allowed()) return;
+    if (now) await this.ports.agentd('POST', '/watch/picture', { id, jpeg: wholeOf(image), now });
+    if (!current()) return;
     if (read && !this.reading) void this.read(id, image, allowed);
     if (moments.length === 0 || !await allowed()) return;
     const asked = moments.flatMap((n) => this.moments.get(n) ?? []);
     if (asked.length > 0) await this.ports.agentd('POST', '/watch/picture', { id, jpeg: together(this.ports.images, asked), now: false });
   }
 
-  /** Whether what was taken of `window` may still be sent; the moments go when it may not, but not those of a newer watch. */
-  private async allowed(window: WatchWindow, current: () => boolean): Promise<boolean> {
-    if (await this.ports.reader.refusal(window, current) === null) return true;
-    if (current()) this.moments.clear();
-    return false;
+  /** Whether what was taken of `window` while `kept` was the moments may still be sent. */
+  private async allowed(window: WatchWindow, current: () => boolean, kept: Map<number, NativeImage>): Promise<boolean> {
+    const why = await this.ports.reader.refusal(window, current);
+    if (this.moments !== kept) return false;
+    if (why !== null) this.moments = new Map();
+    return why === null;
   }
 
   /** Beside the look, not in it: the system's first reading can take many seconds. */
@@ -172,6 +180,10 @@ export class CompanionWatch {
   /** agentd's word for where `window` is. The list lacks a minimized window and one on another Space, which may come back. */
   private async find(window: WatchWindow): Promise<'front' | 'shown' | 'away' | 'gone'> {
     if (!this.ports.alive(window.pid)) return 'gone';
+    if (this.ports.paused()) {
+      this.moments = new Map();
+      return 'away';
+    }
     const listed = await this.list();
     if (listed === null) return 'away';
     const front = this.ports.front();
@@ -183,7 +195,7 @@ export class CompanionWatch {
     this.closedSince = null;
     if (w === undefined) return 'away';
     if (!this.pickable(w)) {
-      this.moments.clear();
+      this.moments = new Map();
       return 'away';
     }
     return front?.windowId === w.windowId ? 'front' : 'shown';

@@ -1122,6 +1122,8 @@ const companion = sharedBlacklist && attention && context ? new CompanionWatch({
   helper, blacklist: () => sharedBlacklist.rules(), ownPids, alive: processAlive,
   front: () => attention.lastSample?.front ?? null,
   reader: context.windows, images: nativeImage, indicatorRead: () => attention.indicatorRead,
+  // Not `attention.user.paused`, which a card game sets too: she watches on while they play.
+  paused: () => hostLink.hidden || observation.state.quiet,
   agentd: (method, path, body) => agentdClient.json(method, path, body).catch(() => ({ status: 0, body: null })),
   now: Date.now, after,
   changed: () => desktop?.pushState(),
