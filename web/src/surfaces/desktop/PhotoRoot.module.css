@@ -2,6 +2,8 @@
 section.panel {
   gap: 8px;
   width: 340px;
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
   padding-top: 0;
 }
 

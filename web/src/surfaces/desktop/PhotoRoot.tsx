@@ -92,7 +92,7 @@ export function PhotoRoot() {
         } />
         <DeskRow label={t('photo.folder')} value={
           <Btn size="sm" variant="secondary" tip={state.folder} onClick={() => act(photo.folder(), 'changeFailed')}>
-            <span className={styles.folder}>{state.folder.split(/[\\/]/).pop()}</span>
+            <span className={styles.folder}>{state.folder.split(/[\\/]/).pop() || state.folder}</span>
           </Btn>
         } />
         <NoteLine note={note} />

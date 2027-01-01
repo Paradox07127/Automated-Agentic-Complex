@@ -9,10 +9,10 @@ afterEach(() => {
   delete window.agenticComplex;
 });
 
-function mount(capture: boolean) {
+function mount(capture: boolean, folder = '/Users/demo/Pictures') {
   const bridge = createFakeBridge({ surface: 'stack', still: true });
   vi.spyOn(bridge.photo, 'onState').mockImplementation((cb) => {
-    cb({ anchor: { x: 700, y: 300, width: 180, height: 280 }, capture, pose: null, poses: [{ id: 'pose', title: '拍照姿势' }], filter: '', folder: '/Users/demo/Pictures' });
+    cb({ anchor: { x: 700, y: 300, width: 180, height: 280 }, capture, pose: null, poses: [{ id: 'pose', title: '拍照姿势' }], filter: '', folder });
     return () => {};
   });
   window.agenticComplex = bridge;
@@ -49,4 +49,9 @@ it('takes nothing while her renderer cannot capture, and says so', async () => {
   await press('拍照');
   expect(result()).toBe('当前画面暂不支持截图');
   expect(capture).not.toHaveBeenCalled();
+});
+
+it.each([['/Users/demo/Pictures', 'Pictures'], ['D:\\', 'D:\\'], ['/', '/']])('names the folder %s', (folder, name) => {
+  mount(true, folder);
+  expect(screen.getByText(name)).toBeTruthy();
 });

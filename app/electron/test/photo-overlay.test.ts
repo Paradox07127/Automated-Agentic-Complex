@@ -63,7 +63,10 @@ test('over C3: a picture goes into the chosen folder; her pose and filter last u
 
     assert.equal(o.overlay.begin(), true);
     await o.call('photo.pose', 'pose');
-    await o.call('photo.filter', 'cold');
+    const coloured = o.call('photo.filter', 'cold');
+    assert.ok(await until(1, () => a.last('set_render') !== undefined));
+    a.send({ type: 'ack', req: a.last('set_render')!.req, ok: true });
+    await coloured;
     await o.call('photo.folder');
     assert.equal(clicks(), 'ignore true forward', 'back');
     const file = 'Endfield-aster-20261120-101010.png', second = 'Endfield-aster-20261120-101010-2.png';
@@ -137,7 +140,7 @@ test('the panel follows her: a filter she refuses, a layer she takes off, anothe
   try {
     o.overlay.begin();
     await o.call('photo.filter', 'cold');
-    await o.call('photo.filter', 'broken');
+    await assert.rejects(async () => o.call('photo.filter', 'broken'), { code: 'failed' });
     assert.deepEqual([shown.at(-1)!.filter, sent], ['film', ['cold', 'broken', 'film']]);
     list = [];
     heard({ kind: 'layers', event: { kind: 'changed', hidden: ['weapon'] } });

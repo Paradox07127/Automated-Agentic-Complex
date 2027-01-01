@@ -90,8 +90,9 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
     if (this.state) this.states.send(this.state = { ...this.state, ...change });
   }
 
-  private setFilter(id: string): void {
+  private setFilter(id: string, done?: (refused?: string) => void): void {
     this.o.link.sendSetRender({ filter: id }, (r) => {
+      done?.(r.ok ? undefined : r.reason);
       if (r.ok) return;
       this.o.log(`photo: filter ${id} refused: ${r.reason}`);
       if (this.filter !== id) return;
@@ -139,12 +140,13 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
         await this.o.poses.set(id as string | null).catch((e: unknown) => { throw new BridgeFailure('failed', errorText(e)); });
         return null;
       },
-      'photo.filter': ([id]) => {
+      'photo.filter': async ([id]) => {
         opened();
         if (typeof id !== 'string') throw new BridgeFailure('invalid_args', 'filter');
         this.filter = id;
         this.push({ filter: id });
-        this.setFilter(id);
+        const refused = await new Promise<string | undefined>((resolve) => this.setFilter(id, resolve));
+        if (refused !== undefined) throw new BridgeFailure('failed', i18n.t(refused === 'timeout' ? 'appMain:shared.timeout' : 'appMain:link.notDone'));
         return null;
       },
       'photo.folder': async () => {
