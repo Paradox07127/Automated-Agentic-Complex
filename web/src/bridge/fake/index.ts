@@ -215,10 +215,10 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       return { status: 200, body: { stopped } };
     } },
   ];
-  // `watch=on|paused|long|words|black|no_model|no_permission`: 一起看 goes on, `long` with the window of the longest title, the last four without her seeing its pictures.
+  // `watch=on|paused|long|words|black|no_model|no_permission|no_picture`: 一起看 goes on, `long` with the window of the longest title, the last five without her seeing its pictures.
   const asked = hashQuery().get('watch');
   let watch: WatchState = asked === null ? { watch: null, ended: null }
-    : { watch: { id: 'demo', window: WATCH_WINDOWS[asked === 'long' ? 1 : 0]!, paused: asked === 'paused', sees: asked === 'words' || asked === 'black' || asked === 'no_model' || asked === 'no_permission' ? asked : 'pictures' }, ended: null };
+    : { watch: { id: 'demo', window: WATCH_WINDOWS[asked === 'long' ? 1 : 0]!, paused: asked === 'paused', sees: asked === 'words' || asked === 'black' || asked === 'no_model' || asked === 'no_permission' || asked === 'no_picture' ? asked : 'pictures' }, ended: null };
   const watching = (next: WatchState) => {
     watch = next;
     desktop.publish();

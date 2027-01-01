@@ -34,7 +34,7 @@ She may say a word during a full-screen film or game too, mostly with ten minute
 | The picture is black, as with some protected videos | Nothing of it; she only looks toward the window |
 | No “Screen Recording” permission, or the background model is not available | Nothing of it; she only looks toward the window |
 
-In the last three cases the card says why. She hears no sound, so she does not know spoken lines without subtitles.
+In the last three cases the card says why. When no picture can be taken for a few seconds, for example while you type a password or when an excluded word appears in the window title, the card says “The picture can’t be seen right now” until one can. She hears no sound, so she does not know spoken lines without subtitles.
 
 ## Windows that are not listed
 

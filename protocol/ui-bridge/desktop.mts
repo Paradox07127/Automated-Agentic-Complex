@@ -165,8 +165,8 @@ export interface WatchWindow { window_id: number; pid: number; app: string; bund
 /** What a picked window is called: its title, else its program. */
 export const watchedName = (w: WatchWindow): string => w.title || w.app;
 
-/** What she has of the watched window: `words`, its subtitles alone, for a model that takes no pictures; null while that is not known yet. */
-export type WatchSees = 'pictures' | 'words' | 'black' | 'no_model' | 'no_permission' | null;
+/** What she has of the watched window: `words`, its subtitles alone, for a model that takes no pictures; `no_picture`, none could be taken for a while; null while that is not known yet. */
+export type WatchSees = 'pictures' | 'words' | 'black' | 'no_model' | 'no_permission' | 'no_picture' | null;
 
 /** agentd's `/watch/state`: the 一起看 that goes on, `paused` while its window does not show, else how the last one ended. */
 export interface WatchState { watch: { id: string; window: WatchWindow; paused: boolean; sees: WatchSees } | null; ended: string | null }

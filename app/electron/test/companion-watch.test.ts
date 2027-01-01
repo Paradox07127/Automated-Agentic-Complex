@@ -29,7 +29,7 @@ function setup() {
   const s = { windows: [FILM] as C12Window[] | null, front: { pid: 701, windowId: 1 }, dead: false, now: 0, rules: parseBlacklist({ app_names: ['Secret'], titles: ['bank'] }),
     refusal: null as Awaited<ReturnType<WindowReader['refusal']>>, framed: () => {}, down: false, off: false, seen: Promise.resolve(), read: Promise.resolve(),
     timers: [] as (() => void)[], told: [] as string[], agentd: { watch: null, ended: null } as WatchState,
-    shows: { why: 'paused' } as Awaited<ReturnType<WindowReader['picture']>>, next: { on: true, read: false, now: false, moments: [] as number[] }, indicatorRead: null as number | null, paused: false, listed: 0, ocr: Promise.resolve(), readFrom: [] as unknown[], sent: [] as [string, Record<string, unknown>][] };
+    shows: { why: 'paused' } as Awaited<ReturnType<WindowReader['picture']>>, next: { on: true, read: false, now: false, moments: [] as number[] }, indicatorRead: null as number | null, paused: false, listed: 0, ocr: Promise.resolve(), readFrom: [] as unknown[], sent: [] as [string, Record<string, unknown>][], pushed: [] as unknown[] };
   const c = new CompanionWatch({
     helper: { request: async (op, params) => {
       if (op !== 'ocr.recognize') return s.listed++, s.windows ? ok({ windows: s.windows }) : err('helper_exited');
@@ -64,7 +64,7 @@ function setup() {
     },
     now: () => s.now,
     after: (_ms, fn) => { s.timers.push(fn); return () => { s.timers = s.timers.filter((f) => f !== fn); }; },
-    changed: () => {},
+    changed: () => { s.pushed.push(c.shown().watch?.sees); },
   });
   const tell = async () => { c.receive({ event: 'watch_state', id: null, data: '{}' }); await settle(); };
   return { s, c, tell,
@@ -356,6 +356,67 @@ test('一起看 sends nothing of a window that may not be read, and says when th
   s.shows = { image: Buffer.from([10]).toString('base64') };
   await second();
   assert.equal(c.shown().watch!.sees, null);
+});
+
+test('一起看 says that she sees no picture once several in a row failed, until one comes, and begins anew after a pause', async () => {
+  const { s, c, start, second } = setup();
+  const image = { image: Buffer.from([10]).toString('base64') };
+  s.shows = image;
+  await start();
+  s.pushed = [];
+  for (const why of ['secure_input', 'capture_failed', 'unidentified', 'blacklisted'] as const) {
+    s.shows = { why };
+    await second();
+    await second();
+    assert.deepEqual([c.shown().watch!.sees, s.pushed], [null, []], `${why}: may pass in a moment`);
+    await second();
+    await second();
+    assert.deepEqual([c.shown().watch!.sees, s.pushed], ['no_picture', ['no_picture']], why);
+    s.shows = image;
+    await second();
+    assert.deepEqual([c.shown().watch!.sees, s.pushed], [null, ['no_picture', null]], why);
+    s.pushed = [];
+  }
+  s.shows = { why: 'secure_input' };
+  for (let i = 0; i < 3; i++) await second();
+  s.windows = [];
+  await second();
+  s.windows = [FILM];
+  await second();
+  assert.equal(c.shown().watch!.sees, null, 'one failure after the window came back');
+  s.shows = { why: 'paused' };
+  for (let i = 0; i < 5; i++) await second();
+  assert.equal(c.shown().watch!.sees, null, 'the screen is off');
+});
+
+test('一起看 says no picture, not that the window went, while the windows cannot be read or the window is excluded', async () => {
+  const { s, c, start, second } = setup();
+  const row = () => { const w = c.shown().watch!; return w.paused ? 'paused' : w.sees; };
+  const image = { image: Buffer.from([10]).toString('base64') };
+  s.shows = image;
+  await start();
+  for (const [name, fails] of Object.entries({
+    unread: () => { s.windows = null; },
+    excluded: () => { s.windows = [{ ...FILM, title: 'My Bank' }]; },
+  })) {
+    const rows: unknown[] = [];
+    fails();
+    for (let i = 0; i < 4; i++) { await second(); rows.push(row()); }
+    assert.deepEqual([rows, s.told.at(-1)], [[null, null, 'no_picture', 'no_picture'], 'away'], name);
+    s.windows = [FILM];
+    await second();
+    assert.equal(row(), null, name);
+  }
+  // It really went while the sentence stood: agentd is told nothing new, the page is.
+  s.windows = null;
+  for (let i = 0; i < 3; i++) await second();
+  s.pushed = [];
+  s.windows = [];
+  await second();
+  assert.deepEqual([row(), s.pushed.length], ['paused', 1]);
+  s.windows = null;
+  for (let i = 0; i < 5; i++) await second();
+  assert.equal(row(), 'paused', 'nobody knows that it came back');
 });
 
 test('the moments stand in the order of time, two in a row, and the words come from the lower part', () => {

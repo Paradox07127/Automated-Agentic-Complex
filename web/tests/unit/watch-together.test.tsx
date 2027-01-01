@@ -58,7 +58,7 @@ it('starts with the picked window alone, shows it, and ends', async () => {
 it('says when she reads the subtitles alone or sees nothing', async () => {
   const h = desktopHarness('#/settings');
   draw();
-  for (const [sees, text] of [['words', '现在用的后台模型不能看图'], ['no_permission', '没有屏幕录制权限']] as const) {
+  for (const [sees, text] of [['words', '现在用的后台模型不能看图'], ['no_permission', '没有屏幕录制权限'], ['no_picture', '这会儿看不到画面 · 星际穿越.mkv']] as const) {
     await h.push.state(state({ watch: { watch: { ...ON.watch!, sees }, ended: null } }));
     expect(document.body.textContent).toContain(text);
   }

@@ -140,7 +140,8 @@
       "words": "现在用的后台模型不能看图，{{ta}}只读字幕 · {{window}}",
       "black": "画面是黑的，{{ta}}看不到内容 · {{window}}",
       "no_model": "后台用的模型现在用不了，{{ta}}先只看着 · {{window}}",
-      "no_permission": "没有屏幕录制权限，{{ta}}看不到画面 · {{window}}"
+      "no_permission": "没有屏幕录制权限，{{ta}}看不到画面 · {{window}}",
+      "no_picture": "这会儿看不到画面 · {{window}}"
     },
     "desc": "选{{ta}}要看的游戏或视频窗口",
     "idle": "选好窗口就能开始，随时能结束",

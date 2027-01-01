@@ -1,6 +1,6 @@
 // 一起看: the windows the user can pick for her to watch with them and, while agentd has one, whether it still shows and small pictures of it.
 import type { NativeImage } from 'electron';
-import type { WatchState, WatchWindow } from '../../../../../protocol/ui-bridge/desktop.mts';
+import type { WatchSees, WatchState, WatchWindow } from '../../../../../protocol/ui-bridge/desktop.mts';
 import type { C12Window } from '../../common/ops.generated.ts';
 import type { AttentionSample, BlacklistRules } from '../../common/attention.ts';
 import { captureBlockReason } from '../../common/capture-rules.ts';
@@ -43,6 +43,8 @@ const KEPT = 64;
 /** Our captures keep the capture indicator lit, which tells whether the user records or shares the screen: after so long they stop until it was
  *  read, or for so long at most. */
 const INDICATOR_AFTER_MS = 60_000, INDICATOR_WAIT_MS = 10_000;
+/** So many pictures in a row fail before the pages say so: one or two may pass in a moment. */
+const MISSED_SAID = 3;
 const NONE: WatchState = { watch: null, ended: null };
 
 export class CompanionWatch {
@@ -60,6 +62,8 @@ export class CompanionWatch {
   private reading = false;
   /** The system lets no picture of the window be taken. */
   private denied = false;
+  /** Looks in a row that gave no picture though the window did not go away. */
+  private missed = 0;
 
   constructor(ports: WatchPorts) {
     this.ports = ports;
@@ -103,14 +107,17 @@ export class CompanionWatch {
       this.cancel = this.told = this.closedSince = null;
       this.moments = new Map();
       this.denied = false;
+      this.missed = 0;
       if (state.watch) void this.look(state.watch.id, state.watch.window);
     }
     if (JSON.stringify(state) !== JSON.stringify(before)) this.ports.changed();
   }
 
   private async look(id: string, window: WatchWindow): Promise<void> {
-    const found = await this.find(window);
+    const where = await this.find(window);
     if (this.state.watch?.id !== id) return;
+    const shows = where === 'front' || where === 'shown', found = where === 'unseen' ? 'away' : where;
+    if (!shows) this.miss(where === 'unseen' ? this.missed + 1 : 0);
     if (found !== this.told) {
       const mine = this.turn, reply = await this.ports.agentd('POST', '/watch/seen', { id, state: found });
       if (this.state.watch?.id !== id) return;
@@ -119,7 +126,7 @@ export class CompanionWatch {
         if (mine === this.turn) this.take(reply.body as unknown as WatchState);
       }
     }
-    if ((found === 'front' || found === 'shown') && !this.waits()) await this.show(id, window);
+    if (shows && !this.waits()) await this.show(id, window);
     if (this.state.watch?.id === id) this.cancel = this.ports.after(LOOK_MS, () => void this.look(id, window));
   }
 
@@ -133,11 +140,8 @@ export class CompanionWatch {
     const current = () => this.state.watch?.id === id && !this.ports.paused();
     const taken = await this.ports.reader.picture(window, current);
     if (!current()) return;
-    const denied = 'why' in taken ? taken.why === 'permission_denied' || this.denied : false;
-    if (denied !== this.denied) {
-      this.denied = denied;
-      this.ports.changed();
-    }
+    if (!('why' in taken)) this.miss(0, false);
+    else this.miss(taken.why === 'paused' ? this.missed : this.missed + 1, taken.why === 'permission_denied' || this.denied);
     if ('why' in taken) {
       this.moments = new Map();
       return;
@@ -175,21 +179,32 @@ export class CompanionWatch {
     if (words.ok && await allowed()) await this.ports.agentd('POST', '/watch/words', { id, lines: words.result.lines.map((l) => l.text) });
   }
 
-  /** What the pages show. */
-  shown(): WatchState {
-    const { watch } = this.state;
-    return watch && this.denied ? { ...this.state, watch: { ...watch, sees: 'no_permission' } } : this.state;
+  private miss(missed: number, denied = this.denied): void {
+    const before = JSON.stringify(this.shown());
+    this.missed = missed;
+    this.denied = denied;
+    if (JSON.stringify(this.shown()) !== before) this.ports.changed();
   }
 
-  /** agentd's word for where `window` is. The list lacks a minimized window and one on another Space, which may come back. */
-  private async find(window: WatchWindow): Promise<'front' | 'shown' | 'away' | 'gone'> {
+  /** What the pages show. agentd calls a window `paused` too that is there but may not or cannot be looked at. */
+  shown(): WatchState {
+    const { watch } = this.state;
+    if (!watch) return this.state;
+    const sees: WatchSees = this.denied ? 'no_permission' : this.missed >= MISSED_SAID ? 'no_picture' : watch.sees;
+    return { ...this.state, watch: { ...watch, paused: watch.paused && this.missed === 0, sees } };
+  }
+
+  /** agentd's word for where `window` is, or `unseen`, `away` to agentd: it did not go, but is excluded or the windows cannot be read.
+   *  The list lacks a minimized window and one on another Space, which may come back. */
+  private async find(window: WatchWindow): Promise<'front' | 'shown' | 'away' | 'unseen' | 'gone'> {
     if (!this.ports.alive(window.pid)) return 'gone';
     if (this.ports.paused()) {
       this.moments = new Map();
       return 'away';
     }
     const listed = await this.list();
-    if (listed === null) return 'away';
+    // One that was away already stays so.
+    if (listed === null) return this.state.watch?.paused && this.missed === 0 ? 'away' : 'unseen';
     const front = this.ports.front();
     const w = decodeWindows({ windows: listed }).find((x) => x.windowId === window.window_id && x.pid === window.pid);
     if (w === undefined && front?.pid === window.pid && front.windowId !== window.window_id && listed.some((x) => x.window_id === front.windowId)) {
@@ -200,7 +215,7 @@ export class CompanionWatch {
     if (w === undefined) return 'away';
     if (!this.pickable(w)) {
       this.moments = new Map();
-      return 'away';
+      return 'unseen';
     }
     return front?.windowId === w.windowId ? 'front' : 'shown';
   }

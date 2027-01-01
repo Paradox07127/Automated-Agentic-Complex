@@ -143,7 +143,8 @@
       "words": "The background model can’t see images, so only subtitles are read · {{window}}",
       "black": "The picture is black, so there is nothing to see · {{window}}",
       "no_model": "The background model isn’t available, so the Operator only looks on · {{window}}",
-      "no_permission": "No Screen Recording permission, so the picture can’t be seen · {{window}}"
+      "no_permission": "No Screen Recording permission, so the picture can’t be seen · {{window}}",
+      "no_picture": "The picture can’t be seen right now · {{window}}"
     },
     "desc": "The game or video window the Operator looks at",
     "idle": "Choose a window to start. You can stop any time",
