@@ -236,6 +236,32 @@ class CharacterUpdateTests(unittest.TestCase):
         self.assertTrue(self.run_tool("remove", "--appearance", "mod_outfit")["ok"])
         self.assertEqual(tree(self.index.parent), ["imports.json", "rain_coat", "rain_coat/cloth.dds"])
 
+    def test_an_outfit_imported_again_has_a_folder_whenever_it_stops(self):
+        self.assertTrue(self.run_tool("import", "--source", self.mod("rain", b"old"))["ok"])
+        kept, revision, moved = outfit_tool.source_dir(self.library, "fixture", "mod_rain"), self.library.snapshot()["revision"], os.replace
+        again = lambda: self.run_tool("import", "--appearance", "mod_rain", "--source", self.root / "下载/new")  # noqa: E731
+        self.mod("new", b"new")
+        held = lambda: ((kept / "cloth.dds").read_bytes(), self.library.snapshot()["revision"])  # noqa: E731
+
+        def refused(source, target):
+            if Path(target) == kept and (Path(source) / "cloth.dds").read_bytes() == b"new": raise OSError(errno.EIO, "no move")
+            moved(source, target)
+        with mock.patch("fsutil.os.replace", refused): self.assertFalse(again()["ok"])
+        self.assertEqual(held(), (b"old", revision))
+
+        def killed(library, *args, **more):
+            shutil.copytree(self.library.root, self.root / "killed/main")
+            raise OSError(errno.ENOSPC, "full")
+        with mock.patch.object(Library, "publish", killed): self.assertFalse(again()["ok"])
+        self.assertEqual(held(), (b"old", revision))
+        left = Library(self.root / "killed/main")
+        left._prune_locked(self.fail)
+        self.assertEqual((outfit_tool.source_dir(left, "fixture", "mod_rain") / "cloth.dds").read_bytes(), b"old")
+        self.assertEqual([path.name for path in (left.root / "user/fixture").glob(".import-*")], [])
+        self.assertTrue(again()["ok"])
+        self.assertEqual(held(), (b"new", revision + 1))
+        self.assertEqual(tree(self.index.parent), ["imports.json", "rain", "rain/cloth.dds"])
+
     def test_an_outfit_without_its_folder_is_made_when_the_user_chooses_it_and_no_other_takes_its_place(self):
         self.dress("mod_outfit", folder="雨衣")
         self.assertEqual(self.library.check(self.package("1.0.1"))["outfits_left"], [])

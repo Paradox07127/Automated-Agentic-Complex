@@ -715,6 +715,7 @@ class Library:
         for cid, entry in installed.items():
             if all(_plain_entry(path, stat.S_ISDIR) for path in (self.root / "user", self.root / "user" / cid)):
                 waiting += self._settle_overlay(self.root / "user" / cid, entry, remove)
+                waiting += self._settle_source(self.root / "user" / cid, current["revision"], remove)
         if current["unread"]:
             report("library prune skipped: the catalog holds a row it cannot read")
             return "skipped"
@@ -1114,6 +1115,18 @@ class Library:
             with suppress(OSError): held.rmdir()
         return waiting
 
+    @staticmethod
+    def _settle_source(role, revision, remove):
+        """Put back the mod folders that a publication over revision, stopped before its catalog, set aside under the user directory role.
+        Returns every .import-*.tmp to leave there."""
+        waiting = []
+        for aside in role.glob(f".import-*.tmp/source-{revision}/*"):
+            held = role / "imports" / "outfit" / aside.name
+            remove(held)
+            try: os.rename(aside, held)
+            except OSError: waiting.append(aside.parents[1])
+        return waiting
+
     def _keep_model(self, character, destination, model, kept):
         """Copy the directory model to character's imports/model, its index kept naming the package file destination;
         the one there before is set aside in .import-*.tmp/model, where _settle_model finds it until the next prune."""
@@ -1223,8 +1236,8 @@ class Library:
         Files that read as the package's entry and empty directories are left out; with nothing left the package has no
         overlay. built_from: the stamp of the package stage was built from; a change published since then refuses
         this one; undo: what remembered gave before the change, or LAST for one that is none of the user's; imports: (kind, character's
-        import records of it with this change). A failure leaves the overlay and the records as they were. Returns the package with its
-        new overlay."""
+        import records of it with this change) and, when it has a new source, the directories (that source, where it is kept). A failure
+        leaves the overlay, the records and the source as they were. Returns the package with its new overlay."""
         stage = Path(stage)
         with self._locked():
             self._settle_undo()
@@ -1241,6 +1254,8 @@ class Library:
             overlay.parent.mkdir(parents=True, exist_ok=True)
             work = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=overlay.parent))
             copied, aside, index, records = work / "copied", None, imports and self.import_index(character, imports[0]), work / "imports.json"
+            source, held = (imports or ())[2:] or (None, None)
+            was = work / f"source-{before['revision']}" / held.name if source else None
             try:
                 shutil.copytree(stage, copied, copy_function=link, ignore=skip_file_manager_files)
                 self._trim(copied, current.path, overlay)
@@ -1249,6 +1264,10 @@ class Library:
                 try:
                     # Before the overlay: were it killed between the two, a motion without a record would stay behind at the next package.
                     if index: write_json(index, imports[1])
+                    if source:
+                        for folder in (was.parent, held.parent): folder.mkdir(parents=True, exist_ok=True)
+                        if held.exists(): fsutil.replace(held, was, MOVE_S)
+                        fsutil.replace(source, held, MOVE_S)
                     # An overlay this publication clears is not to come back.
                     aside = self._set_aside(overlay, name="overlay" if kept else "cleared")
                     if kept: fsutil.replace(copied, overlay, MOVE_S)
@@ -1265,6 +1284,9 @@ class Library:
                         if aside.exists(): fsutil.replace(aside, overlay, MOVE_S)
                     if records.exists(): fsutil.replace(records, index)
                     elif index: index.unlink(missing_ok=True)
+                    if source:
+                        if held.exists() and not source.exists(): fsutil.replace(held, source, MOVE_S)
+                        if was.exists(): fsutil.replace(was, held, MOVE_S)
                     raise
             finally: shutil.rmtree(work, ignore_errors=True)
             self._prune_locked(lambda line: None)

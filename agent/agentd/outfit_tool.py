@@ -16,7 +16,7 @@ from types import SimpleNamespace
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
 from character import pack_rows
-from character_library import MOVE_S, Library, PackageError, PackagePath, file_manager_file, need_space, read_json, relative, write_json
+from character_library import Library, PackageError, PackagePath, file_manager_file, need_space, read_json, relative, write_json
 from fsutil import replace
 from infra.platform import long_path
 from motion.zip_import import Failure, fail
@@ -324,13 +324,11 @@ def run_import(args):
             except ValueError as error: refused(error)
         imports["imports"] = list(dict(known, **{record["appearance"]: record}).values())
         # An outfit her package has only gets its folder back, published too, for undo.
-        with publishing(library, package, stages, imports=("outfit", imports)) as (staged, _):
+        with publishing(library, package, stages, imports=("outfit", imports, copy, kept)) as (staged, _):
             if record["appearance"] not in present:
                 try: warnings = beside + make(staged, copy, record, progress)["warnings"]
                 except ValueError as error: refused(error)
                 progress("publish", 0)
-        kept.parent.mkdir(parents=True, exist_ok=True)
-        shutil.rmtree(kept, ignore_errors=True); replace(copy, kept, MOVE_S)
         shutil.rmtree(made_dir(library, package.id, record["appearance"]), ignore_errors=True)
     progress("publish", 1)
     return dict(ok=True, character=package.id, version=package.version, made=record["appearance"] not in present,
