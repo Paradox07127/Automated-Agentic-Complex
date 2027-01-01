@@ -405,6 +405,18 @@ class VmdImportTests(unittest.TestCase):
         text=json.dumps(doc).encode();text+=b' '*(-len(text)%4);path=self.root/name
         path.write_bytes(struct.pack('<4s4I',b'glTF',2,28+len(text)+len(blob),len(text),0x4E4F534A)+text+struct.pack('<2I',len(blob),0x4E4942)+blob)
         return path
+    def testAChannelVrmaIgnoresDoesNotMakeTheClipLonger(self):
+        from agentic_complex_build.motion_import import gltf,vrma
+        plain=self.vrma('plain.vrma',['happy'])
+        for path,warning in (('scale','scale_ignored'),('translation','translation_ignored')):
+            doc,blob=gltf._glb(plain.read_bytes());doc=json.loads(doc);animation=doc['animations'][0];node=animation['channels'][0]['target']['node'];at=len(doc['accessors'])
+            doc['bufferViews'].append(dict(buffer=0,byteOffset=len(blob),byteLength=32));blob+=struct.pack('<8f',0,2,*[1]*6);doc['buffers'][0]['byteLength']=len(blob)
+            doc['accessors']+=[dict(bufferView=at,componentType=5126,count=2,type='SCALAR',min=[0],max=[2]),dict(bufferView=at,byteOffset=8,componentType=5126,count=2,type='VEC3')]
+            animation['samplers'].append(dict(input=at,output=at+1));animation['channels'].append(dict(sampler=len(animation['samplers'])-1,target=dict(node=node,path=path)))
+            text=json.dumps(doc).encode();text+=b' '*(-len(text)%4);file=self.root/(path+'.vrma')
+            file.write_bytes(struct.pack('<4s4I',b'glTF',2,28+len(text)+len(blob),len(text),0x4E4F534A)+text+struct.pack('<2I',len(blob),0x4E4942)+blob)
+            with self.subTest(path):
+                take=vrma.load(file);self.assertEqual((list(take.warnings),len(take.xyz)),([warning],31))
     def testAnArkitNameWithItsSideAsALetterIsTheOneWithTheWord(self):
         from agentic_complex_build.mmd import morph
         slots=morph.expression_slots()

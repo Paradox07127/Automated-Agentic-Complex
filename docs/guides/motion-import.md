@@ -82,7 +82,7 @@ App 用 `agent/agentd/motion_tool.py import` 把 BVH、glTF/GLB、VRMA、FBX 动
 - 动作、音乐和表情片段单段最长 360 秒（`motion_import/take.py` 的 `MAX_SECONDS`，舞蹈库导入 VMD 时也按它检查），导入后统一 30 fps。
 - ZIP 文件 512 MiB，最多 2000 个文件、解压后合计 1 GiB；一个文件夹最多 10000 个文件。
 - 文件大小：VMD、BVH 64 MiB，glTF/GLB/VRMA 256 MiB，背景音乐 256 MiB。
-- 采样数：BVH、glTF 的帧数 × 关节/节点数不超过 4,000,000；BVH 最多 512 个关节。
+- 采样数：BVH、glTF 的帧数 × 关节/节点数不超过 4,000,000；glTF 的形变权重按 30 fps 展开后不超过 256 MB；BVH 最多 512 个关节。
 
 覆盖：
 

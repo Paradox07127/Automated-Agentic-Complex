@@ -11,8 +11,8 @@ from urllib.parse import unquote, urlsplit
 import numpy as np
 
 from ..mmd import rotation
-from .humanoid_map import canonical_arrays, finger_arrays, map_skeleton
-from .take import FPS, Expression, MotionTake, bad_source, frame_count, is_int, moving
+from .humanoid_map import on_canonical
+from .take import FPS, MAX_SECONDS, Expression, MotionTake, bad_source, frame_count, is_int, moving
 
 MAX_BYTES = 256 * 1024**2
 MAX_SAMPLES = 4_000_000  # frames x nodes
@@ -31,6 +31,7 @@ def _glb(data):
     offset = 12; document = bin = None
     while offset + 8 <= length:
         size, kind = struct.unpack_from('<I4s', data, offset); chunk = data[offset + 8:offset + 8 + size]
+        if offset + 8 + size > length: raise bad_source('glb')
         if document is None:
             if kind != b'JSON': raise bad_source('glb')
             document = chunk
@@ -62,9 +63,10 @@ def _buffer(base, buffer, index, bin, remaining):
     if urlsplit(uri).scheme or Path(name).is_absolute(): raise bad_source('external_uri')
     path = (base / name).resolve()
     if not path.is_relative_to(base.resolve()): raise bad_source('external_uri')
-    size = path.stat().st_size
-    if size > MAX_BYTES or size > remaining: raise bad_source('file_size')
-    return path.read_bytes()
+    try:
+        if path.stat().st_size > remaining: raise bad_source('file_size')
+        return path.read_bytes()
+    except OSError as e: raise bad_source(name) from e
 
 
 def read(path):
@@ -89,7 +91,7 @@ def read(path):
         total_bytes += used
         if total_bytes > MAX_BYTES: raise bad_source('file_size')
         buffers.append(bytes(content[:byte_length]))
-    return {'json': doc, 'buffers': buffers, 'base': path.parent}
+    return {'json': doc, 'buffers': buffers}
 
 
 def packed(path, folder):
@@ -100,7 +102,7 @@ def packed(path, folder):
     blob, offsets = bytearray(), []
     for content in source['buffers']: offsets.append(len(blob)); blob += content + bytes(-len(content) % 4)
     doc = dict(doc, buffers=[{'byteLength': len(blob)}],
-               bufferViews=[dict(v, buffer=0, byteOffset=v.get('byteOffset', 0) + offsets[v['buffer']]) for v in doc.get('bufferViews', [])])
+               bufferViews=[dict(v, buffer=0, byteOffset=v.get('byteOffset', 0) + _row(offsets, v['buffer'])) for v in doc.get('bufferViews', [])])
     text = json.dumps(doc, separators=(',', ':')).encode(); text += b' ' * (-len(text) % 4)
     out = Path(folder) / (Path(path).stem + '.glb')
     out.write_bytes(struct.pack('<4sII', b'glTF', 2, 28 + len(text) + len(blob)) + struct.pack('<I4s', len(text), b'JSON') + text
@@ -150,19 +152,25 @@ class Accessors:
         return np.maximum(values / np.iinfo(values.dtype).max, -1) if a.get('normalized') else values
 
 
-def _span(doc, animation):
-    """(start, end) seconds over the animation's sampler inputs, from the min/max glTF requires on them."""
-    inputs = [doc['accessors'][s['input']] for s in animation['samplers']]
-    start = min((a['min'][0] for a in inputs), default=0.0)
-    end = max((a['max'][0] for a in inputs), default=0.0)
-    if not (np.isfinite(start) and np.isfinite(end)) or end < start: raise bad_source('sampler')
-    return start, end
+def _channels(doc, animation):
+    """(node, path, sampler) of each channel that moves a node."""
+    for channel in animation['channels']:
+        target = channel['target']; node, path = target.get('node'), target.get('path')
+        if node is None or path not in PATHS: continue
+        _row(doc.get('nodes', []), node); yield node, path, _row(animation['samplers'], channel['sampler'])
 
 
-def animations(doc):
-    out = []
+def _span(channels, read):
+    """(start, end) seconds over the channels' keys."""
+    keys = [read(i, 1) for i in {sampler['input'] for _, _, sampler in channels}]
+    if not all(k.size and np.isfinite(k).all() for k in keys): raise bad_source('sampler')
+    return min((float(k.min()) for k in keys), default=0.0), max((float(k.max()) for k in keys), default=0.0)
+
+
+def animations(source):
+    doc = source['json']; read = Accessors(source).read; out = []
     for index, animation in enumerate(doc.get('animations', [])):
-        start, end = _span(doc, animation)
+        start, end = _span(list(_channels(doc, animation)), read)
         out.append({'index': index, 'name': animation.get('name') or 'animation %d' % index, 'duration_s': end - start})
     return out
 
@@ -215,26 +223,26 @@ def _interpolate(keys, values, times, mode, turns):
 
 def sample(source, anim_index, fps=FPS):
     """Every node's TRS at fps from the animation's first key to its last; unanimated channels hold the node default."""
-    doc = source['json']; read = Accessors(source).read; animation = doc['animations'][anim_index]; nodes = doc.get('nodes', [])
-    start, end = _span(doc, animation); F = frame_count(end - start, fps)
+    doc = source['json']; read = Accessors(source).read; nodes = doc.get('nodes', [])
+    channels = list(_channels(doc, doc['animations'][anim_index])); start, end = _span(channels, read)
+    if end - start > MAX_SECONDS: raise ValueError('too_long')
+    F = frame_count(end - start, fps)
     if F * max(len(nodes), 1) > MAX_SAMPLES: raise bad_source('too_many_samples')
     times = start + np.arange(F) / fps; times[-1] = end
     trs = {k: dict(zip(('translation', 'rotation', 'scale'), (np.tile(v, (F, 1)) for v in _rest(node))))
            for k, node in enumerate(nodes)}
-    weights = {}
-    for channel in animation['channels']:
-        target = channel['target']; node = target.get('node'); path = target.get('path')
-        if node is None or path not in PATHS: continue
-        if not is_int(node) or not 0 <= node < len(nodes): raise bad_source('sampler')
-        sampler = animation['samplers'][channel['sampler']]; mode = sampler.get('interpolation', 'LINEAR')
+    weights = {}; morphs = 0
+    for node, path, sampler in channels:
+        mode = sampler.get('interpolation', 'LINEAR')
         if mode not in ('STEP', 'LINEAR', 'CUBICSPLINE'): raise bad_source('sampler')
         keys = read(sampler['input'], 1)[:, 0].astype(float); values = read(sampler['output']).astype(float)
-        if not np.isfinite(keys).all() or not np.isfinite(values).all(): raise bad_source('accessor')
+        if not np.isfinite(values).all(): raise bad_source('accessor')
         parts = 3 if mode == 'CUBICSPLINE' else 1
-        if not len(keys) or np.any(np.diff(keys) <= 0) or values.size % (len(keys) * parts):
-            raise bad_source('sampler')
+        if np.any(np.diff(keys) <= 0) or values.size % (len(keys) * parts): raise bad_source('sampler')
         width = values.size // (len(keys) * parts)
         if path != 'weights' and width != (4 if path == 'rotation' else 3): raise bad_source('sampler')
+        if path == 'weights': morphs += width
+        if F * morphs * 8 > MAX_BYTES: raise bad_source('too_many_samples')
         values = values.reshape((len(keys), 3, width) if parts == 3 else (len(keys), width))
         value = _interpolate(keys, values, times, mode, path == 'rotation')
         if path == 'weights': weights[node] = value
@@ -283,11 +291,11 @@ def rotations(G):
 
 
 def open_take(path, take):
-    """(document, the take sampled at FPS, number of takes)."""
-    source = read(path); doc = source['json']; takes = len(doc.get('animations', []))
+    """(the source, number of takes)."""
+    source = read(path); takes = len(source['json'].get('animations', []))
     if not takes: raise ValueError('no_animation')
     if not 0 <= take < takes: raise bad_source('take')
-    return doc, sample(source, take), takes
+    return source, takes
 
 
 def neutral_first(doc, trs, frames, nodes):
@@ -300,17 +308,13 @@ def neutral_first(doc, trs, frames, nodes):
 def load(path, take=0):
     """The take on the canonical joints, its nodes mapped by name;
     the morph weights are its expressions, one track for a name that several meshes carry."""
-    doc, s, takes = open_take(path, take); nodes = doc.get('nodes', [])
+    source, takes = open_take(path, take); doc = source['json']; s = sample(source, take); nodes = doc.get('nodes', [])
     names = [node.get('name') or 'node %d' % k for k, node in enumerate(nodes)]
-    mapping, chain, unmapped = map_skeleton(names, parents(doc))
-    used = sorted(set(mapping.values()) | set(chain)); column = {k: c for c, k in enumerate(used)}
-    xyz, R = neutral_first(doc, s['trs'], len(s['times']), used)
-    columns = {name: column[k] for name, k in mapping.items()}; fingers = finger_arrays(columns, xyz, R)
-    xyz, R = canonical_arrays(columns, [column[k] for k in chain], xyz, R)
+    xyz, R, fingers, unmapped = on_canonical(names, parents(doc), lambda used: neutral_first(doc, s['trs'], len(s['times']), used))
     expressions = {}
     for node, values in s['weights'].items():
         mesh = nodes[node].get('mesh')
-        targets = doc['meshes'][mesh].get('extras', {}).get('targetNames', []) if mesh is not None else []
+        targets = _row(doc['meshes'], mesh).get('extras', {}).get('targetNames', []) if mesh is not None else []
         for i in range(values.shape[1]):
             name = str(targets[i]) if i < len(targets) else '%s#%d' % (names[node], i)
             expressions[name] = np.maximum(expressions.get(name, 0), np.clip(values[:, i], 0, 1))
@@ -320,10 +324,7 @@ def load(path, take=0):
 
 
 def probe(path, take=0):
-    doc = read(path)['json']; takes = animations(doc)
-    if takes and not 0 <= take < len(takes): raise bad_source('take')
+    source, _ = open_take(path, take); takes = animations(source)
     for entry in takes:
         entry.update(frames=frame_count(entry['duration_s']), frame_rate=float(FPS))
-    takes = moving(takes)
-    has_face = any(c['target'].get('path') == 'weights' for c in doc['animations'][take]['channels'])
-    return {'takes': takes, 'has_face': has_face, 'has_camera': False, 'warnings': []}
+    return {'takes': moving(takes)}

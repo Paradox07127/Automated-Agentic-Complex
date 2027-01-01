@@ -85,16 +85,20 @@ def vrm_arrays(bones, xyz, R):
     return canonical_arrays(mapping, [], xyz, R)
 
 
-def vrm_fingers(bones, xyz, R):
-    """finger_arrays for VRM humanoid bones (name -> source index)."""
-    return finger_arrays({VRM_FINGERS[bone]: i for bone, i in bones.items() if bone in VRM_FINGERS}, xyz, R)
-
-
 def finger_arrays(mapping, xyz, R):
     """MotionTake.fingers from the mapping's finger names: {name: (neutral position (3,), global rotations (F, 3, 3))};
     frame 0 of xyz and R must be the neutral pose and is left out of the rotations."""
     xyz = np.asarray(xyz, float); R = np.asarray(R, float)
     return {name: (xyz[0, i], R[1:, i]) for name, i in mapping.items() if name in FINGERS}
+
+
+def on_canonical(names, parents, poses):
+    """(positions and rotations on CANONICAL, MotionTake.fingers, unused source names) of nodes mapped by name; poses(used) gives
+    the positions (F, n, 3) and global rotations of those nodes, frame 0 the neutral pose."""
+    mapping, chain, unmapped = map_skeleton(names, parents)
+    used = sorted({*mapping.values(), *chain}); column = {k: c for c, k in enumerate(used)}
+    xyz, R = poses(used); columns = {name: column[k] for name, k in mapping.items()}
+    return *canonical_arrays(columns, [column[k] for k in chain], xyz, R), finger_arrays(columns, xyz, R), unmapped
 
 
 def canonical_arrays(mapping, chain, xyz, R):

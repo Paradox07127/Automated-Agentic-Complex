@@ -7,48 +7,35 @@ from pathlib import Path
 import numpy as np
 
 from . import gltf
-from .humanoid_map import vrm_arrays, vrm_fingers
+from .humanoid_map import VRM_FINGERS, finger_arrays, vrm_arrays
 from .take import FPS, Expression, MotionTake, bad_source
 
 EXTENSION = 'VRMC_vrm_animation'
-
-
-def _node(entry, count):
-    node = entry.get('node') if isinstance(entry, dict) else None
-    if not isinstance(node, int) or isinstance(node, bool) or not 0 <= node < count: raise bad_source('vrm_animation')
-    return node
-
-
-def probe(path, take=0):
-    motion = load(path, take)
-    return dict(gltf.probe(path, take), has_face=bool(motion.expressions), warnings=motion.warnings)
+probe = gltf.probe  # load checks the extension
 
 
 def load(path, take=0):
-    doc, s, takes = gltf.open_take(path, take); nodes = doc.get('nodes', []); trs = s['trs']; F = len(s['times'])
-    extension = (doc.get('extensions') or {}).get(EXTENSION)
-    if not isinstance(extension, dict): raise bad_source('vrm_animation')
-    bones = {name: _node(entry, len(nodes))
-             for name, entry in ((extension.get('humanoid') or {}).get('humanBones') or {}).items()}
-    warnings = []
-    # The extension forbids scale on humanoid bones and translation on any but the hips; those channels keep the default.
-    for target in (channel['target'] for channel in doc['animations'][take]['channels']):
-        node, channel_path = target.get('node'), target.get('path')
-        if node not in bones.values(): continue
-        if channel_path == 'scale': warning = 'scale_ignored'
-        elif channel_path == 'translation' and node != bones.get('hips'): warning = 'translation_ignored'
-        else: continue
-        trs[node][channel_path] = gltf._rest(nodes[node])[('translation', 'rotation', 'scale').index(channel_path)]
-        if warning not in warnings: warnings.append(warning)
-    used = sorted(set(bones.values())); column = {k: c for c, k in enumerate(used)}
+    source, takes = gltf.open_take(path, take); doc = source['json']; nodes = doc.get('nodes', [])
+    extension = doc.get('extensions', {}).get(EXTENSION)
+    if extension is None: raise bad_source('vrm_animation')
+    bones = {name: entry['node'] for name, entry in extension['humanoid']['humanBones'].items()}
+    shown = [(name, entry['node']) for kind in ('preset', 'custom') for name, entry in extension.get('expressions', {}).get(kind, {}).items()]
+    for node in (*bones.values(), *(node for _, node in shown)): gltf._row(nodes, node)
+    used = sorted(set(bones.values()))
+
+    def ignored(target):
+        """The extension forbids scale, and translation on any humanoid bone but the hips."""
+        node, path = target.get('node'), target.get('path')
+        return 'scale_ignored' if path == 'scale' else 'translation_ignored' if path == 'translation' and node in used and node != bones.get('hips') else None
+    animation = doc['animations'][take]; warnings = sorted({ignored(c['target']) for c in animation['channels']} - {None})
+    doc['animations'][take] = dict(animation, channels=[c for c in animation['channels'] if not ignored(c['target'])])
+    s = gltf.sample(source, take); trs = s['trs']; F = len(s['times'])
+    column = {k: c for c, k in enumerate(used)}
     xyz, R = gltf.neutral_first(doc, trs, F, used)
-    columns = {name: column[k] for name, k in bones.items()}; fingers = vrm_fingers(columns, xyz, R)
+    columns = {name: column[k] for name, k in bones.items()}
+    fingers = finger_arrays({VRM_FINGERS[name]: c for name, c in columns.items() if name in VRM_FINGERS}, xyz, R)
     xyz, R = vrm_arrays(columns, xyz, R)
-    expressions = []
-    for kind in ('preset', 'custom'):
-        for name, entry in ((extension.get('expressions') or {}).get(kind) or {}).items():
-            x = np.asarray(trs[_node(entry, len(nodes))]['translation'], float)[:, 0]
-            expressions.append(Expression(name, np.clip(x, 0, 1)))
+    expressions = tuple(Expression(name, np.clip(trs[node]['translation'][:, 0], 0, 1)) for name, node in shown)
     return MotionTake(format='vrma', source_name=Path(path).name, frame_rate=float(FPS),
                       neutral=xyz[0], xyz=xyz[1:], R=R[1:], take=take, takes=takes, source_frames=F, fingers=fingers,
-                      expressions=tuple(expressions), warnings=warnings)
+                      expressions=expressions, warnings=warnings)

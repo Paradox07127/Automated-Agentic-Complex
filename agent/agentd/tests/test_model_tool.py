@@ -275,10 +275,14 @@ class ModelToolTests(unittest.TestCase):
             self.assertEqual((code, told["kind"], told.get("member")), (0, kind, member))
 
     def test_a_motion_of_a_single_frame_is_not_offered(self):
+        import base64, struct
         self.base(); path = self.root / "moves.gltf"
         for lengths, offered in (((0, 1, 2), [1, 2]), ((0, 1), [1]), ((1, 0), None), ((0, 0), None)):
-            path.write_text(json.dumps(dict(accessors=[dict(min=[0], max=[length]) for length in lengths],
-                                            animations=[dict(samplers=[dict(input=i)], channels=[]) for i in range(len(lengths))])), encoding="utf-8")
+            keys = b"".join(struct.pack("<2f", 0, length) for length in lengths); channel = dict(sampler=0, target=dict(node=0, path="rotation"))
+            path.write_text(json.dumps(dict(nodes=[{}], buffers=[dict(uri="data:;base64," + base64.b64encode(keys).decode(), byteLength=len(keys))],
+                                            bufferViews=[dict(buffer=0, byteLength=len(keys))],
+                                            accessors=[dict(bufferView=0, byteOffset=8 * i, componentType=5126, count=2, type="SCALAR") for i in range(len(lengths))],
+                                            animations=[dict(samplers=[dict(input=i)], channels=[channel]) for i in range(len(lengths))])), encoding="utf-8")
             code, told = self.run_tool("inspect", path, "--library", self.library.root, "--scratch", self.scratch); takes = told.get("takes")
             with self.subTest(lengths=lengths): self.assertEqual((code, told["kind"], takes and [take["index"] for take in takes]), (0, "motion", offered))
 

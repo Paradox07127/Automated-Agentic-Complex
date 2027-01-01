@@ -3,6 +3,7 @@ import base64
 import json
 import math
 from pathlib import Path
+import struct
 import sys
 import tempfile
 import unittest
@@ -129,16 +130,24 @@ class BvhTests(unittest.TestCase):
 
 
 class GltfDataTests(unittest.TestCase):
-    def sampled(self,scale,blob,views):
-        """Frame 1 of 2 of one node's scale, from the accessor `scale` over blob after the keys 0 s and 1/30 s."""
-        data=np.array([0,1/30],'<f4').tobytes()+blob
-        doc=dict(nodes=[{}],buffers=[dict(byteLength=len(data),uri='data:;base64,'+base64.b64encode(data).decode())],
-                 bufferViews=[dict(buffer=0,byteLength=8)]+[dict(buffer=0,byteOffset=8+at,byteLength=size)for at,size in views],
-                 accessors=[dict(bufferView=0,componentType=5126,count=2,type='SCALAR',min=[0],max=[1/30]),dict(scale,count=2,type='VEC3')],
-                 animations=[dict(samplers=[dict(input=0,output=1)],channels=[dict(sampler=0,target=dict(node=0,path='scale'))])])
-        with tempfile.TemporaryDirectory() as folder:
-            path=Path(folder)/'motion.gltf';path.write_text(json.dumps(doc),encoding='utf-8');_,s,_=gltf.open_take(path,0)
-        return np.round(s['trs'][0]['scale'][1],5).tolist()
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
+
+    def document(self,scale,blob,views,keys=(0,1/30)):
+        """One node's scale from the accessor `scale` over blob, after its two keys."""
+        data=np.array(keys,'<f4').tobytes()+blob
+        return dict(nodes=[{}],buffers=[dict(byteLength=len(data),uri='data:;base64,'+base64.b64encode(data).decode())],
+                    bufferViews=[dict(buffer=0,byteLength=8)]+[dict(buffer=0,byteOffset=8+at,byteLength=size)for at,size in views],
+                    accessors=[dict(bufferView=0,componentType=5126,count=2,type='SCALAR',min=[0],max=[1/30]),dict(scale,count=2,type='VEC3')],
+                    animations=[dict(samplers=[dict(input=0,output=1)],channels=[dict(sampler=0,target=dict(node=0,path='scale'))])])
+
+    def write(self,doc,name='motion.gltf'):
+        path=Path(self.tmp.name)/name;path.write_text(json.dumps(doc),encoding='utf-8');return path
+
+    def sampled(self,*data):
+        """Frame 1 of 2 of the node's scale."""
+        source,_=gltf.open_take(self.write(self.document(*data)),0)
+        return np.round(gltf.sample(source,0)['trs'][0]['scale'][1],5).tolist()
 
     def test_sparse_and_plain_integer_data_are_read_and_broken_data_is_refused(self):
         self.assertEqual(self.sampled(dict(bufferView=1,componentType=5121),bytes([1,1,1,2,3,4]),[(0,6)]),[2,3,4])
@@ -147,6 +156,39 @@ class GltfDataTests(unittest.TestCase):
         self.assertEqual(self.sampled(sparse(2),blob,[(0,1),(4,12)]),[2,3,4])
         for scale,data in ((sparse(7),blob),(sparse(2),bytes([9])+blob[1:]),(dict(bufferView=2,componentType=5126),blob)):
             with self.assertRaisesRegex(ValueError,'^bad_source: accessor$'):self.sampled(scale,data,[(0,1),(4,12)])
+
+    def refused(self,doc,error,probed=True):
+        from agentic_complex_build.motion_import import pipeline
+        path=self.write(doc) if isinstance(doc,dict) else doc
+        with self.subTest('import'),self.assertRaisesRegex(ValueError,error):pipeline.import_file(None,path,'gltf',None)
+        if probed:
+            with self.subTest('probe'),self.assertRaisesRegex(ValueError,error):pipeline.probe_file(path,'gltf')
+
+    def test_a_broken_document_is_a_bad_source(self):
+        """Every damage is an error the import names, not a crash and not another row's data."""
+        def doc():return self.document(dict(bufferView=1,componentType=5121),bytes(6),[(0,6)])
+        text=json.dumps(doc()).encode();text+=b' '*(-len(text)%4);cut=Path(self.tmp.name)/'cut.glb'
+        cut.write_bytes(struct.pack('<4s3I4s',b'glTF',2,20+len(text),len(text)+4,b'JSON')+text)
+        self.refused(cut,'^bad_source: glb$')
+        gone=doc();gone['buffers'][0]['uri']='gone.bin';self.refused(gone,'^bad_source: gone.bin$')
+        negative=doc();negative['animations'][0]['samplers'][0]['input']=-2;self.refused(negative,'^bad_source: accessor$')
+        for bad in (dict(animations=[{}]),dict(animations=[3]),dict(nodes=[3]),dict(accessors=[3])):
+            with self.subTest(bad=bad):self.refused(dict(doc(),**bad),'^bad_source: ',probed='nodes' not in bad)
+
+    def test_a_take_is_as_long_as_its_keys_and_no_longer_than_the_limit(self):
+        """The lengths the document states may be wrong; the keys decide."""
+        def doc(end):return self.document(dict(bufferView=1,componentType=5121),bytes([1,1,1,2,3,4]),[(0,6)],(0,end))
+        source,_=gltf.open_take(self.write(doc(1)),0)
+        self.assertEqual(len(gltf.sample(source,0)['times']),31)
+        self.assertEqual(gltf.probe(self.write(doc(1)))['takes'][0]['frames'],31)
+        with self.assertRaisesRegex(ValueError,'^too_long$'):gltf.load(self.write(doc(400)))
+
+    def test_morph_weights_of_a_small_file_do_not_fill_the_memory(self):
+        """One accessor without data may declare as many weights as it likes."""
+        doc=self.document(dict(componentType=5121),b'',[],(0,300));doc['accessors'][1].update(count=2*20_000,type='SCALAR')
+        doc['animations'][0]['channels'][0]['target']['path']='weights'
+        source,_=gltf.open_take(self.write(doc),0)
+        with self.assertRaisesRegex(ValueError,'^bad_source: too_many_samples$'):gltf.sample(source,0)
 
 
 if __name__=='__main__':

@@ -82,7 +82,7 @@ Limits:
 - One motion, music track or face clip is at most 360 seconds (`MAX_SECONDS` in `motion_import/take.py`, which the dance library also checks a VMD against); imports are 30 fps.
 - A ZIP file is at most 512 MiB and holds at most 2000 files, 1 GiB unpacked; a folder holds at most 10,000 files.
 - File size: VMD and BVH 64 MiB, glTF/GLB/VRMA 256 MiB, background music 256 MiB.
-- Samples: for BVH and glTF, frames × joints/nodes is at most 4,000,000; BVH has at most 512 joints.
+- Samples: for BVH and glTF, frames × joints/nodes is at most 4,000,000; glTF morph weights, sampled at 30 fps, take at most 256 MB; BVH has at most 512 joints.
 
 Coverage:
 
