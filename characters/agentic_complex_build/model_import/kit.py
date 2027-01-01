@@ -71,7 +71,7 @@ class Part:
 
 def borrowed(source):
     """Kind -> (mesh, whether its draws show both sides) of the base character's source manifest, for the kinds it can lend."""
-    lit = [d for d in source['draws'] if d['pass_name'] == 'ForwardLit' and d['mesh'].startswith('S_actor_')]
+    draws = lit(source)
     def samples(d, name):return any(name in r['names'] for r in d['resources'])
     def both(d):return d['native_state']['fields']['culling'] == 0
     def rank(kind, d):
@@ -79,11 +79,11 @@ def borrowed(source):
         return (samples(d, '_EmissionMap') != (kind == 'emit'), kind == 'cloth' and not both(d), kind == 'brow' and 'brow' not in d['material'])
     out = {}
     for kind, name in BORROWED.items():
-        found = [d for d in lit if name in d['mesh'] and (d['queue'] >= cutout.SEE_THROUGH) == (kind in ('glass', 'overlay')) and (kind != 'emit' or samples(d, '_EmissionMap'))]
+        found = [d for d in draws if name in d['mesh'] and (d['queue'] >= cutout.SEE_THROUGH) == (kind in ('glass', 'overlay')) and (kind != 'emit' or samples(d, '_EmissionMap'))]
         if not found:continue
         best = min(found, key=lambda d: rank(kind, d)); out[kind] = best['mesh'], both(best)
     # Cloth with holes: cloth that cuts itself by its colour's alpha, in its shadow too, else cloth that cutout.write cuts.
-    solid = {d['mesh'] for d in lit if d['queue'] != cutout.CLIPPED}; found = [d for d in lit if '_cloth_' in d['mesh'] and d['mesh'] not in solid]
+    solid = {d['mesh'] for d in draws if d['queue'] != cutout.CLIPPED}; found = [d for d in draws if '_cloth_' in d['mesh'] and d['mesh'] not in solid]
     if found:best = min(found, key=lambda d: rank('cloth', d)); out['cut'] = best['mesh'], both(best)
     elif 'cloth' in out:out['cut'] = out['cloth']
     # cutout.write lets the light through a cloth that is solid.
@@ -123,9 +123,10 @@ def worn(source, model, read):
     taken, best = {}, {}
     for d in lit(source) if looks else ():
         a = next((a for a in d['attributes'] if a['source_channel'] == 4 and a['format'] == 'R32G32_SFLOAT'), None)
-        if (r := colored(d)) and a:taken.setdefault(r['texture']['name'], {})[a['file']] = a
-    for name, streams in taken.items():
-        uv = np.concatenate([np.frombuffer(read(a), '<f4').reshape(-1, 2) for a in streams.values()]); on = np.zeros(GRID*GRID, bool)
+        # Draws of several textures may share one stream.
+        if (r := colored(d)) and a:taken.setdefault(r['texture']['name'], {})[a['file'], d['indices']['file']] = a, d
+    for name, draws in taken.items():
+        uv = np.concatenate([np.frombuffer(read(a), '<f4').reshape(-1, 2)[np.unique(np.frombuffer(read(d['indices']), '<u%d' % d['index_component_bytes']))] for a, d in draws.values()]); on = np.zeros(GRID*GRID, bool)
         for x in (-1, 0, 1):
             for y in (-1, 0, 1):on[cells(uv, x, y)] = True
         for i, at in looks.items():best[i] = max(best.get(i, (0., '')), (float(on[at].all(1).mean()), name))
@@ -144,7 +145,9 @@ def sheet(source, name, read, small=False):
 
 def copied(material, pixels, clear):
     """Whether a material shows the picture of the base whose small level is `pixels`, and shows it as it is. clear: its alpha is seen."""
-    if material.color is None or (material.factor != 1).any():return False
+    if (material.factor != 1).any():return False
+    # A picture the file names and does not have is the base's.
+    if material.color is None:return True
     h, w = pixels.shape[:2]; seen = slice(4 if clear else 3); mine = material.color[..., seen]
     while min(mine.shape[0]//h, mine.shape[1]//w) > 1:mine = halved(mine)
     off = abs(resized(mine, h, w)-pixels[..., seen]); return float(off.mean()) < COPY and float((off.max(-1) > REPAINT).mean()) <= PATCH
@@ -363,13 +366,12 @@ def roomy(model, made, lent):
     return [v for v, _ in sizes]
 
 
-def varied(model, materials, made):
+def varied(model, made):
     """The Parts `made`, each before those of its material's Variants. The model takes their materials, meshes and switches in here, after it is measured,
     for a look that is off must not change the others."""
     switches, copies, repainted = model.switches, [], {}
     for v in model.variants:
         at = len(model.materials); copies.append((v, at)); repainted.setdefault(v.material, set()).update(v.on); model.materials.append(v.made)
-        if materials is not model.materials:materials.append(v.made)
         for n, s in enumerate(switches):
             # Of two that raise her the later does nothing beside the earlier.
             if s.raises and any(k < n and switches[k].raises for k in v.on):continue
@@ -405,7 +407,7 @@ def parts(model, decisions, lent=None):
             kind = 'cut' if KINDS[k] == 'cloth' and cutout.alpha(materials[material]) is not None else KINDS[k]
             part = out.setdefault((kind, material), Part(f'{kind}{material}', kind, material)); part.pieces.append((d.mesh, d.kinds == k, d.sheet))
     layers = sorted((p for p in out.values() if p.kind == 'overlay'), key=lambda p: materials[p.material].order); cutout.lift(model, layers)
-    made = layers+[p for p in out.values() if p.kind != 'overlay']; model.variants = roomy(model, made, lent); made = varied(model, materials, made); return made, (materials, measured, made)
+    made = layers+[p for p in out.values() if p.kind != 'overlay']; model.variants = roomy(model, made, lent); made = varied(model, made); return made, (materials, measured, made)
 
 
 def paint(model, told, shade=lambda part: None, source=None, read=None):

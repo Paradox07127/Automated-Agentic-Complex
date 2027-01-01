@@ -307,7 +307,7 @@ class PmxImport(unittest.TestCase):
     def test_the_copies_of_a_part_do_not_thicken_what_cloth_lies_on(self):
         def held(model):bones = range(len(model.bones)); return [len(cloth.body(model, SimpleNamespace(carriers=lambda _: np.array(bones), follows={}, copies={}, own={}, placed=lambda m: m.positions), {})[0])]+[
             cloth.hems(model, SimpleNamespace(own={b: b for b in bones}, placed=lambda m: m.positions, heads=[b.head for b in model.bones]))]
-        with mock.patch.object(kit, 'varied', lambda model, materials, made: made):plain = held(self.looks(self.moved('柄', .5, 0))[0])
+        with mock.patch.object(kit, 'varied', lambda model, made: made):plain = held(self.looks(self.moved('柄', .5, 0))[0])
         self.assertEqual(held(self.looks(self.moved('柄', .5, 0))[0]), plain)
 
     def test_a_soft_part_stays_soft_where_its_picture_moves(self):
@@ -322,7 +322,7 @@ class PmxImport(unittest.TestCase):
     def test_a_part_made_see_through_is_drawn_once_however_many_kinds_it_was_split_in(self):
         """The player refuses the switches of a look in which two pieces have one name."""
         figure = Figure(); figure.box('頭'); figure.more = [('上着', 12, 1)]; figure.morphs = [self.painted('薄く', 0, diffuse=(1, 1, 1, .5))(figure, 0)]; model = self.read(figure); half = np.arange(12) < 6
-        made = kit.varied(model, model.materials, [kit.Part('skin1', 'skin', 1, [(1, half, None)]), kit.Part('cloth1', 'cloth', 1, [(1, ~half, None)])])
+        made = kit.varied(model, [kit.Part('skin1', 'skin', 1, [(1, half, None)]), kit.Part('cloth1', 'cloth', 1, [(1, ~half, None)])])
         self.assertEqual([(p.name, sum(m.sum() for _, m, _ in p.pieces)) for p in made], [('skin1', 6), ('glass2', 12), ('cloth1', 6)])
 
     def test_hair_and_eyes_made_see_through_are_drawn_so(self):
@@ -397,7 +397,7 @@ class PmxImport(unittest.TestCase):
         for most, lent, copies, told in ((16, None, 7, False), (15, None, 3, True), (24, dict(cloth=('', False)), 7, False), (23, dict(cloth=('', False)), 3, True)):
             with self.subTest(most), mock.patch.object(kit, 'MAX_SEGMENTS', most):
                 model = self.read(figure); made = [kit.Part(f'{kind}1', kind, 1, [(1, mask, ~half)]) for kind, mask in (('skin', half), ('cloth', ~half))]; model.variants = kit.roomy(model, made, lent)
-                self.assertEqual((len(model.variants), model.left_out), (copies, ['material_morph:柄3'] if told else [])); kit.varied(model, model.materials, made); self.assertEqual(len(switches.read(model)[0]), 2 if told else 3)
+                self.assertEqual((len(model.variants), model.left_out), (copies, ['material_morph:柄3'] if told else [])); kit.varied(model, made); self.assertEqual(len(switches.read(model)[0]), 2 if told else 3)
 
     def shod(self, *more):
         """(the model of a figure in flat shoes, whose heels need the foot their group gives her, what draws each look)."""
@@ -508,6 +508,8 @@ class PmxImport(unittest.TestCase):
         mesh, slots = cloth(); self.assertIsNone(mesh); self.assertIn('_EmissionMap', slots)
         # A picture that is the base's own takes nothing of the file's.
         self.assertEqual(cloth(('source', source), ('read', lambda r: bytes((*CLOTH, 40, *CLOTH, 200)))), (('S_actor_box_cloth_03', False), {}))
+        # So does one the file names and does not have.
+        picture = self.folder/'T_actor_box_cloth_02_D.png'; held = picture.read_bytes(); picture.unlink(); self.assertEqual(cloth(('source', source), ('read', read)), (('S_actor_box_cloth_03', False), {})); picture.write_bytes(held)
         # One its material colours, or that cutout.write cuts by plain pixels, is painted.
         same = bytes((*CLOTH, 40, *CLOTH, 200)); model = pmx.read(self.opened('box.pmx', figure.bytes()), 'box.pmx'); decisions = parts.decide(model); material = next(m for m in model.materials if m.game); material.factor = np.array([1., .2, 1, 1])
         self.assertIn('_BaseMap', next(p for p in painted(model, decisions, source=source, read=lambda r: same) if p.kind == 'cloth').textures); material.factor = np.ones(4)
@@ -515,12 +517,14 @@ class PmxImport(unittest.TestCase):
 
     def test_a_renamed_texture_is_known_by_where_the_model_lies_on_it(self):
         rng = np.random.default_rng(1); at = rng.random((400, 2)).astype(np.float32); triangles = rng.integers(0, 400, (300, 3))
-        name = 'T_actor_box_hair_01_D'; draw = dict(mesh='S_actor_box_hair_01', pass_name='ForwardLit', queue=2000, index_count=3, native_state=dict(fields=dict(culling=0)),
+        name = 'T_actor_box_hair_01_D'; draw = dict(mesh='S_actor_box_hair_01', pass_name='ForwardLit', queue=2000, index_count=900, index_component_bytes=2, indices=dict(file='all'), native_state=dict(fields=dict(culling=0)),
                                                     attributes=[dict(source_channel=4, format='R32G32_SFLOAT', file='uv')], resources=[dict(names=['_BaseMap'], texture=dict(name=name))])
+        # A small piece with a picture of its own takes its coordinates from the same stream.
+        small = dict(draw, indices=dict(file='few'), resources=[dict(names=['_BaseMap'], texture=dict(name='T_actor_box_hair_02_D'))]); held = dict(uv=at, all=triangles.astype('<u2'), few=triangles[:1].astype('<u2'))
         def worn(uvs, game=None, others=()):
             mesh = SimpleNamespace(material=0, uvs=uvs*[1, -1]+[0, 1], triangles=triangles); first = SimpleNamespace(game=game, color=np.zeros((2, 2, 4)))
             model = SimpleNamespace(meshes=[mesh], materials=[first, *(SimpleNamespace(game=None, color=first.color if same else np.ones((2, 2, 4))) for same in others)])
-            return kit.worn(dict(draws=[draw]), model, lambda r: at.tobytes())
+            return kit.worn(dict(draws=[draw, small]), model, lambda r: held[r['file']].tobytes())
         self.assertEqual(worn(at+1e-4), {0: name}); self.assertEqual(kit.painted(dict(draws=[draw]), 'hair', name), ('S_actor_box_hair_01', True))
         moved = at.copy(); moved[:100] = rng.random((100, 2)); self.assertEqual((worn(moved), worn(at*0)), ({}, {}))
         self.assertEqual(worn(moved, SimpleNamespace(name='told')), {0: 'told'}); self.assertEqual(worn(at, None, (True, False)), {0: name, 1: name})
