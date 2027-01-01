@@ -95,8 +95,9 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
     // The switch restarted the avatar, which ended what she played.
     setPlay(null);
   }
-  // Per action, how often it was flipped: an older answer neither clears its draft nor lands over it.
+  // The last flip of each action: the answer to an older one does not clear its draft.
   const newest = useRef<Record<string, number>>({});
+  const flips = useRef({ sent: 0, landed: 0 });
   const [previewing, setPreviewing] = useState(false);
   const value = (a: AvatarAction) => draft[a.id] ?? saved[a.id] ?? a.enabled;
   const reported = play && o.reported?.id === play.id ? o.reported : null;
@@ -116,7 +117,8 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
   }, [play, dur, o.playing]);
 
   const apply = (a: AvatarAction, on: boolean) => {
-    const n = (newest.current[a.id] = (newest.current[a.id] ?? 0) + 1);
+    const n = (newest.current[a.id] = ++flips.current.sent);
+    const of = o.character;
     const latest = () => newest.current[a.id] === n;
     setDraft((c) => ({ ...c, [a.id]: on }));
     setRefused(null);
@@ -129,11 +131,15 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
       .avatar.setActionSwitches(o.character, { [a.id]: on })
       .then(
         (r) => {
-          // agentd's table is the truth: it may keep a required or missing action as it was.
-          setSaved((x) => ({ ...x, ...Object.fromEntries(Object.entries(r.switches).filter(([id]) => id !== a.id || latest())) }));
-          setSavedOver(o.actions);
-          settle();
           void qc?.invalidateQueries({ queryKey: ['character', 'motions'] });
+          if (shown.current !== of) return;
+          // agentd's table is the truth: it may keep a required or missing action as it was. Each answer has all of it.
+          if (n > flips.current.landed) {
+            flips.current.landed = n;
+            setSaved(r.switches);
+            setSavedOver(o.actions);
+          }
+          settle();
           const back = r.adjusted.map((b) =>
             i18next.t('character:save.backItem', {
               label: o.actions.find((m) => m.id === b.id)?.label ?? b.id,
@@ -141,7 +147,9 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
             }));
           if (back.length) o.toast(i18next.t('character:save.restored', { items: back.join(i18next.t('character:save.join')) }));
         },
-        (e: unknown) => failed(bridgeFailure(e).code ?? '', shellReason(e)),
+        (e: unknown) => {
+          if (shown.current === of) failed(bridgeFailure(e).code ?? '', shellReason(e));
+        },
       );
   };
 
