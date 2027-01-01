@@ -167,6 +167,18 @@ class RuntimeRouteTests(unittest.TestCase):
                 release.set()
                 warming.join()
 
+    def test_an_engine_is_warmed_unasked_only_while_she_shows(self):
+        from daemon.start_agent import warm_chat
+        warmed = []
+        with patch.object(self.controller, 'prewarm', lambda: warmed.append(1)):
+            self.server.set_avatar(False, 'user')
+            warm_chat(self.controller).join()
+            self.controller.on_configured().join()
+            self.assertEqual(warmed, [])
+            self.server.set_avatar(True, None)
+            self.controller.on_configured().join()
+            self.assertEqual(warmed, [1])
+
     def test_only_a_look_at_the_settings_checks_the_sign_in_again(self):
         probes, clock, _ = self.real_discovery()
         for _ in range(10):

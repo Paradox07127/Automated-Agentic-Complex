@@ -10,6 +10,8 @@ LOG = logging.getLogger("daemon.main")
 
 def warm_chat(agent):
     def warm():
+        if not agent.server.avatar["visible"]:
+            return
         try:
             agent.prewarm()
         except ValueError as error:

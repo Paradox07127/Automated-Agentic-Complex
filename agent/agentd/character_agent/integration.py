@@ -810,11 +810,12 @@ class CharacterAgentController:
         runtime, server, snapshot, trace = self._ensure_runtime(warming=True), self.server, self.settings.snapshot(), {}
         setting = snapshot['reply_language']
         server.sync_privacy()  # may end what the runtime holds, so before the facts are read
-        card, own_card, motion, package = self._sheet(setting)
+        with server._mouth_lock:
+            mouth, (card, own_card, motion, package) = server.mouth, self._sheet(setting)
         knowledge, _, offer = self._turn_tools(runtime, 'prewarm', '', 'text', trace, snapshot, lambda: False, native=True)
         system, _, _ = turn_context.instructions(
             self, server, trace, 'text', False, setting, card, own_card, motion, package.render_enabled, own_model(package.document),
-            server.mouth, offer, knowledge, self._rules(runtime, snapshot))
+            mouth, offer, knowledge, self._rules(runtime, snapshot))
         runtime.prewarm(offer.definitions, system)
 
     def _open_side_spare(self, line_id):
