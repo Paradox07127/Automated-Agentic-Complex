@@ -209,6 +209,13 @@ class BlacklistTest(unittest.TestCase):
         Blacklist(self.path).remove("app_names", "WeChat")
         self.assertEqual(added(), {"domains": ["paypal.com"]})
 
+    def test_an_app_id_with_capitals_hides_its_windows_program(self):
+        bl = Blacklist(self.path)
+        rule = "org.app.exe"  # as the settings keep an id the user picked
+        bl.add("bundle_ids", rule)
+        window = {"app": "App", "bundle_id": "org.App.EXE", "url_host": None, "title": "a"}
+        self.assertEqual((bl.hides(window), entry_hides("bundle_ids", rule, window)), (True, True))
+
     def test_a_rule_that_names_a_folder_hides_a_windows_path_however_its_slashes_are_written(self):
         bl = Blacklist(self.path)
         for rule in ("work/secret-garden", "work\\secret-garden"):

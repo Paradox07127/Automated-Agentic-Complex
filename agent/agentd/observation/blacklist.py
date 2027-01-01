@@ -207,9 +207,11 @@ def judges(blacklist):
 
 
 def app_ids(window):
-    """Electron keeps a packaged app's AUMID and executable together in observation records."""
+    """The window's own id first. Electron keeps a packaged app's AUMID and executable together in observation records;
+    a rule keeps a Windows program in lower case."""
     bundle = window.get("bundle_id")
-    return bundle.split("|", 1) if bundle and "!" in bundle else (bundle,)
+    ids = bundle.split("|", 1) if bundle and "!" in bundle else (bundle,)
+    return (*ids, *(one.lower() for one in ids if one and one.lower().endswith(".exe")))
 
 
 def entry_hides(field, value, window):

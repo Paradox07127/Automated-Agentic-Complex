@@ -142,6 +142,9 @@ class WorkToolTests(unittest.TestCase):
         ident = work['work_id']
         rows = fetch(self.server, 'GET', '/coding-sessions')[1]['sessions']
         self.assertEqual({row['id']: row['work_id'] for row in rows}, {'claude:a': ident, 'claude:b': None})
+        with patch.dict(plugins.resolved, personal_agent=False):  # no page of hers is there to open it on
+            [list_row] = [row for row in fetch(self.server, 'GET', '/coding-sessions')[1]['sessions'] if row['id'] == 'claude:a']
+            self.assertEqual((list_row['work_id'], fetch(self.server, 'GET', '/coding-sessions/claude:a')[1]['session']['work_id']), (None, None))
         [card] = self.server.broker.pending()
         self.assertEqual(card['dispatch']['prompt'], 'Continue the fix')
         def notified(since):

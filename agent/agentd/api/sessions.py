@@ -4,6 +4,7 @@ from character_agent.services.coding_sessions import coding_sessions, read_sessi
 from character_agent.services.jobs import session_jobs
 from character_agent.services.work import ENDED_FOR
 from daemon.named_sessions import masked_names
+from infra import plugins
 
 UNKNOWN_ORIGIN = {"kind": "unknown", "term_program": None, "pid": None, "entrypoint": None, "bundle_id": None}
 NO_TIMED = {"error": "no_timed"}
@@ -27,12 +28,16 @@ def _coding_row(ident, row, work):
 
 
 class SessionsMixin:
+    def _session_work(self):
+        """None without her tasks: no page is there to open one on."""
+        return session_jobs(self.server.memory, self.server.clock() - ENDED_FOR) if plugins.on("personal_agent") else {}
+
     def _coding_sessions(self):
         if not self.server.consent.snapshot()[0]["agent_sessions"]:
             return self.json(200, {"reading": "not_allowed", "sessions": []})
         if self.server.observation_paused():
             return self.json(200, {"reading": "paused", "sessions": []})
-        work = session_jobs(self.server.memory, self.server.clock() - ENDED_FOR)
+        work = self._session_work()
         rows = [_coding_row(ident, row, work) for ident, row in coding_sessions(self.server).items()]
         return self.json(200, {"reading": "on", "sessions": rows})
 
@@ -45,8 +50,7 @@ class SessionsMixin:
             before = max(0, int(before)) if before is not None else None
         except ValueError:
             return self.json(400, {"error": "invalid_cursor"})
-        work = session_jobs(self.server.memory, self.server.clock() - ENDED_FOR)
-        return self.json(200, {"session": _coding_row(session_id, row, work), **read_session(self.server, row, before=before)})
+        return self.json(200, {"session": _coding_row(session_id, row, self._session_work()), **read_session(self.server, row, before=before)})
 
     def _sessions_list(self):
         manager = self.server.sessions

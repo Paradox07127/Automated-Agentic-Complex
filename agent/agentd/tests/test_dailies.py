@@ -34,6 +34,7 @@ def free_ports():
 
 class MaaEndFixture(unittest.TestCase):
     def setUp(self):
+        support.enable_plugins(self, "game_dailies")
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder, self.base = Path(folder.name), free_ports()

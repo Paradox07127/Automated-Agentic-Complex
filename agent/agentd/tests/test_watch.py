@@ -13,6 +13,7 @@ import support
 from brain.egress import EgressPolicy
 from character.gate import UNSEEN
 from daemon.agentd_server import AgentdServer
+from infra import plugins
 from test_director import body
 
 WINDOW = {"window_id": 640, "pid": 702, "app": "IINA", "bundle_id": "com.colliderli.iina", "title": "film.mkv"}
@@ -151,6 +152,11 @@ class WatchTest(unittest.TestCase):
         self.assertFalse(alone())
         table(None)
         self.assertTrue(alone())
+
+    def test_a_start_that_passed_the_route_before_the_switch_went_off_watches_nothing(self):
+        with mock.patch.dict(plugins.resolved, watch_together=False):
+            self.assertEqual(self.server.watch.start(WINDOW), "plugin_off")
+        self.assertIsNone(self.server.watch.state()["watch"])
 
     def test_a_window_the_user_excludes_is_let_go_and_its_title_not_shown(self):
         self.start()

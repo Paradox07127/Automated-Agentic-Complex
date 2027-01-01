@@ -28,6 +28,7 @@ from daemon.timed_work import TimedMixin
 from daemon.tracing import TracingMixin
 from daemon.turns import TurnsMixin
 from daemon import watching
+from infra import plugins
 from infra.local_server import LocalServer
 from character.feed import Feed
 from character.focus import Focus
@@ -235,7 +236,8 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self.clock = time.time
         self.motion_lane = MotionLane(self._trace, cleared=lambda: self.trace.cleared if self.trace is not None else 0)
         self.user_now = UserNow(clock=lambda: self.clock(), lane=self.motion_lane)
-        self.watch = WatchTogether(lambda: "hidden" if self.hidden() else "quiet" if self.observation_paused() else None,
+        self.watch = WatchTogether(lambda: "plugin_off" if not plugins.on("watch_together") else "hidden" if self.hidden()
+                                   else "quiet" if self.observation_paused() else None,
                                    self._watch_changed, watching.viewer(self, lambda: self.feed.publish("watch_state", {})))
         self.user_now.film = self.watch.viewer.moving
         self.coarse_logged = None

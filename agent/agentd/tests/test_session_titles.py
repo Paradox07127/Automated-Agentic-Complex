@@ -492,6 +492,7 @@ class SessionLogTitleTest(unittest.TestCase):
         self.assertEqual(self.titles(), {"claude:a": "Review"})
 
     def test_the_session_list_links_only_the_newest_open_or_recent_handoff(self):
+        enable_plugins(self, "personal_agent")
         for key in "ab":
             self.write(self.claude_dir / f"{key}.jsonl", claude(key, "Run"), stop(key))
         def links():

@@ -32,6 +32,7 @@ def alive(pid):
 
 class MaaCliTests(unittest.TestCase):
     def setUp(self):
+        support.enable_plugins(self, "game_dailies")
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name).resolve()

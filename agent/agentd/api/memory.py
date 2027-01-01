@@ -35,13 +35,16 @@ class MemoryMixin:
                          "counts": {source: sum(f["source"] == source for f in facts) for source in SOURCES}})
 
     def _memory_post(self, body):
-        memory = self.server.memory
         text = _fact_text(body)
         if text is None:
             return self.json(400, {"error": "invalid_text"})
         kind = body.get("kind", "fact")
         source = "confirmed_by_user" if kind in ("name", "birthday") else "asserted_by_user"
         owner = body.get("owner")
+        self.json(*self._add_fact(text, source, kind, owner))
+
+    def _add_fact(self, text, source, kind, owner):
+        memory = self.server.memory
         with ExitStack() as held:
             if owner is not None:
                 owner = owner.removeprefix(CHARACTER_OWNER_PREFIX)
@@ -50,13 +53,13 @@ class MemoryMixin:
                 if catalog is not None and (lock := catalog.parent / ".lock").exists():
                     lock_file(held.enter_context(lock.open("a", encoding="utf-8")))
                 if not self.server.characters.registered(owner):
-                    return self.json(400, {"error": "unknown_character"})
+                    return 400, {"error": "unknown_character"}
                 if kind in ("name", "birthday"):
-                    return self.json(400, {"error": "invalid_kind"})
+                    return 400, {"error": "invalid_kind"}
             fact_id = memory.known(text, kind, source, owner)
             if fact_id is not None:
-                return self.json(200, {"fact_id": fact_id, "known": True})
-            self.json(201, {"fact_id": memory.add(text, source, kind=kind, owner=owner)})
+                return 200, {"fact_id": fact_id, "known": True}
+            return 201, {"fact_id": memory.add(text, source, kind=kind, owner=owner)}
 
     def _fact_quiet_put(self, fact_id):
         memory, body = self.server.memory, self.body()

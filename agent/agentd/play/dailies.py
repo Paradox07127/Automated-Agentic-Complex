@@ -9,6 +9,7 @@ import threading
 import time
 
 from brain.language import localized
+from infra import plugins
 from infra.canonical_json import dump
 
 LOG = logging.getLogger(__name__)
@@ -176,6 +177,8 @@ class Game:
 
     def start(self):
         with self._lock:
+            if not plugins.on("game_dailies"):
+                raise ValueError("plugin_off")
             if self.current() is not None:
                 raise ValueError("running")
             run, watch = self._begin(self._row())
