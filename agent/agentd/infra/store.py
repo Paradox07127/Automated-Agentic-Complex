@@ -175,6 +175,7 @@ ACTIVITY = (
     "CREATE INDEX IF NOT EXISTS coding_entries_at ON coding_entries (at)",
     "CREATE INDEX IF NOT EXISTS coding_entries_session ON coding_entries (agent, session)",
     "CREATE TABLE IF NOT EXISTS coding_spans (started REAL NOT NULL, through REAL NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS coding_floor (at REAL NOT NULL)",
 )
 
 

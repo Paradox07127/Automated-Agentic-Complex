@@ -26,6 +26,7 @@ from observation.blacklist import Blacklist, judges  # noqa: E402
 from sessions import tail, transcript  # noqa: E402
 from sessions.approvals import ApprovalBroker  # noqa: E402
 from sessions.claude_log import epoch  # noqa: E402
+from sessions.coding_log import CodingLog  # noqa: E402
 from sessions.logs import SessionLogs  # noqa: E402
 from support import clock_tick, enable_plugins, fetch, give_stores  # noqa: E402
 from test_external_history_isolation import lines  # noqa: E402
@@ -466,6 +467,25 @@ class SessionLogTitleTest(unittest.TestCase):
         clock_tick()
         self.server.coding.clear(datetime.fromisoformat(deleted["timestamp"]).timestamp())
         self.assertEqual([s["text"] for s in self.read(id="claude:x")["steps"]], ["Keep"])
+
+    def test_after_a_restart_a_branch_of_a_session_brings_back_nothing_cleared(self):
+        said = claude("a", "Forget this")
+        self.write(self.claude_dir / "a.jsonl", said)
+        clock_tick()
+        self.server.coding.clear()
+        self.server.coding = CodingLog(self.server.activity_db, self.server.stored_blacklist, self.server.clock)
+        self.write(self.claude_dir / "b.jsonl", {**said, "sessionId": "b"}, claude("b", "Go on"))  # the branch's log copies the old lines
+        self.assertEqual(self.rows("b"), [("prompt_submit", "Go on")])
+
+    def test_after_a_clear_that_fails_sessions_are_still_read(self):
+        path = self.claude_dir / "a.jsonl"
+        self.write(path, claude("a", "Keep"))
+        db = self.server.activity_db
+        db.execute("CREATE TEMP TRIGGER refuse BEFORE DELETE ON main.coding_entries BEGIN SELECT RAISE(ABORT, 'refused'); END")
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "refused"):
+            self.server.coding.clear(self.server.coding.spans(0)[0][0] + 1e-6)
+        self.write(path, claude("a", "Go on"))
+        self.assertEqual([s["text"] for s in self.read(id="claude:a")["steps"]], ["Keep", "Go on"])
 
     def test_a_read_started_before_a_pause_cannot_pick_up_later_lines(self):
         path = self.claude_dir / "x.jsonl"

@@ -32,7 +32,10 @@ class CodingLog:
         """db: the activity store's connection. blacklist() -> the user's exclusions, None while none can be read.
         titles(agent, session) -> those the session has now."""
         self.db, self.lock, self.blacklist, self.clock, self.titles = db, db.lock, blacklist, clock, titles
-        self.floor = float("-inf")  # clock time of the last delete; nothing from before it is stored
+        # Clock time of the last delete: nothing from before it is stored, and the log of a branched session copies old lines.
+        # min: the clock may have been ahead at that delete and set right since.
+        row = db.execute("SELECT at FROM coding_floor").fetchone()
+        self.floor = float("-inf") if row is None else min(row[0], clock())
         self.revision = 0  # +1 at each change
         self._span = None  # only this process's open row can reach past its last heartbeat
         self._ended = None  # when that row ended, until this is stored
@@ -198,13 +201,15 @@ class CodingLog:
         with self.lock:
             self.revision += 1
             with self.db:
+                gone = self.db.execute(f"DELETE FROM coding_entries WHERE {where} RETURNING agent, session", args).fetchall()
                 if floor:
                     self.floor = self.clock()
+                    self.db.execute("DELETE FROM coding_floor")
+                    self.db.execute("INSERT INTO coding_floor VALUES (?)", (self.floor,))
                     self.db.execute("DELETE FROM coding_spans WHERE started >= ?", args)
                     self.db.execute("UPDATE coding_spans SET through = ?1 WHERE through > ?1 OR rowid = ?2", (*args, self._span))
                     if self._span is not None:
                         self._start_span(self.floor)
-                gone = self.db.execute(f"DELETE FROM coding_entries WHERE {where} RETURNING agent, session", args).fetchall()
             self.db.truncate_wal()
         self._forgotten(gone, hide)
         return len(gone)
