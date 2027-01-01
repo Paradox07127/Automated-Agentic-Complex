@@ -575,7 +575,9 @@ test('a click outside of quick input tells its page, not one on her, on a panel 
     h.desktop.toggleQuickInput();
     return commands.map((c) => c.from ?? c.kind).at(-1);
   };
-  assert.equal(shortcut(), 'open', 'another app has the keyboard: the box gets it');
+  h.calls.length = 0;
+  assert.equal(shortcut(), undefined, 'another app has the keyboard: the same box gets it, with what it holds');
+  assert.ok(h.calls.includes('focus /bubble'), h.calls.join());
   Object.assign(h.windows.get('/bubble')!, { isFocused: () => true });
   assert.equal(shortcut(), 'hotkey');
   h.done();
@@ -943,7 +945,7 @@ test('an error card reaches the screen and the next tray click retries a failed 
   h.done();
 });
 
-test('a console that never showed, its page crashed or hung, is loaded again by a later tray click', (t) => {
+test('a console that never showed is loaded again: at once when its page crashed, by a later tray click when it hung', (t) => {
   let now = 0;
   t.mock.method(performance, 'now', () => now);
   const h = setup();
@@ -954,18 +956,21 @@ test('a console that never showed, its page crashed or hung, is loaded again by 
     h.call('/console', 'window.setInteractiveRegions', [[{ x: 0, y: 0, width: 340, height: 300 }]]);
   };
   click();
-  const gone = h.windows.get('/console');
-  h.contents.get('/console')!.emit('render-process-gone', {}, { reason: 'crashed' });
-  // The page that loads in its place draws nothing on the screen.
-  show();
-  assert.ok(!h.calls.includes('show /console'));
+  const hung = h.windows.get('/console');
   now = 20_000;
   click();
-  assert.notEqual(h.windows.get('/console'), gone);
+  assert.notEqual(h.windows.get('/console'), hung);
+  h.contents.get('/console')!.emit('render-process-gone', {}, { reason: 'crashed' });
   show();
-  assert.ok(h.calls.includes('show /console'));
+  assert.ok(h.calls.includes('show /console'), 'the page loaded in place of a crashed one shows what was asked for');
   click();
   assert.ok(!h.desktop.consoleOpen);
+  click();
+  show();
+  h.contents.get('/console')!.emit('render-process-gone', {}, { reason: 'crashed' });
+  h.calls.length = 0;
+  show();
+  assert.ok(!h.calls.includes('show /console'), 'one that crashed after it showed stays closed');
   h.done();
 });
 
@@ -1258,6 +1263,60 @@ test('sharing starts only from the wheel while it shows', async () => {
   assert.deepEqual(h.calls.filter((c) => c === 'collaborate'), []);
   await share('/cmd');
   assert.deepEqual(h.calls.filter((c) => c === 'collaborate'), ['collaborate']);
+  h.done();
+});
+
+test('the release of the press that opened the wheel reaches a page that shows only after it', () => {
+  const h = setup();
+  h.desktop.start();
+  const held = (at: { x: number; y: number }) => {
+    h.desktop.openWheel({ x: 700, y: 500 }, true);
+    h.desktop.ringPointer('up', at);
+  };
+  const show = () => {
+    h.call('/cmd', 'window.setContentSize', [{ width: 520, height: 520 }]);
+    const commands = h.watch('/cmd', 'desktop.onCommand') as Record<string, unknown>[];
+    h.call('/cmd', 'window.setInteractiveRegions', [[{ x: 0, y: 0, width: 520, height: 520 }]]);
+    return commands.filter((c) => c.kind === 'ringPointer').map(({ ms: _, ...c }) => c);
+  };
+  held({ x: 730, y: 470 });
+  const up = show(), b = h.bounds.get('/cmd')!;
+  assert.deepEqual(up, [{ kind: 'ringPointer', phase: 'up', x: 730 - b.x, y: 530 - b.y }]);
+  h.done();
+});
+
+test('agentd started again hears of a quick input that is open, and nothing of one that is not', () => {
+  const posts: unknown[] = [];
+  const h = setup({ request: async (_method, path, body) => {
+    if (path === '/context/panel') posts.push(body);
+    return { status: 503, body: '{}' };
+  } });
+  h.desktop.start();
+  h.desktop.agentd(true);
+  const id = h.desktop.openQuickInput();
+  h.call('/bubble', 'window.setContentSize', [{ width: 300, height: 100 }]);
+  h.call('/bubble', 'window.setInteractiveRegions', [[{ x: 0, y: 0, width: 300, height: 100 }]]);
+  const open = { panel: 'comm', open: true, side: 'left' };
+  assert.deepEqual(posts.map((p) => ({ ...(p as object), side: 'left' })), [open]);
+  h.desktop.agentd(false);
+  h.desktop.agentd(true);
+  assert.deepEqual(posts.map((p) => ({ ...(p as object), side: 'left' })), [open, open]);
+  h.desktop.agentd(false);
+  h.desktop.closeQuickInput(id);
+  const told = posts.length;
+  h.desktop.agentd(true);
+  assert.equal(posts.length, told);
+  h.done();
+});
+
+test('a message that comes in while the app quits opens no window', () => {
+  const kinds: string[] = [];
+  const h = setup({ makeWindow: (kind) => kinds.push(kind), unread: () => ({ count: 1, text: '' }) });
+  h.desktop.start();
+  h.desktop.stop();
+  kinds.length = 0;
+  h.desktop.inboxChanged();
+  assert.deepEqual(kinds, []);
   h.done();
 });
 

@@ -11,7 +11,7 @@ import { DOCK_IDLE, dockOpen, type DockState, dockStep, ENTER_GROW, KEEP_GROW } 
 import { type Bust, CHEST, type PanelKind } from '../../common/desktop-layout.ts';
 import { say } from '../../common/desktop-say.ts';
 import type { LookTarget } from '../../common/screen-context.ts';
-import { parseJson } from '../../common/json.ts';
+import { isKey, parseJson } from '../../common/json.ts';
 import { unreadItem } from '../../common/menus.ts';
 import type { Cancel, EventSource, PageSession, StreamEvent } from '../../common/page.ts';
 import { boxContains } from '../../common/c3.ts';
@@ -169,6 +169,8 @@ export class DesktopAssembly {
   private dockHeard = false;
   private commSent: { open: boolean; side: 'left' | 'right' } | null = null;
   private ringPress: number | null = null;
+  /** Its release, until the wheel has its place on the screen. */
+  private ringUp: { at: Point; ms: number } | null = null;
   /** Runs from when agentd went, kept once it ran out; null while agentd runs. */
   private offlineTimer: ReturnType<typeof setTimeout> | null = null;
   private offline = false;
@@ -180,9 +182,9 @@ export class DesktopAssembly {
   private presenceShown: boolean | null = null;
   private moodShown = true;
   private openCards = new Set<string>();
-  /** What is stuck until the user answers: agentd's count (`asked`) and a collaboration step to confirm. */
   /** Where the user pressed outside of 快速输入, until the button is up. */
   private pressedOutside: Point | null = null;
+  /** What is stuck until the user answers: agentd's count (`asked`) and a collaboration step to confirm. */
   private waiting = 0;
   private asked = 0;
   onWaiting: (n: number) => void = () => {};
@@ -352,7 +354,7 @@ export class DesktopAssembly {
   private userAway(): boolean { return this.o.systemPaused() || this.o.idleSeconds() >= AWAY_S; }
 
   inboxChanged(): void {
-    if (this.o.unread() !== null && this.chipWanted()) this.startPanel('chip');
+    if (this.started && this.o.unread() !== null && this.chipWanted()) this.startPanel('chip');
     this.pushState();
   }
 
@@ -371,6 +373,9 @@ export class DesktopAssembly {
   agentd(running: boolean): void {
     if (running) {
       this.stopAwaiting();
+      // A new agentd has not heard of the open box.
+      this.commSent = null;
+      this.kick();
       this.source.start(this.o.feed);
     } else {
       this.source.stop();
@@ -438,10 +443,21 @@ export class DesktopAssembly {
   ringPointer(phase: 'move' | 'up', at: Point): void {
     const since = this.ringPress;
     if (since === null) return;
-    if (phase === 'up') this.ringPress = null;
-    const p = this.follow.wheelOpen ? this.panels.cmd.pagePoint(at) : null;
+    if (phase === 'move') {
+      const p = this.follow.wheelOpen ? this.panels.cmd.pagePoint(at) : null;
+      if (p) this.command.send({ kind: 'ringPointer', phase, ...p });
+      return;
+    }
+    this.ringPress = null;
+    this.ringUp = { at, ms: Math.round(performance.now() - since) };
+    this.sendRingUp();
+  }
+
+  private sendRingUp(): void {
+    const p = this.ringUp && this.follow.wheelOpen ? this.panels.cmd.pagePoint(this.ringUp.at) : null;
     if (!p) return;
-    this.command.send({ kind: 'ringPointer', phase, ...p, ...(phase === 'up' && { ms: Math.round(performance.now() - since) }) });
+    this.command.send({ kind: 'ringPointer', phase: 'up', ...p, ms: this.ringUp!.ms });
+    this.ringUp = null;
   }
 
   private openAt(centre: Point, at: boolean): void {
@@ -454,7 +470,7 @@ export class DesktopAssembly {
     }
     this.panels.cmd.start();
     if (!this.follow.wheelOpen) this.command.send({ kind: 'close' });
-    this.ringPress = null;
+    this.ringPress = this.ringUp = null;
     // The wheel gets her screen first, which `desktop.onState` does not follow as she walks.
     this.pushState();
     this.o.ringOpened();
@@ -517,6 +533,7 @@ export class DesktopAssembly {
   /** The shortcut closes the box it opened; one that has not the keyboard gets it instead. */
   toggleQuickInput(): void {
     if (this.quickInputOpen && this.panels.bubble.isKey) this.follow.leaveQuickInput('hotkey');
+    else if (this.quickInputOpen && this.panels.bubble.presented) this.panels.bubble.takeKey();
     else this.openQuickInput();
   }
 
@@ -797,6 +814,7 @@ export class DesktopAssembly {
       ...s, hidden: this.o.avatarHidden(), frontFullscreen: this.o.frontFullscreen(), screens: this.o.screens(),
       placement: s.placement && placementBox(s.placement.x, s.placement.y, s.placement.scale * this.unitAt(s.placement)),
     }, reads.mouse());
+    this.sendRingUp();
     this.reportComm();
   }
 
@@ -829,7 +847,7 @@ export class DesktopAssembly {
       } }),
     });
     const cardId = (id: unknown): string => {
-      if (typeof id !== 'string' || id === '' || new TextEncoder().encode(id).length > 256) throw new BridgeFailure('invalid_args', 'card id');
+      if (!isKey(id, 256)) throw new BridgeFailure('invalid_args', 'card id');
       return id;
     };
     const own: [string, Handler<PageSession>][] = [

@@ -133,15 +133,21 @@ export class DesktopPanel implements FollowPanel {
   /** What the user can click in it lies under `p`. */
   takes(p: Point): boolean {
     const at = this.pagePoint(p);
-    return at !== null && this.regions.some((r) => within(r, at.x, at.y));
+    return at !== null && this.o.inert !== true && !this.o.passAll() && this.hits(at.x, at.y, this.holes(this.win!.getBounds()));
+  }
+
+  private hits(x: number, y: number, holes: Rectangle[]): boolean {
+    return !this.faded && this.regions.some((r) => within(r, x, y)) && !holes.some((h) => within(h, x, y));
   }
 
   pagePoint(p: Point): Point | null {
     const win = this.win;
     if (!win || win.isDestroyed() || !this.isShown || this.awaitingFrame) return null;
-    const b = win.getBounds(), d = this.o.toDip({ x: p.x, y: p.y, w: 0, h: 0 });
+    const b = win.getBounds(), d = this.dip(p);
     return { x: d.x - b.x, y: d.y - b.y };
   }
+
+  private dip(p: Point): Point { return this.o.toDip({ ...p, w: 0, h: 0 }); }
 
   get cardInsets(): CardInsets | null {
     const size = this.preferredSize, first = this.glass[0];
@@ -202,9 +208,9 @@ export class DesktopPanel implements FollowPanel {
     contents.on('render-process-gone', () => {
       failed('page gone');
       this.clearRegions();
-      this.drag = this.press = null;
-      this.keyOnShow = false;
-      this.commandRequested = false;
+      // One that has shown stays closed: who opened it is told of the hide.
+      const asked = this.commandRequested && !this.isShown;
+      this.keyOnShow = this.commandRequested = false;
       this.hide('page gone');
       const now = Date.now();
       const crashes = this.crashes = [...this.crashes.filter((t) => now - t < CRASH_WINDOW_MS), now];
@@ -212,6 +218,7 @@ export class DesktopPanel implements FollowPanel {
       win.destroy();
       if (crashes.length > CRASH_RELOADS) return this.desk(`page gone ${crashes.length} times in ${CRASH_WINDOW_MS / 1000} s, not loaded again`);
       this.start();
+      if (asked) this.takeKey();
     });
     // A left press in a drag region drags past DRAG_SLOP; released before, it reaches the page as a click.
     contents.on('before-mouse-event', (e, mouse) => {
@@ -225,10 +232,19 @@ export class DesktopPanel implements FollowPanel {
         }
       }
       if (mouse.type === 'mouseMove') {
-        const press = this.press, p = this.o.mouse();
-        if (press && Math.hypot(p.x - press.pointer.x, p.y - press.pointer.y) > DRAG_SLOP) {
+        // One let go elsewhere sends the page no release.
+        if (mouse.modifiers?.includes('leftbuttondown') === false) {
+          this.pressedInRegion = false;
           this.press = null;
-          this.dragBegan(press.pointer);
+          if (this.drag) this.dragEnded();
+        }
+        const press = this.press;
+        if (press) {
+          const from = this.dip(press.pointer), to = this.dip(this.o.mouse());
+          if (Math.hypot(to.x - from.x, to.y - from.y) > DRAG_SLOP) {
+            this.press = null;
+            this.dragBegan(press.pointer);
+          }
         }
         if (this.drag) {
           e.preventDefault();
@@ -283,8 +299,16 @@ export class DesktopPanel implements FollowPanel {
     this.isShown = this.isHeld = this.awaitingFrame = this.keyOnShow = this.commandRequested = false;
     this.ignoring = null;
     this.pageFailed = false;
+    this.letGo();
     this.frame = this.preferredSize = null;
     this.clearRegions();
+  }
+
+  /** No press, no drag and no layout held for the pointer. */
+  private letGo(): void {
+    this.pressedInRegion = this.frozen = false;
+    this.drag = this.press = null;
+    this.thawFrom = null;
   }
 
   private reapWhenIdle(): void {
@@ -319,8 +343,7 @@ export class DesktopPanel implements FollowPanel {
     this.pageFailed = failed;
     const old = this.preferredSize;
     if (old && Math.abs(old.w - size.w) < SIZE_STEP && Math.abs(old.h - size.h) < SIZE_STEP) return;
-    const text = (s: { w: number; h: number }) => `${Math.round(s.w)}x${Math.round(s.h)}`;
-    if (!old || text(old) !== text(size)) this.desk(`${old ? 'content size' : 'first content size'} ${text(size)}`);
+    this.desk(`${old ? 'content size' : 'first content size'} ${Math.round(size.w)}x${Math.round(size.h)}`);
     this.preferredSize = size;
   }
 
@@ -492,7 +515,7 @@ export class DesktopPanel implements FollowPanel {
     if (keyNow === this.lastPollKey && this.thawFrom === null) return;
     this.lastPollKey = keyNow;
     const x = m.x - b.x, y = m.y - b.y;
-    const inside = regions.some((r) => within(r, x, y)) && !holes.some((h) => within(h, x, y));
+    const inside = this.hits(x, y, holes);
     const interactive = !passAll && (inside || this.pressedInRegion);
     const slop = this.ignoring === 'forward' ? FORWARD_FAR : FORWARD_NEAR;
     const forward = !traits(this.o.platform).forwardHooksMouse || (!passAll && regions.some((r) => within(r, x, y, slop)));
@@ -617,10 +640,7 @@ export class DesktopPanel implements FollowPanel {
     this.win?.setIgnoreMouseEvents(true);
     this.ignoring = null;
     this.lastPollKey = null;
-    this.pressedInRegion = false;
-    this.drag = this.press = null;
-    this.frozen = false;
-    this.thawFrom = null;
+    this.letGo();
     this.visibility.send(false);
     this.reapWhenIdle();
     this.onVisibility();

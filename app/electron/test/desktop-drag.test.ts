@@ -90,6 +90,51 @@ test('the panel window: a press in a drag region that travels 4 pt or less reach
   p.stop();
 });
 
+test('the panel window: a press or a drag whose release went elsewhere ends at the next move without the button, or with the window', () => {
+  const { win, contents, sent } = fakeWindow();
+  let mouse = { x: 500, y: 500 };
+  const p = panelOn(win, { mouse: () => mouse }), moved: Rect[] = [];
+  p.onUserMoved = (f) => moved.push(f);
+  const event = (type: string, x: number, modifiers: string[] = []) => contents.emit('before-mouse-event', { preventDefault() {} }, { type, button: 'left', x, y: 40, clickCount: 1, modifiers });
+  const show = () => {
+    p.start();
+    p.setInteractiveRegions([{ x: 0, y: 0, width: 300, height: 200, drag: true }], []);
+    p.move(r(400, 600, 300, 200), 'set');
+  };
+  show();
+  event('mouseDown', 120);
+  mouse = { x: 510, y: 500 };
+  event('mouseMove', 130, ['leftbuttondown']);
+  assert.equal(p.isDragging, true);
+  event('mouseMove', 130);
+  assert.equal(p.isDragging, false);
+  assert.deepEqual(moved, [r(410, 600, 300, 200)]);
+  event('mouseDown', 130);
+  p.stop();
+  show();
+  event('mouseUp', 130);
+  assert.deepEqual(sent, [], 'a press on the window before is no click on this one');
+  p.stop();
+});
+
+test('the panel window: on a scaled display a drag starts after the same way as on any other', () => {
+  const { win, contents } = fakeWindow();
+  let mouse = { x: 500, y: 500 };
+  const p = panelOn(win, { mouse: () => mouse, toDip: (f) => ({ x: f.x / 2, y: f.y / 2, width: f.w / 2, height: f.h / 2 }) });
+  const event = (type: string) => contents.emit('before-mouse-event', { preventDefault() {} }, { type, button: 'left', x: 20, y: 20, clickCount: 1 });
+  p.start();
+  p.setInteractiveRegions([{ x: 0, y: 0, width: 300, height: 200, drag: true }], []);
+  p.move(r(400, 600, 600, 400), 'set');
+  event('mouseDown');
+  mouse = { x: 507, y: 500 };
+  event('mouseMove');
+  assert.equal(p.isDragging, false);
+  mouse = { x: 509, y: 500 };
+  event('mouseMove');
+  assert.equal(p.isDragging, true);
+  p.stop();
+});
+
 test('the panel window: a new place during a glide is where the glide ends, without a jump', async () => {
   const { win, setBounds } = fakeWindow();
   const p = panelOn(win, { cursor: () => ({ x: 5000, y: 5000 }), mouse: () => ({ x: 5000, y: 5000 }) });
@@ -213,7 +258,9 @@ test('a window she is drawn behind cuts the bubble out where it lies over the bu
   // Two overlapping windows stay cut out where both lie.
   assert.deepEqual(await under([r(0, 150, 300, 600), r(250, 300, 300, 600)]),
     [["html { clip-path: path(evenodd, 'M0 0H99999V99999H0ZM0 0h100v100h-100ZM0 100h300v100h-300Z') !important; }"], true]);
+  assert.equal(p.takes({ x: 250, y: 250 }), false);
   assert.deepEqual(await under([]), [[], false], 'she comes in front: the cut goes');
+  assert.equal(p.takes({ x: 250, y: 250 }), true);
   p.stop();
 });
 
