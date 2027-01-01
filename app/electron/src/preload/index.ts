@@ -24,7 +24,6 @@ function installPreview(): void {
   ipcRenderer.on(PREVIEW_PLACE, () => {
     if (!canvas) {
       canvas = document.createElement('canvas');
-      canvas.id = 'agentic-complex-preview';
       canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;background:transparent;object-fit:contain';
     }
     const layer = document.querySelector(PREVIEW_LAYER);
@@ -87,7 +86,7 @@ if (boot) {
         ipcRenderer.on(LANGUAGE_CHANNEL, (_e, next: UiLanguage) => cb(next));
       },
       boot.surface === 'main' ? {
-        // getPathForFile gives '' for a File the page built itself, so only real drops reach main.
+        // getPathForFile gives '' for a File the page built itself, which main drops.
         adopt: (files: File[]) => {
           const batch = Array.prototype.slice.call(files, 0, MAX_SCOPE_FILES) as File[];
           return ipcRenderer.invoke(FILES_ADOPT, batch.map(f => webUtils.getPathForFile(f)));

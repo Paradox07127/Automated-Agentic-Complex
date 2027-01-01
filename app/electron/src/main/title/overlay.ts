@@ -3,7 +3,7 @@ import type { BrowserWindow, Rectangle } from 'electron';
 import type { Rect, ScreenInfo } from '../../common/placement.ts';
 import type { CharacterView } from '../../common/runtime.ts';
 
-export interface TitleOverlayOptions {
+interface TitleOverlayOptions {
   /** `stack.html#/title`. */
   url: string;
   /** A hidden, transparent overlay window over her status level that clicks pass through and that never activates the app. */

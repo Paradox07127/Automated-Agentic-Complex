@@ -6,7 +6,7 @@ import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 import type { UpdateChannel } from './updater.ts';
 
 /** The part of the velopack package the shell uses. */
-export interface VelopackSdk {
+interface VelopackSdk {
   VelopackApp: {
     build(): {
       run(): void;
