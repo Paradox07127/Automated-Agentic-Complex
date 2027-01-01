@@ -105,7 +105,15 @@ def command_text(tool_input, tool_name=None, mask=str):
     if tool_name and tool_name.lower() in _FILE_TOOLS:
         return None
     value = _command_field(tool_input) if isinstance(tool_input, dict) else None
-    return shlex.join(map(mask, value)) if isinstance(value, list) else value
+    return shlex.join(_masked_argument(text, mask) for text in value) if isinstance(value, list) else value
+
+
+def _masked_argument(text, mask):
+    """What follows the = of a secret name is secret to the end of the argument: in a line a space or a quote would end it."""
+    name = re.match(r"(?:[\w./:-]+=){1,2}(?=.)", text, re.S)
+    if name and not (hidden := mask(name[0] + "x")).endswith("x"):
+        return hidden
+    return mask(text)
 
 
 def _command_field(tool_input):
