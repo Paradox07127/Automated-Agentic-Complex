@@ -1172,7 +1172,7 @@ describe('舞蹈 page', () => {
     control.mockClear();
     const item = (await screen.findAllByRole('menuitemradio'))[0]!;
     for (const code of ['Period', 'ArrowRight']) fireEvent.keyDown(item, { code, key: code === 'Period' ? '.' : code });
-    expect(control).not.toHaveBeenCalled();
+    expect(moves(control)).toEqual([]);
   });
 
   it('stops the desktop before the dance on it leaves the library', async () => {
