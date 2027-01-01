@@ -357,9 +357,7 @@
   "conversation": {
     "unnamed": "New Topic",
     "group": {
-      "pinned": "Pinned",
-      "today": "Today",
-      "earlier": "Earlier"
+      "today": "Today"
     }
   },
   "tool": "Tool",

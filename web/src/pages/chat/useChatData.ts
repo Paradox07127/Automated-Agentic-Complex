@@ -46,8 +46,7 @@ export function useConversations(character: string | null) {
     queryKey: [...CONVERSATIONS_KEY, character],
     queryFn: async (): Promise<ConvIndex> => {
       const body = await get<ConversationsResponse>(`/conversations?character=${encodeURIComponent(character ?? '')}`);
-      const now = appNow();
-      const rows = body.conversations.map((w) => fromConversation(w, now));
+      const rows = body.conversations.map(fromConversation);
       return {
         conversations: rows.filter((c) => !c.archived).map((c) => (c.active ? { ...c, busy: body.busy } : c)),
         archived: rows.filter((c) => c.archived),

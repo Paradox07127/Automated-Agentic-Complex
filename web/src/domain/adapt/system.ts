@@ -17,6 +17,9 @@ import type {
 /** Backends that run an installed CLI with its own login; Pi has neither. */
 const CLI_BACKENDS: ReadonlySet<RuntimeInfo['id']> = new Set(['codex', 'claude']);
 
+/** agentd titles ACP the same in every language. */
+const backendName = (b: WireRuntimePublic['available_backends'][number]): string => (b.id === 'acp' ? i18next.t('settings:rows.acpAgent') : b.title);
+
 /** `/character/runtime` → one row per backend, plus the saved choice. */
 export function fromRuntimePublic(w: WireRuntimePublic): {
   runtimes: RuntimeInfo[];
@@ -31,13 +34,13 @@ export function fromRuntimePublic(w: WireRuntimePublic): {
     const missing = w.backend === b.id && w.error === 'local_runtime_missing';
     const found = missing ? null :
       (w.selected_runtime && w.selected_runtime.backend === b.id ? w.selected_runtime : null) ??
-      w.installed_runtimes.find((r) => r.backend === b.id && r.runtime_source !== 'bundled') ??
-      w.installed_runtimes.find((r) => r.backend === b.id) ??
+      // The one agentd would run (engine.py installed).
+      w.installed_runtimes.filter((r) => r.backend === b.id)
+        .sort((x, y) => Number(y.entry_supported) - Number(x.entry_supported) || Number(y.authenticated) - Number(x.authenticated))[0] ??
       null;
     return {
       id: b.id,
-      // agentd titles ACP the same in every language.
-      name: b.id === 'acp' ? i18next.t('settings:rows.acpAgent') : b.title,
+      name: backendName(b),
       path: found?.path ?? null,
       // Pi is no discovered CLI: its version is the SDK its last session ran.
       version: b.id === 'pi' ? (w.pi_session?.sdk_version ?? null) : (found?.version ?? null),
@@ -103,6 +106,7 @@ export function composeHealth(
   diag: { connections: WireDiagConnections } | null,
 ): Health {
   const tts = diag?.connections.tts;
+  const backend = runtime?.available_backends.find((b) => b.id === runtime.backend);
   const voice = tts ? voiceState(tts) : { state: 'off' as const };
   return {
     agentd: {
@@ -111,7 +115,7 @@ export function composeHealth(
     },
     runtime: {
       ready: runtime?.ready ?? false,
-      name: runtime ? (runtime.available_backends.find((b) => b.id === runtime.backend)?.title ?? runtime.backend) : '',
+      name: backend ? backendName(backend) : (runtime?.backend ?? ''),
       error: runtime?.error ?? null,
     },
     avatar: { up: avatar === 'running' },

@@ -354,9 +354,7 @@
   "conversation": {
     "unnamed": "新しいトピック",
     "group": {
-      "pinned": "ピン留め",
-      "today": "今日",
-      "earlier": "それ以前"
+      "today": "今日"
     }
   },
   "tool": "ツール",

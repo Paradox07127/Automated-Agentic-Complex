@@ -13,19 +13,15 @@ import type {
 
 // ---- conversation ----
 
-const sameLocalDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
-
 /** agentd (personal/history.py) names a new topic 「新对话」 in every language; shown in the display language. */
 export const topicTitle = (title: string): string => (title === '新对话' ? i18next.t('domain:conversation.unnamed') : title);
 
-export function fromConversation(w: WireConversation, nowMs: number): Conversation {
-  const updated = secToMs(w.updated_at);
+export function fromConversation(w: WireConversation): Conversation {
   return {
     id: w.id,
     character_id: w.character_id,
     title: topicTitle(w.title),
-    group: i18next.t(`domain:conversation.group.${w.pinned ? 'pinned' : sameLocalDay(updated, nowMs) ? 'today' : 'earlier'}`),
-    updated_at: updated,
+    updated_at: secToMs(w.updated_at),
     created_at: secToMs(w.created_at),
     revision: w.revision,
     pinned: w.pinned,
@@ -48,11 +44,12 @@ export function turnsToMessages(turns: readonly WireTurn[]): Message[] {
     const end = secToMsOrNull(t.ended_at);
     const his = saidByUser(t);
     if (t.user_text && his) out.push({ kind: 'me', at: start, text: t.user_text, ...(t.turn_id ? { turn_id: t.turn_id } : {}), ...(t.emote ? { emote: t.emote } : {}) });
+    const said = t.reply || t.sticker;
     // A completed line of his with no reply and nothing else keeps a row; the chat page tells an empty reply from a question to him.
     const empty = t.state === 'completed' && his && !t.guide_actions?.length;
     // Deleting a memory blanks the words of the turns that used it, his too (history.py retract); any other end keeps his.
-    const removed = t.state === 'cancelled' && his && !t.user_text && !t.reply;
-    if (t.reply || t.guide_actions?.length || (t.turn_id && (empty || ['failed', 'cancelled', 'interrupted'].includes(t.state))))
+    const removed = t.state === 'cancelled' && his && !t.user_text && !said;
+    if (said || t.guide_actions?.length || (t.turn_id && (empty || ['failed', 'cancelled', 'interrupted'].includes(t.state))))
       out.push({
         kind: 'ai',
         at: end ?? start,
@@ -61,7 +58,7 @@ export function turnsToMessages(turns: readonly WireTurn[]): Message[] {
         turn_ms: end == null ? 0 : end - start,
         ...(t.turn_id ? { turn_id: t.turn_id } : {}),
         // agentd also cancels a reply it told whole (a corrected memory takes it back), so one that keeps its words has no state.
-        ...(t.state === 'cancelled' && t.reply ? {} : { state: removed ? 'removed' : t.state }),
+        ...(t.state === 'cancelled' && said ? {} : { state: removed ? 'removed' : t.state }),
         source: t.source,
         character_id: t.character_id,
         ...(t.guide_actions ? { guide_actions: t.guide_actions } : {}),

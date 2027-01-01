@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fromRuntimePublic, turnsToMessages } from '../../src/domain/adapt';
+import { composeHealth, fromRuntimePublic, turnsToMessages } from '../../src/domain/adapt';
 import { WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { turnState } from '../../src/pages/chat/stream';
 import { C1_TURNS } from '../../src/mock/fixtures/chatDemo';
@@ -15,6 +15,12 @@ it.each([
   expect(turnState(reply.state ?? 'completed')).toBe(word);
 });
 
+it.each(['completed', 'cancelled'] as const)('a %s reply of only a sticker stays in the topic', (state) => {
+  const reply = turnsToMessages([{ ...C1_TURNS[0]!, turn_id: null, source: 'text', state, user_text: '', reply: '', sticker: 'wave' }]).find((m) => m.kind === 'ai');
+  expect(reply).toMatchObject({ kind: 'ai', sticker: 'wave' });
+  expect(reply?.state).not.toBe('removed');
+});
+
 describe('the AI engine', () => {
   const codex = (over: object) => fromRuntimePublic({ ...WIRE_RUNTIME, backend: 'codex', selected_runtime: null, ...over }).runtimes.find((x) => x.id === 'codex');
 
@@ -27,5 +33,16 @@ describe('the AI engine', () => {
 
   it('a chosen program that is gone is not replaced by another install', () => {
     expect(codex({ runtime_source: 'local', executable: '/gone/codex', error: 'local_runtime_missing' })).toMatchObject({ path: null, version: null, authenticated: false });
+  });
+
+  it('of two installs shows the one agentd runs: first one it can run, then one signed in', () => {
+    const at = (path: string, entry_supported: boolean, authenticated: boolean) => ({ ...WIRE_RUNTIME.installed_runtimes[0]!, backend: 'codex' as const, path, entry_supported, authenticated });
+    const installed_runtimes = [at('/old', false, true), at('/out', true, false), at('/in', true, true)];
+    expect(codex({ installed_runtimes })).toMatchObject({ path: '/in', authenticated: true });
+  });
+
+  it('has one name on every page', () => {
+    const acp = { ...WIRE_RUNTIME, backend: 'acp' as const, available_backends: [{ ...WIRE_RUNTIME.available_backends[0]!, id: 'acp' as const, title: 'ACP title' }] };
+    expect(composeHealth('connected', acp, null, null).runtime.name).toBe(fromRuntimePublic(acp).runtimes[0]!.name);
   });
 });

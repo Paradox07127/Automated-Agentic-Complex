@@ -1,7 +1,6 @@
 import type { Emote } from '../../../../protocol/ui-bridge/desktop.mts';
 import { del, post, postWork, put, seg, stopWork } from '../../bridge/agentd';
 import { isConflict } from '../../domain/errorText';
-import { appNow } from '../../bridge/clock';
 import {
   conversationCancel,
   conversationCreate,
@@ -155,7 +154,7 @@ export function createChatActions(d: ChatDeps) {
         const open = d.shown() === c.id;
         if (open) d.select(null);
         d.reload.list();
-        const undo = () => void patch(fromConversation(row, appNow()), { archived: false }, 'undoFailed', 'restored', c.title, () => open && d.select((now) => now ?? c.id));
+        const undo = () => void patch(fromConversation(row), { archived: false }, 'undoFailed', 'restored', c.title, () => open && d.select((now) => now ?? c.id));
         toast(i18next.t('chat:actions.archived', { title: c.title }), { action: { label: i18next.t('common:actions.undo'), onClick: undo } });
       }),
 

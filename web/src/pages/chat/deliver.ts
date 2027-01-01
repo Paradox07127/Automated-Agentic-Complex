@@ -34,7 +34,7 @@ export const postActivate = (row: Conversation) => post(`/conversations/${seg(ro
 /** Makes `id` the active topic of `character` from its row as agentd has it now, not as the page cached it. */
 async function activate(id: string, character: string | null) {
   const row = (await get<ConversationsResponse>(`/conversations?character=${encodeURIComponent(character ?? '')}`)).conversations.find((c) => c.id === id);
-  if (row && !row.active) await postActivate(fromConversation(row, appNow()));
+  if (row && !row.active) await postActivate(fromConversation(row));
 }
 
 /** Refusals after which the page's list of topics is wrong. */
