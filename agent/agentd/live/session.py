@@ -391,7 +391,7 @@ class LiveSessions:
         now = None if not turn or live.provisional() else {"stage": "reconnect", "since": live.lost_at} if live.reopening else turn.doing
         if now and now != live.step:
             live.steps += 1
-            live.reactor.stage(now["stage"], None if turn.unseen else live.view)
+            live.reactor.stage(now["stage"], live.view, turn.unseen)
         live.step = now
         return {"step": {"n": live.steps, **now}} if now else {}
 

@@ -601,6 +601,8 @@ class Turn:
                     raise Refused("view_changed", False)
                 if command.op == "drag":
                     self.live.reactor.drag(self.frame, *command.args[:4])
+                elif command.op == "move":
+                    self.live.reactor.move(self.frame, *command.args[:2])
                 elif command.op not in ("type", "key", "hold"):
                     self.live.reactor.press(self.frame, *command.args[:2])
                 self._last_input, self._last_op = (self.live.high_water, time.time()), command.op
@@ -631,7 +633,7 @@ class Turn:
                         self._steps.append((self._named(command) + ", cut short by the user's own input: look how far it got", None))
                     self.step_aside()
                     raise Refused("interrupted")
-                if self.current():
+                if self.current() and not self._woken:
                     self._landed(command, step, result.get("snapped"))
 
     def _landed(self, command, step, snapped):

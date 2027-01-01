@@ -1,3 +1,4 @@
+import functools
 import logging
 import math
 import secrets
@@ -41,6 +42,7 @@ class Reactor:
         self._cued = {}
         self._drawn = set()  # the ids of this request's own marks
         self._screen = None  # the display her marks are on
+        self._left = {}  # by window, the newest picture of it whose marks a scroll took down
         self._at = None  # the rect on the screen around the last place of this request she clicked, dragged to or counted down at
         self._last = None  # the speech id of the first clause she said last
         self._feelings = {}  # by speech id, of clauses not heard yet: (the line, its relay, intent, emotion)
@@ -111,12 +113,16 @@ class Reactor:
         self._listening = self._prepared = None
         self._guide.glance(self, None)
 
-    def stage(self, stage, frame):
-        """What the request is at now, as live.notice tells it. frame: the newest picture's, None without one."""
+    def stage(self, stage, frame, unseen=False):
+        """What the request is at now, as live.notice tells it. frame: the newest picture's, None without one. unseen: the user wants
+        her not to look at the screen."""
         if stage == "reconnect":
             return
         if stage == "user":
             self._guide.glance(self, USER)
+        elif unseen:
+            self._guide.let_go()
+            self._guide.glance(self, None)
         elif self._at:
             self._guide.glance(self, {"window_id": None, "target": None, "rect": self._at, "gesture": "look"})
         else:
@@ -195,6 +201,10 @@ class Reactor:
     def press(self, frame, x, y, landed=False):
         """Where her next input goes; landed: where it went."""
         self._act("press", "press", "ring", frame, x, y, 480, landed=landed)
+
+    def move(self, frame, x, y):
+        """Where the mouse goes and presses nothing."""
+        self._act("press", "hover", "pointer", frame, x, y, 480)
 
     def drag(self, frame, x, y, end_x, end_y, landed=False):
         """The way her next drag goes: she looks at its start, and at its end once it landed."""
@@ -293,6 +303,8 @@ class Reactor:
         if placed is None:
             return False
         window_id, bounds, rect, (ox, oy, sx, sy) = placed
+        if window_id in self._left and frame["seq"] <= self._left[window_id]:
+            return False
         if measure:
             self._measure(window_id, rect["x"], rect["y"])
             return True
@@ -315,11 +327,18 @@ class Reactor:
         revision = self._revision()
         self._turn_to(frame, r["x"], r["y"], mark.id)
         self._guide.mark(self, mark.id, mark.shape, window_id, rect, mark.text, start,
-                         closed=lambda: self._dismissed(revision), target=target,
+                         closed=functools.partial(self._gone, window_id, frame, revision), target=target,
                          points=points, angles=mark.angles, duration=duration, breaks=mark.breaks,
                          gesture="live" if gesture is None or gesture == "walk" and not window_id else gesture,  # a walk goes to a window's side
                          typography=typography)
         return True
+
+    def _gone(self, window_id, frame, revision, reason):
+        """A mark of that picture is off the screen: the user closed it, or its window was scrolled or went."""
+        if reason == "user":
+            self._dismissed(revision)
+        elif window_id:
+            self._left[window_id] = frame["seq"]
 
     def _turn_to(self, frame, x, y, key=None):
         """The shell shows the marks of one display only: before one at x, y those on another go."""

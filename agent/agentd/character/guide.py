@@ -430,8 +430,8 @@ class Guide:
         if mark is not None:
             self._tell()
             LOG.info("guide mark gone: %s", reason)
-            if reason == "user" and mark["closed"] is not None:
-                mark["closed"]()
+            if mark["closed"] is not None:
+                mark["closed"](reason)
             return True
         with self._lock:
             for place in self._places:
@@ -480,7 +480,8 @@ class Guide:
                    "window_id": place["window_id"], "draw_ms": DRAW_MS, **({"act": True} if place.get("act") else {})}
             listed.append({**box, "text": place["text"]} if place["text"] else box)
         listed += [{"id": f"g{place['n']}-pointer", "kind": "pointer", "rect": dict(place["rect"]),
-                    "window_id": place["window_id"], "draw_ms": DRAW_MS} for place in self._places if place["pointer"]]
+                    "window_id": place["window_id"], "draw_ms": DRAW_MS, **({"act": True} if place.get("act") else {})}
+                   for place in self._places if place["pointer"]]
         listed += [{"id": f"m{m['n']}", "kind": m["kind"], "rect": dict(m["rect"]),
                     **({"window_id": m["window_id"]} if m["window_id"] is not None else {}),
                     "draw_ms": m["duration"] or DRAW_MS, **({"text": m["text"]} if m["text"] else {}),

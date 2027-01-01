@@ -57,6 +57,16 @@ class VoiceAndMarksTest(Companion):
         self.assertTrue(last["final"] and last["cancelled"])
         self.assertEqual(c.frame(), (409, {"error": "no_session"}))
 
+    def test_a_scroll_keeps_back_the_marks_there_that_wait_for_her_words(self):
+        c = self.c
+        c.say("讲讲这张表", held('["ring","a",100,50,40,20]\n["say","先看这里。"]\n["ring","b",200,90,40,20]\n["say","再看这里。"]\n'))
+        until(lambda: len(self.relay.clauses) == 2)
+        c.live.reached("s1")
+        [ring] = self.shown(c)
+        c.guide.gone(ring["id"], "window_gone")
+        c.live.reached("s2")
+        self.assertEqual([m["id"] for m in self.shown(c) if m["id"] != ring["id"]], [])
+
     def test_talking_over_her_stops_her_voice_and_not_her_work(self):
         c = self.c
         c.desktop.gate = threading.Event()
@@ -337,6 +347,34 @@ class LookTest(Companion):
                 self.c.say("不用看屏幕，帮我把这句话说短一点", held('["say","好。"]\n'), **({"draft_id": "d"} if spoken else {}))
                 until(lambda: self.c.lines)
                 self.assertEqual(self.told(), [("look", 0), None] if spoken else [])
+
+    def test_she_turns_from_the_screen_when_the_user_says_so_while_she_works(self):
+        for first in ('', '["click",100,50]\n'):
+            with self.subTest(first=first):
+                self.setUp()
+                self.c.say("这是什么", held(first) if first else held())
+                until(lambda: self.c.turn.acts if first else self.told())
+                self.c.say("不用看屏幕，直接说", held('["say","好。"]\n'))
+                until(lambda: self.c.lines)
+                self.assertIsNone(self.told()[-1])
+
+    def test_moving_the_mouse_is_no_press(self):
+        self.c.say("移到那里", held('["move",100,50]\n'))
+        until(lambda: self.c.desktop.inputs)
+        self.assertEqual({look["act"] for look in self.looks if look and "act" in look}, {"hover"})
+
+    def test_a_step_that_ends_while_the_user_works_does_not_turn_her_back_to_it(self):
+        c, call, still = self.c, self.c.desktop.call, threading.Event()
+        self.addCleanup(still.set)
+        c.desktop.call = lambda run, name, args, **options: (args == {"aside": True} and still.wait(3), call(run, name, args, **options))[1]
+        c.desktop.gate = threading.Event()
+        c.say("拖过去", held('["drag",100,60,300,160]\n'), DONE)
+        until(lambda: c.turn.doing and c.turn.doing["stage"] == "act")
+        c.input("aside", token="character:" + c.turn.run_id)
+        c.desktop.gate.set()
+        until(lambda: c.turn._sent)
+        time.sleep(.05)
+        self.assertEqual(self.told()[-1], ("user", None))
 
     def test_typing_and_keys_keep_her_where_she_last_clicked_or_at_the_window(self):
         keys = '["type","好"]\n["key","enter"]\n'
