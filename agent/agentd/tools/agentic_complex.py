@@ -132,7 +132,7 @@ class Client:
     @staticmethod
     def _read(response):
         try:
-            return json.loads(response.read() or b"null")
+            return json.loads(response.read())
         except ValueError:
             raise NoAnswer("Agentic Complex answered without JSON") from None
 
@@ -148,27 +148,30 @@ class Client:
             with connect(base.replace("http", "ws", 1) + "/integration/ws", additional_headers={"Authorization": f"Bearer {token}"}, proxy=None) as ws:
                 if hold:
                     ws.send(json.dumps({"jsonrpc": "2.0", "id": "hold", "method": "hold"}))
-                state = None
-                while True:
+                state, accepted, begun, over = None, not hold, False, False
+                while not (accepted and over):
                     try:
                         told = json.loads(ws.recv(timeout=ALIVE_S))
                     except TimeoutError:
                         yield {"event": "alive"}
                         continue
                     if told.get("id") == "hold":
-                        if not told["result"]["accepted"]:
-                            yield {"error": told["result"]["reason"]}
+                        answer = told.get("result") or {"accepted": False, "reason": told["error"]["message"]}
+                        if not answer["accepted"]:
+                            yield {"error": answer["reason"]}
                             return
+                        accepted = True
                         yield {**state, "held": True}
                     elif hold and told["method"] == "state":
                         state = {"event": "state", **told["params"]}
                     elif hold and told["method"] == "held":
-                        if not told["params"]["on"]:
-                            return
+                        # What another program held may end as late as after the answer: an end counts only after a beginning.
+                        begun, over = begun or told["params"]["on"], begun and not told["params"]["on"]
                     else:
                         yield {"event": told["method"], **told["params"]}
         except ConnectionClosed:
-            return
+            if not accepted:
+                raise NoAnswer("Agentic Complex ended the connection before it answered") from None
         except (OSError, InvalidHandshake) as error:
             raise AgentdError(f"Agentic Complex is not answering at {base}: {error}") from None
 
@@ -238,7 +241,7 @@ def invoke(client, name, args, source):
         for fact in body.get("facts", []) if status == 200 else []:
             fact["recorded_at"] = _local(fact["recorded_at"])
         return status, body
-    query = {key: _timestamp(args[key]) for key in ("since", "until") if args.get(key)}
+    query = {key: _timestamp(args[key]) for key in ("since", "until") if args.get(key) is not None}
     status, body = client.call("GET", "/integration/timeline", query=query)
     if status == 200:
         body["since"], body["until"] = _local(body["since"]), _local(body["until"])
@@ -295,7 +298,7 @@ def follow(client, hold):
             print(json.dumps({"event": "over"}), flush=True)
     except AgentdError as error:
         failed = True
-        print(json.dumps({"error": "agentd_unavailable", "detail": str(error)}, ensure_ascii=False))
+        print(json.dumps({"error": error.code, "detail": str(error)}, ensure_ascii=False))
     except (OSError, KeyboardInterrupt):
         os._exit(0)  # leaving in the usual way would write to the reader once more
     return int(failed)

@@ -11,6 +11,8 @@ import time
 import unittest
 import unittest.mock
 
+from websockets.exceptions import ConnectionClosedError
+
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -127,6 +129,30 @@ class CliTest(unittest.TestCase):
             self.assertEqual(self.run_cli("events")[1]["error"], "agentd_unavailable")
         self.server.startup_stage = "publishing-soon"  # it refuses the handshake
         self.assertEqual(self.run_cli("events")[1]["error"], "agentd_unavailable")
+
+    def test_a_hold_is_reported_by_its_own_answer_and_its_own_end(self):
+        told = lambda method, **params: {"method": method, "params": params}  # noqa: E731
+        on, off, state, yes = told("held", on=True), told("held", on=False), told("state", visible=True), {"id": "hold", "result": {"accepted": True}}
+        shown = [{"event": "state", "visible": True, "held": True}]
+        pat, over = {"event": "touched", "kind": "pat"}, {"event": "over"}
+        for name, messages, lines, code in (
+                ("another program lets go first", (state, off, on, yes, told("touched", kind="pat"), off), [*shown, pat, over], 0),
+                ("the answer overtakes the news", (state, yes, off, on, told("touched", kind="pat"), off), [*shown, pat, over], 0),
+                ("it ends before its answer", (state, on, off, yes), [*shown, over], 0),
+                ("the connection breaks before the answer", (state,), ["agentd_no_answer"], 1),
+                ("agentd fails at it", (state, {"id": "hold", "error": {"message": "internal_error"}}), ["internal_error"], 1)):
+            with self.subTest(name):
+                ws = unittest.mock.MagicMock()
+                ws.__enter__.return_value.recv.side_effect = [*map(json.dumps, messages), ConnectionClosedError(None, None)]
+                out = io.StringIO()
+                with unittest.mock.patch("websockets.sync.client.connect", return_value=ws), contextlib.redirect_stdout(out):
+                    self.assertEqual(agentic_complex.main(["--state-dir", str(self.state), "events", "--hold"]), code)
+                self.assertEqual([line.get("error", line) for line in map(json.loads, out.getvalue().splitlines())], lines)
+
+    def test_an_answer_without_words_is_none_and_a_time_that_is_none_is_refused(self):
+        with unittest.mock.patch.object(agentic_complex.http.client.HTTPResponse, "read", return_value=b""):
+            self.assertEqual(self.run_cli("character-notify", "构建完成")[1]["error"], "agentd_no_answer")
+        self.assertEqual(self.run_cli("timeline-query", "--since", "")[1]["error"], "invalid_arguments")
 
     def test_a_request_that_never_left_is_told_from_one_without_an_answer(self):
         notify = ("character-notify", "构建完成")
