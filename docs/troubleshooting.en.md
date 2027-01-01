@@ -156,6 +156,7 @@ The Fix column lists the actions the interface offers for the code. `cli_exit_<n
 | `package_of_another_version` | library | This Operator Pack is for another version of the app | Import the Operator Pack made for this version | Import Operator Pack |
 | `nothing_to_undo` | library | There is no Operator Pack change to undo | A change can’t be undone once 7 days have passed or a newer change is made | — |
 | `file_in_use` | library | Another program is using a file of the Operator Pack | Close that program or wait a moment, then try again | — |
+| `file_access_denied` | library | No permission to read or write a file of the Operator Pack or the library | Move the Operator Pack to another folder and try again. If that doesn’t help, check your security software and the system’s file permissions | — |
 | `upgrade_base_changed` | library | This Operator was changed elsewhere during the upgrade, so the upgrade didn’t take effect | Upgrade again | — |
 | `runtime_symlink` | library | The Operator Pack contains links or shortcuts | Import an Operator Pack without links instead | Import Operator Pack |
 | `unsupported_package_file` | import | The selected file isn’t an Operator Pack | Select an Operator Pack file and try again | Import Operator Pack |

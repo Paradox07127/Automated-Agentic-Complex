@@ -91,6 +91,10 @@
     "reason": "Another program is using a file of the Operator Pack",
     "next": "Close that program or wait a moment, then try again"
   },
+  "file_access_denied": {
+    "reason": "No permission to read or write a file of the Operator Pack or the library",
+    "next": "Move the Operator Pack to another folder and try again. If that doesn’t help, check your security software and the system’s file permissions"
+  },
   "upgrade_base_changed": {
     "reason": "This Operator was changed elsewhere during the upgrade, so the upgrade didn’t take effect",
     "next": "Upgrade again"

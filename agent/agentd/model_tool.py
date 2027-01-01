@@ -25,8 +25,9 @@ import zlib
 
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
-from character_library import OTHER_VERSION, SUFFIX, Library, Package, PackageError, _plain_entry, not_worn, open_zip, own_model, package_failure, read_json, version_key, write_json
+from character_library import MOVE_S, OTHER_VERSION, SUFFIX, Library, Package, PackageError, _plain_entry, not_worn, open_zip, own_model, package_failure, read_json, version_key, write_json
 from character_tool import BAD_PACKAGE, MAX_PICTURE
+from fsutil import replace
 from infra.platform import long_path, machine_memory, own_memory, plain_path
 from motion.zip_import import AUDIO, Failure, fail
 from motion_tool import Progress, content_module, motion_import, now, unexpected
@@ -319,7 +320,7 @@ def convert(library, args, folder, source, member, name, base, character, versio
     # Another run may have written it since.
     try: args.out.open("xb").close()
     except FileExistsError: fail("output_already_exists", args.out)
-    try: os.replace(part, args.out)
+    try: replace(part, args.out, MOVE_S)
     except BaseException:
         args.out.unlink(missing_ok=True)
         raise

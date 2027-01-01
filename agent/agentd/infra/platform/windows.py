@@ -36,6 +36,7 @@ _advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
 _ntdll = ctypes.WinDLL("ntdll")
 
 LOCKFILE_FAIL_IMMEDIATELY, LOCKFILE_EXCLUSIVE_LOCK, ERROR_LOCK_VIOLATION = 0x1, 0x2, 33
+ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION, FILE_SHARE_ALL = 5, 32, 7
 JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 0x2000, 9
 PROCESS_TERMINATE, PROCESS_SET_QUOTA, SYNCHRONIZE, WAIT_OBJECT_0 = 0x0001, 0x0100, 0x00100000, 0
 PROCESS_QUERY_LIMITED_INFORMATION, INFINITE = 0x1000, 0xFFFFFFFF
@@ -221,6 +222,23 @@ def set_private_mode(fd, mode):
 
 def sync_directory(path):
     pass
+
+
+def held_open(error):
+    """Whether the PermissionError came of a file another process has open, not of rights the user lacks."""
+    if error.winerror is not None:
+        # A folder with an open file in it does not move: ERROR_ACCESS_DENIED, of a move alone.
+        return error.winerror in (ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION) or error.winerror == ERROR_ACCESS_DENIED and error.filename2 is not None
+    if error.filename is None:
+        return False
+    # open() gives the same errno for both, and does not say whether it was to read or to write.
+    for access in (_winapi.GENERIC_READ, _winapi.GENERIC_WRITE):
+        try:
+            _winapi.CloseHandle(_winapi.CreateFile(os.fspath(error.filename), access, FILE_SHARE_ALL, 0, _winapi.OPEN_EXISTING, 0, 0))
+        except OSError as refused:
+            if refused.winerror == ERROR_SHARING_VIOLATION:
+                return True
+    return False
 
 
 def new_group_options():

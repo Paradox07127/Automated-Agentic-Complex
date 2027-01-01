@@ -63,7 +63,7 @@ export function memoryCause(text: string): Cause | null {
 }
 
 const CODE_CAUSES: Record<string, Cause> = { startup_timeout: 'timed_out', preview_first_frame_timeout: 'timed_out', switch_timeout: 'timed_out',
-  gpu_unavailable: 'gpu_unavailable', no_disk_space: 'disk_full', disk_full: 'disk_full', store_damaged: 'file_corrupt', local_data_newer_version: 'version_mismatch', file_in_use: 'file_locked', package_of_another_version: 'version_mismatch',
+  gpu_unavailable: 'gpu_unavailable', no_disk_space: 'disk_full', disk_full: 'disk_full', store_damaged: 'file_corrupt', local_data_newer_version: 'version_mismatch', file_in_use: 'file_locked', file_access_denied: 'no_permission', package_of_another_version: 'version_mismatch',
   // A character package the user brought.
   ...Object.fromEntries(['pack_rejected', 'pack_frame_missing', 'pack_clip_missing', 'expression_mapping_unadaptable', 'catalog_character_identity_mismatch',
     'missing_or_escaping_file', 'invalid_persona_or_lore', 'missing_character_definition', 'invalid_json', 'invalid_character_id', 'invalid_character_version',

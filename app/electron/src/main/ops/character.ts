@@ -598,6 +598,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         ...(member === null ? [] : [`--member=${member}`]), ...(base === null ? [] : [`--character=${base}`])], undefined, signal), picture));
     } catch (e) {
       const { reason: code, detail } = motionFailure(e);
+      if (code === 'file_in_use' || code === 'file_access_denied') ctx.log(`import ${path} failed: ${code}: ${detail}`);
       return { kind: null, also: [], model: null, error: { code, detail } };
     }
   }
@@ -606,6 +607,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   function inspectPackages(library: string, paths: string[], signal: AbortSignal, picture: Picture): Promise<PackageCandidate[]> {
     return inScratch(ctx, async (scratch) => {
       const rows = await run(ctx, 'character_tool', ['check', ...paths, '--library', library, '--scratch', scratch], undefined, signal) as unknown as Json[];
+      for (const row of rows) if ('error' in row) ctx.log(`import ${row.source as string} failed: ${row.error as string}`);
       return checkedPackages(rows, picture);
     });
   }

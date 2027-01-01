@@ -42,6 +42,7 @@ export type FailureCode =
   | 'package_of_another_version'
   | 'nothing_to_undo'
   | 'file_in_use'
+  | 'file_access_denied'
   | 'upgrade_base_changed'
   | 'runtime_symlink'
   | 'unsupported_package_file'

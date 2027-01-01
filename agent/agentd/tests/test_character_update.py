@@ -448,11 +448,11 @@ class CharacterUpdateTests(unittest.TestCase):
         self.assertEqual(self.content(), updated)
 
     def test_an_outfit_import_whose_undo_cannot_be_kept_is_whole(self):
-        self.mod("雨衣"); rename = os.rename
+        self.mod("雨衣"); replace = os.replace
         def held(source, target):
             if Path(target).parent == self.library.undo_dir: raise PermissionError(13, "held")
-            rename(source, target)
-        with mock.patch("character_library.os.rename", held), contextlib.redirect_stderr(io.StringIO()):
+            replace(source, target)
+        with mock.patch("fsutil.os.replace", held), mock.patch("fsutil.time.sleep"), contextlib.redirect_stderr(io.StringIO()):
             self.assertTrue(self.run_tool("import", "--source", self.root / "下载/雨衣")["ok"])
         self.assertEqual((self.worn(), self.records(), self.library.last_change()), (["mod_outfit"], [("mod_outfit", "雨衣", None)], None))
 
@@ -559,8 +559,7 @@ class CharacterUpdateTests(unittest.TestCase):
         held = PermissionError(13, "Permission denied")
         with mock.patch.object(Library, "load_entry", side_effect=held), self.assertLogs("brain.characters", "WARNING"):
             agentd, *read = started()
-            self.assertEqual((read, agentd.refusal("fixture")), ([False, []], dict(id="fixture", code="file_in_use")))
-            self.assertEqual(package_failure(held), ("file_in_use", None))
+            self.assertEqual((read, agentd.refusal("fixture")), ([False, []], dict(id="fixture", code="file_access_denied", detail="[Errno 13] Permission denied")))
         self.assertTrue(agentd.available("fixture"))
 
     def test_undo_brings_back_the_source_of_a_character_made_again_from_the_users_model(self):
@@ -610,7 +609,7 @@ class CharacterUpdateTests(unittest.TestCase):
             replace(source, target)
         with mock.patch("fsutil.os.replace", held), self.assertRaises(PermissionError) as raised: self.library.undo()
         self.assertEqual(self.content(), after)
-        if sys.platform == "win32": self.assertEqual(package_failure(raised.exception), ("file_in_use", None))
+        if sys.platform == "win32": self.assertEqual(package_failure(raised.exception)[0], "file_in_use")
         self.library.undo()
         self.assertEqual(self.content(), before)
 

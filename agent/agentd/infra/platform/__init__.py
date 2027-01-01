@@ -89,7 +89,7 @@ def windows_batch_line(argv):
 
 if sys.platform == "win32":
     from infra.platform.windows import (child_environment, clone_file, connect_ipc, connect_ipc_until, connect_tcp,
-                                        end_group, font_folders, interrupt_socket, launch_desktop_app, lock_file,
+                                        end_group, font_folders, held_open, interrupt_socket, launch_desktop_app, lock_file,
                                         lower_priority, machine_memory, make_private_dir, make_private_tree, new_group_options,
                                         open_private_file, own_memory, owned_by_current_user,
                                         port_program, private_mode, release_group, secret_store,
@@ -122,7 +122,7 @@ if sys.platform == "win32":
                 [(appdata / "npm", ".cmd"), (local / "pnpm", ".cmd"), (local / "Volta/bin", ".cmd")])
 else:
     from infra.platform.posix import (child_environment, clone_file, connect_ipc, connect_ipc_until, connect_tcp,
-                                      end_group, font_folders, interrupt_socket, launch_desktop_app, lock_file,
+                                      end_group, font_folders, held_open, interrupt_socket, launch_desktop_app, lock_file,
                                       lower_priority, machine_memory, make_private_dir, make_private_tree, new_group_options,
                                       open_private_file, own_memory, owned_by_current_user,
                                       port_program, private_ipc_endpoint, private_mode, release_group,

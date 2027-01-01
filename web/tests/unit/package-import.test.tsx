@@ -67,6 +67,16 @@ describe('the import confirm', () => {
     expect(installed()).toEqual([{ index: 0, replace: false }, { index: 2, replace: true }]);
   });
 
+  it('tells a file another program holds from one the app may not read, each with what to do and the system\'s own words', async () => {
+    await confirm([{ index: 0, ...src('a.acchar'), error: "file_in_use: [WinError 32] 另一个程序正在使用此文件: 'C:\\\\包\\\\a.acchar'" },
+      { index: 1, ...src('b.acchar'), error: "file_access_denied: [Errno 13] Permission denied: '/下载/b.acchar'" }]);
+    expect(row(0).textContent).toContain('有别的程序正在使用角色包的文件');
+    expect(row(0).textContent).toContain('[WinError 32]');
+    expect(row(1).textContent).toContain('没有权限读写角色包或角色库的文件');
+    expect(row(1).textContent).toContain("[Errno 13] Permission denied: '/下载/b.acchar'");
+    expect(row(1).textContent).not.toContain('有别的程序');
+  });
+
   it('leaves 覆盖 off over a damaged package, however new the one to import, and says what may not come along', async () => {
     const { dialog } = await confirm([CANDIDATES[0]!, { ...CANDIDATES[1]!, damaged: true } as PackageCandidate]);
     expect(replace(1)?.getAttribute('aria-checked')).toBe('false');

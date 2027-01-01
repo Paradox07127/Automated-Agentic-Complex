@@ -153,8 +153,9 @@ def keep(path, folder):
 
 def unexpected(error):
     """(reason, detail) of an error that is no Failure."""
-    code = package_failure(error)[0]
-    return code if code in ("disk_full", "file_in_use") else "internal", "%s: %s" % (type(error).__name__, error)
+    code, detail = package_failure(error)
+    if code in ("file_in_use", "file_access_denied"): return code, detail
+    return code if code == "disk_full" else "internal", "%s: %s" % (type(error).__name__, error)
 
 
 def on_stage(package, stage):

@@ -31,7 +31,7 @@ import zipfile
 import zlib
 import fsutil
 from infra.errors_generated import DETAIL_MAX, ERRORS
-from infra.platform import lock_file, long_path, open_private_file, plain_path, plain_text, sync_directory
+from infra.platform import held_open, lock_file, long_path, open_private_file, plain_path, plain_text, sync_directory
 
 # The package file format: beside agentd in a release, else the checkout's.
 _AGENTD = Path(__file__).resolve().parent
@@ -52,6 +52,7 @@ PACKAGE_NAME = re.compile(r"([0-9]+\.[0-9]+\.[0-9]+)(?:-([2-9]|[1-9][0-9]+))?" +
 UNDO_S = 7 * 86400  # how long a change can be undone
 IMPORT_KINDS = ("outfit", "motion", "model")
 UNPACKED = "voice/"  # where the reference clips are, also written as files beside the package
+MOVE_S = 5  # how long an install tries to move what it has just written, which a scanner may still read
 # Windows errors of a delete or a move whose file another process holds open.
 IN_USE = (5, 32)
 EXECUTABLES = {".py", ".pyc", ".sh", ".command", ".dylib", ".so", ".exe", ".dll"}
@@ -89,9 +90,10 @@ def need(value, reason):
 def package_failure(error):
     """(errors.json code, one-line detail or None) of a failed package check; invalid_package where it has no code."""
     if isinstance(error, OSError) and error.errno == errno.ENOSPC: return "disk_full", None
-    # open() gives no winerror.
-    if isinstance(error, PermissionError) or getattr(error, "winerror", None) in IN_USE: return "file_in_use", None
     message = " ".join(plain_text(str(error)).split())
+    if isinstance(error, PermissionError):
+        # An OSError writes its paths with every backslash doubled.
+        return "file_in_use" if held_open(error) else "file_access_denied", message.replace("\\\\", "\\")[:DETAIL_MAX]
     code, _, rest = message.partition(":")
     if code in ERRORS: detail = rest.strip() or None
     else: code, detail = "invalid_package", message if isinstance(error, PackageError) else f"{type(error).__name__}: {message}"
@@ -773,7 +775,7 @@ class Library:
         shutil.rmtree(new, ignore_errors=True)
         if kept == LAST:
             if last.is_dir(): shutil.copytree(last, new, copy_function=link)
-        elif kept is not None: os.rename(kept, new)
+        elif kept is not None: fsutil.replace(kept, new, MOVE_S)
 
     def _no_undo(self, before, character, error):
         shutil.rmtree(self.undo_dir / str(before["revision"] + 1), ignore_errors=True)
@@ -1046,7 +1048,7 @@ class Library:
             self._trim(built, destination, overlay)
             if same_overlay: self._set_aside(overlay, target["package"])
             elif overlay.exists(): shutil.rmtree(overlay)
-            if any(built.iterdir()): os.rename(built, overlay)
+            if any(built.iterdir()): fsutil.replace(built, overlay, MOVE_S)
             sync_directory(overlay.parent)
             installed = Package(destination, overlay, self.unpacked_dir(destination))  # opens, before the catalog names it
             snapshot = self.publish(others + [installed.row(self.root)], before=before)
@@ -1090,7 +1092,7 @@ class Library:
         next prune; package: the package file it belongs to, when the one to take its place is of another. Returns where."""
         aside = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=overlay.parent)) / name
         if package is not None: fsutil.atomic_write_text(aside.parent / "package", package)
-        if overlay.exists(): os.rename(overlay, aside)
+        if overlay.exists(): fsutil.replace(overlay, aside, MOVE_S)
         elif package is not None: aside.mkdir()
         return aside
 
@@ -1123,8 +1125,8 @@ class Library:
             if path.is_file():
                 with path.open("r+b") as copied: os.fsync(copied.fileno())
         write_json(stage / "imports.json", dict(kept, package=destination.relative_to(self.root).as_posix()))
-        if held.exists(): os.rename(held, aside)
-        os.rename(stage, held)
+        if held.exists(): fsutil.replace(held, aside, MOVE_S)
+        fsutil.replace(stage, held, MOVE_S)
         sync_directory(held.parent)
 
     @staticmethod
@@ -1144,7 +1146,7 @@ class Library:
         if kept is None: return ()
         if held.exists(): return [kept.parent]
         held.parent.mkdir(exist_ok=True)
-        os.rename(kept, held)
+        fsutil.replace(kept, held, MOVE_S)
         return ()
 
     def _place(self, package, progress):
@@ -1174,7 +1176,7 @@ class Library:
             copied = Package(temporary)
             need((copied.id, copied.version) == (package.id, package.version), "invalid_package: the source changed while it was copied")
             self._unpack(copied, self.unpacked_dir(destination))
-            os.rename(temporary, destination)
+            fsutil.replace(temporary, destination, MOVE_S)
             sync_directory(parent)
         finally: Path(temporary).unlink(missing_ok=True)
         return destination
@@ -1190,7 +1192,7 @@ class Library:
                 path = stage / name; path.parent.mkdir(parents=True, exist_ok=True)
                 with path.open("wb") as out:
                     out.write(package.root._archive.read(name)); out.flush(); os.fsync(out.fileno())
-            os.rename(stage, target)
+            fsutil.replace(stage, target, MOVE_S)
         finally: shutil.rmtree(stage, ignore_errors=True)
 
     def remove(self, character, *, forget=False, undo=None):
@@ -1249,7 +1251,7 @@ class Library:
                     if index: write_json(index, imports[1])
                     # An overlay this publication clears is not to come back.
                     aside = self._set_aside(overlay, name="overlay" if kept else "cleared")
-                    if kept: os.rename(copied, overlay)
+                    if kept: fsutil.replace(copied, overlay, MOVE_S)
                     sync_directory(overlay.parent)
                     if undo is not None:
                         try: self._undo_from(before, undo)
@@ -1259,8 +1261,8 @@ class Library:
                 except BaseException:
                     # By renames alone: the disk may be full.
                     if aside is not None:
-                        if overlay.exists(): os.rename(overlay, work / "refused")
-                        if aside.exists(): os.rename(aside, overlay)
+                        if overlay.exists(): fsutil.replace(overlay, work / "refused", MOVE_S)
+                        if aside.exists(): fsutil.replace(aside, overlay, MOVE_S)
                     if records.exists(): fsutil.replace(records, index)
                     elif index: index.unlink(missing_ok=True)
                     raise
@@ -1367,5 +1369,5 @@ def export_package(package, output, titles, leave=()):
             with merged_entries(package, ["character.json", *names]) as entries:
                 if renamed: entries[ACTIONS] = json_bytes(rows)
                 container.write(temporary, entries)
-        os.rename(temporary, output)
+        fsutil.replace(temporary, output, MOVE_S)
     finally: Path(temporary).unlink(missing_ok=True)

@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import os
 import subprocess
 from pathlib import Path, PureWindowsPath
 import sys
@@ -11,7 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_library import (SUFFIX, Library, Package, PackageError, container, export_package,
-                               read_json, relative, write_json)
+                               package_failure, read_json, relative, write_json)
 from brain.characters import Repository
 import package_format
 from support import pack
@@ -137,19 +138,59 @@ class CharacterLibraryTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(PackageError):
                 stage / relative(name)
 
+    def moves_refused(self, refused):
+        """Every move of a file or folder raises Windows' refusal while refused(source, target)."""
+        def moving(real):
+            def move(source, target):
+                if refused(Path(source), Path(target)): raise PermissionError(13, "Access is denied", str(source), 5, str(target))
+                return real(source, target)
+            return move
+        stack = contextlib.ExitStack()
+        for name in ("rename", "replace"): stack.enter_context(mock.patch.object(os, name, moving(getattr(os, name))))
+        stack.enter_context(mock.patch("fsutil.time.sleep"))
+        return stack
+
+    def test_a_scanner_that_holds_each_new_file_for_a_moment_does_not_stop_an_install(self):
+        library = Library(self.root / "character-libraries" / "main")
+        library.install(published(self.root / "base", voice=True))
+        library.publish_overlay("fixture", imported_overlay(library.package("fixture"), self.root / "stage", "mod_a"))
+        tried = {}
+        def held(source, target):
+            tried[target] = tried.get(target, 0) + 1
+            return tried[target] < 3
+        with self.moves_refused(held): library.install(published(self.root / "next", "1.0.1", voice=True), replace=True)
+        self.assertEqual(library.package("fixture").version, "1.0.1")
+        self.assertIn("1.0.1.acchar", {target.name for target in tried})
+
+    def test_a_held_file_and_a_denied_one_are_told_apart_with_the_system_s_code_and_the_file(self):
+        folder = self.root / "角色"; folder.mkdir(); file = folder / "a.acchar"; file.write_bytes(b"x")
+        def refusal(act):
+            with self.assertRaises(PermissionError) as raised: act()
+            code, detail = package_failure(raised.exception)
+            self.assertIn(f"'{folder if act is moved else file}'", detail)
+            self.assertRegex(detail, r"^\[(WinError|Errno) \d+\] ")
+            return code
+        def moved(): os.replace(folder, self.root / "moved")
+        if sys.platform == "win32":
+            import _winapi
+            with file.open("rb"): self.assertEqual(refusal(moved), "file_in_use")
+            for shared, act in ((0, file.read_bytes), (1, lambda: file.write_bytes(b""))):  # 1: others may read
+                other = _winapi.CreateFile(str(file), _winapi.GENERIC_READ, shared, 0, _winapi.OPEN_EXISTING, 0, 0)
+                try: self.assertEqual(refusal(act), "file_in_use")
+                finally: _winapi.CloseHandle(other)
+            subprocess.run(["icacls", str(file), "/deny", "*S-1-1-0:(RD)"], check=True, capture_output=True)
+            try: self.assertEqual(refusal(file.read_bytes), "file_access_denied")
+            finally: subprocess.run(["icacls", str(file), "/remove:d", "*S-1-1-0"], check=True, capture_output=True)
+        else:
+            file.chmod(0)
+            self.assertEqual(refusal(file.read_bytes), "file_access_denied")
+
     def test_an_overlay_that_cannot_be_renamed_into_place_leaves_the_one_before(self):
-        import os
         library = Library(self.root / "character-libraries" / "main")
         library.install(published(self.root / "base"))
         library.publish_overlay("fixture", imported_overlay(library.package("fixture"), self.root / "stage", "mod_a"))
         late = imported_overlay(library.package("fixture"), self.root / "late", "mod_b")
-        rename, calls = os.rename, []
-        def refused(source, target):
-            # The second rename moves the new overlay into place; Windows refuses it while a scanner holds a new file.
-            calls.append(source)
-            if len(calls) == 2: raise PermissionError(13, "Access is denied")
-            return rename(source, target)
-        with mock.patch("character_library.os.rename", refused), self.assertRaises(PermissionError):
+        with self.moves_refused(lambda source, target: source.name == "copied"), self.assertRaises(PermissionError):
             library.publish_overlay("fixture", late)
         appearances = lambda: [a["id"] for a in read_json(library.package("fixture").root / "presentation.json")["appearances"]]
         self.assertIn("mod_a", appearances())
@@ -318,7 +359,7 @@ class CharacterLibraryTests(unittest.TestCase):
         for held in (package.path, package.overlay):
             with self.subTest(held=held), mock.patch.object(Path, "stat", denied):
                 self.assertEqual(characters.names(), ["aide"])
-                self.assertEqual(characters.refusal("second")["code"], "file_in_use")
+                self.assertEqual(characters.refusal("second")["code"], "file_access_denied")
                 self.assertEqual(characters.damaged(), [])
             self.assertEqual(characters.names(), ["aide", "second"])
 

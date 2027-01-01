@@ -97,7 +97,7 @@ class Repository:
                     except OSError as denied:
                         caught = denied
                 code, detail = package_failure(caught)
-                if isinstance(caught, OSError) and code != "file_in_use":
+                if isinstance(caught, OSError) and code not in ("file_in_use", "file_access_denied"):
                     code = "missing_or_escaping_file"
                 elif not isinstance(caught, (PackageError, OSError)):
                     code = "invalid_persona_or_lore"

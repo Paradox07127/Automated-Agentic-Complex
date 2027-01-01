@@ -74,6 +74,10 @@ def sync_directory(path):
         os.close(fd)
 
 
+def held_open(error):
+    return False
+
+
 def new_group_options():
     return {"start_new_session": True}
 

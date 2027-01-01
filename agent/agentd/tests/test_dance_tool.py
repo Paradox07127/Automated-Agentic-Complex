@@ -111,7 +111,7 @@ class DanceToolTests(unittest.TestCase):
             return copy(source, target)
         args = mock.Mock(library=library.root, plan=plan)
         with mock.patch.object(dance_tool, "clone_or_copy", broken): results = dance_tool.import_songs(args)["results"]
-        self.assertEqual([r.get("reason") for r in results], [None, "file_in_use", None])
+        self.assertEqual([r.get("reason") for r in results], [None, "file_access_denied", None])
         self.assertEqual({e["title"] for e in self.listed().values()}, {"a", "c"})
         with mock.patch.object(dance_tool, "packed", side_effect=OSError("gone")): results = dance_tool.import_songs(args)["results"]
         self.assertEqual([r.get("reason") for r in results], ["internal"] * 3)

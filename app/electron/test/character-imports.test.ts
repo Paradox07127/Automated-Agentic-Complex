@@ -615,6 +615,16 @@ over('character.import installs only the chosen packages, replaces only where as
   assert.equal((await f.import(start)).reason, 'scan_gone', 'an inspection installs once');
 });
 
+over('a package file that cannot be read or moved is logged with the words of the system, at the check and at the install', async (f) => {
+  const { rows, install, inspect } = packages(f);
+  const denied = "file_access_denied: [Errno 13] Permission denied: '/下载/锁.acchar'", held = "file_in_use: [WinError 5] 拒绝访问。: 'C:\\\\a' -> 'C:\\\\b'";
+  rows[3] = { source: '/下载/锁.acchar', error: denied };
+  install.aster = refused(`${held}\n`);
+  const reply = await f.import({ step: 'start', task: await inspect(), items: [{ index: 0, replace: false }] }) as unknown as Installed & { results: { detail?: string }[] };
+  assert.deepEqual([reply.results[0]!.reason, `file_in_use: ${reply.results[0]!.detail}`, reply.results[3]!.reason], ['file_in_use', held, denied]);
+  for (const line of [`import /下载/锁.acchar failed: ${denied}`, `import /aster.acchar failed: ${held}`]) assert.equal(f.logged.filter((l) => l === line).length, 1, line);
+});
+
 over('the folder of an outfit an update would leave behind can be chosen before it, for a character not on the desktop too', async (f) => {
   const { rows, inspect } = packages(f), answer = f.tool;
   rows[1]!.outfits_left = [{ id: 'mod_1', name: '雨衣' }, { id: 'mod_2', name: '水墨' }];

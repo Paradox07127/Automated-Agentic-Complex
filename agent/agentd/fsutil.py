@@ -7,14 +7,16 @@ import time
 from infra.platform import set_private_mode
 
 
-def replace(source, target):
-    """os.replace, tried again for half a second: on Windows a scanner, indexer or another process can hold a file for a moment."""
-    for attempt in range(5):
+def replace(source, target, seconds=0.5):
+    """os.replace, tried again for that long: on Windows a scanner, indexer or another process can hold a file for a moment,
+    and a folder does not move while any file in it is open."""
+    attempts = round(seconds / 0.1)
+    for attempt in range(attempts):
         try:
             os.replace(source, target)
             break
         except PermissionError:
-            if attempt == 4:
+            if attempt == attempts - 1:
                 raise
             time.sleep(0.1)
 
