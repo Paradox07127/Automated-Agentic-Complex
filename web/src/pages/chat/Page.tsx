@@ -128,7 +128,7 @@ export function ChatPage() {
   const textOnly = plugins.voice && shell?.tts.state === 'off' && !shell.tts.muted && shell.tts.reason === 'breeze_model_absent';
   // Backoff and failed last until agentd starts again; a quick restart's lines end with the feed's reset.
   const agentdDown = agentd?.state === 'backoff' || agentd?.state === 'failed' ? agentd : null;
-  const feed = useChatFeed(conv, turns.running, { turns: () => reloadTurns(true), tasks: () => refetchTasks(), list: () => void convs.refetch(), memory: turns.refetch, reload: reloadAll }, agentdDown != null);
+  const feed = useChatFeed(conv, turns.running, { turns: () => reloadTurns(true), tasks: () => refetchTasks(), list: () => void convs.refetch(), memory: turns.refetch, deleted: turns.forget, reload: reloadAll }, agentdDown != null);
 
   useEffect(() => {
     setPicked(q.get('conv'));

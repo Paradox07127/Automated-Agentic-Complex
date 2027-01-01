@@ -6,7 +6,7 @@ import { C1_TURNS, HANDOVER } from '../../src/mock/fixtures/chatDemo';
 import { createQueryClient } from '../../src/data/queryClient';
 import { C1, C2, C6 } from '../../src/mock/fixtures/ids';
 import { openTaskChat } from '../../src/shell/chatInput';
-import { box, chatBridge, live, mountChat, press, sendLive, tab, takesLines, type } from './chatPage';
+import { box, chatBridge, live, mountChat, press, sendLive, tab, takesLines, topics, type } from './chatPage';
 
 const FILE = { handle: 'h-file', displayName: '销量.csv' };
 const MESSAGES = '/conversations/:id/messages';
@@ -351,6 +351,22 @@ describe('the turn agentd is answering', () => {
     expect(live(thread)).toHaveLength(1);
     b.emit('conversation', { action: 'deleted', conversation_id: C1 });
     await waitFor(() => expect(live(thread)).toHaveLength(0));
+  });
+
+  it.each([[C2, 'not on screen'], [C1, 'on screen']])('is not kept of a deleted topic (%s, %s)', async (id) => {
+    const gone = new Set<string>();
+    const b = chatBridge([{ method: 'GET', path: '/conversations', handler: () => ({ status: 200, body: { conversations: WIRE_CONVERSATIONS.filter((c) => !gone.has(c.id)), busy: false } }) }]);
+    const client = createQueryClient();
+    const thread = await mountChat(`&conv=${C2}`, /超时阈值是 1.5 s/, client);
+    fireEvent.click(within(topics()).getByText(WIRE_CONVERSATIONS.find((c) => c.id === C1)!.title));
+    await within(thread).findByText('按项目分组，不要按日期。');
+    const reads = () => b.calls.filter((c) => c.path.startsWith(`/conversations/${id}/turns`)).length;
+    const before = reads();
+    expect(client.getQueryData(['chat-turns', id])).toBeTruthy();
+    gone.add(id);
+    b.emit('conversation', { action: 'deleted', conversation_id: id });
+    await waitFor(() => expect(client.getQueryData(['chat-turns', id])).toBeUndefined());
+    expect(reads()).toBe(before);
   });
 
   it('is over when it ended while the topic was first read', async () => {

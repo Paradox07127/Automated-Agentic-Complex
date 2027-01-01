@@ -112,7 +112,17 @@ export function useTurns(id: string | null) {
       qc.setQueryData(['chat-turns', id], { ...old, pages: [{ turns: [...head.turns.filter((t) => t.id < first.id), ...fresh.turns], before: head.before, running: fresh.running, at: fresh.at }, ...old.pages.slice(1)] });
     }, refetch);
   };
-  return { query: q, ...read, refetch, refetchNewest };
+  const gone = useRef(new Set<string>());
+  // The turns on screen stay until the page leaves their topic: taken out before, they would be read again.
+  useEffect(() => () => {
+    if (id != null && gone.current.has(id)) qc.removeQueries({ queryKey: ['chat-turns', id], exact: true });
+  }, [id]);
+  /** Keeps nothing of `conv`, which was deleted. */
+  const forget = (conv: string) => {
+    gone.current.add(conv);
+    qc.removeQueries({ queryKey: ['chat-turns', conv], exact: true, type: 'inactive' });
+  };
+  return { query: q, ...read, refetch, refetchNewest, forget };
 }
 
 export interface ChatTasks {

@@ -58,6 +58,8 @@ interface FeedHandlers {
   turns: () => void;
   /** A run, request or piece of work changed: re-read the task reads. */
   tasks: () => void;
+  /** A topic was deleted, here or elsewhere. */
+  deleted: (conv: string) => void;
   /** A line began in another topic, a topic became free or was deleted, or work that keeps one busy changed: re-read the list. */
   list: () => void;
   /** A memory was taken from a talk, changed or deleted: re-read the turns that name it. */
@@ -156,7 +158,10 @@ export function useChatFeed(conv: string | null, running: readonly RunningTurn[]
           on.current.memory();
           return;
         case 'conversation':
-          if (d.action === 'deleted') setReplies((rs) => rs.filter((r) => r.conversation_id !== d.conversation_id));
+          if (d.action === 'deleted') {
+            setReplies((rs) => rs.filter((r) => r.conversation_id !== d.conversation_id));
+            on.current.deleted(String(d.conversation_id));
+          }
           on.current.list();
           return;
         case 'agent_run': {
