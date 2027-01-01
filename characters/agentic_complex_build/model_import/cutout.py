@@ -88,7 +88,7 @@ def testable(state):
     fields = state['fields']; bits = int(fields['stencilReadMask']); unequal = [k for k in sides if state['stencil'][k]['comp'] == NOT_EQUAL]
     if not unequal:return state
     # The sides share one reference: another side may only ignore it.
-    if bits.bit_count() != 1 or any(state['stencil'][s][k] for s in unequal for k in ('pass', 'fail', 'zFail')) or any(state['stencil'][s]['comp'] not in (0, 1, 8) for s in sides if s not in unequal):
+    if bits.bit_count() != 1 or any(state['stencil'][s][k] for s in sides for k in ('pass', 'fail', 'zFail')) or any(state['stencil'][s]['comp'] not in (0, 1, 8) for s in sides if s not in unequal):
         raise bad_model('stencil')
     return dict(state, fields=dict(fields, stencilRef=float(~int(fields['stencilRef']) & bits)), stencil=dict(state['stencil'], **{s: dict(state['stencil'][s], comp=EQUAL) for s in unequal}))
 

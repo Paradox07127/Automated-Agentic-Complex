@@ -112,6 +112,26 @@ class Faces(unittest.TestCase):
                 for eye in (move[8:16], move[16:]):self.assertGreater(eye[:, axis].mean()*sign, 5e-4, way)
         self.assertEqual((by_keys.left_out, by_bones.left_out, by_child.left_out), ([], [], []))
 
+    def test_an_iris_that_the_head_holds_in_part_moves_as_far_as_its_shape_key(self):
+        model = patch(self.model()); whole = patch(self.model()); mesh = model.meshes[0]; mesh.joints[8:16, 1] = model.humanoid['spine']; mesh.weights[8:16, :2] = .5
+        moves = []
+        for one in (whole, model):posed = fitted(check(one))[2]; moves.append((posed(eye_offset_l_L_ctrl=.5)[0]-posed()[0])[8:16])
+        np.testing.assert_allclose(moves[1], moves[0], atol=1e-5)
+
+    def test_eyes_straight_above_the_head_move_no_further_than_others(self):
+        moves = []
+        for back in (0, .0005):
+            model = self.irises(); mesh = model.meshes[0]; head = model.bones[model.humanoid['head']].head; depth = np.mean([mesh.positions[at].mean(0)[2] for at in (slice(8, 16), slice(16, 24))])
+            mesh.positions[8:24, 2] += head[2]+back-depth
+            for bone in model.bones:
+                if bone.name.endswith('Back'):bone.head = bone.head+(0, 0, head[2]+back-depth)
+            posed = fitted(check(model))[2]; moves.append((posed(eye_offset_l_L_ctrl=.5)[0]-posed()[0])[8:16])
+        np.testing.assert_allclose(moves[0], moves[1], atol=5e-4)
+
+    def test_an_expression_of_the_irises_alone_is_no_approximation(self):
+        model = patch(self.model()); mesh = model.meshes[0]; at = np.arange(8, 24); mesh.morphs['wide'] = at, np.tile((0., .004, 0), (16, 1)); model.expressions['surprised'] = Expression([(0, 'wide', 1.)])
+        fitted(check(model)); self.assertEqual(model.left_out, [])
+
     def irises(self, *links):
         """The patch model whose irises hang on bones of their own at their middles, below the eye bones; links: what ties such a bone to its eye."""
         model = patch(self.model()); mesh = model.meshes[0]; model.expressions.pop('lookLeft'); model.look = Look(True, *[(90., 30.)]*4)
@@ -128,7 +148,7 @@ class Faces(unittest.TestCase):
         whole, less = moves; self.assertLess(whole[:, 0].mean(), -5e-4); np.testing.assert_allclose(less.mean(0), whole.mean(0), atol=2e-5); np.testing.assert_allclose(np.ptp(less, 0), .3*np.ptp(whole, 0), rtol=.1, atol=1e-6)
 
     def test_the_gaze_turns_all_that_takes_a_share_of_the_eyes_turn(self):
-        def turned(*links):model = self.irises(*links); self.assertGreater(model.meshes[0].gaze[8:16].min(), 0); return face.Face(model, skeleton.Fit(*fixture.base_rig(), model), np.eye(3)).looks(0)['lookLeft'][1][1]
+        def turned(*links):model = self.irises(*links); self.assertGreater(model.meshes[0].gaze[8:16].min(), 0); shown = face.Face(model, skeleton.Fit(*fixture.base_rig(), model), np.eye(3)); return shown.looks(0, shown.eyes[0])['lookLeft'][1][1]
         # The bone of the iris hangs beside the eye's, from the head.
         def beside(model, eye, own):model.bones[own].parent = model.bones[eye].parent; model.constraints.append(Constraint(own, eye, 1.))
         whole = turned(); self.assertAlmostEqual(turned(beside)/whole, 1, places=5)

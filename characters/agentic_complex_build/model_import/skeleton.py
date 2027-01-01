@@ -110,9 +110,14 @@ class Fit:
         return world(self.rest)
 
     @functools.cached_property
+    def wardrobe(self):
+        """The meshes she is ever drawn with, by a switch of the file too."""
+        return [self.model.meshes[d.mesh] for d in parts.decide(self.model)]
+
+    @functools.cached_property
     def drawn(self):
         """The meshes she stands in: without what only a switch of the file shows, which is off at first."""
-        off = {m for s in self.model.switches for m in s.shows}; return [m for d in parts.decide(self.model) if (m := self.model.meshes[d.mesh]).material not in off]
+        off = {m for s in self.model.switches for m in s.shows}; return [m for m in self.wardrobe if m.material not in off]
 
     def floor(self):
         """The height the model stands at: its feet's lowest point that is seen, for a train or a tail may hang lower."""

@@ -151,7 +151,7 @@ def hair(shape):
     stiff = shape.share(shape.carried(head & ~shape.own) > .9) > .98; mine = triangles[stiff[shape.piece[triangles[:, 0]]]]
     if not len(triangles):return
     def left():
-        if shape.carried(shape.swings)[np.unique(triangles)].max() < .5:model.left_out.append('stiff_hair')
+        if not shape.carried(shape.swings)[np.unique(triangles)].any():model.left_out.append('stiff_hair')
     if not len(mine):return left()
     used, t = np.unique(mine, return_inverse=True); points, at = np.unique(np.round(shape.points[used], 4), axis=0, return_inverse=True); at = at.reshape(-1); t = at[t.reshape(-1, 3)]
     if (found := skull(shape, points)) is None:return left()
@@ -162,7 +162,7 @@ def hair(shape):
     for k, mine in alike(lock):
         if k < 0 or swung[mine].any():continue
         d = down[mine]; length = float(d.max())
-        if length < .75*cap or away[mine].max() < 1.4*cap:
+        if len(mine) < 2 or length < .75*cap or away[mine].max() < 1.4*cap:
             if loose[mine[0]]:floats.append(mine)
             continue
         lines.append((length, mine))
@@ -312,6 +312,6 @@ def grow(model):
     if getattr(model, 'grown', False):return
     model.grown = True
     if model.rigid:return
-    shape = Shape(model); sprung = bool(model.springs)
+    shape = Shape(model); sprung = bool(shape.swings.any())
     if not sprung:named(shape); shape.tell()
     hair(shape); shape.tell(); skirt(shape, sprung)

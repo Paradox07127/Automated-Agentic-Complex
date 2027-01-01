@@ -75,7 +75,13 @@ class ModelImportChains(unittest.TestCase):
             head = self.model.humanoid['head']; top = mesh.positions[:, 1] > 1.28; self.assertTrue((mesh.joints[top][mesh.weights[top] > 0] == head).all())
             if count:self.assertTrue((mesh.joints[mesh.positions[:, 1] < 1][:, 0] != head).all()); self.assertEqual({t for t, _ in self.teams()}, {'VRM_Hair_1'})
 
+    def test_a_lock_of_one_free_point_gets_no_chain(self):
+        self.add(tube(BALL), 'Face', 'head'); cap = tube(CAP); edge = [(.1*np.sin(a), 1.27, .1*np.cos(a)) for a in np.radians((172, 180))]
+        self.add(together(cap, (np.array([*edge, (.05, .94, -.16)]), np.array([[0, 1, 2]])), linked=True), 'Hair', 'head'); self.assertEqual(self.grown(), [])
+
     def test_bones_of_its_own_get_springs_and_keep_their_weights(self):
+        # A spring of the file between bones of her body moves nothing.
+        arm = [self.model.humanoid['left'+s] for s in ('UpperArm', 'LowerArm')]; chains.spring(self.model, 'arm', 'Tail', arm, chains.SWINGS['Tail'])
         model = self.model; first = len(model.bones); hips, head = model.humanoid['hips'], model.humanoid['head']
         model.bones += [Bone('tail_0', hips, np.array([0, .8, -.1])), Bone('tail_1', first, np.array([0, .7, -.2])), Bone('jaw', head, np.array([0, 1.2, .03]))]; mesh = model.meshes[1]
         for k in range(3):mesh.joints[8*k:8*k+8] = first+k; mesh.positions[8*k:8*k+8] += model.bones[first+k].head+(0, -.05, -.05)-mesh.positions[8*k:8*k+8].mean(0)

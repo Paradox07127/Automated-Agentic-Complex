@@ -9,8 +9,8 @@ import unittest
 import numpy as np
 
 import test_model_import as box
-from agentic_complex_build import keys_v2
-from agentic_complex_build.model_import import build, kit, skeleton, switches
+from agentic_complex_build import import_vmd, keys_v2
+from agentic_complex_build.model_import import build, kit, plain_look, skeleton, switches
 from agentic_complex_build.model_import.model import Bone, Switch
 from character_library import PackagePath
 
@@ -103,6 +103,39 @@ class ModelImportBuild(unittest.TestCase):
             with self.subTest(carrier):
                 model = self.shod(.05, carrier); chosen = [SimpleNamespace(material=m.material, pieces=[(i, np.ones(len(m.triangles), bool), None)]) for i, m in enumerate(model.meshes)]
                 _, conditions, raises = switches.read(model); (_, up), = switches.grounded(model, SimpleNamespace(placed=lambda m: m.positions), chosen, conditions, raises); self.assertAlmostEqual(up, .05)
+
+    def test_a_sole_that_the_toes_hold_less_than_half_of_moves_with_the_toes(self):
+        model = self.shod(0, 'Toes'); model.switches = []; *skin, shoes = model.meshes; head = model.humanoid['head']; feet, toes = ([model.humanoid[s+b] for s in skeleton.SIDES] for b in ('Foot', 'Toes'))
+        for m in skin:m.joints = np.where(np.isin(m.joints, feet), head, m.joints)
+        soles = np.isin(shoes.joints[:, 0], toes); shoes.joints[soles, 1] = head; shoes.weights = np.where(soles[:, None], np.eye(4)[0]*.45+np.eye(4)[1]*.55, shoes.weights)
+        nodes, slots = rig(); fit = skeleton.Fit(nodes, slots, model); self.assertEqual([n for n, _ in build.soles(fit, fit.carriers())][1::2], [slots[s+'Toes'] for s in skeleton.SIDES])
+
+    def test_her_shadow_has_room_for_what_a_switch_shows_and_none_for_what_is_never_drawn(self):
+        for clear in (False, True):
+            model = box.ModelImport().model(); cape = len(model.bones); model.bones.append(Bone('cape', model.humanoid['spine'], np.array([0, 1., -.1]))); mesh = model.meshes[1]; stuff = model.materials[mesh.material]
+            model.materials.append(dataclasses.replace(stuff, name='cape', alpha='blend', factor=(1, 1, 1, 0)) if clear else dataclasses.replace(stuff, name='cape')); model.switches = [Switch('cape', [len(model.materials)-1], [])]
+            model.meshes.append(dataclasses.replace(mesh, material=len(model.materials)-1, positions=mesh.positions*3, joints=np.full_like(mesh.joints, cape), morphs={}))
+            fit = skeleton.Fit(*rig(), model); own = fit.rest[fit.own[cape]]['source_id']; carried = [fit.bound(m) for m in model.meshes]
+            for path, out in dict(worn=build.shadow_spheres(dict(spheres=[]), fit), own=plain_look.spheres(model, fit, carried)).items():
+                with self.subTest(path, clear=clear):self.assertEqual(own in [s['source_transform_id'] for s in out], not clear)
+
+    def test_her_seat_is_as_high_as_the_stool_that_is_scaled_with_her(self):
+        nodes, slots = rig(); fit = skeleton.Fit(nodes, slots, box.ModelImport().model()); seat = dict(surface='seat', loop='sit'); wall = dict(surface='wall')
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder); out = {}
+            for name, doc in {'affordance-uses.json': dict(uses=[seat, wall]), 'light.json': dict(sphere_source=dict(file='spheres.json')), 'spheres.json': dict(spheres=[])}.items():(root/name).write_text(json.dumps(doc), encoding='utf-8')
+            work = SimpleNamespace(root=root, write=out.__setitem__, entry=dict(lighting=dict(file='light.json')), pack=dict(interaction=dict(data=[dict(file='affordance-uses.json')]), animation=dict(data=[])))
+            build.retold(work, 'box', fit, [], [])
+        self.assertEqual(out['affordance-uses.json']['uses'], [dict(seat, seat_height=build.STOOL*float(fit.scale)), wall])
+
+    def test_a_motion_imported_into_the_base_moves_for_the_new_body(self):
+        nodes, slots = rig(); q = np.tile((0., 0, 0, 1), (3, len(nodes), 1)); t = np.tile(np.array([n['position'] for n in nodes], float), (3, 1, 1)); t[:, slots['hips'], 1] += (0, .05, .1); moved = {}
+        for mode in ('linear', 'pchip'):
+            clip, raw = import_vmd.encode_clip(dict(nodes=nodes), 'a', q.copy(), t.copy(), 30, {}, mode)
+            with tempfile.TemporaryDirectory() as folder:
+                stage = Path(folder); work, move = self.copy(stage, 'a.keys', ['a.json']); (stage/'a.keys').write_bytes(raw); (stage/'a.json').write_text(json.dumps(dict(clip, keys=dict(file='a.keys'))), encoding='utf-8')
+                move(); document = json.loads((stage/'a.json').read_text(encoding='utf-8')); moved[mode] = (stage/'a.keys').read_bytes()
+            self.assertEqual((document.get('curves'), document['curve_wrap']), (None, [1, 1])); self.assertNotEqual(moved[mode], raw); self.assertEqual(moved[mode][:8], keys_v2.MAGIC2)
 
     def test_two_joints_at_one_place_shade_no_ground_between_them(self):
         nodes, slots = rig()

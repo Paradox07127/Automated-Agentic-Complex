@@ -104,6 +104,7 @@ def spheres(model, fit, carried):
     """The largest of the balls round what each rig node holds of her."""
     points = {}
     for mesh, (nodes, weights) in zip(model.meshes, carried):
+        if not any(mesh is m for m in fit.wardrobe):continue
         most = np.take_along_axis(nodes, weights.argmax(1)[:, None], 1)[:, 0]; place = fit.placed(mesh)
         for n in np.unique(most):points.setdefault(int(n), []).append(place[most == n])
     out = []

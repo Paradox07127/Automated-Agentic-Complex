@@ -353,9 +353,9 @@ class Face:
             out.append((held[b], line))
         return out
 
-    def looks(self, k):
-        """Direction -> the move of iris k at the player's control's full weight."""
-        out, look, eye = {}, self.model.look, self.eyes[k]; told = look and look.bones == self.turned; mine = self.irises[k][0]; lines = self.turns(k) if self.turned else ()
+    def looks(self, k, eye):
+        """Direction -> the move of iris k at the player's control's full weight, of a node at `eye`."""
+        out, look = {}, self.model.look; told = look and look.bones == self.turned; mine = self.irises[k][0]; a = self.irises[k][1][mine]; lines = self.turns(k) if self.turned else ()
         for name in GAZE:
             reach, gain = REACH[name]; sideways = 'outer' if not self.turned or (name == 'lookLeft') == (k == 0) else 'inner'
             most, turn = getattr(look, dict(lookUp='up', lookDown='down').get(name, sideways)) if told else TURN[self.turned]; most, turn = (most, turn) if most > 0 else TURN[self.turned]; amount = min(reach/most, 1)*turn
@@ -369,7 +369,7 @@ class Face:
                     way += held*(at-eye); whole += held*sum(share for _, share in line)
                 out[name] = way/gain, angles(part(whole))/gain, np.zeros(3)
             elif (d := self.shown(name)) is not None:
-                y = self.p[mine]-eye; out[name] = tuple(v[0, 0]*min(1, amount)/gain for v in solve(y, (y+d[mine])[None], np.ones((1, len(mine))), np.array([len(y)])))
+                y = self.p[mine]-eye; out[name] = tuple(v[0, 0]*min(1, amount)/gain for v in solve(y, (y+d[mine]/a[:, None])[None], (a*a)[None], np.array([len(y)])))
         return out
 
     def follow(self, k, d, nodes, places):
@@ -491,7 +491,7 @@ def fit(work, model, body):
     # Three fitted bones, then each eye's own.
     out, on, bones, looks = np.zeros((len(face.p), 5)), np.zeros((len(face.p), 5), int), [], []
     for k, iris in enumerate(face.irises):
-        looks.append((source.get(eyes[k]), face.looks(k) if iris else {}))
+        looks.append((source.get(eyes[k]), face.looks(k, stand[k]) if iris else {}))
         if not iris:continue
         under = [i for i in source if i not in parent and eyes[k] in above(i)]; own, node, left = face.follow(k, left, under, places); mine = iris[1] > .02
         out[mine, 3+k], on[mine, 3+k] = iris[1][mine], node[mine]; most[mine] -= iris[1][mine]; room[mine] -= 1; bones += [(source[i], 'eye_'+'LR'[k], named(m)) for i, m in own.items()]
@@ -518,7 +518,7 @@ def fit(work, model, body):
     for j, n in enumerate(names):
         # What the body carries is no part of the face; one whose vertices the face bones cannot take shows nothing.
         moving = np.linalg.norm(face.moves[n], axis=1) > 1e-4; far = np.linalg.norm(left[j], axis=1)[moving&(face.most > .5)]
-        if moving.any() and not (moving&(most > .01)&(room > 0)).any() or len(far) and (np.percentile(far, 95) > MOST or n not in MOODS and far.max() > FARTHEST):model.left_out.append('approximate_expression:'+n)
+        if moving.any() and not out[moving].any() or len(far) and (np.percentile(far, 95) > MOST or n not in MOODS and far.max() > FARTHEST):model.left_out.append('approximate_expression:'+n)
     lay_out(work, body, nodes, places, frame); document(work, bones, looks, next(iter(nodes)), closed)
     weights = np.concatenate([out, (face.most-out.sum(1))[:, None], face.weights*~face.on_head], 1); on = np.concatenate([on, np.full((len(on), 1), face.head), face.nodes], 1)
     order = np.argsort(-weights, 1, kind='stable')[:, :4]; weights, on = np.take_along_axis(weights, order, 1), np.take_along_axis(on, order, 1); weights = np.maximum(weights, 0); weights /= weights.sum(1, keepdims=True)

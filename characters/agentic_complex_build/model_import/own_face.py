@@ -50,7 +50,7 @@ def write(work, model, rig, shown):
     moves, shapes, looks, ids = shown.moves, face.Shapes(work.vertices), [], [rig.rest[rig.slots[s+'Eye']]['source_id'] for s in SIDES]
     pose = lambda name, **weights: dict(name=name, weights=[dict(control=c, weight=w) for c, w in weights.items()])
     # The eyes: a control for each way they look.
-    turns = [shown.looks(k) if iris else {} for k, iris in enumerate(shown.irises)]
+    turns = [shown.looks(k, shown.eyes[k]) if iris else {} for k, iris in enumerate(shown.irises)]
     gaze = {way: [f'eye_offset_{LOOKS[way]}_{side}_ctrl' for side in 'LR'] for way in GAZE}
     for way, names in gaze.items():looks += [dict(name=n, bones=face.rows([(i, t[way])] if way in t else []), blend_shapes=[]) for n, i, t in zip(names, ids, turns)]
     lids = [lid for lid, name in zip(face.LIDS, face.BLINKS) if name in moves and shapes.add(lid, moves[name])]

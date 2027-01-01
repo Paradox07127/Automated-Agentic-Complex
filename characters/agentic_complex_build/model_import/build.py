@@ -9,7 +9,7 @@ import zlib
 
 import numpy as np
 
-from .. import clip_measure, eff_mod, import_outfit, outfit_compose, package_copy
+from .. import clip_measure, eff_mod, import_outfit, keys_v2, outfit_compose, package_copy
 from ..common import need
 from . import chains, clips, cloth, cutout, face, kit, parts, rigid, shade, skeleton, switches
 from character_library import container, read_json
@@ -28,9 +28,11 @@ SPHERES = 24
 # What darkens the floor under her: (from this bone, to that, metres of radius, share of the light it takes), of a game character's size.
 SHADING = [(s+a, s+b, .07, k) for s in skeleton.SIDES for a, b, k in (('UpperLeg', 'LowerLeg', 1.), ('LowerLeg', 'Foot', .75), ('UpperArm', 'Hand', 1.))]
 SHADING += [(s+'Foot', s+'Toes', .05, .75) for s in skeleton.SIDES]+[('hips', 'neck', .15, 1.), ('neck', 'head', .15, 1.)]
+# Metres, as the player has it for a base that gives none.
+STOOL = .5115
 LENGTHS = {'locomotion.json': ('walk_loop_speed_mps', 'distance_to_cut_m', 'distance_m', 'full_walk_min_m', 'short_walk_min_m'),
            'directional-locomotion.json': ('travel', 'speed_mps', 'sole_height_range_m', 'minimum_move_m', 'minimum_route_m'),
-           'affordance-uses.json': ('height_range', 'headroom', 'min_segment'),
+           'affordance-uses.json': ('height_range', 'headroom', 'min_segment', 'seat_height'),
            'seat-anchors.json': ('pelvis', 'seat_height', 'seat_centre', 'foot_low', 'bbox_min', 'bbox_max')}
 # The bounds, in metres, the player holds directional-locomotion.json's least walk to.
 LEAST_MOVE = (.02, 1.)
@@ -214,7 +216,7 @@ def soles(fit, carriers):
         for k, region in enumerate((mine[:, 2] <= low+.2*(high-low), mine[:, 2] >= high-.2*(high-low))):
             # Without a vertex of the region that is the foot's alone, those it holds most.
             top = strength[region].max(); region &= strength > (.9 if top > .9 else .9*top)
-            region &= mine[:, 1] <= mine[region, 1].min()+.003; points[2*side+k].append((feet[int(np.median(toes[region]) > .5)], np.median(mine[region], 0)))
+            region &= mine[:, 1] <= mine[region, 1].min()+.003; points[2*side+k].append((feet[int(np.median(toes[region]/strength[region]) > .5)], np.median(mine[region], 0)))
     out = []
     for [(node, p)] in points:out.append((node, (np.linalg.inv(fit.bind[node])@np.append(p, 1))[:3].tolist()))
     return out
@@ -235,13 +237,13 @@ def profile(doc, character, fit, contacts):
     doc.pop('provenance', None); return doc
 
 
-def shadow_spheres(doc, model, fit):
+def shadow_spheres(doc, fit):
     """The sphere records that bound her shadow and touch the ground: the base's on her body, then the largest of the model's own."""
     keep = fit.kept(copied=False); node = {n['source_id']: n['index'] for n in fit.nodes if n.get('source_id')}; out = []; factor = float(fit.scale)
     for s in doc['spheres']:
         if keep[node[s['source_transform_id']]]:out.append(dict(s, radius=s['radius']*factor, local_offset={k: v*factor for k, v in s['local_offset'].items()}))
     held = {}
-    for m in model.meshes:
+    for m in fit.wardrobe:
         bone = np.take_along_axis(m.joints, m.weights.argmax(1)[:, None], 1)[:, 0]; p = fit.placed(m)
         for b in np.unique(bone):
             if fit.own.get(int(b), 0) >= len(fit.nodes):held.setdefault(int(b), []).append(p[bone == b])
@@ -281,13 +283,16 @@ def offered(work):
     work.write(EXPRESSIONS, doc)
 
 
-def retold(work, character, model, fit, contacts, names):
+def retold(work, character, fit, contacts, names):
     interaction = work.pack['interaction']; factor = float(fit.scale); interaction.pop('side_view', None)
     for section in (interaction, work.pack['animation']):section['data'] = [r for r in section['data'] if r['file'].rsplit('/', 1)[-1] not in DROPPED]
     for r in interaction['data']:
         base = r['file'].rsplit('/', 1)[-1]
         if not base.endswith('.json'):continue
         doc = read_json(work.root/r['file'])
+        if base == 'affordance-uses.json':
+            for use in doc['uses']:
+                if use['surface'] == 'seat':use.setdefault('seat_height', STOOL)
         if base in LENGTHS:
             doc = scaled(doc, LENGTHS[base], factor)
             if 'minimum_move_m' in doc:doc['minimum_move_m'] = float(np.clip(doc['minimum_move_m'], *LEAST_MOVE))
@@ -306,7 +311,7 @@ def retold(work, character, model, fit, contacts, names):
     for r in work.pack['animation']['data']:
         if r['file'].endswith('.json') and 'character' in (doc := read_json(work.root/r['file'])):work.write(r['file'], dict(doc, character=character))
     lighting = read_json(work.root/work.entry['lighting']['file']); name = lighting['sphere_source']['file']
-    doc = read_json(work.root/name); doc.update(spheres=shadow_spheres(doc, model, fit), capsules=capsules(fit)); work.write(name, doc)
+    doc = read_json(work.root/name); doc.update(spheres=shadow_spheres(doc, fit), capsules=capsules(fit)); work.write(name, doc)
 
 
 def base_soles(doc, fit):
@@ -324,6 +329,10 @@ def move_clips(work, fit, before, contacts):
     hung = {b['source_transform_id'] for m in work.palette['meshes'] if item(m) for b in m['bones']}; keep[[n['index'] for n in fit.nodes if n.get('source_id') in hung]] = True
     for row in manifest['clips']:
         document = read_json(work.root/row['file']); entry = document['keys']['file']
+        # A motion imported into the base has its curves beside its keys, all of one wrap.
+        if curves := document.pop('curves', None):
+            raw = (work.root/entry).read_bytes(); document['curve_wrap'] = [curves[0]['pre_wrap'], curves[0]['post_wrap']]; work.write(row['file'], document)
+            if raw[:8] == keys_v2.MAGIC1:work.place(entry).write_bytes(keys_v2.encode(raw, dict(document, curves=curves)))
         wrap = clips.held(document.get('curve_wrap') or (0, 0))
         once, rows = done.setdefault(entry, (wrap, []))
         need(once == wrap, 'unsupported_base:curve_wrap:'+row['name'])
@@ -367,11 +376,6 @@ def write(base, model, character, name, card, out, version='1.0.0', lore=None, v
         ids = {n['source_id']: n['index'] for n in work.rig['nodes'] if n.get('source_id')}; face_nodes = [ids[b['source_transform_id']] for b in work.palette['face_base']]
         fit = skeleton.Fit(work.rig['nodes'], {s: index[p] for s, p in slots.items()}, model, face_nodes); shades = shade.Shade(model, fit, decisions); chosen, told = kit.parts(model, decisions, kit.borrowed(work.source))
         own = fit.rest[len(fit.nodes):]; work.rig = dict(work.rig, nodes=fit.nodes+own); work.rig_ids.update(n['source_id'] for n in own)
-        # The face pose the player starts every frame from; face.fit has the last word on it.
-        by_id = {n['source_id']: n['index'] for n in fit.nodes if n.get('source_id')}
-        for b in work.palette['face_base']:
-            i = by_id[b['source_transform_id']]; new, old = fit.rest[i]['position'], fit.nodes[i]['position']
-            b['position'] = {k: new[c]+float(fit.scale)*(b['position'][k]-old[c]) for c, k in enumerate('xyz')}
         # The pictures and her face have nothing of each other's.
         with ThreadPoolExecutor(1) as beside:painting = beside.submit(kit.paint, model, told, shades, work.source if materials else None, work.read_blob); faces = face.fit(work, model, fit)
         painting.result(); offered(work); settings, conditions, raises = switches.read(model)
@@ -388,7 +392,7 @@ def write(base, model, character, name, card, out, version='1.0.0', lore=None, v
         work.source.pop('texture_variants', None); work.source.pop('lower_meshes', None); work.palette['character'] = character
         work.pack.update(id=character, appearances=[dict(id='default', name=name)]); work.pack.pop('layers', None); work.pack.pop('source', None)
         tell('motions'); contacts = soles(fit, fit.carriers()); before = base_soles(read_json(work.root/'interaction/rig-profile.json'), fit)
-        retold(work, character, model, fit, contacts, list(names.values()))
+        retold(work, character, fit, contacts, list(names.values()))
         if model.morphs:face.shapes(work, model, fit, {names[c]: v for c, v in vertices.items()}, MESH.T)
         switches.write(work, dict(id='default'), settings, segments, switches.grounded(model, fit, chosen, conditions, raises)); rigid.write(work, model, fit) if model.rigid else cloth.write(work, model, fit); move_clips(work, fit, before, contacts)
         body = clip_measure.Body(work.root); work.write(clip_measure.WALKS, clip_measure.stops(body, body.read(clip_measure.WALKS), anew=True))

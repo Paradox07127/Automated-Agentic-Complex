@@ -194,7 +194,7 @@ def moved_batch(entries, fit, keep, base_soles, soles):
             solve = set(bones) <= set(nodes[rotation].tolist())
             keep_row = keep[nodes]
             for _, _, _, (root, *twists), hand in fit.twists:
-                if winding(header, table, payload, values, wrap, fit.nodes, root, twists[-1], hand):keep_row &= ~np.isin(nodes, twists)
+                if winding(header, table, payload, values, wrap, fit.nodes, root, twists[-1], hand):keep_row &= ~(np.isin(nodes, twists) & (table['attribute'] == 1))
             if solve:keep_row &= ~rotation
             # Rescale the position keys and stored tangents in place, rounding to float32 before sampling.
             pos = keep_row & (table['attribute'] == 0); data = bytearray(payload)
