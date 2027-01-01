@@ -98,7 +98,7 @@ class PlaylistHost {
     const link = ctx.avatar;
     this.character = link.currentCharacter;
     const player = this.player = new PlaylistPlayer({
-      send: (id, speed, loop, at) => link.playListed(this.character!, id, speed, loop, at),
+      send: (id, speed, loop, from) => link.playListed(this.character!, id, speed, loop, from),
       stop: (playId) => link.stopAction(playId),
       yields: (playId) => link.playWaits(playId),
       ahead: (id) => void ctx.dances!.ahead(link.dressed(this.character!), id),
@@ -131,9 +131,8 @@ class PlaylistHost {
       player.received(played);
       if (!this.cut?.sent || played.id !== this.cut.on.id) return;
       if (played.phase !== 'started') return void this.begin();
-      const { part, paused } = this.cut.on;
+      const { part } = this.cut.on;
       if (part) link.controlAction({ op: 'loop', part }).catch(this.failed('loop'));
-      if (paused) link.controlAction({ op: 'pause' }).catch(this.failed('pause'));
     });
   }
 
@@ -168,19 +167,19 @@ class PlaylistHost {
   private failed(what: string) { return (e: unknown): void => this.ctx.log(`dances: ${what} after a restart: ${errorText(e)}`); }
 
   private async goOn(): Promise<void> {
-    const cut = this.cut!, { on: { id, t, rate }, alone, left } = cut, character = this.character!, { player } = this;
+    const cut = this.cut!, { on: { id, t: at, paused, rate }, alone, left } = cut, character = this.character!, { player } = this;
     const songs = await this.songs(character).catch(this.failed('library'));
     if (this.cut !== cut || cut.sent) return;
     if (!songs?.has(id)) return void this.begin();
     cut.sent = true;
     if (alone) {
-      return void this.ctx.avatar.playAction(character, id, rate, false, t).catch((e: unknown) => {
+      return void this.ctx.avatar.playAction(character, id, rate, false, { at, paused }).catch((e: unknown) => {
         this.failed('play')(e);
         if (this.cut === cut) this.begin();
       });
     }
     const state = this.seen();
-    if (!player.start({ ...state, speed: rate }, songs, id, true, t).ok) return void this.begin();
+    if (!player.start({ ...state, speed: rate }, songs, id, true, { at, paused }).ok) return void this.begin();
     player.setSpeed(state.speed);
     player.left = left;
     this.changed();

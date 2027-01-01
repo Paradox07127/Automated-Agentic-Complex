@@ -432,6 +432,7 @@ export interface C2a {
     loop?: boolean;
     dance?: string;
     at_s?: number;
+    paused?: boolean;
   };
   play_chain: { v: 1; type: 'play_chain'; req: number; play_id: string; character: string; start: string; speed?: number };
   point_at: {

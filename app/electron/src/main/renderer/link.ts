@@ -16,6 +16,7 @@ import type { PictureEffects } from '../../common/camera-model.ts';
 import { type A2c, type A2cMessage, a2cProblem, type C2a, type C2aMessage, isA2c } from '../../common/c3.generated.ts';
 import { type AppearanceOption, type LayerOption, MODEL_LOOK, type ModReceipt, type ModValues, packageSettings } from '../../common/looks.ts';
 import { type ErrorInput, LineLimiter } from '../../common/error-record.ts';
+import type { PlayFrom } from '../../common/playlist.ts';
 import type { SurfaceUpdate, SurfaceWindow } from '../../common/surfaces.ts';
 import type { CharacterEvent } from '../../common/switch.ts';
 import type { WindowDecision, WindowPose } from '../../common/window-scene.ts';
@@ -1108,7 +1109,7 @@ export class HostLink {
 
   /** Resolves once the avatar reports `started`. The user's play comes first: agentd gives her body up before it, and a `busy`
    *  answer, a sit or walk still ending, is asked again until LINK_TIMING.playBusy is over or a newer play is sent. */
-  async playAction(character: string, id: string, speed: number, loop: boolean, at = 0): Promise<void> {
+  async playAction(character: string, id: string, speed: number, loop: boolean, from?: PlayFrom): Promise<void> {
     await this.linked();
     let timer: ReturnType<typeof setTimeout> | undefined;
     return new Promise((resolve, reject) => {
@@ -1122,22 +1123,22 @@ export class HostLink {
         resolve: () => { clearTimeout(timer); resolve(); },
         reject: (e: Error) => { clearTimeout(timer); reject(e); },
       };
-      const play = this.sendAction(character, id, speed, loop, waiter, at);
+      const play = this.sendAction(character, id, speed, loop, waiter, from);
       if (play === null) reject(unsupported());
     });
   }
 
   /** playAction for the queue, which follows the `action_played` messages itself: sends at once and returns the play id,
-   *  null when nothing was sent. Only the answer after the `busy` ones comes as a message. `at`: the second a dance begins at. */
-  playListed(character: string, id: string, speed: number, loop: boolean, at = 0): string | null {
-    return this.sendAction(character, id, speed, loop, null, at)?.playId ?? null;
+   *  null when nothing was sent. Only the answer after the `busy` ones comes as a message. */
+  playListed(character: string, id: string, speed: number, loop: boolean, from?: PlayFrom): string | null {
+    return this.sendAction(character, id, speed, loop, null, from)?.playId ?? null;
   }
 
   /** A dance that is not made yet is made first: until then the play is open like a sent one, and what she does goes on. */
-  private sendAction(character: string, id: string, speed: number, loop: boolean, waiter: SentPlay['waiter'], at = 0): SentPlay | null {
+  private sendAction(character: string, id: string, speed: number, loop: boolean, waiter: SentPlay['waiter'], from?: PlayFrom): SentPlay | null {
     if (!this.capabilities.includes('actions')) return null;
     const playId = `e-${process.pid}-${Date.now().toString(36)}-${++this.playCounter}`;
-    const line = { v: 1 as const, type: 'play_action' as const, play_id: playId, character, id, speed, ...(loop && { loop }), ...(at > 0 && { at_s: at }) };
+    const line = { v: 1 as const, type: 'play_action' as const, play_id: playId, character, id, speed, ...(loop && { loop }), ...(from && { at_s: from.at, paused: from.paused }) };
     const baking = new AbortController();
     const dance = this.options.dance?.(character, id, baking.signal) ?? null;
     if (!(dance instanceof Promise)) return this.sendPlay(playId, id, speed, () => this.send({ ...line, ...(dance !== null && { dance }) }), waiter);

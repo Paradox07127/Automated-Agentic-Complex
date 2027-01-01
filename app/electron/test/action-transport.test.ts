@@ -19,9 +19,9 @@ test('her progress of the play reaches the page until its end; pause and seek na
   try {
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 3, character: 'aster', capabilities: ['actions'] });
     assert.ok(await until(2, () => link.connected));
-    const play = link.playAction('aster', 'mmd_dance', 1, false, 61.5);
+    const play = link.playAction('aster', 'mmd_dance', 1, false, { at: 61.5, paused: true });
     assert.ok(await until(2, () => a.last('play_action') !== undefined));
-    assert.equal(a.last('play_action')!.at_s, 61.5);
+    assert.deepEqual([a.last('play_action')!.at_s, a.last('play_action')!.paused], [61.5, true]);
     const playId = a.last('play_action')!.play_id as string;
     a.send({ type: 'action_played', play_id: playId, id: 'mmd_dance', phase: 'started', reason: null });
     await play;

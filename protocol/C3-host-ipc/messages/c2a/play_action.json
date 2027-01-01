@@ -38,6 +38,9 @@
     "at_s": {
       "type": "number",
       "minimum": 0
+    },
+    "paused": {
+      "type": "boolean"
     }
   },
   "required": [
@@ -65,7 +68,8 @@
       "id": "mmd_dance",
       "speed": 1,
       "dance": "/Users/me/library/mmd-library/cache/mmd_dance/aster@1.0.0",
-      "at_s": 41.5
+      "at_s": 41.5,
+      "paused": true
     }
   ]
 }
