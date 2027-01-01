@@ -21,9 +21,14 @@ const service = (kind: Kind, url: string) => (URL.canParse(url) ? `${kind} ${new
 export function PilotRows() {
   const { t } = useTranslation(['settingsGroups', 'common', 'surfaces']);
   const { model, agentdOff } = useSettings();
-  const { pilots, error, put, back, drive } = usePilots(!agentdOff);
+  const { pilots, hidden, error, put, back, drive } = usePilots(!agentdOff);
   const [editing, setEditing] = useState<Bot | 'new' | null>(null);
   const failed = (e: unknown) => model.notify({ message: failure(e).text, severity: 'danger' });
+  /** agentd's list after the bot `id` changed: why it last could not connect no longer holds. */
+  const changed = (id: string | undefined, now: PilotsResponse) => {
+    void put(now);
+    if (drive.variables === id) drive.reset();
+  };
   const { bots = [], allowed = [], driving = null } = pilots ?? {};
   const others = [...new Set([...allowed, ...(driving !== null && !bots.some((b) => b.name === driving) ? [driving] : [])])];
   const takeBack = <Btn size="sm" loading={back.isPending} onClick={() => back.mutate(undefined, { onError: failed })}>{t('pilots.takeBack')}</Btn>;
@@ -42,7 +47,7 @@ export function PilotRows() {
             descTone={now ? 'ok' : refused ? 'bad' : undefined}
             control={
               <>
-                {now ? takeBack : <Btn size="sm" loading={drive.isPending && drive.variables === bot.id} disabled={drive.isPending} onClick={() => drive.mutate(bot.id, { onError: failed })}>{t('pilots.drive')}</Btn>}
+                {now ? takeBack : <Btn size="sm" loading={drive.isPending && drive.variables === bot.id} disabled={drive.isPending || hidden} disabledReason={hidden ? t('pilots.why.hidden') : undefined} onClick={() => drive.mutate(bot.id, { onError: failed })}>{t('pilots.drive')}</Btn>}
                 <Menu
                   look="dots"
                   align="right"
@@ -51,7 +56,7 @@ export function PilotRows() {
                     { kind: 'item', label: t('pilots.edit'), onSelect: () => setEditing(bot) },
                     { kind: 'item', label: t('common:actions.remove'), danger: true, onSelect: () => model.ask({
                       title: t('pilots.removeTitle', { name: bot.name }), danger: true, alarm: t('pilots.removeWarning'), confirmLabel: t('common:actions.remove'),
-                      onConfirm: () => removeBot(bot.id).then((left) => void put(left), failed),
+                      onConfirm: () => removeBot(bot.id).then((left) => changed(bot.id, left), failed),
                     }) },
                   ]}
                 />
@@ -84,12 +89,12 @@ export function PilotRows() {
         descTone={error ? 'bad' : undefined}
         control={<Btn size="sm" disabled={!pilots} onClick={() => setEditing('new')}>{t('pilots.addKey')}</Btn>}
       />
-      {editing !== null && <BotDialog bot={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={put} />}
+      {editing !== null && <BotDialog bot={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={changed} />}
     </>
   );
 }
 
-function BotDialog({ bot, onClose, onSaved }: { bot: Bot | null; onClose: () => void; onSaved: (now: PilotsResponse) => void }) {
+function BotDialog({ bot, onClose, onSaved }: { bot: Bot | null; onClose: () => void; onSaved: (id: string | undefined, now: PilotsResponse) => void }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const [kind, setKind] = useState<Kind>(bot?.kind ?? 'onebot');
   const [name, setName] = useState(bot?.name ?? '');
@@ -100,14 +105,13 @@ function BotDialog({ bot, onClose, onSaved }: { bot: Bot | null; onClose: () => 
   const keyKept = bot?.has_key && service(kind, url) === service(bot.kind, bot.url);
   const save = useMutation({
     mutationFn: (body: BotSaveRequestRequest) => saveBot(body),
-    onSuccess: (now) => {
-      onSaved(now);
-      onClose();
-    },
+    onSuccess: (now) => onSaved(bot?.id, now),
+    // The cache would hold the key.
+    gcTime: 0,
   });
   const go = () => save.mutate({
     ...(bot && { id: bot.id }), name: name.trim(), kind, url: url.trim(), ...(kind === 'chat' ? { model } : { user_id: user === '' ? null : Number(user) }), ...(key && { key }),
-  });
+  }, { onSuccess: onClose }); // on the call, which a dialog closed meanwhile does not run
   return (
     <Dialog
       open
@@ -120,7 +124,7 @@ function BotDialog({ bot, onClose, onSaved }: { bot: Bot | null; onClose: () => 
         </>
       }
     >
-      <div className={styles.form}>
+      <fieldset className={styles.form} disabled={save.isPending}>
         <SRow id="bot-kind" data-keep-description title={t('pilots.kindLabel')} desc={t(`pilots.kindDesc.${kind}`)}
           control={<GameSeg label={t('pilots.kindLabel')} value={kind} width="auto" options={(['onebot', 'chat'] as const).map((k) => ({ value: k, label: t(`pilots.kind.${k}`) }))} onChange={(k) => setKind(k as Kind)} />} />
         <SRow id="bot-name" title={t('pilots.name')} control={<span className={styles.field}><Field label={t('pilots.name')} value={name} maxLength={40} onChange={setName} /></span>} />
@@ -131,7 +135,7 @@ function BotDialog({ bot, onClose, onSaved }: { bot: Bot | null; onClose: () => 
           ? <SRow id="bot-model" title={t('pilots.model')} tip={t('pilots.modelDesc')} control={<span className={styles.field}><Field label={t('pilots.model')} value={model} onChange={setModel} /></span>} />
           : <SRow id="bot-user" title={t('pilots.user')} tip={t('pilots.userDesc')} control={<span className={styles.field}><Field label={t('pilots.user')} inputMode="numeric" value={user} placeholder="1002" onChange={(typed) => setUser(typed.replace(/\D/g, '').slice(0, 15))} /></span>} />}
         {save.error && <p className={styles.failed} role="alert">{failure(save.error).text}</p>}
-      </div>
+      </fieldset>
     </Dialog>
   );
 }

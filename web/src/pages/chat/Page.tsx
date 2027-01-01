@@ -441,6 +441,7 @@ export function ChatPage() {
           <div className={styles.compose} data-g="composer" data-guide="chat-composer">
             <Composer
               pilot={pilot}
+              elsewhere={queueOff}
               modelError={pilot === null ? modelError : null}
               piKey={piKey}
               history={history}

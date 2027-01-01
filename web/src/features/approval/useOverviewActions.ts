@@ -5,8 +5,9 @@ import i18next from '../../i18n';
 import { toast } from '../../shell/toast';
 import { explain, isConflict } from '../../domain/errorText';
 
-const decisionText = (d: 'allow' | 'deny' | 'allow_session') =>
-  i18next.t(d === 'allow' ? 'overview:act.approved' : d === 'allow_session' ? 'overview:act.approvedSession' : 'overview:act.denied');
+/** A lasting yes to a program outlives the session, so it is not called one for this session. */
+const decisionText = (d: 'allow' | 'deny' | 'allow_session', item: Approval) =>
+  i18next.t(d === 'deny' ? 'overview:act.denied' : d === 'allow_session' && item.session_scope?.kind !== 'pilot' ? 'overview:act.approvedSession' : 'overview:act.approved');
 
 export function useOverviewActions(refetch: () => void) {
   const [decided, setDecided] = useState<Readonly<Record<string, true>>>({});
@@ -44,7 +45,7 @@ export function useOverviewActions(refetch: () => void) {
     (item: Approval, decision: 'allow' | 'deny' | 'allow_session', mode?: string, reason?: string) =>
       once(item.id, () =>
         decide(item, decision, mode, reason)
-          .then(() => settle(item, decisionText(decision)))
+          .then(() => settle(item, decisionText(decision, item)))
           .catch(fail('decide')),
       ),
     [once, settle, fail],

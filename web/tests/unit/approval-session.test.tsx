@@ -80,6 +80,12 @@ it('a session grant says what later calls it lets through', () => {
   expect(said({ ...pick(APPROVALS, A2), session_scope: { kind: 'same_files', detail: 'a.swift\nb.swift' } })).toContain('a.swift、b.swift');
 });
 
+it('a lasting yes to a program says which one drives her unasked from then on, and that it gets what is said', () => {
+  const text = said({ ...pick(APPROVALS, A2), session_scope: { kind: 'pilot', detail: 'my-agent' } });
+  expect(text).toContain('自称「my-agent」的程序不用再问就能驱动');
+  expect(text).toContain('它驱动时你说的话会发给它');
+});
+
 it('a dispatch card shows its directory, where the directory came from and what was said', () => {
   const focus = said(dispatch({ cwd_from: { source: 'focus', display_session: 'claude:5e10', state: 'thinking' } }));
   expect(focus).toContain('/w/p');

@@ -16,6 +16,7 @@ import { usePlugins } from '../../shell/plugins';
 import { offReason, switchRoute } from '../../shell/switches';
 import { toast } from '../../shell/toast';
 import { usePilots } from '../../data/pilots';
+import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { Btn, Icon, IconBtn, Menu, TextArea, type MenuItem } from '../../ui';
 import { PowerState } from '../../ui/game';
 import { AttachTray, type TrayItem } from './AttachTray';
@@ -62,6 +63,8 @@ export interface ComposerDraft {
 export interface ComposerProps {
   /** The program that answers in this topic, null for her. */
   pilot?: string | null;
+  /** Why no program can be let in or sent off from here: the topic's character is not the one on the desktop. */
+  elsewhere?: string | null;
   /** Stable error code from the latest turn or send refusal. */
   modelError?: string | null;
   /** Pi lacks the key of its saved `provider`; `other` is a signed-in engine it could go back to. */
@@ -214,11 +217,12 @@ function MicKey({ state, keys }: { state: MicState; keys: HTMLAttributes<HTMLEle
 }
 
 /** Who answers in a program's topic: 收回 while it drives her, else what brings it back. */
-function PilotStrip({ name }: { name: string }) {
+function PilotStrip({ name, elsewhere }: { name: string; elsewhere: string | null }) {
   const { t } = useTranslation(['chat', 'settingsGroups', 'surfaces']);
-  const { pilots, back, drive } = usePilots();
-  const driving = pilots?.driving === name;
+  const { pilots, hidden, back, drive } = usePilots();
+  const driving = elsewhere === null && pilots?.driving === name;
   const bot = pilots?.bots.find((b) => b.name === name);
+  const off = elsewhere ?? (hidden ? t('settingsGroups:pilots.why.hidden') : undefined);
   const refused = !driving && drive.data?.reason;
   const failed = !driving && drive.error ? reasonOf(drive.error) : back.error && reasonOf(back.error);
   return (
@@ -227,7 +231,7 @@ function PilotStrip({ name }: { name: string }) {
       {(refused || failed) && <span className={styles.cap}>{failed || t(`settingsGroups:pilots.why.${refused as Exclude<typeof refused, false | undefined>}`)}</span>}
       <span className={styles.sp} />
       {driving ? <Btn size="sm" loading={back.isPending} onClick={() => back.mutate()}>{t('surfaces:chip.takeBack')}</Btn>
-        : bot && <Btn size="sm" loading={drive.isPending} onClick={() => drive.mutate(bot.id)}>{t('settingsGroups:pilots.drive')}</Btn>}
+        : bot && <Btn size="sm" loading={drive.isPending} disabled={off !== undefined} disabledReason={off} onClick={() => drive.mutate(bot.id)}>{t('settingsGroups:pilots.drive')}</Btn>}
     </div>
   );
 }
@@ -256,6 +260,7 @@ export function Composer(p: ComposerProps) {
     el?.setSelectionRange(el.value.length, el.value.length);
   }, []);
   const warmedAt = useRef(-Infinity);
+  const shown = useRuntimeSnapshot()?.visibility.hidden === false;
   const onScreen = (k: string) => field.current != null && at(k) === at(now.current);
   const tell = (k: string, text: string | null) => onScreen(k) && setNote(text);
   const mic = useDictation((words) => {
@@ -263,9 +268,9 @@ export function Composer(p: ComposerProps) {
     else update(key, (cur) => ({ ...cur, input: { text: append(cur.input.text, words) } }));
   }, (e, noMic) => micFailed(e, noMic, t));
   const edit = (next: Partial<Draft>) => update(key, (cur) => ({ ...cur, ...next }));
-  // Her engine ends while nobody talks to her: opening the page, coming back to it and typing start it before the first line.
+  // Her engine ends while nobody talks to her: opening the page, coming back to it and typing start it before the first line; only typing does while she is hidden. A program that answers has its own.
   useEffect(() => {
-    if (p.history) return;
+    if (p.history || pilot !== null || (!shown && text === '')) return;
     const warm = () => {
       if (Date.now() - warmedAt.current < PREWARM_COOLDOWN_MS) return;
       warmedAt.current = Date.now();
@@ -275,7 +280,7 @@ export function Composer(p: ComposerProps) {
     warm();
     window.addEventListener('focus', warm);
     return () => window.removeEventListener('focus', warm);
-  }, [p.history, text]);
+  }, [p.history, pilot, shown, text]);
   useEffect(() => {
     if (!p.draft || p.draft.topic !== key) return;
     // An example never replaces what the user typed.
@@ -430,7 +435,7 @@ export function Composer(p: ComposerProps) {
   };
   const body = (
     <div className={styles.root}>
-      {pilot !== null && !p.history && <PilotStrip name={pilot} />}
+      {pilot !== null && !p.history && <PilotStrip name={pilot} elsewhere={p.elsewhere ?? null} />}
       {p.kernel && !noModel && (
         <div className={styles.kernel} role="alert">
           <span className={styles.flagMark} aria-hidden="true">

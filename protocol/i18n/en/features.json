@@ -20,7 +20,8 @@
     "scope": {
       "allEdits": "Won't ask again: file edits in the workspace in this session, except deletions, secret files and dot files",
       "sameFiles": "Won't ask again: changes to {{files}}",
-      "other": "Won't ask again: {{detail}}"
+      "other": "Won't ask again: {{detail}}",
+      "pilot": "Won't ask again: a program that calls itself “{{name}}” can drive the Operator, and gets what you say while it does"
     },
     "folderKept": "Won’t ask again for later tasks in this folder (with Read only, tasks that change files still ask). Revoke it in Folders with Access",
     "folderOnce": "This is your whole home folder: your yes is for this task only, and the next one asks again",

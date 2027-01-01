@@ -81,6 +81,13 @@ describe('overview writes', () => {
     expect(spy).toHaveBeenCalledWith('POST', `/approvals/${A2}/decision`, { generation: 7, decision: 'allow' }, undefined);
   });
 
+  it('a lasting yes to a program is not called one for this session', async () => {
+    const s = await snap();
+    const { toast, hook } = actions();
+    await act(() => hook.result.current.onApprove({ ...(s.pending.find((p) => p.id === A2) as Approval), session_scope: { kind: 'pilot', detail: 'my-agent' } }, 'allow_session'));
+    expect(String(toast.mock.calls[0]![0])).toMatch(/^已批准[^（]/);
+  });
+
   it("a question of another operator's says so, not that it was settled elsewhere", async () => {
     const s = await snap();
     const { toast, hook } = actions([{ method: 'POST', path: '/agent/interactions/:id/answer', handler: () => ({ status: 409, body: { error: 'interaction_character_changed' } }) }]);
