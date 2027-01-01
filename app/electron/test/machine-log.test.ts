@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -28,7 +28,7 @@ function setup(t: TestContext) {
       await log.sample();
     }
   };
-  return { world, make, run, line: (more = {}) => ({ t: new Date(world.now).toISOString(), pid: 7, ...more }) };
+  return { path: join(dir, 'logs', 'memory.json'), world, make, run, line: (more = {}) => ({ t: new Date(world.now).toISOString(), pid: 7, ...more }) };
 }
 
 test('a process that filled the memory is told by the last reading it was in, not by the free memory after its end', async (t) => {
@@ -81,6 +81,30 @@ test('the readings outlive a restart of the app, until they are old or the logs 
   log.clear();
   await late;
   assert.deepEqual(log.around(line()), { reading: null, woke: false });
+});
+
+test('readings that cannot be read for a while are kept, and a copy set aside goes with the logs', async (t) => {
+  const { path, world, make, run, line } = setup(t), away = `${path}.away`, first = make();
+  await run(first, 1);
+  first.save();
+  const old = line();
+  renameSync(path, away);
+  mkdirSync(path);
+  const log = make();
+  world.now += 120_000;
+  await run(log, 1);
+  log.save();
+  rmSync(path, { recursive: true });
+  renameSync(away, path);
+  log.save();
+  log.save();
+  assert.deepEqual([old, line()].map((l) => make().around(l).reading?.held), [0.125, 0.125]);
+
+  writeFileSync(path, '{');
+  const cleared = make();
+  assert.ok(existsSync(`${path}.unreadable`));
+  cleared.clear();
+  assert.equal(existsSync(`${path}.unreadable`), false);
 });
 
 test('a failure just after the computer woke is marked', (t) => {

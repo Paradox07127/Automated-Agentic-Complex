@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -159,6 +159,59 @@ test('what failed while it was off stays here when the choice cannot be written,
   assert.equal(world.sent.length, 1);
 });
 
+/** `path` cannot be read or written until `free`, which puts its file back. */
+function block(path: string): { free(): void } {
+  renameSync(path, `${path}.away`);
+  mkdirSync(path);
+  return { free: () => { rmSync(path, { recursive: true }); renameSync(`${path}.away`, path); } };
+}
+
+test('a choice that could not be written is written once the file takes it', async (t) => {
+  const { logs, world, make, fail } = setup(t), path = join(logs, 'reports.json'), reports = make();
+  reports.told();
+  const blocked = block(path);
+  world.on = false;
+  reports.follow();
+  blocked.free();
+  reports.follow();
+  world.now += 1000;
+  fail(1);
+  world.now += 1000;
+  // On again while the app is not running.
+  world.on = true;
+  await make().send();
+  assert.equal(world.sent.length, 0);
+});
+
+test('a file that cannot be read for a while is not written over, and nothing goes out meanwhile', async (t) => {
+  const { logs, world, make, fail } = setup(t), path = join(logs, 'reports.json'), first = make();
+  first.told();
+  world.now += 1000;
+  fail(1);
+  await first.send();
+  let blocked = block(path), reports = make();
+  assert.deepEqual(reports.view(), { available: true, due: false, sent: [] });
+  blocked.free();
+  world.now += 1000;
+  fail(2);
+  await reports.send();
+  assert.deepEqual([reports.view().due, reports.view().sent.length, world.sent.length], [false, 2, 2]);
+
+  // Off for a while that the file did not hold.
+  blocked = block(path);
+  reports = make();
+  world.on = false;
+  reports.follow();
+  world.now += 1000;
+  fail(3);
+  world.now += 1000;
+  world.on = true;
+  reports.follow();
+  blocked.free();
+  await reports.send();
+  assert.deepEqual([reports.view().due, reports.view().sent.length, world.sent.length], [false, 2, 2]);
+});
+
 test('repeats counted across the moment it was turned on are not told', async (t) => {
   const { world, make, fail } = setup(t), reports = make();
   reports.told();
@@ -207,6 +260,15 @@ test('clearing the logs forgets the reports, also one on its way, not that the u
   await reports.send();
   assert.equal(world.sent.length, 2);
   assert.deepEqual(reports.view(), { available: true, due: false, sent: [] });
+});
+
+test('clearing the logs deletes the copy set aside too', (t) => {
+  const { logs, make } = setup(t), path = join(logs, 'reports.json');
+  writeFileSync(path, '{');
+  const reports = make();
+  assert.ok(existsSync(`${path}.unreadable`));
+  reports.clear();
+  assert.deepEqual([existsSync(path), existsSync(`${path}.unreadable`)], [false, false]);
 });
 
 test('the switch is as the file has it now; a broken file is no yes', (t) => {

@@ -55,7 +55,13 @@ export class Reports {
   private readonly now: () => number;
   private readonly path: string;
   /** What reports.json holds, or should where it cannot be written: off stays off, and what went out is known. */
-  private state: State;
+  private state: State = { told: false, from: null, seen: 0, sent: [] };
+  /** The last write of `state` failed. */
+  private unwritten = false;
+  /** reports.json is there and could not be read: `state` is not what it holds. */
+  private unread: boolean;
+  /** The switch was off while `unread`. */
+  private wasOff = false;
   private sending: Promise<void> | null = null;
   private clears = 0;
 
@@ -63,21 +69,28 @@ export class Reports {
     this.o = options;
     this.now = options.now ?? Date.now;
     this.path = join(options.supportDir, 'logs', 'reports.json');
-    const s = readJson(this.path, options.log) ?? {};
+    this.unread = !this.read();
+  }
+
+  /** Takes what reports.json holds; false when it is there and cannot be read. */
+  private read(): boolean {
+    const s = readJson(this.path, this.o.log);
+    if (s === null) return false;
     this.state = { told: s.told === true, from: typeof s.from === 'number' ? s.from : null, seen: typeof s.seen === 'number' ? s.seen : 0,
       sent: (Array.isArray(s.sent) ? s.sent : []).filter((x): x is Sent => isObject(x) && typeof x.at === 'string' && isReport(x.report)) };
+    return true;
   }
 
   private write(change: Partial<State>): void {
     this.state = { ...this.state, ...change };
-    writeJson(this.path, this.state, this.o.log);
+    this.unwritten = !writeJson(this.path, this.state, this.o.log);
   }
 
   /** What the pages show: whether this build can send, whether the notice is due, and every report sent in the last 30 days, the newest first. */
   view(): { available: boolean; due: boolean; sent: Sent[] } {
     this.follow();
     const { told, sent } = this.state;
-    return { available: this.o.url !== '', due: !told && this.o.url !== '' && !!this.o.on(), sent: sent.toReversed() };
+    return { available: this.o.url !== '', due: !this.unread && !told && this.o.url !== '' && !!this.o.on(), sent: sent.toReversed() };
   }
 
   /** The notice has been on screen. */
@@ -88,7 +101,14 @@ export class Reports {
   /** The switch may have moved: off forgets what was not sent, on begins with the next failure. One that is on again without
    *  the user, after a reset of the settings, is told of again first. What went out over 30 days ago is forgotten. */
   follow(): void {
-    const { told, from, sent } = this.state, on = this.o.on();
+    const on = this.o.on();
+    if (this.unread) {
+      this.wasOff ||= !on;
+      if (!this.read()) return;
+      this.unread = false;
+      if (this.wasOff) this.write({ from: null });
+    } else if (this.unwritten) this.write({});
+    const { told, from, sent } = this.state;
     const kept = sent.filter((x) => this.now() - Date.parse(x.at) < REPORTING.keptDays * DAY_MS);
     if (kept.length < sent.length) this.write({ sent: kept });
     if (!told) return;
@@ -101,8 +121,9 @@ export class Reports {
     this.clears += 1;
     this.follow();
     const { told } = this.state;
-    rmSync(this.path, { force: true });
+    for (const path of [this.path, `${this.path}.unreadable`]) rmSync(path, { force: true });
     this.state = { told: false, from: null, seen: 0, sent: [] };
+    this.unread = this.unwritten = false;
     if (told) this.told();
   }
 

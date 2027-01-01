@@ -31,14 +31,22 @@ export class MachineLog {
   private readonly now: () => number;
   private readonly path: string;
   private samples: Sample[];
+  /** memory.json is there and could not be read: `samples` lacks what it holds. */
+  private unread: boolean;
   private resumed: number[] = [];
 
   constructor(options: MachineLogOptions) {
     this.o = options;
     this.now = options.now ?? Date.now;
     this.path = join(options.supportDir, 'logs', 'memory.json');
-    const kept = readJson(this.path, options.log)?.samples;
-    this.samples = Array.isArray(kept) ? kept as Sample[] : [];
+    const kept = this.read();
+    this.unread = kept === null;
+    this.samples = kept ?? [];
+  }
+
+  private read(): Sample[] | null {
+    const kept = readJson(this.path, this.o.log);
+    return kept === null ? null : Array.isArray(kept.samples) ? kept.samples as Sample[] : [];
   }
 
   async sample(): Promise<void> {
@@ -81,6 +89,12 @@ export class MachineLog {
 
   /** At quit. */
   save(): void {
+    if (this.unread) {
+      const kept = this.read();
+      if (kept === null) return;
+      this.unread = false;
+      this.samples = [...kept, ...this.samples];
+    }
     writeJson(this.path, { samples: this.fresh() }, this.o.log);
   }
 
@@ -88,7 +102,8 @@ export class MachineLog {
   clear(): void {
     this.samples = [];
     this.resumed = [];
-    rmSync(this.path, { force: true });
+    for (const path of [this.path, `${this.path}.unreadable`]) rmSync(path, { force: true });
+    this.unread = false;
   }
 }
 
