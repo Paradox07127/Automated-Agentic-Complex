@@ -110,7 +110,7 @@ related: breeze-voice, ai-chat, reply-language, no-voice
 | [麦克风](app:features/micDevice) | 用哪个麦克风；没接上时改用系统默认的 | 跟随系统 |
 | [句中声音](app:features/voiceInlineSounds) | Breeze 会在话里带上笑声、叹气 | 开 |
 | [空闲后释放语音模型](app:features/voiceUnload) | 多久不说话就释放语音模型占的内存和显存；也可以选不释放 | 5 分钟后 |
-| [语音省显存](app:features/voiceSaveMemory) | 只在 Windows 上有。朗读前读文字的一步改用 CPU，少占约 1 GB 显存，每次开口稍慢，音色不变 | 自动：显存不超过 8 GB 时打开 |
+| [语音省显存](app:features/voiceSaveMemory) | 只在 Windows 上有。朗读前读文字的一步改用 CPU，NVIDIA 显卡上还关掉一项很占显存的加速。少占约 1 GB 显存，NVIDIA 显卡上最多约 5 GB；开口和生成语音都稍慢，音色不变 | 自动：显存不超过 8 GB 时打开 |
 | [断句方式](app:features/voicePhrasing) | 「先说半句」开口最快；「整句开口」更连贯；「完整播放」等整段声音做好才播，中间不断；「自动」平时尽快开口，电脑跟不上时改用「完整播放」 | 自动 |
 | [情绪强度、响度补偿](app:character/voice) | 在「声线」里，每个角色分开调 | 1.5、0 |
 

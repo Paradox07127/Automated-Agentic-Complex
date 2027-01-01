@@ -198,10 +198,10 @@ class Starting(Supervisor):
 
 
 class PlacementTest(unittest.TestCase):
-    def test_the_text_encoder_leaves_a_small_graphics_card_or_where_the_user_says_so(self):
+    def test_speech_saves_graphics_memory_on_a_small_card_or_where_the_user_says_so(self):
         small, large, shared = (Device("GPU", "Vulkan0", "RTX 3070", 7.0, 8.0), Device("GPU", "Vulkan0", "RTX 3060", 11.0, 12.0),
                                 Device("iGPU", "Vulkan0", "Radeon", 7.0, 8.0))
-        for memory, choice, card, moved in (("win_vram_gib", "auto", small, True), ("win_vram_gib", "auto", large, False),
+        for memory, choice, card, saves in (("win_vram_gib", "auto", small, True), ("win_vram_gib", "auto", large, False),
                                             ("win_vram_gib", "auto", shared, False), ("win_vram_gib", "off", small, False),
                                             ("win_vram_gib", "on", large, True), ("mac_ram_gib", "on", small, False)):
             with self.subTest(memory=memory, choice=choice, card=card), tempfile.TemporaryDirectory() as tmp, \
@@ -212,7 +212,8 @@ class PlacementTest(unittest.TestCase):
                 with self.assertRaises(InterruptedError):
                     processes._run({}, [])
                 _, argv, env = started.call_args.args
-                self.assertEqual(("--te-cpu" in argv, "BREEZE_TE_EMBED_CPU" in env), (moved, memory == "win_vram_gib"))
+                self.assertEqual(("--te-cpu" in argv, env.get("GGML_VK_DISABLE_COOPMAT2") == "1", "BREEZE_TE_EMBED_CPU" in env),
+                                 (saves, saves, memory == "win_vram_gib"))
 
 
 class BreezeEngineTest(unittest.TestCase):

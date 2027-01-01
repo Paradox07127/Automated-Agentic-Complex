@@ -89,7 +89,8 @@ class BreezeCppProcesses(Supervisor):
     def _placement(self, env):
         """breeze-server's arguments for a graphics card with memory of its own, env completed: the text encoder, a fifth
         to a quarter of the model, reads a clause before its audio begins, so it can run on the CPU at the cost of a later
-        start. Its word table alone costs nothing there."""
+        start. Its word table alone costs nothing there. NVIDIA's driver takes several GiB of its own for the
+        coopmat2 extension; without it speech is made a little slower."""
         if MODEL_MEMORY != "win_vram_gib":
             return []
         env["BREEZE_TE_EMBED_CPU"] = "1"
@@ -101,7 +102,10 @@ class BreezeCppProcesses(Supervisor):
             saves = card is not None and card.type == "GPU" and card.total_gib <= SMALL_CARD_GIB
         else:
             saves = self._saves == "on"
-        return ["--te-cpu"] if saves else []
+        if not saves:
+            return []
+        env["GGML_VK_DISABLE_COOPMAT2"] = "1"
+        return ["--te-cpu"]
 
     def _run(self, procs, ready_at):
         port, token = _free_port(), secrets.token_urlsafe(32)
