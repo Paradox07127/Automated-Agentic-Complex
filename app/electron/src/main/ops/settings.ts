@@ -160,12 +160,13 @@ export function settingsOps(ctx: OpsContext, tells = true): PageOps {
       return { restart: 'none', values: valuesById(plan.values), notApplied: [] };
     }
     const danced = danceOn(ctx);
-    // Her own choice of a sharing switch makes the switches hers: agentd's next start takes them as the user's.
-    const hers = ROWS.some((row) => row.revoke && Object.hasOwn(plan.write, row.key));
     try {
       configStore.update(path, (doc) => {
-        const next = withSettings(doc, plan.write);
-        if (hers) delete next[DEFAULTS_MARK];
+        const next = withSettings(doc, plan.write), mark = next[DEFAULTS_MARK];
+        if (mark === undefined) return next;
+        const unset = ROWS.filter((row) => row.revoke && !Object.hasOwn(plan.write, row.key) && (mark === true || (mark as string[]).includes(row.key))).map((row) => row.key);
+        if (unset.length === 0) delete next[DEFAULTS_MARK];
+        else if (mark !== true || ROWS.some((row) => row.revoke && Object.hasOwn(plan.write, row.key))) next[DEFAULTS_MARK] = unset;
         return next;
       });
     } catch (e) {

@@ -367,7 +367,11 @@ class StartupPrivacyTest(unittest.TestCase):
                 ({'window_text','screenshots','background_screenshots','typed_text'},)*2+(set(),)),
                ('only the typed text on, as before',{**OFF,switch_of('typed_text'):True},['typed_text'],
                 ({'typed_text'},{'typed_text'},{'typed text','observations'})),
-               ('the window text not answered yet',{**ON,switch_of('window_text'):'ask'},KINDS,self.ALL))
+               ('the window text not answered yet',{**ON,switch_of('window_text'):'ask'},KINDS,self.ALL),
+               ('a damaged file replaced, only the typed text turned on since',
+                {**OFF,switch_of('typed_text'):True,'settings_defaulted':[switch_of(k) for k in KINDS if k!='typed_text']},KINDS,self.ALL),
+               ('a damaged file replaced, only the window text turned off since',
+                {**OFF,'settings_defaulted':[switch_of(k) for k in KINDS if k!='window_text']},KINDS,self.NO_TEXT))
         for name,settings,under,left in cases:
             for awareness,brief in ((True,True),(False,False)):
                 with self.subTest(name,awareness=awareness,brief=brief):

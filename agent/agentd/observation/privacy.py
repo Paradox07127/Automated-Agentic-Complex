@@ -94,11 +94,14 @@ def switch_of(kind):
 
 def read_consent(path, capabilities):
     """({kind: whether it may be read}, the kinds whose stored data stays). A switch keeps what is stored while a feature
-    that reads is off, and at "ask" until the user's answer; only Agent Sessions takes its records along going off."""
+    that reads is off, and at "ask" until the user's answer; only Agent Sessions takes its records along going off.
+    `settings_defaulted`: the switches the user has not set since the shell put its defaults in place of an unreadable file."""
     body = None if path is None else _saved(path)
+    unset = () if body is None else body.get("settings_defaulted")
+    unset = unset if isinstance(unset, list) else ()
     allowed = {kind: bool(able and (body is None or setting(body, switch_of(kind)))) for kind, able in capabilities.items()}
-    return allowed, frozenset(kind for kind, on in allowed.items() if on or kind != "agent_sessions" and body is not None
-                              and body.get(switch_of(kind)) in (True, "ask"))
+    return allowed, frozenset(kind for kind, on in allowed.items() if on or switch_of(kind) in unset
+                              or kind != "agent_sessions" and body is not None and body.get(switch_of(kind)) in (True, "ask"))
 
 
 def scope_signature(kept):

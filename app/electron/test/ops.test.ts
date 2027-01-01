@@ -207,8 +207,13 @@ test('settings.save writes only what changed, says what was not applied, and a f
   await save({ mute: true });
   await save({ hk_quick: 'control+option+h' });
   assert.deepEqual(chosen, [['mute']]);
-  // The mark keeps agentd from deleting shared data for a switch she never set.
+  // The mark keeps agentd from deleting shared data for the switches the user never set.
   await save({ wintext: true });
+  assert.deepEqual(configOf(dir).settings_defaulted, ['share_typed_text', 'share_agent_sessions', 'share_screenshots', 'share_background_screenshots']);
+  await save({ typing: true, agent_sessions: true, shot: true });
+  await save({ typing: false });
+  assert.deepEqual(configOf(dir).settings_defaulted, ['share_background_screenshots']);
+  await save({ bgshot: true });
   assert.ok(!('settings_defaulted' in configOf(dir)));
   // The temporary file config.json is written through cannot be made.
   const tmp = join(dir, `config.json.tmp`);

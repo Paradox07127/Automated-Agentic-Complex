@@ -92,15 +92,15 @@ export interface PackagedLaunch {
   configSetAside: string | null;
 }
 
-/** config.json's mark after a launch replaced a missing or unreadable file: its switches are defaults, none the user's, until
- *  her first save of a sharing switch drops it. */
+/** config.json's mark after a launch replaced a missing or unreadable file: true while none of its sharing switches is the
+ *  user's, then the keys of those the user has still not set, whose stored data agentd keeps. */
 export const DEFAULTS_MARK = 'settings_defaulted';
 
 /** What earlier versions wrote of the app's own parts. */
 const EARLIER_PATHS = ['avatar_app', 'avatar_executable', 'agentd_dir', 'python', 'agentd_launcher', 'harness_sites', 'gsv_server', 'gsv_sidecar_script',
   'breeze_server', 'missing_components'];
 
-/** Whether config.json at `path` carries DEFAULTS_MARK; false when it does not read. */
+/** Whether no sharing switch in config.json at `path` is the user's; false when it does not read. */
 export function settingsDefaulted(path: string): boolean {
   return configStore.read(path)?.[DEFAULTS_MARK] === true;
 }
