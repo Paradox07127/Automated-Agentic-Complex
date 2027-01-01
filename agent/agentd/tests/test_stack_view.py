@@ -315,6 +315,12 @@ class StackViewTest(unittest.TestCase):
         card = self.cards()["announce-1"]
         self.assertEqual((card["task_id"], card["presentation"]["note"].get("task_id")), ("task:chat-1", "task:chat-1"))
 
+    def test_the_card_of_a_finished_focus_session_offers_no_page_to_open(self):
+        for seq, (kind, extra, task) in enumerate((("focus_done", {}, ""), ("focus_round", {}, ""), ("focus_back", {}, ""), ("dailies_done", {}, ""),
+                                                   ("task_done", {"state": "terminal", "origin": "chat-1"}, "task:chat-1")), 1):
+            self.view.announce(announce(seq, kind=kind, **{"origin": None, **extra}))
+            self.assertEqual(self.cards()[f"announce-{seq}"].get("task_id"), task, kind)
+
     def test_a_reminders_notification_hides_a_password_that_its_card_shows(self):
         self.settings["system"] = True
         self.sources.rows["reminders"] = [reminder(text="改路由器，密码：hunter22secret")]

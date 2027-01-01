@@ -171,7 +171,7 @@ class StackView:
             card = {"id": ident, "kind": "notice", "variant": "done", "title": a["headline"]}
             if a.get("origin") is not None:
                 card["task_id"] = f"task:{a['origin']}"
-            elif a["kind"] == "dailies_done":
+            elif not terminal:
                 card["task_id"] = ""  # no page tells more
             until = now + DONE_LIFE
         elif kind == "reminder":
