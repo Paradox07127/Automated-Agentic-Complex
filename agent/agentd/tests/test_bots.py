@@ -50,9 +50,9 @@ class Framework:
             return answer
         if request.headers.get("Authorization") != "Bearer secret":
             return ws.respond(403, "no")
+        self.headers, self.ws = request.headers, ws  # before the other side knows that it is connected
 
     def _run(self, ws):
-        self.headers, self.ws = ws.request.headers, ws
         for frame in ws:
             message = json.loads(frame)
             if "echo" in message:
