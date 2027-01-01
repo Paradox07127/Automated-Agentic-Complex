@@ -2,8 +2,8 @@ from dataclasses import asdict
 from functools import wraps
 
 from brain.persona import localized
-from character import pack_rows
-from character.binding import temper
+from character import pack_changes, pack_rows
+from character.binding import EDITABLE, temper
 from character.mood import Temper
 from character_library import PackageError, read_json
 from motion.chooser import Pack
@@ -11,7 +11,6 @@ from motion.edits import edits_taken, motion_graph
 from motion.editor import shown, with_drawn
 from motion_tool import content_module
 
-EDITABLE = ("name", "identity", "personality", "relationship", "tone_rules", "catchphrases")
 MOD_SCHEMA = "endfield-mod-settings/v1"
 MOD_FIELDS = ("id", "name", "category", "values", "default", "icon")
 
@@ -119,7 +118,7 @@ def figures(server, package):
     answer = _figures.get(key)
     if answer is None:
         actions = [row for section in ("animation", "interaction") for row in read_json(package.root / section / "actions.json")["actions"]]
-        if _has_graph(package):
+        if pack_changes.has_motions(package):
             held = {clip for row in actions for clip in row.get("clips") or ()}
             chains = with_drawn(read_json(package.root / "animation" / "motion-graph.json"), Pack(package.root).pools())["chains"]
             actions += [{"id": clip, "clips": [part["clip"] for part in chain]} for clip, chain in chains.items() if clip not in held]
@@ -130,17 +129,13 @@ def figures(server, package):
     return answer
 
 
-def _has_graph(package):
-    return package.native_entry is not None and (package.root / "animation" / "motion-graph.json").is_file()
-
-
 @_packaged
 def graph(server, package):
     # Her edits are kept under her own id, whatever model she wears.
     character = package.id
     links = server.motion_edits.links(character)
     package = server.characters.body(character)
-    if not _has_graph(package):
+    if not pack_changes.has_motions(package):
         return None
     drawn = motion_graph(package, links)
     return {**shown(drawn, Pack(package.root, links, drawn), server.characters.motion_titles(package.id),
@@ -154,8 +149,22 @@ def chain_fits(h, cid, body):
         package = h.server.characters.body(cid)
     except ValueError:
         return h.json(404, {"error": "unknown_character"})
-    if not _has_graph(package):
+    if not pack_changes.has_motions(package):
         return h.json(404, {"error": "motion_graph_missing"})
     if body["package_key"] != package.key_text:
         return h.json(409, {"error": "stale"})
     h.json(200, {"taken": edits_taken(package, h.server.motion_edits.links(cid), body["edits"])})
+
+
+@_packaged
+def update(server, package):
+    """{"update": the card of her last update, None when there is none to show}"""
+    kept = server.characters.library().kept_update(package)
+    return {"update": kept and pack_changes.told(server, package, *kept)}
+
+
+@_packaged
+def close_update(server, package):
+    if (file := server.characters.library().update_file(package.id)).exists():
+        file.unlink()
+    return {"ok": True}

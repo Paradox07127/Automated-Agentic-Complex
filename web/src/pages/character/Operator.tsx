@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type AvatarAction, type CharacterEntry } from '../../bridge';
 import { get, readVoiceBinding, seg } from '../../bridge/agentd';
+import type { LibraryChange } from '../../bridge/character';
 import type { CharacterProfileResponse } from '../../bridge/agentd-routes.generated';
 import { unloadable, type PackActions } from './NameBlock';
 import { bridgeFailure, type Failure } from '../../domain/errorText';
@@ -28,6 +29,7 @@ import { MotionTable } from './MotionTable';
 import { Panel } from './Panel';
 import { PersonaPane } from './PersonaPane';
 import { Rail, type RailItem } from './Rail';
+import { UpdateCard, useUpdate } from './UpdateCard';
 import { failed, firstPick, showHer, useSceneReport, type SceneReport } from './operatorScene';
 import { herMotionReason, playHerMotion } from './api';
 import { go, goTo } from './Side';
@@ -72,6 +74,7 @@ export interface OperatorProps {
   onRemovePackage: (cs: CharacterProfile[]) => void;
   onExportPackage: (c: CharacterProfile) => void;
   undo?: PackActions['undo'];
+  change?: LibraryChange | null;
   pane?: Pane;
   motionRow?: string;
   /** The persona field the address opens to edit. */
@@ -200,6 +203,8 @@ export function Operator(p: OperatorProps) {
   const overview = at === 'overview';
   const mode: StageMode = overview ? 'overview' : 'detail';
   const isBare = canRender && bare && pane === 'overview';
+  const update = useUpdate(p.current, pane === 'overview' && p.current !== '');
+  const card = update !== null && pane === 'overview' && !isBare;
   const { doing } = useHerNow(overview && canRender && !p.offline);
   const plate = pane === 'persona' || pane === 'voice';
   // The binding key is the 声线 pane's: its import and save read it again.
@@ -420,6 +425,7 @@ export function Operator(p: OperatorProps) {
       data-panel={overview ? undefined : 'wide'}
       data-bare={isBare || undefined}
       data-deck={deck || undefined}
+      data-update={card || undefined}
       data-chain={chain || undefined}
       data-drawer={drawer.open ? undefined : 'closed'}
       data-theme="light"
@@ -440,7 +446,7 @@ export function Operator(p: OperatorProps) {
           mode={mode}
           status={status}
           deck={deck}
-          name={overview && !manage ? (ch?.name ?? '') : ''}
+          name={overview && !manage && !card ? (ch?.name ?? '') : ''}
           en={ch?.en}
           active={canRender && ch?.active}
           voice={voice}
@@ -488,6 +494,10 @@ export function Operator(p: OperatorProps) {
         </div>
       )}
       {right}
+      {card && ch && (
+        <UpdateCard key={`${p.current} ${update.version}`} character={p.current} name={ch.name} update={update} lostLook={ch.lostLook} change={p.change ?? null} onUndo={() => p.undo?.run()}
+          blocked={p.offline ? t('shared.notRunning') : switching ? t('shared.switchLock') : null} toast={p.toast} />
+      )}
       {chain && (
         <div ref={chainRef} className={styles.chain}>
           <button type="button" className={styles.graph} data-stub="ChainKey" onClick={() => go({ pane: 'chain' })}>

@@ -61,7 +61,15 @@ Before importing, the app shows the installed and incoming versions. It skips id
 | Can't take one of your appearance mods | Don't replace. Click "Choose Folder" and pick the mod's original folder to move it too. If you turn replacing on without it, the appearance waits in her wardrobe |
 | Would replace an Operator you made from your own model | Don't replace. If you replace it, the original file kept for rebuilding is deleted too |
 
-Replacing doesn't touch her memories or your chats.
+Replacing doesn't touch her memories or your chats. The persona you wrote, the motions you arranged or turned off and the reference audio you chose are kept too; what you never changed is the new version's.
+
+After an update, a card on the right of her [Overview](app:character) says what the new version brought. Only what has to do with your changes is listed one by one:
+
+- **Changed by you and by this version**: yours is used. Click "▶" to watch a motion, "Compare" to read both texts, and "Use New" to take the new version's; "Use New for All" takes them all. If you did not mean it, "Undo" in the notice gives yours back at once.
+- **No longer in this version**: motions you adjusted, occasions you arranged, a recording you chose or the appearance she wore, which the new version lacks. If a later version has them again, your settings for them apply again.
+- **New in occasions you arranged**: motions the new version added there. Click "Leave Out" for one you don't want.
+
+If you don't like the version, click "Go Back" for the pack you had before; the card says until when. Where you clicked "Use New", your own setting does not come back with it: you set it again. Once you import something else or change an appearance, you can no longer go back. "Got It" puts the card away. If she is updated again before you click it, the card tells of both updates.
 
 ## Export and uninstall
 

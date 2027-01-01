@@ -1,0 +1,184 @@
+/* A sheet of light paper beside the rail; she stands left of it (Operator.module.css --update-w). Long lists scroll between the title and the keys. */
+.card {
+  position: absolute;
+  top: 14px;
+  right: calc(var(--rail) + var(--gap));
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: var(--update-w);
+  max-height: calc(100% - 30px);
+  padding: var(--ef-sp-20) var(--ef-sp-24) var(--ef-sp-16);
+  background: var(--ef-paper);
+  box-shadow: var(--ef-shadow-card);
+  color: var(--ef-paper-text);
+  font: var(--ef-fw-regular) var(--ef-fs-body) / 1.5 var(--ef-font-sans);
+}
+
+.title {
+  margin: 0;
+  font: 700 var(--ef-fs-title-1) / 1.35 var(--ef-font-sans);
+  overflow-wrap: anywhere;
+}
+
+.news {
+  margin: var(--ef-sp-4) 0 0;
+  color: var(--ef-paper-text-2);
+}
+
+/* A CJK stop has its own space. */
+.card:lang(en) .news > span + span {
+  margin-left: 0.3em;
+}
+
+/* No room of its own when there is nothing to list; the negative margin keeps the keys' shadows inside the scroll box. */
+.body {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0 calc(-1 * var(--ef-sp-8));
+  padding: 0 var(--ef-sp-8);
+  overflow: hidden auto;
+}
+
+.section {
+  margin-top: var(--ef-sp-16);
+}
+
+/* What it is, its name, what is said of it, then the keys, in columns the rows of a section share; a narrow card puts the words under the name. */
+.section > ul {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1.1fr) minmax(0, 1fr) max-content;
+  column-gap: var(--ef-sp-14);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-8);
+  min-height: 32px;
+}
+
+.head > h3 {
+  margin: 0;
+  font: 700 var(--ef-fs-title-2) / 1.4 var(--ef-font-sans);
+}
+
+.head > span {
+  flex: 1;
+  color: var(--ef-paper-text-2);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: center;
+  min-height: 42px;
+  padding: var(--ef-sp-6) 0;
+  border-top: var(--ef-lw-hair) solid rgb(0 0 0 / 0.14);
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+
+.kind,
+.said {
+  color: var(--ef-paper-text-2);
+}
+
+.row > b {
+  font-weight: 600;
+}
+
+/* 你 and 新版 break between the two, not inside a word. */
+.said {
+  word-break: keep-all;
+}
+
+.keys {
+  display: flex;
+  grid-column: 4;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ef-sp-8);
+}
+
+.compare {
+  display: grid;
+  grid-column: 2 / -1;
+  gap: var(--ef-sp-8);
+  margin: var(--ef-sp-8) 0 var(--ef-sp-4);
+}
+
+.compare > div {
+  padding-left: var(--ef-sp-10);
+  border-left: var(--ef-lw-focus) solid rgb(0 0 0 / 0.2);
+}
+
+.compare dt {
+  color: var(--ef-paper-text-2);
+}
+
+.compare :is(dd, p) {
+  margin: 0;
+}
+
+.foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ef-sp-12);
+  margin-top: var(--ef-sp-16);
+}
+
+.foot > span {
+  min-width: 0;
+  color: var(--ef-paper-text-2);
+}
+
+.foot > :last-child {
+  flex: none;
+  margin-left: auto;
+}
+
+@container op (max-width: 1100px) {
+  .card {
+    padding: var(--ef-sp-16) var(--ef-sp-16) var(--ef-sp-12);
+  }
+
+  .section > ul {
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
+  }
+
+  .kind,
+  .keys {
+    grid-row: 1 / span 2;
+  }
+
+  .row > b:nth-child(2) {
+    grid-column: 2;
+  }
+
+  .said {
+    grid-row: 2;
+    grid-column: 2;
+  }
+
+  .keys {
+    grid-column: 3;
+  }
+
+  .compare {
+    grid-row: 3;
+  }
+}
+
+@container op (max-height: 560px) {
+  .card {
+    top: 8px;
+    max-height: calc(100% - 16px);
+  }
+}

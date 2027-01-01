@@ -125,7 +125,8 @@ class MotionEdits:
         saved, unread = load_json(self.folder / f"{character}.json", LOG)
         return saved or {}, unread
 
-    def _load(self, character):
+    def kept(self, character):
+        """Each of KEYS as her file holds it."""
         saved = self._file(character)[0]
         return {key: _object(saved.get(key)) for key in KEYS}
 
@@ -141,11 +142,11 @@ class MotionEdits:
             raise NotStored(str(error)) from error
 
     def links(self, character):
-        return self._load(character)["links"]
+        return self.kept(character)["links"]
 
     def overrides(self, character, pack):
         """Her changed pools whole, and her blends, as the page shows them: {"pools", "blend_in"}."""
-        saved = self._load(character)
+        saved = self.kept(character)
         pools = {}
         for key, changed in saved["lists"].items():
             base = _base(pack, key)
@@ -156,7 +157,7 @@ class MotionEdits:
         """Sets character's new chooser, made with her links, as the user left the rest."""
         try:
             self._take_over(character, chooser.pack)
-            saved, held = self._load(character), _held(chooser.pack)
+            saved, held = self.kept(character), _held(chooser.pack)
             unnoted = {i: held[i] for i in saved["switches"] if i not in saved["clips"] and held.get(i)}
             if unnoted:
                 self._put(character, clips={**saved["clips"], **unnoted})
@@ -167,7 +168,7 @@ class MotionEdits:
 
     def _switched(self, character, pack):
         """{id: (on, the clips it switched)}."""
-        saved, held = self._load(character), _held(pack)
+        saved, held = self.kept(character), _held(pack)
         return {i: (on, saved["clips"].get(i, held.get(i, [i]))) for i, on in saved["switches"].items()}
 
     @staticmethod
@@ -213,7 +214,7 @@ class MotionEdits:
 
     def put_overrides(self, character, spatial, overrides):
         """Keeps the whole {"pools", "blend_in"} and puts it in effect; what her package cannot take as [{"kind", "key", "reason"}]."""
-        self._put(character, lists=_differs(spatial.chooser.pack, overrides["pools"], self._load(character)["lists"]),
+        self._put(character, lists=_differs(spatial.chooser.pack, overrides["pools"], self.kept(character)["lists"]),
                   blend=overrides["blend_in"])
         return spatial.set_motion_overrides(overrides)
 

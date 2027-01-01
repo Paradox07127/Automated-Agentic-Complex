@@ -121,6 +121,8 @@ REGISTRY = (
           response="behavior-motion-edits.json"),
     Route("GET", "/characters/:character_id/mod-settings", UI, ("main",), plugins=(), owner=CHARACTER, action="mod_settings",
           response="character-mod-settings.json"),
+    Route("GET", "/characters/:character_id/update", UI, ("main",), plugins=(), owner=CHARACTER, action="update",
+          response="character-update.json"),
     Route("GET", "/characters", UI, (), plugins=(), action="_characters_get", response="characters.json"),
     Route("GET", "/characters/:character_id/preview", UI, (), plugins=(), action="_character_preview_get",
           response="character-preview.json"),
@@ -613,6 +615,8 @@ REGISTRY = (
           action="_voice_models_delete", response="voice-models.json"),
     Route("DELETE", "/voice/base", UI, ("main", "stack"), plugins=("voice",), action="_voice_base_delete",
           response="voice-base.json"),
+    Route("DELETE", "/characters/:character_id/update", UI, ("main",), plugins=(), owner=CHARACTER, action="close_update",
+          response="ok.json"),
     Route("DELETE", "/characters/:character_id/voice/references/:clip_id", UI, ("main",), plugins=(),
           action="_voice_references_delete", response="character-voice-breeze-saved.json"),
 )

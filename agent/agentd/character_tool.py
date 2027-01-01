@@ -161,7 +161,7 @@ def main():
             kind = lambda c: "imported" if c["entry"] is None else "removed" if c["character"] not in now else \
                 "updated" if now[c["character"]]["package"] != c["entry"]["package"] else "edited"
             result = dict(change=change and dict(id=change["id"], until=change["at"] + UNDO_S, bytes=library.undo_bytes(),
-                                                 characters=[dict(id=c["character"], name=c["name"], kind=kind(c)) for c in change["changes"]]))
+                                                 characters=[dict(id=c["character"], name=c["name"], kind=kind(c), version=c["entry"] and c["entry"]["version"]) for c in change["changes"]]))
         elif args.command == "undo":
             doc, change = Library(args.library).undo(args.change)
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]], undone=change["id"],

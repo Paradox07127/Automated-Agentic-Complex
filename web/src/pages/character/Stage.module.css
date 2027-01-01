@@ -9,9 +9,9 @@
 .stage {
   position: absolute;
   top: 0;
-  right: 28%;
+  right: var(--stage-right, 28%);
   bottom: 0;
-  left: 28%;
+  left: var(--stage-left, 28%);
   overflow: hidden;
   color: var(--ef-text-1);
   /* A section switch moves the stage with the entering section's in clip (useSectionSwitch sets --switch-in). */
@@ -186,8 +186,8 @@
   }
 
   .stage {
-    right: 30%;
-    left: 30%;
+    right: var(--stage-right, 30%);
+    left: var(--stage-left, 30%);
   }
 
   /* Clear of the shell's ruler on the window's left edge. */
@@ -249,7 +249,7 @@
 /* 视角方块 at the scene's top right, beside the rail or the panel: clear of her and of the names on her left. */
 .frame .cube {
   top: 12px;
-  right: calc(var(--rail) + 12px);
+  right: var(--stage-right, calc(var(--rail) + 12px));
 }
 
 .frame[data-mode='detail'] .cube {

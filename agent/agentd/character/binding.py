@@ -12,6 +12,7 @@ from infra.set_aside import load_json
 
 LOG = logging.getLogger(__name__)
 FILE = "character-bindings.json"
+EDITABLE = ("name", "identity", "personality", "relationship", "tone_rules", "catchphrases")  # the fields of her card the user writes
 MAX_FIELD = 1024  # characters in one field of an interface voice
 INTERFACE_FIELDS = {"gsv_api": {"gpt_weights": str, "sovits_weights": str, "ref_audio_path": str, "prompt_text": str,
                                 "prompt_lang": ("zh", "ja")},

@@ -47,6 +47,13 @@
   visibility: hidden;
 }
 
+/* The card of her last update: the name column gives way, and she stands left of it. */
+.op[data-update] > * {
+  --update-w: min(642px, calc(100cqw - var(--rail) - var(--gap) - 250px));
+  --stage-left: calc(var(--strip) + 8px);
+  --stage-right: calc(var(--rail) + var(--gap) + var(--update-w) + 12px);
+}
+
 /* Compact (925 × 515 and alike): a narrower name column and rail, shorter rail cells. */
 @container op (max-width: 1100px) or (max-height: 560px) {
   .op > * {

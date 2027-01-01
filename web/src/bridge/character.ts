@@ -59,6 +59,8 @@ export interface CharacterEntry {
   stickers?: Record<string, { src: string; fan: boolean }>;
   /** The current character only: the user's outfits her package lacks; `folder`: their mod folder is kept, and this version cannot take it. */
   missingOutfits?: { id: string; name: string; folder: boolean }[];
+  /** The current character only: the look she wore last, while her package lacks it; she puts it on again with a version that has it. */
+  lostLook?: string;
   /** The current character only, and only when she has a weapon. */
   weaponShown?: boolean;
   /** Bytes of every file of hers: her package and what the library keeps of the user's imports. */
@@ -205,7 +207,8 @@ export type ModelImportResult = { ok: true; id: string; name: string; leftOut: s
  *  character, or another model file of an inspected one. */
 export type InspectRequest = { step: 'inspect' } & ({ folder: boolean } | { drop: string } | { rebuild: string } | { task: string; index: number; member: string });
 
-interface LibraryChange { id: string; until: number; bytes: number; characters: { id: string; name: string; kind: 'imported' | 'updated' | 'removed' | 'edited' }[] }
+/** `version`: the one undo puts back, null for a character it takes away. */
+export interface LibraryChange { id: string; until: number; bytes: number; characters: { id: string; name: string; kind: 'imported' | 'updated' | 'removed' | 'edited'; version: string | null }[] }
 
 /** `forgotten`: her memories are deleted all the same. */
 type PackageRemoval = { ok: true } | { ok: false; reason: string; detail?: string; forgotten?: boolean };

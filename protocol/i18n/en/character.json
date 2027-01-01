@@ -1034,6 +1034,65 @@
     "lost": "“{{name}}” couldn’t be carried over and is kept for you",
     "gone": "“{{name}}” couldn’t be carried over and its files are incomplete; choose its original mod folder under Appearance"
   },
+  "update": {
+    "title": "{{name}} is now on {{version}}",
+    "news": {
+      "motions_one": "{{count}} new motion.",
+      "motions_other": "{{count}} new motions.",
+      "scenes_one": "More motions for {{count}} occasion.",
+      "scenes_other": "More motions for {{count}} occasions.",
+      "persona": "The persona changed too.",
+      "small": "Small fixes to motions and looks.",
+      "kept": "Your own settings are all kept."
+    },
+    "both": "Changed by you and by this version",
+    "takeAll": "Use New for All",
+    "take": "Use New",
+    "taken": "Using the new version’s",
+    "gone": "No longer in this version",
+    "added": "New in occasions you arranged",
+    "leaveOut": "Leave Out",
+    "leftOut": "Left out of the occasion",
+    "leaveAllOut": "Leave All Out",
+    "show": "Watch “{{name}}”",
+    "compare": "Compare",
+    "sides": "Yours: {{mine}} · New: {{theirs}}",
+    "whose": {
+      "mine": "Yours",
+      "theirs": "New"
+    },
+    "voice": "Voice",
+    "kept": {
+      "persona": "Your text is kept",
+      "voice": "Your choice is kept",
+      "link": "Your change is kept: {{what}}"
+    },
+    "link": {
+      "next": "what comes next",
+      "hold": "how long it holds"
+    },
+    "lost": {
+      "motion": "You adjusted it; it is no longer played",
+      "off": "You had it off; nothing to do",
+      "voice": "Your recording is gone; the new one is used",
+      "scene": "Your arrangement is kept but not used now",
+      "outfit": "It was worn until now; the default is worn instead"
+    },
+    "often": {
+      "never": "never",
+      "hardly": "hardly ever",
+      "seldom": "seldom",
+      "usual": "normal",
+      "often": "often",
+      "most": "very often",
+      "more": "a little more",
+      "less": "a little less"
+    },
+    "back": "Go Back to {{version}}",
+    "until": "Kept until {{date}}",
+    "together": "{{names}} go back too",
+    "close": "Got It"
+  },
   "reads": {
     "list": "the Operator list",
     "motions": "the motions",

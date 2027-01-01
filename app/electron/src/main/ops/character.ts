@@ -383,11 +383,13 @@ function looksOf(ctx: OpsContext, root: string, c: Character, models: Listed[]):
     looks: own.map((a) => ({ id: a.id, kind: a.kind })) });
   const imported = new Map(c.outfits.map((o) => [o.id, Date.parse(o.created_at)]));
   const missing = own.length === 0 ? [] : c.outfits.filter((o) => !own.some((a) => a.id === o.id));
+  const wore = lastAppearance(ctx.config.supportDir, c.id);
   const appearances = own.map((a) => ({ id: a.id, name: a.name, desc: a.desc ?? '', ...(a.kind && { kind: a.kind }),
     ...(a.kind === 'imported' && { warnings: c.warnings[a.id] ?? [] }), ...(thumbs[a.id] && { thumb: thumbs[a.id] }),
     ...(a.kind === 'imported' && imported.get(a.id) && { importedAt: imported.get(a.id) }) }));
   return { appearances: [...appearances, ...models.map((m) => modelLook(ctx, root, c.id, m))], ...(avatar.layers.some((l) => l.id === WEAPON) && { weaponShown: !avatar.hiddenLayers.includes(WEAPON) }),
-    ...(missing.length > 0 && { missingOutfits: missing.map(({ id, name, folder }) => ({ id, name, folder })) }) };
+    ...(missing.length > 0 && { missingOutfits: missing.map(({ id, name, folder }) => ({ id, name, folder })) }),
+    ...(own.length > 0 && wore !== null && ![...own, ...models].some((a) => a.id === wore) && { lostLook: wore }) };
 }
 
 /** Seconds agentd may send nothing while it makes a clip from a prompt: the service's cold start (up to 200 s), the generate (up

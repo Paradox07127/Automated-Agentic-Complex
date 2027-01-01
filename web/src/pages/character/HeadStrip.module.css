@@ -22,6 +22,13 @@
   white-space: nowrap;
 }
 
+/* The card of her last update leaves it no room. */
+@container op (max-width: 1100px) {
+  :global([data-update]) .hint {
+    display: none;
+  }
+}
+
 /* A package import's progress above the keys. */
 .run {
   position: absolute;

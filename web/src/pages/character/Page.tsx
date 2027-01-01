@@ -332,6 +332,7 @@ export function CharacterPage() {
           onRemovePackage={removePackages}
           onExportPackage={(c) => void exportPackage(c)}
           undo={undo}
+          change={change ?? null}
           pane={isPane(pane) ? pane : 'overview'}
           motionRow={(pane === 'motion' && row) || undefined}
           personaOpen={params.get('edit')}

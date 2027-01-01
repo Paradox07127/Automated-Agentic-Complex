@@ -121,7 +121,7 @@ it('asks before 卸载 and stops reading the removed operator’s profile', asyn
 });
 
 it('offers in the ··· to take the last change back, with the disk space it takes, and does it at once', async () => {
-  const change = vi.spyOn(bridge.character, 'lastChange').mockResolvedValue({ id: 'x', until: 1799200000, bytes: 327922008, characters: [{ id: 'voice_a', name: '佩丽卡', kind: 'updated' }] });
+  const change = vi.spyOn(bridge.character, 'lastChange').mockResolvedValue({ id: 'x', until: 1799200000, bytes: 327922008, characters: [{ id: 'voice_a', name: '佩丽卡', kind: 'updated', version: '1.0.2' }] });
   const undo = vi.spyOn(bridge.character, 'undo').mockImplementation(async () => (change.mockResolvedValue(null), { ok: true }));
   await mount();
   await click(await screen.findByRole('button', { name: '角色包操作' }));

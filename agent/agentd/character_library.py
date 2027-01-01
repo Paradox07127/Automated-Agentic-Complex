@@ -5,6 +5,7 @@
   packages/<id>/<version>[-N].unpacked/<entry>    the reference clips gsv_server opens by path (UNPACKED)
   user/<id>/<version>/<entry>                     overlay: entries the user's imports changed or added; they win
   user/<id>/imports/<kind>/                       import records and kept sources of kind outfit, motion or model
+  user/<id>/imports/update.json                   what her last update changed, until the user closes its card (character/pack_changes.py)
   .undo/<revision>/                               what the change that made the catalog's revision started from
   .stage/                                         the files of the outfit or motion change that runs (staging)
 """
@@ -598,6 +599,32 @@ class Library:
         """The user's import records and kept sources of character."""
         return self.root / "user" / character / "imports"
 
+    def update_file(self, character): return self.imports_dir(character) / "update.json"
+
+    def kept_update(self, package):
+        """(the version, the pack_changes.changes() since) of the update to package the user has not closed the card of, or None."""
+        file = self.update_file(package.id)
+        if not file.exists() or (kept := read_json(file))["package"] != package.path.relative_to(self.root).as_posix(): return None
+        return kept["from"], {tuple(row): (before, now) for *row, before, now in kept["rows"]}
+
+    def _keep_update(self, was, previous, package):
+        """Keeps for the card what package changed of previous, whose contents were was (None: unknown or not to be told), with what an
+        update before it did that the user has not closed the card of."""
+        file, now = self.update_file(package.id), was and self._contents(package)
+        if not now: return file.unlink(missing_ok=True)
+        from character import pack_changes
+        origin, rows = previous.version, pack_changes.changes(was, now)
+        if (kept := self.kept_update(previous)) is not None: origin, rows = kept[0], pack_changes.joined(kept[1], rows)
+        if not rows and origin == package.version: return file.unlink(missing_ok=True)
+        write_json(file, {"package": package.path.relative_to(self.root).as_posix(), "from": origin, "rows": [[*row, *values] for row, values in rows.items()]})
+
+    @staticmethod
+    def _contents(package):
+        """pack_changes.contents of package, None where they cannot be read: the update is then not told."""
+        from character import pack_changes
+        try: return pack_changes.contents(package)
+        except DAMAGE as error: print(f"{package.id}: update not told: {type(error).__name__}: {plain_text(str(error))}", file=sys.stderr)
+
     def import_index(self, character, kind):
         return self.imports_dir(character) / kind / "imports.json"
 
@@ -696,6 +723,7 @@ class Library:
                 entry = installed.get(role.name)
                 if keep_imports and (_plain_entry(role / "imports", stat.S_ISDIR) or not os.path.lexists(role / "imports")):
                     forgotten = self._forgotten(role.name)
+                    if entry is None: remove(role / "imports" / "update.json")
                     if entry is not None: remove(forgotten); waiting += self._settle_model(role, entry["package"], remove)
                     else:
                         for kind in IMPORT_KINDS if forgotten.exists() else ("model",): remove(role / "imports" / kind)
@@ -724,7 +752,7 @@ class Library:
             if (overlay := self.overlay_dir(character, entry["version"])).is_dir(): shutil.copytree(overlay, own / "overlay", copy_function=link)
         for kind in IMPORT_KINDS:
             if (records := self.imports_dir(character) / kind).is_dir(): shutil.copytree(records, own / kind, copy_function=link)
-        write_json(path, dict(state, changes=[*state["changes"], dict(character=character, name=name, entry=entry, damaged=damaged)]))
+        write_json(path, dict(state, changes=[*state["changes"], dict(character=character, name=name, entry=entry, damaged=damaged, update=read_json(told) if (told := self.update_file(character)).exists() else None)]))
 
     @contextmanager
     def remembered(self, package):
@@ -824,6 +852,13 @@ class Library:
             snapshot = dict(before, revision=before["revision"] + 1, characters=[rows[cid] for cid in sorted(rows)],
                             **(dict(default_character=default) if default is not None else {}))
             write_json(self.root / CURRENT_CATALOG, dict(snapshot, characters=snapshot["characters"] + unread))
+            installed = {entry["id"] for entry in before["characters"]}
+            for c in state["changes"]:
+                told = self.update_file(c["character"])
+                # A card the user has closed since stays closed.
+                if c["character"] in installed and not told.exists(): continue
+                if c.get("update") is None: told.unlink(missing_ok=True)
+                else: write_json(told, c["update"])
             self._prune_locked(lambda line: None)
             return snapshot, state
 
@@ -1001,6 +1036,7 @@ class Library:
             overlay.parent.mkdir(parents=True, exist_ok=True)
             built = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=overlay.parent))
             same_overlay = target is not None and target["version"] == package.version
+            was = self._contents(current) if current is not None and model is None else None  # before its overlay is set aside
             previous = current
             if damaged is not None:
                 with suppress(ValueError, OSError, LookupError, TypeError, AttributeError): previous = self._under_overlay(destination, target)
@@ -1016,6 +1052,8 @@ class Library:
             snapshot = self.publish(others + [installed.row(self.root)], before=before)
             try: settle()
             except OSError as error: print(f"{package.id}: import records not written: {plain_text(str(error))}", file=sys.stderr)
+            try: self._keep_update(was, current, installed)
+            except (OSError, ValueError) as error: print(f"{package.id}: update not told: {plain_text(str(error))}", file=sys.stderr)
             self._prune_locked(lambda line: None)
         return snapshot, left
 

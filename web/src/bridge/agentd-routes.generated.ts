@@ -621,6 +621,58 @@ export interface CharacterModSettingsResponse {
   }>;
 }
 
+/** protocol/C6-agentd-api/schemas/character-update.json */
+export interface CharacterUpdateResponse {
+  update: {
+    from: string;
+    version: string;
+    package_key: string;
+    motions: number;
+    scenes: number;
+    persona: boolean;
+    both: Array<{
+      kind: 'motion';
+      scene: { key: string; kind: string; posture: string; group: string };
+      mine: number;
+      theirs: number | null;
+      clip: string;
+      name: string;
+      play: string[];
+    } | {
+      kind: 'link';
+      fields: Array<'next' | 'exit' | 'hold_seconds'>;
+      clip: string;
+      name: string;
+      play: string[];
+    } | {
+      kind: 'persona';
+      field: 'name' | 'identity' | 'personality' | 'relationship' | 'tone_rules' | 'catchphrases';
+      mine: string[];
+      theirs: string[];
+    } | {
+      kind: 'temper';
+      part: 'scale' | 'reactions' | 'likes';
+      field: string;
+      mine: number | string | null;
+      theirs: number | string | null;
+    } | {
+      kind: 'voice';
+      service: 'breeze_cpp' | 'breeze_api' | 'gsv_cpp';
+      use: string;
+      mine: string;
+      theirs: string;
+    }>;
+    gone: Array<{ kind: 'motion'; name: string; off: boolean } | { kind: 'voice'; use: string } | { kind: 'scene'; scene: { key: string; kind: string; posture: string; group: string } } | { kind: 'outfit'; id: string; name: string }>;
+    added: Array<{
+      kind: 'motion';
+      scene: { key: string; kind: string; posture: string; group: string };
+      clip: string;
+      name: string;
+      play: string[];
+    }>;
+  } | null;
+}
+
 /** protocol/C6-agentd-api/schemas/characters.json */
 export interface CharactersResponse {
   character: string | null;
@@ -2607,6 +2659,7 @@ export interface AgentdResponses {
   'GET /play/blackjack': PlayBlackjackResponse;
   'GET /behavior/motion_edits': BehaviorMotionEditsResponse;
   'GET /characters/:character_id/mod-settings': CharacterModSettingsResponse;
+  'GET /characters/:character_id/update': CharacterUpdateResponse;
   'GET /characters': CharactersResponse;
   'GET /characters/:character_id/preview': CharacterPreviewResponse;
   'GET /characters/:character_id/profile': CharacterProfileResponse;
@@ -2767,6 +2820,7 @@ export interface AgentdResponses {
   'DELETE /episodes/:episode_id': EpisodeDeletedResponse;
   'DELETE /voice/models/:model_id': VoiceModelsResponse;
   'DELETE /voice/base': VoiceBaseResponse;
+  'DELETE /characters/:character_id/update': OkResponse;
   'DELETE /characters/:character_id/voice/references/:clip_id': CharacterVoiceBreezeSavedResponse;
 }
 

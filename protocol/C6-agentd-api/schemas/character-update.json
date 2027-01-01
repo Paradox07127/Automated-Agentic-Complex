@@ -1,0 +1,449 @@
+{
+  "type": "object",
+  "properties": {
+    "update": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            },
+            "package_key": {
+              "type": "string"
+            },
+            "motions": {
+              "type": "integer",
+              "description": "how many are new"
+            },
+            "scenes": {
+              "type": "integer",
+              "description": "how many triggers draw more motions than before"
+            },
+            "persona": {
+              "type": "boolean",
+              "description": "whether her package's words or temper changed where the user left them"
+            },
+            "both": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "const": "motion"
+                      },
+                      "scene": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "posture": {
+                            "type": "string"
+                          },
+                          "group": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "kind",
+                          "posture",
+                          "group"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "mine": {
+                        "type": "number",
+                        "description": "its weight in the trigger, 0 for taken out"
+                      },
+                      "theirs": {
+                        "type": [
+                          "number",
+                          "null"
+                        ],
+                        "description": "null: the new version does not draw it there"
+                      },
+                      "clip": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "play": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "the clips of it in order, for the live preview"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "scene",
+                      "mine",
+                      "theirs",
+                      "clip",
+                      "name",
+                      "play"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "const": "link"
+                      },
+                      "fields": {
+                        "type": "array",
+                        "items": {
+                          "enum": [
+                            "next",
+                            "exit",
+                            "hold_seconds"
+                          ]
+                        }
+                      },
+                      "clip": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "play": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "the clips of it in order, for the live preview"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "fields",
+                      "clip",
+                      "name",
+                      "play"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "const": "persona"
+                      },
+                      "field": {
+                        "enum": [
+                          "name",
+                          "identity",
+                          "personality",
+                          "relationship",
+                          "tone_rules",
+                          "catchphrases"
+                        ]
+                      },
+                      "mine": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "theirs": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "field",
+                      "mine",
+                      "theirs"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "const": "temper"
+                      },
+                      "part": {
+                        "enum": [
+                          "scale",
+                          "reactions",
+                          "likes"
+                        ]
+                      },
+                      "field": {
+                        "type": "string"
+                      },
+                      "mine": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "theirs": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "part",
+                      "field",
+                      "mine",
+                      "theirs"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "const": "voice"
+                      },
+                      "service": {
+                        "enum": [
+                          "breeze_cpp",
+                          "breeze_api",
+                          "gsv_cpp"
+                        ],
+                        "description": "the voice service in use, whose own choice of a recording this is"
+                      },
+                      "use": {
+                        "type": "string",
+                        "description": "the emotion the recording is for, empty for the other lines"
+                      },
+                      "mine": {
+                        "type": "string"
+                      },
+                      "theirs": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "service",
+                      "use",
+                      "mine",
+                      "theirs"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "description": "what the user changed and the new version changed too; the user's stays"
+            },
+            "gone": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "const": "motion"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "off": {
+                        "type": "boolean",
+                        "description": "the user had it off or taken out"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "name",
+                      "off"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "const": "voice"
+                      },
+                      "use": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "use"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "const": "scene"
+                      },
+                      "scene": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "posture": {
+                            "type": "string"
+                          },
+                          "group": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "kind",
+                          "posture",
+                          "group"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "scene"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "const": "outfit"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "id",
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "description": "what the user changed and the new version lacks, and every outfit it lacks"
+            },
+            "added": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "motion"
+                  },
+                  "scene": {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "posture": {
+                        "type": "string"
+                      },
+                      "group": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "key",
+                      "kind",
+                      "posture",
+                      "group"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "clip": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "play": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "the clips of it in order, for the live preview"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "scene",
+                  "clip",
+                  "name",
+                  "play"
+                ],
+                "additionalProperties": false
+              },
+              "description": "motions new in a trigger the user arranged"
+            }
+          },
+          "required": [
+            "from",
+            "version",
+            "package_key",
+            "motions",
+            "scenes",
+            "persona",
+            "both",
+            "gone",
+            "added"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "update"
+  ],
+  "additionalProperties": false
+}

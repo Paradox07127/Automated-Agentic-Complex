@@ -1012,6 +1012,63 @@
     "lost": "「{{name}}」没能带过来，已为你保留",
     "gone": "「{{name}}」没能带过来，它的文件也不全；请在「外观」里选它原来的模组文件夹"
   },
+  "update": {
+    "title": "{{name}} 已更新到 {{version}}",
+    "news": {
+      "motions_other": "新增 {{count}} 个动作。",
+      "scenes_other": "{{count}} 个场合里多了动作。",
+      "persona": "{{ta}}的设定也有改动。",
+      "small": "修正了一些动作和显示。",
+      "kept": "你的设定都留着。"
+    },
+    "both": "你改过，新版也改了",
+    "takeAll": "全部用新版的",
+    "take": "用新版的",
+    "taken": "已换成新版的",
+    "gone": "新版里没有了",
+    "added": "你编排过的场合里多了",
+    "leaveOut": "不要",
+    "leftOut": "已从场合里拿掉",
+    "leaveAllOut": "全部不要",
+    "show": "看一遍「{{name}}」",
+    "compare": "对照",
+    "sides": "你：{{mine}}　新版：{{theirs}}",
+    "whose": {
+      "mine": "你的",
+      "theirs": "新版"
+    },
+    "voice": "参考音",
+    "kept": {
+      "persona": "你写的留着",
+      "voice": "你选的留着",
+      "link": "你改的留着：{{what}}"
+    },
+    "link": {
+      "next": "接着做什么",
+      "hold": "停多久"
+    },
+    "lost": {
+      "motion": "你调过它，{{ta}}现在不会做了",
+      "off": "你关过它，不用再管",
+      "voice": "你选的那段没有了，改用新版的",
+      "scene": "你的编排先留着，现在用不上",
+      "outfit": "{{ta}}原来穿着它，先换成默认的"
+    },
+    "often": {
+      "never": "不做",
+      "hardly": "很少见",
+      "seldom": "少见",
+      "usual": "平常",
+      "often": "常见",
+      "most": "很常见",
+      "more": "更常见一点",
+      "less": "更少见一点"
+    },
+    "back": "退回 {{version}}",
+    "until": "保留到 {{date}}",
+    "together": "{{names}} 也一起退回",
+    "close": "知道了"
+  },
   "reads": {
     "list": "角色列表",
     "motions": "动作",

@@ -26,6 +26,7 @@ import { mockRoutes } from '../../mock';
 import { MOTIONS } from '../../mock/character';
 import { CHARACTER_LOOKS, CHARACTERS, GENDERS, NO_VOICE, NOW, PACKAGE_FACTS, RENDER_STATS, SWITCH_REJECT } from '../../mock/fixtures';
 import { CAPABILITIES } from '../../mock/diag';
+import { packUpdateRoutes } from '../../mock/packUpdate';
 import { onTableChange } from '../../mock/play';
 import { TABLE_EVENT } from '../../surfaces/desktop/cards/api';
 import { forgetRuntime } from '../../mock/runtime';
@@ -265,7 +266,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   const switchRoute: MockRoute = { method: 'GET', path: '/behavior/motion_edits', handler: () => ({ status: 200, body: { character_id: character, switches: motionSwitches[character] ?? {}, adjusted: [], links: {}, chain_links: {}, durations: {},
     motion_overrides: { pools: {}, blend_in: {} }, clips: Object.fromEntries(MOTIONS.map((a) => [a.id, a.clips ?? []])), titles: {} } }) };
   const importing = fakeCharacterImport(imports, outfit, still, hashQuery);
-  const request = createDispatcher([...mockRoutes, ...chat, ...releaseMailRoutes(), ...voiceRoutes(), capabilities, ...pluginRoutes, ...liveRoutes, ...watchRoutes, ...inboxRoutes((inbox) => listeners.forEach((l) => l({ event: 'inbox', id: null, data: JSON.stringify(inbox) }))), switchRoute, ...importing.routes, ...(opts.routes ?? [])], () => character);
+  const request = createDispatcher([...mockRoutes, ...chat, ...releaseMailRoutes(), ...voiceRoutes(), capabilities, ...pluginRoutes, ...liveRoutes, ...watchRoutes, ...inboxRoutes((inbox) => listeners.forEach((l) => l({ event: 'inbox', id: null, data: JSON.stringify(inbox) }))), switchRoute, ...packUpdateRoutes(character, hashQuery().get('pack')), ...importing.routes, ...(opts.routes ?? [])], () => character);
   // The characters whose weapon `avatar.setWeapon` hid.
   const weaponHidden = new Set<string>();
   let tries = 0;
@@ -451,6 +452,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         ...art(c.id, 'head'), ...art(c.id, 'portrait'), ...art(c.id, 'card', 'webp'),
         appearances: [...(CHARACTER_LOOKS[c.id] ?? []).map((l) => ({ ...l, ...(l.kind === 'imported' ? { warnings: [] } : {}), ...thumb(c.id, l.id) })), ...outfit.looks(c.id)],
         ...(c.id === character && outfit.missing.size > 0 ? { missingOutfits: [...outfit.missing.values()] } : {}),
+        ...(c.id === character && hashQuery().get('pack') === 'updated' ? { lostLook: 'summer' } : {}),
         ...(c.id === character && !outfit.models.some((m) => m.id === avatar.appearance) ? { weaponShown: !weaponHidden.has(c.id) } : {}),
         ...(hashQuery().get('pkg') === 'unloadable' ? UNLOADABLE[c.id as keyof typeof UNLOADABLE] : {}),
       })), ...(hashQuery().get('pkg') === 'damaged' ? [{ ...DAMAGED }] : hashQuery().get('pkg') === 'outdated' ? OUTDATED : []), ...importing.roster(character).filter((c) => !removed.has(c.id))],
@@ -474,7 +476,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         desktop.publish();
         return { ok: true };
       },
-      lastChange: async () => null,
+      lastChange: async () => hashQuery().has('pack') ? { id: 'fake', until: Date.now() / 1000 + 6 * 86400, bytes: 327_922_008, characters: [{ id: 'si', name: '祀', kind: 'updated', version: '1.2.104' }] } : null,
       undo: async () => ({ ok: false, reason: 'nothing_to_undo' }),
       exportContents: async (id) => {
         const moves = id !== character ? [] : [...EXPORT_SAMPLE, ...imports.actions().map((a) => ({ kind: 'motion' as const, id: a.id, name: a.label }))];

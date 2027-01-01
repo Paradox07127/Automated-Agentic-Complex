@@ -65,6 +65,19 @@ const cramped = (page: Page, selector: string) =>
   );
 
 for (const lang of ['zh-Hans', 'en', 'ja'])
+  test(`the card of a character's update shows every key whole, and its last keys without a scroll (${lang})`, async ({ page }) => {
+    await open(page, 'character?pack=updated', lang);
+    const card = page.locator('[data-update-card]');
+    await card.getByRole('button', { expanded: false }).last().click();
+    await card.locator('button[aria-expanded="false"]').first().click();
+    await expect(card.locator('dl')).toBeVisible();
+    expect(await sideways(page)).toEqual([]);
+    expect(await cramped(page, '[data-update-card] [data-stub="Btn"]')).toEqual([]);
+    expect(await card.locator('li').evaluateAll((rows) => rows.filter((r) => r.getBoundingClientRect().right > r.closest('[data-update-card]')!.getBoundingClientRect().right - 8).length)).toBe(0);
+    await expect(card.locator('footer button').last()).toBeInViewport({ ratio: 1 });
+  });
+
+for (const lang of ['zh-Hans', 'en', 'ja'])
   test(`a confirm's keys, the dance search and sorting, the live lamp of 日志 and a spoken line show their words whole (${lang})`, async ({ page }) => {
     await open(page, 'diag?plugins=all&tab=overview', lang);
     await page.locator('[data-row="agentd"] [data-stub="Btn"]').first().click();

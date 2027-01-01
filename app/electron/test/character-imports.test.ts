@@ -529,12 +529,17 @@ over('no one switches to a damaged character; while agentd is down its last list
   assert.deepEqual(f.tools, [], 'no tool runs to learn it');
 });
 
-over('character.list names the outfits of hers that her package lacks, and whether their mod folder is kept', async (f) => {
+over('character.list names the outfits of hers that her package lacks, whether their mod folder is kept, and the one she wore last', async (f) => {
   catalog(f, ['si']);
   const outfit = (id: string, folder: boolean) => ({ id, name: id, created_at: '2026-12-01T00:00:00Z', folder });
   f.says.si = { outfits: [outfit('mod_1', true), outfit('mod_rain', true), outfit('mod_ink', false)] };
-  assert.deepEqual((await f.call('character.list') as { missingOutfits?: unknown }[])[0]!.missingOutfits,
+  const listed = async () => (await f.call('character.list') as { missingOutfits?: unknown; lostLook?: string }[])[0]!;
+  assert.deepEqual((await listed()).missingOutfits,
     [{ id: 'mod_rain', name: 'mod_rain', folder: true }, { id: 'mod_ink', name: 'mod_ink', folder: false }]);
+  for (const [worn, lost] of [['mod_1', undefined], ['summer', 'summer']] as const) {
+    writeFileSync(join(f.dir, 'state.json'), JSON.stringify({ last_appearance: { si: worn } }));
+    assert.equal((await listed()).lostLook, lost, 'the look she wore last, once her package lacks it');
+  }
 });
 
 over('a model of the user\'s worn as a look is one of her looks and no character; taken away or undone while she wears it, she changes back first', async (f) => {
