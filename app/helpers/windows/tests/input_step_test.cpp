@@ -1,6 +1,7 @@
-// control.input's step decoding and a drag's path, without a desktop. Builds alone (cl /std:c++17 /EHsc, with json.cpp);
-// prints INPUT-STEP: <passed> passed, <failed> failed.
+// control.input's step decoding, a drag's path and the user's moves input.watch reports, without a desktop.
+// Builds alone (cl /std:c++17 /EHsc, with json.cpp); prints INPUT-STEP: <passed> passed, <failed> failed.
 #include "../src/input_step.h"
+#include "../src/pointer_motion.h"
 
 #include <cstdio>
 
@@ -26,6 +27,17 @@ int main() {
         check(text, !read(text, bad).empty());
         bad = {};
     }
+    win32::PointerMotion motion;
+    auto reported = [&](uint64_t now, double distance, bool dragging, uint64_t gesture) {
+        const char* as = motion.reported(now, distance, dragging, gesture);
+        return std::string(as ? as : "");
+    };
+    check("a first move is reported", reported(1000, 1, false, 1) == "nudge");
+    check("a move less than 100 ms later is held back", reported(1020, 1, false, 1).empty());
+    check("a move after her own is reported at once", reported(1040, 1, false, 2) == "nudge");
+    check("only the first move after her own is", reported(1060, 1, false, 2).empty());
+    check("a change of the motion is reported at once", reported(1070, 20, false, 2) == "continuous" && reported(1080, 1, true, 2) == "drag");
+    check("a pen takes over at once", reported(2000, -1, false, 2) == "continuous");
     std::printf("INPUT-STEP: %d passed, %d failed\n", passed, failed);
     return failed ? 1 : 0;
 }

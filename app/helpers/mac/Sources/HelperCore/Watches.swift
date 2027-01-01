@@ -218,6 +218,15 @@ enum InputWatch {
         return .success(["watching": true])
     }
 
+    /// The motion of a user's move that is reported, nil for one the throttle holds back. Main thread.
+    static func reported(at now: TimeInterval, dx: Double, dy: Double, dragging: Bool) -> String? {
+        let motion = pointer.change(at: now, dx: dx, dy: dy, dragging: dragging)
+        return throttle.allow("move", at: now, changed: motion.changed) ? motion.motion : nil
+    }
+
+    /// The user's next move starts a gesture of its own, which is reported whatever went out before it. Main thread.
+    static func reportNextMove() { pointer = PointerMotion() }
+
     private static let tapped: CGEventTapCallBack = { _, type, event, _ in
         guard !tap.reenable(type), !hers(event) else { return Unmanaged.passUnretained(event) }
         let kind = kind(type), now = ProcessInfo.processInfo.systemUptime
@@ -226,9 +235,10 @@ enum InputWatch {
         }) {
             send(kind, nil, event, escapeAt: now)
         } else if kind == "move" {
-            let motion = pointer.change(at: now, dx: event.getDoubleValueField(.mouseEventDeltaX),
-                                        dy: event.getDoubleValueField(.mouseEventDeltaY), dragging: type != .mouseMoved)
-            if throttle.allow(kind, at: now, changed: motion.changed) { send(kind, motion.motion, event) }
+            if let motion = reported(at: now, dx: event.getDoubleValueField(.mouseEventDeltaX),
+                                     dy: event.getDoubleValueField(.mouseEventDeltaY), dragging: type != .mouseMoved) {
+                send(kind, motion, event)
+            }
         } else if throttle.allow(kind, at: now) {
             send(kind, nil, event)
         }

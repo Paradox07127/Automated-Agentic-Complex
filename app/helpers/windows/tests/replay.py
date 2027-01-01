@@ -1057,6 +1057,23 @@ def direct(checks, scratch, desktop):
                           'a drag starts and ends where it was told while the user moves the mouse',
                           f'{got}, {window.buttons}, moved away from {set(left)}')
             checks.expect(clip() == free, 'the pointer is free again after a click and a drag', f'{free}, {clip()}')
+
+            helper.ask('input.watch', enabled=True)
+            for _ in range(5):  # a slow answer leaves the second move past the 100 ms
+                time.sleep(0.3)  # longer than a gesture's rest
+                seen, began = len(helper.events), time.monotonic()
+                user.mouse_event(1, 1, 0, 0, 0)
+                first = helper.event('input.activity', 1, seen, kind='move')
+                helper.ask('control.input', step={'kind': 'move', 'x': away[0], 'y': away[1]})
+                seen = len(helper.events)
+                user.mouse_event(1, 1, 0, 0, 0)
+                took = time.monotonic() - began
+                second = helper.event('input.activity', 0.5, seen, kind='move')
+                if took < 0.08:
+                    break
+            helper.ask('input.watch', enabled=False)
+            checks.expect(first and second and took < 0.08, 'the user\'s move right after one of hers is reported',
+                          f'{first}, {second}, {took * 1000:.0f} ms between the two')
     finally:
         user.SetCursorPos(was.x, was.y)
 

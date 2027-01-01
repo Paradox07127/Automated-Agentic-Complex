@@ -34,6 +34,7 @@
 
 #include "json.h"
 #include "ops.h"
+#include "pointer_motion.h"
 #include "uia.h"
 #include "win32.h"
 
@@ -56,6 +57,7 @@ constexpr UINT kHoldMs = 200;
 std::atomic<bool> g_workspace{false}, g_presence{false}, g_input{false};  // each watch is on
 std::atomic<bool> g_started{false};   // the watch window exists
 std::atomic<uint64_t> g_input_watch{0};  // a new watch cannot inherit an earlier pointer gesture
+std::atomic<uint64_t> g_own_moves{0};    // control.input's moves: the user's next one is a gesture of its own
 std::atomic<bool> g_counting{false};  // Raw Input is registered to it
 std::atomic<bool> g_escape{false};    // input.watch's escape: Escape presses are reported
 std::atomic<bool> g_presses_only{false};  // input.watch's presses_only: only mouse_down and mouse_up are reported
@@ -68,7 +70,7 @@ std::atomic<uint64_t> g_keys{0}, g_left_clicks{0}, g_right_clicks{0}, g_scrolls{
 std::atomic<uint64_t> g_last_key{0}, g_last_pointer{0}, g_last_scroll{0}, g_last_click{0};
 
 // Watch thread only.
-uint64_t g_key_sent = 0, g_scroll_sent = 0, g_move_sent = 0, g_geometry_sent = 0;
+uint64_t g_key_sent = 0, g_scroll_sent = 0, g_geometry_sent = 0;
 HWINEVENTHOOK g_front_moves = nullptr;
 bool g_display_off = false;
 GUID g_desktop = GUID_NULL;
@@ -209,31 +211,15 @@ void key_action(const RAWKEYBOARD& key, bool modifier, bool synthetic) {
     uia::key_action(pid, "shortcut", keys + key_name(vkey));
 }
 
-// Relative counts, whatever the pixel scale; absolute pen and remote input has no safe delta and takes over at once.
 void pointer_motion(const RAWMOUSE& mouse, uint64_t now, bool dragging) {
     if (!g_input || g_presses_only) return;
-    enum class Motion { none, nudge, continuous, drag };
-    static Motion prior = Motion::none;
-    static uint64_t began = 0, previous = 0, watch = 0;
-    static double distance = 0;
-    const uint64_t current_watch = g_input_watch;
-    if (now - previous >= 180 || !previous || current_watch != watch) {
-        watch = current_watch;
-        began = now;
-        distance = 0;
-        prior = Motion::none;
+    static win32::PointerMotion motion;
+    const double distance = mouse.usFlags & MOUSE_MOVE_ABSOLUTE ? -1
+        : std::hypot(static_cast<double>(mouse.lLastX), static_cast<double>(mouse.lLastY));
+    // Both only grow, so that their sum changes with either.
+    if (const char* reported = motion.reported(now, distance, dragging, g_input_watch + g_own_moves)) {
+        activity("move", nullptr, now, reported);
     }
-    previous = now;
-    bool absolute = (mouse.usFlags & MOUSE_MOVE_ABSOLUTE) != 0;
-    if (!absolute) distance += std::hypot(static_cast<double>(mouse.lLastX), static_cast<double>(mouse.lLastY));
-    bool sustained = absolute || now - began >= kActivityMs || distance > 12 ||
-                     prior == Motion::drag || prior == Motion::continuous;
-    Motion current = dragging ? Motion::drag : sustained ? Motion::continuous : Motion::nudge;
-    if (current != prior || now - g_move_sent >= kActivityMs) {
-        g_move_sent = now;
-        activity("move", nullptr, now, dragging ? "drag" : sustained ? "continuous" : "nudge");
-    }
-    prior = current;
 }
 
 // Counts only whether a key went down, never which one.
@@ -242,7 +228,7 @@ void count_input(const RAWINPUT& raw, uint64_t now, bool dragging) {
     const uint64_t current_watch = g_input_watch;
     if (watch != current_watch) {
         watch = current_watch;
-        g_move_sent = g_scroll_sent = g_key_sent = 0;
+        g_scroll_sent = g_key_sent = 0;
     }
     bool synthetic = raw.header.hDevice == nullptr;
     if (raw.header.dwType == RIM_TYPEKEYBOARD) {
@@ -880,6 +866,8 @@ Outcome input_watch(const json::Value& params) {
         if (GetEnvironmentVariableW(L"AC_HELPER_INPUT_PROBE", nullptr, 0)) PostMessageW(g_window, kProbeMessage, 0, 0);
     });
 }
+
+void report_next_move() { ++g_own_moves; }
 
 Outcome workspace_watch(const json::Value& params) {
     Outcome out = watch(params, g_workspace, [] {

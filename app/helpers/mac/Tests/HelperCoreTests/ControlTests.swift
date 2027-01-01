@@ -436,6 +436,21 @@ final class ControlTests: XCTestCase {
         }
     }
 
+    /// A countdown begins with her move onto the control, and the user's next move stops it.
+    func testTheUsersMoveRightAfterHersIsReported() {
+        func after(_ step: [String: Any], from start: TimeInterval) -> String? {
+            _ = InputWatch.reported(at: start, dx: 1, dy: 0, dragging: false)
+            XCTAssertNil(InputWatch.reported(at: start + 0.02, dx: 1, dy: 0, dragging: false), "the throttle holds no move back")
+            XCTAssertNil(direct(step).code)
+            let turn = expectation(description: "what the step left for the main thread ran")
+            DispatchQueue.main.async { turn.fulfill() }
+            wait(for: [turn], timeout: 5)
+            return InputWatch.reported(at: start + 0.04, dx: 1, dy: 0, dragging: false)
+        }
+        XCTAssertNil(after(["kind": "click", "x": -9000, "y": -9000], from: 1))
+        XCTAssertEqual(after(["kind": "move", "x": -9000, "y": -9000], from: 2), "nudge")
+    }
+
     /// Sent to the whole session it would press this app's own window.
     func testAStepWithNothingUnderTheAppsOwnWindowIsRefused() {
         for step in [["kind": "click", "x": 2, "y": 2], ["kind": "scroll", "x": 2, "y": 2, "dy": 9], ["kind": "drag", "points": [[2, 2], [9, 9]]]] as [[String: Any]] {

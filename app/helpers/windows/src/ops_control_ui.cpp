@@ -1694,6 +1694,8 @@ Outcome control_input(const json::Value& params) {
         action_out();
         hand.step(step);
         if (step.kind != "text") g_opened = GetTickCount64();
+        // A countdown may begin here, and the user's first move stops it.
+        if (step.kind == "move") report_next_move();
     }
     if (hand.cut()) return failure("cancelled", "the step was cancelled; what it held down was let go");
     if (hand.refused()) return failure("action_refused", "Windows did not take all of the input");

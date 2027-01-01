@@ -61,6 +61,7 @@ Outcome attention_sample(const json::Value& params);
 Outcome presence_watch(const json::Value& params);
 Outcome input_modifiers(const json::Value& params);
 Outcome input_watch(const json::Value& params);
+void report_next_move();  // the user's next move is reported at once, whatever went out before it
 Outcome workspace_watch(const json::Value& params);
 bool keyboard_watched();
 

@@ -99,6 +99,8 @@ enum DirectInput {
         case let .move(point):
             hand = try Hand(request)
             try hand.move(point)
+            // A countdown may begin here, and the user's first move stops it.
+            DispatchQueue.main.async { InputWatch.reportNextMove() }
         case let .drag(points, modifiers):
             hand = try Hand(request, past: try target(points[0], own: own).past)
             defer { hand.letGo(modifiers) }
