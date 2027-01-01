@@ -720,7 +720,8 @@ def module_seconds(repo, sid):
 
 @contextlib.contextmanager
 def checkout_lock(repo, profile):
-    """Holds repo's own lock, then a gate slot, or for a win- profile the Windows host."""
+    """Holds repo's own lock, then a gate slot, or for a win- profile the Windows host. That one waits for neither of its two
+    locks while it holds the other: the queue for the host is long, and the local runs of the checkout go on meanwhile."""
     root = main_checkout(repo)
     directory = root / '.local/cache'
     label = f'gate {profile} {repo.relative_to(root) if repo.is_relative_to(root) else repo}'
@@ -735,13 +736,25 @@ def checkout_lock(repo, profile):
                 print(f'GATE QUEUE: waiting for {", ".join(h["label"] for h in fifo_lock.holders(name, directory))}',
                       flush=True)
         return told_once
-    slots = 'runner-win' if profile.startswith('win-') else 'gate'
-    with fifo_lock.held(own, label, directory, tell(own)), \
-            fifo_lock.held(slots, label, directory, tell(slots)):
-        if slots == 'runner-win':
-            # HOST_RUNNER, run by the suites, takes that lock unless its caller holds it.
-            os.environ[fifo_lock.variable(slots)] = '1'
-        yield
+
+    def hold(name, stop=None):
+        return fifo_lock.held(name, label, directory, tell(name), stop)
+    if not profile.startswith('win-'):
+        with hold(own), hold('gate'):
+            yield
+        return
+    while True:
+        # None while another run is in this checkout.
+        with hold('runner-win'), hold(own, stop=lambda: True) as free:
+            if free is not None:
+                # HOST_RUNNER, run by the suites, takes that lock unless its caller holds it.
+                os.environ[fifo_lock.variable('runner-win')] = '1'
+                yield
+                return
+        with hold(own):
+            pass
+        # Its turn has come once: it does not go behind those who waited after it.
+        os.environ[fifo_lock.FIRST_ENV] = 'runner-win'
 
 
 def blobs(repo, entries, known=None, digests=None):

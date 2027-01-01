@@ -151,5 +151,78 @@ class FifoLock(unittest.TestCase):
         self.assertEqual(self.labels(), [])
 
 
+class CheckoutLock(unittest.TestCase):
+    """gate.py's checkout_lock in processes of their own: a run says `in`, and leaves when its `<label>.end` file comes."""
+    RUN = f'''import sys, time
+from pathlib import Path
+sys.path.insert(0, {str(Path(__file__).resolve().parent)!r})
+import gate
+repo, profile, name = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+with gate.checkout_lock(repo, profile):
+    (repo / f'{{name}}.in').touch()
+    while not (repo / f'{{name}}.end').exists():
+        time.sleep(0.05)
+'''
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.repo = Path(self.tmp.name).resolve()
+        self.locks = self.repo / '.local/cache'
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith('LOCK_HELD_') and k != fifo_lock.FIRST_ENV}
+
+    def start(self, profile, name):
+        proc = subprocess.Popen([sys.executable, '-I', '-c', self.RUN, str(self.repo), profile, name], env=self.env,
+                                stdout=subprocess.DEVNULL)
+        self.addCleanup(lambda: (proc.kill(), proc.wait()))
+        return proc
+
+    def inside(self, name):
+        return (self.repo / f'{name}.in').exists()
+
+    def end(self, proc, name):
+        (self.repo / f'{name}.end').touch()
+        self.assertEqual(proc.wait(30), 0)
+
+    def waiting(self, name, label):
+        return any(label in t['label'] and not t['holding'] for t in fifo_lock.queue(name, self.locks))
+
+    def other(self, name):
+        """Somebody else's turn of the lock; call it to leave."""
+        path = fifo_lock.enter(self.locks / f'{name}.queue', 'somebody', False)
+        self.addCleanup(fifo_lock.leave, path)
+        until(lambda: any(t['holding'] and t['ticket'] == path.name for t in fifo_lock.queue(name, self.locks)))
+        fifo_lock.acquire(path)
+        return lambda: fifo_lock.leave(path)
+
+    def test_a_run_that_queues_for_the_windows_host_leaves_its_checkout_to_the_local_ones(self):
+        leave = self.other('runner-win')
+        win = self.start('win-ci', 'win')
+        until(lambda: self.waiting('runner-win', 'win-ci'))
+        local = self.start('fast', 'local')
+        until(lambda: self.inside('local'))
+        self.end(local, 'local')
+        self.assertFalse(self.inside('win'))
+        leave()
+        until(lambda: self.inside('win'))
+        self.end(win, 'win')
+
+    def test_its_turn_with_the_checkout_busy_goes_to_the_next_and_comes_again_ahead_of_the_others(self):
+        local = self.start('fast', 'local')
+        until(lambda: self.inside('local'))
+        win = self.start('win-ci', 'win')
+        until(lambda: any('win-ci' in t['label'] for name in self.locks.glob('checkout-*.queue')
+                          for t in fifo_lock.queue(name.name.removesuffix('.queue'), self.locks)))
+        leave = self.other('runner-win')
+        late = fifo_lock.enter(self.locks / 'runner-win.queue', 'late', False)
+        self.addCleanup(fifo_lock.leave, late)
+        self.assertFalse(self.inside('win'))
+        self.end(local, 'local')
+        until(lambda: self.waiting('runner-win', 'win-ci'))
+        leave()
+        until(lambda: self.inside('win'))
+        self.end(win, 'win')
+
+
 if __name__ == '__main__':
     unittest.main()
