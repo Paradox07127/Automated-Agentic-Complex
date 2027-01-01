@@ -83,9 +83,43 @@ class TimelineTest(unittest.TestCase):
         path = self.root / "timeline.store"
         self.assertNotIn("分页".encode(), path.read_bytes() + Path(f"{path}-wal").read_bytes())
 
-    def test_a_cleared_span_takes_no_late_record(self):
-        self.timeline.clear(since=T0)
+    def test_a_cleared_span_takes_no_late_record_even_after_a_restart(self):
+        self.timeline.ingest([row(T0 - 1, app="Mail"), row(T0 + 1)])
+        self.timeline.clear(since=T0 + 1)
+        self.timeline.close()
+        self.timeline = self.open(self.timeline.blacklist)
         self.assertEqual(self.timeline.ingest([row(self.now - 1), row(self.now + 1)]), 1)
+
+    def test_a_clear_made_while_the_clock_was_ahead_stops_no_record_after_a_restart(self):
+        self.now += 3600
+        self.timeline.clear()
+        self.now -= 3600
+        self.timeline.close()
+        self.timeline = self.open(self.timeline.blacklist)
+        self.assertEqual(self.timeline.ingest([row(self.now + 1)]), 1)
+
+    def test_clearing_a_span_keeps_the_window_and_the_actions_from_before_it(self):
+        self.timeline.ingest([row(T0), row(T0 + 1, window_id=4)])
+        self.timeline.clear(since=T0 + 2)
+        now = self.timeline.now()
+        self.assertEqual((now["app"], now["window_id"], [a["ts"] for a in now["actions"]]), ("Code", 4, [T0, T0 + 1]))
+        self.timeline.clear(since=T0 + 1)
+        now = self.timeline.now()
+        self.assertEqual((now["app"], [a["ts"] for a in now["actions"]]), (None, [T0]))
+
+    def test_a_clear_that_cannot_be_stored_deletes_nothing_later(self):
+        timeline = self.timeline
+        timeline.ingest([row(T0)])
+        for sql in ("PRAGMA foreign_keys = ON", "CREATE TABLE parent (id INTEGER PRIMARY KEY)",
+                    "CREATE TABLE child (id REFERENCES parent DEFERRABLE INITIALLY DEFERRED)",
+                    "CREATE TRIGGER refuse_commit AFTER INSERT ON now BEGIN INSERT INTO child VALUES (1); END"):
+            timeline.db.execute(sql)
+        with self.assertRaises(sqlite3.IntegrityError):
+            timeline.clear()
+        timeline.db.execute("DROP TRIGGER refuse_commit")
+        self.assertEqual(timeline.now()["app"], "Code")
+        timeline.ingest([row(T0 + 1, kind="focus")])
+        self.assertEqual([r["ts"] for r in timeline.records(T0)], [T0])
 
     def test_a_packaged_apps_draft_goes_with_either_app_id(self):
         package = "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"

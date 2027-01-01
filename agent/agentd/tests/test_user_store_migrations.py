@@ -581,7 +581,7 @@ class UserStoreMigrationsTest(unittest.TestCase):
             path, lists = Path(self.tmp.name) / "timeline.sqlite", Blacklist(Path(self.tmp.name) / "blacklist.json")
             Timeline(path, lists).close()
             with closing(sqlite3.connect(path)) as db, db:
-                db.execute("INSERT INTO now VALUES (1, '{bad')")
+                db.execute("INSERT INTO now VALUES (1, '{bad', 0)")
             with closing(Timeline(path, lists)) as timeline:
                 self.assertEqual(timeline.state, EMPTY)
 

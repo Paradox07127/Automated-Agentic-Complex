@@ -1,3 +1,4 @@
+import contextlib
 import json
 import threading
 import time
@@ -6,7 +7,7 @@ from infra.store import open_derived
 from observation import now as now_rules
 from observation.blacklist import HIDDEN, judges
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 SEGMENT_S = 600
 KEEP_S = 24 * 3600
 READ = "screen_text"  # the kind whose tree is a window's text as lines
@@ -38,11 +39,9 @@ class Timeline:
         """summaries: the Summaries of its segments; None for a caller that only clears."""
         self.blacklist, self.summaries, self.clock = blacklist, summaries, clock
         self.lock = threading.Lock()
-        self.floor = float("-inf")  # clock time of the last clear; nothing from before it is stored
         self._revision = 0
         self.serial = 0  # +1 at each batch stored
         self.inserted = {}  # segment -> serial of the last batch that added summary evidence
-        self._lists = blacklist.rules()
         open_derived(path, SCHEMA_VERSION, self._start)
 
     def _start(self, db):
@@ -53,17 +52,17 @@ class Timeline:
                    " doc TEXT, target TEXT, keys TEXT, text TEXT, value_len INTEGER,"
                    " tree_mode TEXT, tree_text TEXT, pending INTEGER NOT NULL DEFAULT 1)")
         db.execute("CREATE INDEX IF NOT EXISTS timeline_ts ON timeline (ts)")
-        db.execute("CREATE TABLE IF NOT EXISTS now (id INTEGER PRIMARY KEY CHECK (id = 1), state TEXT NOT NULL)")
-        row = db.execute("SELECT state FROM now WHERE json_valid(state)").fetchone()
-        self.state = json.loads(row[0]) if row else now_rules.EMPTY
+        db.execute("CREATE TABLE IF NOT EXISTS now (id INTEGER PRIMARY KEY CHECK (id = 1), state TEXT NOT NULL,"
+                   " floor REAL NOT NULL)")
+        row = db.execute("SELECT state, floor FROM now WHERE json_valid(state)").fetchone()
+        # floor: clock time of the last clear; nothing from before it is stored, and the shell may send it again after a restart
+        # min: the clock may have been ahead at that clear and set right since
+        self.state, self.floor = (json.loads(row[0]), min(row[1], self.clock())) if row else (now_rules.EMPTY, float("-inf"))
 
     @property
     def revision(self):
-        """Moves when what a summary is made from is deleted, hidden or summarized again."""
-        lists = self.blacklist.rules()
-        if lists is not self._lists:
-            self._lists, self._revision = lists, self._revision + 1
-        return self._revision + self.summaries.revision
+        """Another value once what a summary is made from was deleted, hidden or summarized again."""
+        return self._revision, self.blacklist.rules(), self.summaries.revision
 
     def close(self):
         with self.lock:
@@ -79,7 +78,7 @@ class Timeline:
             gone = revoked()
             latest = self.db.execute(f"SELECT ts FROM timeline WHERE {SHOWN} ORDER BY ts DESC LIMIT 1").fetchone()
             stored = []
-            with self.db:  # all rows and the state or, when one fails, none
+            with self._writing():
                 for r in kept:
                     if gone & {"typed_text", SECURE}:
                         r = {**r, "text": None, "target": r["target"] and {**r["target"], "value": None}}
@@ -137,27 +136,36 @@ class Timeline:
                 live[r["id"]] = {**r, "target": None if r["target"] is None else json.loads(r["target"])}
         return now_rules.shown(state, live)
 
+    @contextlib.contextmanager
+    def _writing(self):
+        """Under the lock: all that is written within is stored, the state too, or none of it."""
+        state, floor = self.state, self.floor
+        try:
+            with self.db:
+                yield
+        except BaseException:
+            self.state, self.floor = state, floor
+            raise
+
     def _save(self, state):
-        """Under the lock; the caller commits."""
-        self.db.execute("INSERT OR REPLACE INTO now (id, state) VALUES (1, ?)", (json.dumps(state, ensure_ascii=False),))
+        """Within _writing()."""
+        self.db.execute("INSERT OR REPLACE INTO now (id, state, floor) VALUES (1, ?, ?)", (json.dumps(state, ensure_ascii=False), self.floor))
         self.state = state
 
     def _prune(self, gone):
-        """Under the lock: what the deleted records gone(id, ts) put in the state goes."""
+        """Within _writing(): what the deleted records, by id, put in the state goes."""
         s = self.state
-        state = {**s, "actions": [a for a in s["actions"] if not gone(a["id"], a["ts"])]}
-        if s["window_src"] is not None and (s["since"] is None or gone(s["window_src"], s["since"])):
+        state = {**s, "actions": [a for a in s["actions"] if a["id"] not in gone]}
+        if s["window_src"] in gone:
             state.update(dict.fromkeys(now_rules.WINDOW), start_id=None, window_src=None)
         if state != s:
             self._save(state)
 
-    def segments(self, since=None):
-        first = float("-inf") if since is None else (since // SEGMENT_S) * SEGMENT_S
+    def segments(self):
         with self.lock:
-            rows = self.db.execute(f"SELECT {SEGMENT}, COUNT(*), MIN(ts), MAX(ts), MAX(kind = '{READ}'), MAX(pending) FROM timeline"
-                                   f" WHERE ts >= ? AND {SHOWN} GROUP BY 1 ORDER BY 1", (first,)).fetchall()
-        return [{"segment": s, "records": n, "first_ts": first, "last_ts": last, "read": bool(read), "pending": bool(pending)}
-                for s, n, first, last, read, pending in rows]
+            rows = self.db.execute(f"SELECT {SEGMENT}, COUNT(*), MAX(kind = '{READ}'), MAX(pending) FROM timeline"
+                                   f" WHERE {SHOWN} GROUP BY 1 ORDER BY 1").fetchall()
+        return [{"segment": s, "records": n, "read": bool(read), "pending": bool(pending)} for s, n, read, pending in rows]
 
     def records(self, segment):
         return self._read(f"SELECT id, {CUT}, {UNPLACED} FROM timeline WHERE ts >= ? AND ts < ? AND {SHOWN} ORDER BY ts, id",
@@ -231,24 +239,26 @@ class Timeline:
             if old and not self.summaries.summarized().issuperset(old):
                 self._revision += 1
             self.inserted = {s: batch for s, batch in self.inserted.items() if s + SEGMENT_S > now - KEEP_S}
-            deleted = self.db.execute("DELETE FROM timeline WHERE ts < ?", (now - KEEP_S,)).rowcount
-            self._prune(lambda _, ts: ts < now - KEEP_S)
-            self.db.commit()
-            if deleted:
+            with self._writing():
+                gone = self._delete("ts < ?", now - KEEP_S)
+                self._prune(gone)
+            if gone:
                 self.db.truncate_wal()
 
-    def clear(self, since=None):
+    def _delete(self, where, *args):
+        """Within _writing(): the ids of the records that went."""
+        return {ident for ident, in self.db.execute(f"DELETE FROM timeline WHERE {where} RETURNING id", args).fetchall()}
+
+    def clear(self, since=float("-inf")):
         with self.lock:
-            self.floor = self.clock()
-            if since is None:
-                deleted = self.db.execute("DELETE FROM timeline").rowcount
-            else:
-                deleted = self.db.execute("DELETE FROM timeline WHERE ts >= ?", (since,)).rowcount
+            with self._writing():
+                self.floor = self.clock()
+                gone = self._delete("ts >= ?", since)
+                self._prune(gone)
+                self._save(self.state)
             self._revision += 1
-            self._save(now_rules.EMPTY)
-            self.db.commit()
             self.db.truncate_wal()
-        return deleted
+        return len(gone)
 
     def delete_hidden(self, hides):
         """The segments that lost a record a summary is made from."""
@@ -256,12 +266,12 @@ class Timeline:
             rows = self.db.execute(f"SELECT id, {SEGMENT}, {SHOWN}, {UNPLACED}, {', '.join(WINDOW)} FROM timeline").fetchall()
             gone = {rowid: shown and segment for rowid, segment, shown, unplaced, *window in rows
                     if hides({**_window(dict(zip(WINDOW, window))), "unplaced": unplaced})}
-            self.db.executemany("DELETE FROM timeline WHERE id = ?", [(rowid,) for rowid in gone])
-            self._prune(lambda rowid, _: rowid in gone)
+            with self._writing():
+                self.db.executemany("DELETE FROM timeline WHERE id = ?", [(rowid,) for rowid in gone])
+                self._prune(gone)
             segments = {segment for segment in gone.values() if segment}
             if segments:
                 self._revision += 1
-            self.db.commit()
             self.db.truncate_wal()
         return segments
 
@@ -269,11 +279,11 @@ class Timeline:
         with self.lock:
             if dry:
                 return self.db.execute(f"SELECT COUNT(*) FROM timeline WHERE {TYPED}").fetchone()[0]
-            self.db.execute("UPDATE timeline SET text = NULL,"
-                            " target = CASE WHEN target IS NULL THEN NULL ELSE json_set(target, '$.value', NULL) END"
-                            f" WHERE {TYPED}")
+            with self._writing():
+                self.db.execute("UPDATE timeline SET text = NULL,"
+                                " target = CASE WHEN target IS NULL THEN NULL ELSE json_set(target, '$.value', NULL) END"
+                                f" WHERE {TYPED}")
             self._revision += 1
-            self.db.commit()
             self.db.truncate_wal()  # the revoked text must leave the -wal too
 
     def clear_screen(self, dry=False):
@@ -281,13 +291,12 @@ class Timeline:
         with self.lock:
             if dry:
                 return self.db.execute(f"SELECT COUNT(*) FROM timeline WHERE {ACTION}").fetchone()[0]
-            gone = {ident for ident, in self.db.execute(f"DELETE FROM timeline WHERE {ACTION} RETURNING id").fetchall()}
-            self.db.execute("UPDATE timeline SET window_title = NULL, url_host = NULL, doc = NULL, tree_mode = NULL, tree_text = NULL,"
-                            " target = json_set(target, '$.title', NULL, '$.description', NULL, '$.identifier', NULL)")
-            self._prune(lambda ident, _: ident in gone)
-            self._save({**self.state, "window": None, "url_host": None, "artifact": None})
+            with self._writing():
+                self._prune(self._delete(ACTION))
+                self.db.execute("UPDATE timeline SET window_title = NULL, url_host = NULL, doc = NULL, tree_mode = NULL, tree_text = NULL,"
+                                " target = json_set(target, '$.title', NULL, '$.description', NULL, '$.identifier', NULL)")
+                self._save({**self.state, "window": None, "url_host": None, "artifact": None})
             self._revision += 1
-            self.db.commit()
             self.db.truncate_wal()
 
     def add_summary(self, segment, text, revision, made=None, sources=(), pictured=(), current=lambda: True):

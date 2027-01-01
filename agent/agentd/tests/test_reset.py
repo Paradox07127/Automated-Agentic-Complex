@@ -125,7 +125,7 @@ class ResetTest(unittest.TestCase):
         timeline = Timeline(paths.timeline_db(self.state), Blacklist(self.state / "blacklist.json"))
         with timeline.db:
             timeline.db.execute("INSERT INTO timeline (ts, text) VALUES (1, 'typed-words')")
-            timeline.db.execute("INSERT INTO now VALUES (1, ?)", (json.dumps({"window": "typed-words"}),))
+            timeline.db.execute("INSERT INTO now VALUES (1, ?, 0)", (json.dumps({"window": "typed-words"}),))
         stores = {path: support.fill_tables(path) for path in self.state.rglob("*.sqlite")}
         workspace.close()
         timeline.close()

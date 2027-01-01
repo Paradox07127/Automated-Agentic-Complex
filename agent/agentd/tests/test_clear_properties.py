@@ -51,6 +51,7 @@ READS = ("/memory", "/memory/projects", "/memory/sessions", "/memory/export", "/
 CLOCK = re.compile(r'\b\d+\.\d+|\b\d{13}\b|"consent_epoch": \d+')
 # The memory runs' record of what each run read: a clear of anything a run may have read blanks every record.
 RUN_RECORDS = ("character-agent/runs.sqlite:character_runs", "GET /memory/runs", "GET /agent/runs")
+CLEARED_AT = ("timeline.sqlite", "now", "floor")  # the time of the last clear, which each clear sets
 # What the last conversation's deletion leaves: one empty conversation, under a new id.
 FRESH_CONVERSATION = ("agentd.sqlite:conversations", "agentd.sqlite:conversation_settings", "agentd.backup.sqlite:conversations",
                       "agentd.backup.sqlite:conversation_settings", "GET /conversations")
@@ -175,7 +176,9 @@ def tables(path, name):
     places = {}
     with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as db:
         for (table,) in db.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall():
-            rows = db.execute(f'SELECT * FROM "{table}"').fetchall()
+            columns = [f'"{column}"' for _, column, *_ in db.execute(f'PRAGMA table_info("{table}")')
+                       if (name, table, column) != CLEARED_AT]
+            rows = db.execute(f'SELECT {", ".join(columns)} FROM "{table}"').fetchall()
             places[f"{name}:{table}"] = "\n".join(
                 "\t".join(v.decode("latin-1") if isinstance(v, bytes) else str(v) for v in row) for row in rows)
     return places
