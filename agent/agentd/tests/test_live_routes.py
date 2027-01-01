@@ -101,6 +101,20 @@ class LiveRoutesTest(unittest.TestCase):
         self.server.on_switch["screen_live"](False)
         self.assertFalse(self.server.live.active())
 
+    def test_a_session_that_opens_while_a_bot_boards_does_not_run_beside_it(self):
+        self.provide(provider.LUNA)
+        self.server.set_avatar(True, "user")
+        answers = []
+        start = threading.Thread(target=lambda: answers.append(self.request("POST", "/live/start")))
+        with self.server._switch_lock:  # board() holds it, and saw no session
+            start.start()
+            until(lambda: self.server.live.state()["on"])
+            self.server.boarded = object()
+        start.join(5)
+        self.addCleanup(setattr, self.server, "boarded", None)
+        self.assertEqual(answers, [(409, {"error": "piloted"})])
+        self.assertFalse(self.server.live.active())
+
     def test_a_session_starts_and_goes_on_under_do_not_disturb(self):
         self.provide(provider.LUNA)
         self.server.set_avatar(True, "user")

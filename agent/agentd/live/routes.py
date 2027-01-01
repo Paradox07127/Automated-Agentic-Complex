@@ -69,7 +69,16 @@ def test(h, body):
 
 @_secrets
 def start(h, body):
-    return (409, {"error": "paused"}) if h.server.hidden() else (409, {"error": "piloted"}) if h.server.boarded is not None else h.server.live.start(**body)
+    server = h.server
+    if server.hidden():
+        return 409, {"error": "paused"}
+    if server.boarded is None:
+        answer = server.live.start(**body)
+        with server._switch_lock:  # a program may have boarded before the session was there to refuse it
+            if server.boarded is None:
+                return answer
+            server.live.stop("piloted")
+    return 409, {"error": "piloted"}
 
 
 def state(h):
