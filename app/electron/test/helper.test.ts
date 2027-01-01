@@ -180,6 +180,45 @@ test('a restart replays watches before running and the next subscriber retries a
   }
 });
 
+test('a watch that one replacement helper refuses is asked of the next one', async () => {
+  const s = setup('refuseReplay', 1);
+  try {
+    s.helper.start();
+    assert.ok(await until(10, () => s.helper.state.kind === 'running'));
+    await s.helper.request('workspace.watch', { enabled: true });
+    for (const launches of [2, 3]) {
+      const before = s.received().length;
+      await s.helper.request('apps.running');
+      assert.ok(await until(10, () => s.launches() === launches && s.helper.state.kind === 'running'), s.states.join(' '));
+      await s.helper.request('screens.list');
+      assert.deepEqual(s.received().slice(before + 1).map((r) => r.op), ['hello', 'workspace.watch', 'screens.list']);
+    }
+  } finally {
+    await s.done();
+  }
+});
+
+test('a watch the replacement helper refuses is asked of it again, unless it was stopped since', async () => {
+  const s = setup('refuseReplay', 0.01);
+  const asked = (from: number) => s.received().slice(from).map((r) => [r.op, r.params.enabled]);
+  try {
+    s.helper.start();
+    assert.ok(await until(10, () => s.helper.state.kind === 'running'));
+    await s.helper.request('workspace.watch', { enabled: true });
+    await s.helper.request('input.actions', { enabled: true });
+    const before = s.received().length;
+    await s.helper.request('apps.running');
+    assert.ok(await until(10, () => s.launches() === 2 && s.helper.state.kind === 'running'), s.states.join(' '));
+    await s.helper.request('input.actions', { enabled: false });
+    const all = [['workspace.watch', true], ['input.actions', true], ['input.actions', false], ['workspace.watch', true]];
+    await until(5, () => asked(before + 2).length >= all.length);
+    await sleep(700);
+    assert.deepEqual(asked(before + 2), all);
+  } finally {
+    await s.done();
+  }
+});
+
 test('a new renderer process joins the input watch in effect once: a click on her is not one on another app', async () => {
   let own = [11];
   const s = setup('', 1, 1, () => own);
@@ -246,6 +285,7 @@ for (const mode of ['mismatch', 'short']) test(`a helper of another version (${m
     assert.ok(await until(10, () => s.helper.state.kind === 'failed'), s.states.join(' '));
     await sleep(500);
     assert.deepEqual([s.launches(), s.helper.state.kind], [1, 'failed']);
+    assert.deepEqual((await s.records()).map((r) => [r.code, r.cause]), [['helper_exit', 'version_mismatch']]);
   } finally {
     await s.done();
   }

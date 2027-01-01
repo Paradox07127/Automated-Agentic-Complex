@@ -55,9 +55,11 @@ export class HelperConnection {
     this.options = options;
   }
 
-  /** `signal`'s abort sends `cancel` for this request; the request still settles with the helper's own answer to it. */
+  /** `signal`'s abort sends `cancel` for this request; the request still settles with the helper's own answer to it.
+   *  One that has aborted already sends nothing. */
   request<K extends HelperOp>(op: K, params: Record<string, unknown> = {}, signal?: AbortSignal): Promise<HelperAnswer<K>> {
     if (this.broken) return Promise.resolve(localError('helper_exited', 'the helper is not running'));
+    if (signal?.aborted) return Promise.resolve({ ok: false, error: { code: 'cancelled', message: 'cancelled before it was sent' } });
     const id = ++this.lastId;
     const line = `${JSON.stringify({ v: PROTOCOL, id, op, params })}\n`;
     // The helper ends itself on a longer line, so the request goes no further than here.
@@ -130,9 +132,9 @@ export class HelperConnection {
     clearTimeout(p.timer);
     this.pending.delete(id);
     this.timeouts.delete(p.op);
+    p.resolve(reply);
     // `retryable`: another program was in the way.
     if (!reply.ok && (reply.error.code === 'protocol_error' || reply.error.code === 'internal' && !reply.error.retryable)) this.options.onFault?.(p.op, reply.error.message);
-    p.resolve(reply);
   }
 
   private timedOut(id: number): void {

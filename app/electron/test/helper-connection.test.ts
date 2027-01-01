@@ -45,6 +45,14 @@ test('a stray answer, an unknown event and an answer without a result leave the 
   }
 });
 
+test('a request whose signal has already aborted is not sent', async () => {
+  const sent: string[] = [];
+  const connection = new HelperConnection({ write: (line) => sent.push(line), onBroken: assert.fail });
+  const reply = await Promise.race([connection.request('screens.list', {}, AbortSignal.abort()), new Promise((r) => setTimeout(r, 200, null))]);
+  connection.close({ ok: false, error: { code: 'helper_exited', message: 'end' } });
+  assert.deepEqual([sent, (reply as { error?: { code: string } } | null)?.error?.code], [[], 'cancelled']);
+});
+
 test('a failure of the helper itself is told with its op; a refusal or what another program held up is not', async () => {
   const faults: string[] = [];
   const connection = new HelperConnection({ write: () => {}, onBroken: assert.fail, onFault: (op, error) => faults.push(`${op}: ${error}`) });

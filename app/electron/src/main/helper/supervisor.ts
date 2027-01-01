@@ -21,6 +21,8 @@ const HELPER_TIMING = {
   shutdownGrace: 1,
   /** Between SIGTERM and SIGKILL; on Windows the first kill already ends the process (TerminateProcess). */
   killGrace: 2,
+  /** Before a helper that refused a watch is asked for it again. */
+  watchRetry: 30,
 } as const;
 
 const ON_OFF_WATCHES = new Set(['workspace.watch', 'presence.watch', 'input.watch', 'input.actions']);
@@ -34,8 +36,8 @@ function watchOn(op: string, params: Record<string, unknown>): boolean | null {
 /** The system grant (protocol/ui-bridge/shell.mts PERMISSION_KINDS) a `permission_denied` of an op lacks; the op's prefix decides. */
 function grantOf(op: string): string {
   const prefix = op.slice(0, op.indexOf('.') + 1);
-  return ({ 'ax.': 'accessibility', 'input.': 'accessibility', 'control.': 'accessibility', 'capture.': 'screenRecording',
-    'ocr.': 'screenRecording', 'ptt.': 'inputMonitoring', 'mic.': 'microphone' } as Record<string, string>)[prefix] ?? 'unknown';
+  return ({ 'ax.': 'accessibility', 'input.': 'accessibility', 'control.': 'accessibility', 'windows.': 'accessibility', 'capture.': 'screenRecording',
+    'stream.': 'screenRecording', 'desktop.': 'screenRecording', 'ocr.': 'screenRecording', 'ptt.': 'inputMonitoring', 'mic.': 'microphone' } as Record<string, string>)[prefix] ?? 'unknown';
 }
 
 export interface HelperOptions {
@@ -172,6 +174,7 @@ export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: 
     }
     this.missing = opsOf(reply.result.platform).filter((op) => !reply.result.ops.includes(op));
     if (this.missing.length > 0) {
+      this.broke = { reason: `no ${this.missing.join(', ')}` };
       this.terminate(this.child!);
       return;
     }
@@ -204,30 +207,39 @@ export class HelperSupervisor extends ChildSupervisor<HelperOptions & { config: 
     const params = this.inputParams(last);
     this.watches.set('input.watch', params);
     void connection.request('input.watch', params).then((r) => {
-      if (!r.ok) this.log(`helper input.watch own_pids failed code=${r.error.code}`);
+      if (r.ok) return;
+      this.sentOwnPids = '';
+      this.log(`helper input.watch own_pids failed code=${r.error.code}`);
     });
   }
 
   /** A new helper has no watches; each one in effect is asked for again before anyone else asks. */
   private replayWatches(connection: HelperConnection): void {
-    for (const [op, last] of this.watches) {
-      const seq = this.watchSeq.get(op);
-      const replay = op === 'input.actions' ? trackActions(this, true, connection.request(op, last))
-        : op === 'workspace.watch' ? trackWorkspace(this, connection.request(op, last))
-        : connection.request(op, op === 'input.watch' ? this.inputParams(last) : last);
-      void replay.then((r) => {
-        if (r.ok) return;
-        this.log(`helper replay ${op} failed code=${r.error.code}`);
-        if (r.error.code !== 'helper_exited' && this.watchSeq.get(op) === seq) this.watches.delete(op);
-      });
-    }
+    for (const op of this.watches.keys()) this.replay(connection, op, true);
+  }
+
+  /** A refused watch stays in effect: this helper is asked for it again later, and the next one at its start. `first` logs a refusal. */
+  private replay(connection: HelperConnection, op: HelperOp, first: boolean): void {
+    const last = this.watches.get(op)!, seq = this.watchSeq.get(op);
+    const reply = op === 'input.actions' ? trackActions(this, true, connection.request(op, last))
+      : op === 'workspace.watch' ? trackWorkspace(this, connection.request(op, last))
+      : connection.request(op, op === 'input.watch' ? this.inputParams(last) : last);
+    void reply.then((r) => {
+      if (r.ok || connection !== this.connection) return;
+      if (first) this.log(`helper replay ${op} failed code=${r.error.code}`);
+      // Whoever watches an app's elements asks again when the front app changes; the app may be gone for good.
+      if (!ON_OFF_WATCHES.has(op)) return;
+      this.after(HELPER_TIMING.watchRetry, () => {
+        if (connection === this.connection && this.current.kind === 'running' && this.watchSeq.get(op) === seq) this.replay(connection, op, false);
+      }).unref();
+    });
   }
 
   protected exited(code: number | null, signal: NodeJS.Signals | null, message: string, cause: string | null,
     where: () => Promise<Link | null>): ChildState {
-    const detail = cause !== null && { detail: cause }, wrong = this.missing.length > 0 || code === 3;
+    const detail = cause !== null && { detail: cause }, wrong = code === 3;
     const { broke } = this, record = { component: 'helper', code: 'helper_exit', message, ...this.gone } as const;
-    if (broke !== null) recordError(this.options.supportDir, { ...record, detail: broke.reason, req: broke.op, fault: { cause: broke.op === undefined ? 'internal' : 'timed_out' } });
+    if (broke !== null) recordError(this.options.supportDir, { ...record, detail: broke.reason, req: broke.op, fault: { cause: this.missing.length > 0 ? 'version_mismatch' : broke.op === undefined ? 'internal' : 'timed_out' } });
     // It ends with 0 when it is asked to or its stdin closes.
     else if (code !== 0) {
       recordCrash(this.options.supportDir, { ...record, ...detail, exit: signal ?? code ?? undefined, fault: { cause: wrong ? 'version_mismatch' : 'crashed' } },
