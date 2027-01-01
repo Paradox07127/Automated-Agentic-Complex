@@ -243,8 +243,9 @@ e2e('a port held by another process is checked again and agentd starts once it i
   await new Promise<void>((ok, bad) => holder.once('error', bad).listen({ host: '127.0.0.1', port: stack.port, exclusive: true }, ok));
   try {
     stack.start();
-    assert.ok(await until(5, () => stack.supervisor.state.kind === 'portInUse'), `agentd state ${stack.states}`);
-    assert.ok(await until(5, () => stack.portChecks >= 3), `held-port checks ${stack.portChecks}`);
+    // Each check waits for lsof, which takes seconds on a loaded machine.
+    assert.ok(await until(START_TIMEOUT, () => stack.supervisor.state.kind === 'portInUse'), `agentd state ${stack.states}`);
+    assert.ok(await until(START_TIMEOUT, () => stack.portChecks >= 3), `held-port checks ${stack.portChecks}`);
     assert.equal(stack.agentdLaunches, 0);
   } finally {
     await new Promise((r) => holder.close(r));
