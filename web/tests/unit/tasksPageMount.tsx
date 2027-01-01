@@ -7,7 +7,7 @@ import { TasksPage } from '../../src/pages/tasks/Page';
 import { mountPage } from './mountPage';
 
 type Call = { method: string; path: string; body: unknown; headers: Record<string, string> | undefined };
-type Answer = AgentdResponse<unknown> | Promise<AgentdResponse<unknown>> | null;
+type Answer = AgentdResponse<unknown> | Promise<AgentdResponse<unknown> | null> | null;
 
 /** Fake bridge with the normal mock and a quiet feed that `emit` speaks on and `lose` drops; `override` may answer a request instead. */
 export function installBridge(override: (method: string, path: string, body: unknown) => Answer = () => null) {

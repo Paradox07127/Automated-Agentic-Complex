@@ -135,7 +135,7 @@ export function doneGroups(tasks: readonly Task[], now: number): RowGroup[] {
   return groups;
 }
 
-export const matches = (t: Task, q: string) => !q || t.title.includes(q) || t.summary.includes(q);
+export const matches = (t: Task, q: string) => `${t.title}\n${t.summary}`.toLowerCase().includes(q.toLowerCase());
 
 /** 开着, 暂停. */
 export function schedGroups(list: readonly Timed[], now: number): RowGroup[] {

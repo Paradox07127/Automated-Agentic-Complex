@@ -1,4 +1,6 @@
 // The editor's draft of a reminder or of work set for later.
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
+import { dayKey } from '../../domain';
 import type { Timed } from '../../domain/timed';
 import i18next from '../../i18n';
 import { nextRun, type TimedPayload } from './timed';
@@ -39,11 +41,8 @@ const NEW_DRAFT: EditDraft = {
   project: '',
 };
 
-const pad = (n: number) => String(n).padStart(2, '0');
-const dateOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-
 /** The day the clock time `at` comes next. */
-export const nextDate = (at: string, now: number) => dateOf(new Date(nextRun(at, [1, 2, 3, 4, 5, 6, 7], now)!));
+export const nextDate = (at: string, now: number) => dayKey(nextRun(at, [1, 2, 3, 4, 5, 6, 7], now)!);
 
 export const newDraft = (does: Timed['does'], now: number): EditDraft => ({ ...NEW_DRAFT, does, ...(does === 'tell' && { trig: 'once', date: nextDate(NEW_DRAFT.at, now) }) });
 
@@ -51,8 +50,7 @@ export const newDraft = (does: Timed['does'], now: number): EditDraft => ({ ...N
 export const onceAt = (d: EditDraft): number => new Date(`${d.date}T${d.at}`).getTime();
 
 function onceOf(at: number): Partial<EditDraft> {
-  const d = new Date(at * 1000);
-  return { trig: 'once', date: dateOf(d), at: `${pad(d.getHours())}:${pad(d.getMinutes())}`, was: at };
+  return { trig: 'once', date: dayKey(at * 1000), at: formatClock(at * 1000), was: at };
 }
 
 /** Whether `once` is still the moment it was read with, whose seconds the fields do not show. */

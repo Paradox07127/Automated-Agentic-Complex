@@ -95,7 +95,7 @@ export function TaskDetail({ task, desk, who, convTitle, note, onWrite, onNote, 
       onDecide={(v, m, r) => actions.approve(shown, v, m, r)}
       // Its own session is this task: the card is already where 会话 ↗ would go.
       sessionReason={t('detail.sessionHere')}
-      onOpenTimeline={onOpenTurn && shown.kind === 'approval' && shown.trace_id ? () => onOpenTurn(shown.trace_id!) : undefined}
+      onOpenTimeline={onOpenTurn && shown.trace_id ? () => onOpenTurn(shown.trace_id!) : undefined}
     />
   ) : (
     <QuestionPaper key={shown.id} question={shown} now={desk.now} onAnswer={(ans) => actions.answer(shown, ans)} />

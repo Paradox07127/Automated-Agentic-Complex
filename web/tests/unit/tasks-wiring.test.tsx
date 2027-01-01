@@ -629,13 +629,15 @@ describe('the list follows agentd', () => {
   });
 
   it('history: a search lists every hit, and an address opens a task past the first screenful', async () => {
-    installBridge((m, p) => (isList(m, p) ? listed([...WIRE_WORK, ...Array.from({ length: 25 }, (_, i) => older(i + 1))]) : null));
+    installBridge((m, p) => (isList(m, p) ? listed([...WIRE_WORK, ...Array.from({ length: 25 }, (_, i) => older(i + 1)), { ...older(26), title: 'Login page' }]) : null));
     mountTasksPage(`&tab=done&sel=${older(25).id}`);
     expect(await screen.findByRole('heading', { name: '旧任务 25' })).toBeTruthy();
     fireEvent.change(screen.getByLabelText('搜索历史任务'), { target: { value: '旧任务' } });
     const list = within(screen.getByRole('region', { name: '任务列表' }));
     fireEvent.click(await list.findByRole('button', { name: /加载更多/ }));
     expect(await list.findByText('旧任务 25')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('搜索历史任务'), { target: { value: 'login' } });
+    expect(await list.findByText('Login page')).toBeTruthy();
   });
 
   it('a coding session shows each line it writes, also one announced while the first read is on its way', async () => {
@@ -806,5 +808,34 @@ describe('the user’s own coding sessions, with only 智能体会话 on', () =>
     ])));
     expect(calls.map((c) => c.path)).toContain(`/coding-sessions/${S_D0C2}?before=48213`);
     expect(screen.queryByRole('button', { name: '更早' })).toBeNull();
+  });
+
+  it('the log is read again only when its own session moved, and 更早 under way still arrives', async () => {
+    const at = (id: string, last_activity_at: number) => ({ id, agent: 'claude', title: id, folder: null, state: 'thinking', waiting_in: null, state_since: 1, last_activity_at, can_jump: true, work_id: null });
+    let sessions = [at(S_D0C2, 1), at(S_BROKE, 1)];
+    let release = () => {};
+    const held = new Promise<null>((done) => { release = () => done(null); });
+    const { calls, emit } = installBridge(async (_, p) => (p === '/coding-sessions' ? { status: 200, body: { reading: 'on', sessions } } : p.endsWith('?before=48213') ? held : null));
+    const reads = (path: string) => calls.filter((c) => c.path === path).length;
+    mountTasksPage(`&tab=sessions&sel=${S_D0C2}`);
+    const steps = await screen.findByRole('button', { name: /^经过/ });
+    if (steps.getAttribute('aria-expanded') !== 'true') fireEvent.click(steps); // the page keeps it as it was last left
+    fireEvent.click(await screen.findByRole('button', { name: '更早' }));
+    await waitFor(() => expect(reads(`/coding-sessions/${S_D0C2}?before=48213`)).toBe(1));
+    const before = reads(`/coding-sessions/${S_D0C2}`);
+    const moved = async (next: typeof sessions) => {
+      const lists = reads('/coding-sessions');
+      sessions = next;
+      act(() => emit('session', { kind: 'state' }));
+      await waitFor(() => expect(reads('/coding-sessions')).toBe(lists + 1));
+      await settled();
+    };
+    await moved([at(S_D0C2, 1), at(S_BROKE, 2)]);
+    await moved([at(S_D0C2, 2), at(S_BROKE, 2)]);
+    expect(reads(`/coding-sessions/${S_D0C2}`)).toBe(before);
+    await act(async () => release());
+    await waitFor(() => expect(reads(`/coding-sessions/${S_D0C2}`)).toBe(before + 1));
+    expect(reads(`/coding-sessions/${S_D0C2}?before=48213`)).toBe(2);
+    expect(screen.getByText('上传失败时自动重试三次，每次间隔翻倍')).toBeTruthy();
   });
 });
