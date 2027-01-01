@@ -61,13 +61,17 @@ class Store:
         finally:
             os.close(fd)
 
-    def _read(self):
-        """{id: version}, a damaged file set aside as an empty one; OSError while it cannot be read."""
-        installed, held = load_json(self.root / INSTALLED, LOG, lambda saved: isinstance(saved, dict) and all(
-            isinstance(version, str) and ID.fullmatch(id) and VERSION.fullmatch(version) for id, version in saved.items()))
+    def _listed(self):
+        """({id: version}, the ids of its damaged entries), a damaged file set aside as an empty one; OSError while it cannot be read."""
+        saved, held = load_json(self.root / INSTALLED, LOG)
         if held:
             raise OSError(f"{INSTALLED} could not be read")
-        return installed or {}
+        installed = {id: version for id, version in (saved or {}).items()
+                     if isinstance(version, str) and ID.fullmatch(id) and VERSION.fullmatch(version)}
+        return installed, (saved or {}).keys() - installed.keys()
+
+    def _read(self):
+        return self._listed()[0]
 
     def _write(self, installed):
         atomic_write_json(self.root / INSTALLED, installed)
@@ -82,8 +86,10 @@ class Store:
         if not (self.root / INSTALLED).is_file():
             return
         with self._locked():
-            installed = self._read()
-            if not (self.root / INSTALLED).is_file():  # set aside as damaged: what it named is no leftover
+            installed, damaged = self._listed()
+            if damaged:
+                LOG.warning("%s has damaged entries: %s", INSTALLED, ", ".join(sorted(damaged)))
+            if damaged or not (self.root / INSTALLED).is_file():  # set aside as damaged: what it named is no leftover
                 return
             for child in self.root.iterdir():
                 if not child.is_dir() or child.is_symlink():

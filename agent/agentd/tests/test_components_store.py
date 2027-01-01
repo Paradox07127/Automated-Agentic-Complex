@@ -287,6 +287,17 @@ print("set up by", sys.flags.isolated, os.environ.get("PIP_INDEX_URL"))
         store, _ = self.install(entry)
         self.assertEqual(store.payload("engine.gsv"), payload)
 
+    def test_a_damaged_entry_of_what_is_installed_loses_no_other_component(self):
+        for id in ("engine.gsv", "service.motion"):
+            self.install(self.add(*archive(id=id)))
+        listed = self.root / "installed.json"
+        listed.write_text('{"engine.gsv": null, "service.motion": "1.0.0"}', encoding="utf-8")
+        Store(self.root).clean()
+        store, _ = self.install(self.add(*archive(id="voice.extra")))
+        store.clean()
+        self.assertEqual([item["id"] for item in store.installed()], ["service.motion", "voice.extra"])
+        self.assertTrue(store.payload("service.motion"))
+
     def test_an_install_keeps_a_later_version_another_process_places_meanwhile(self):
         first, later = self.add(*archive()), self.add(*archive(version="2.0.0"))
         other, done = self.store(), threading.Event()
