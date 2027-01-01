@@ -156,6 +156,23 @@ class SessionLogTitleTest(unittest.TestCase):
         self.assertEqual(self.rows("o"), [("prompt_submit", "Fix the flaky upload test")])
         self.assertEqual(self.server.registry.sessions[("claude", "p")].state, "done")
 
+    def test_a_session_of_a_hidden_folder_stays_out_where_its_log_names_no_folder(self):
+        self.attention.blacklist.add("titles", "Payroll")
+        self.server.signals = mock.Mock()
+        path = self.claude_dir / "a.jsonl"
+        self.write(path, claude("a", "Run the export", cwd="/work/Payroll"))
+        self.write(path, claude("a", "now the totals", cwd=None), {**stop("a"), "cwd": None})
+        self.assertEqual((self.rows("a"), self.titles(), self.server.signals.method_calls), ([], {}, []))
+
+    def test_hiding_a_folder_takes_the_lines_that_named_none_too(self):
+        path = self.claude_dir / "a.jsonl"
+        self.write(path, claude("a", "Run the export", cwd="/work/Payroll"), claude("a", "now the totals", cwd=None))
+        self.assertEqual(len(self.rows("a")), 2)
+        self.attention.blacklist.add("titles", "Payroll")
+        self.assertEqual(self.server.coding.prompts(0), [])
+        self.server.coding.delete_hidden(self.attention.blacklist.hides)
+        self.assertEqual(self.rows("a"), [])
+
     def test_a_blacklisted_name_keeps_the_session_out(self):
         self.attention.blacklist.add("titles", "Payroll")
         self.write(self.claude_dir / "x.jsonl", renamed("x", "Payroll export"), claude("x", "Run it"), stop("x"))

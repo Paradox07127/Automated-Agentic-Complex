@@ -102,7 +102,8 @@ class IngestRacesTest(test_server.FeedServerCase):
         self.server.attention.blacklist.add("bundle_ids", "x.Term")
         self.log("Stop", last_assistant_message="done", agentd_origin={"kind": "terminal", "bundle_id": "x.Term"})
         self.assertEqual(self.steps(), [])
-        self.log("Stop", last_assistant_message="done")
+        self.log("Stop", last_assistant_message="more")  # a log line names no app
+        self.log("Stop", session="B", last_assistant_message="done")
         self.assertEqual(self.steps(), [("stop", "done")])
 
     def test_without_screen_awareness_the_context_names_the_sessions_and_cards_the_consent_pause_and_stored_lists_let(self):

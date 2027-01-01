@@ -1,3 +1,4 @@
+from dataclasses import replace
 import itertools
 import json
 import threading
@@ -15,7 +16,7 @@ FOCUS_ENDS = {"done": "session_done", "error": "session_error"}
 class IngestMixin:
     def ingest(self, event, hidden=False, down=False):
         """down: a stop_failure came of a service that did not take the work."""
-        registry = self.registry
+        registry, told = self.registry, self._event_row(event)
         with registry.cv:
             if registry.superseded(event):
                 return
@@ -46,13 +47,20 @@ class IngestMixin:
                                     project=row and row["cwd"], dispatched=False)
         if self.behavior is not None and ended:
             self.behavior.event(FOCUS_ENDS[now_front["current"]], *ended)
-        if self.signals is not None and not hidden and self._signals_allowed(event.to_dict()):
+        if self.signals is not None and not hidden and self._signals_allowed(told):
             self.signals.on_transition(row, event, was)
 
     def turn_of(self, own):
         """Names the last turn of one of her own sessions as its hooks do; None when there is none or no hook told of it."""
         session = own and self.registry.sessions.get((own.target, own.native_id))
         return session and session.turn
+
+    def _event_row(self, event):
+        """event with the folder and the host app its session told before, where it names none."""
+        with self.registry.cv:
+            session = self.registry.sessions.get(event.key)
+        row = event.to_dict()
+        return row if session is None else {**row, "cwd": event.cwd or session.cwd, "origin": event.origin or session.origin}
 
     def _signals_allowed(self, row):
         return self._signals_open() and not self._session_hidden(row)
@@ -127,7 +135,7 @@ class IngestMixin:
                 asked = session and (session.started_at is not None or session.title and not session.named)
             if asked or self.coding.has_prompt(event.key):
                 prompt = None
-        row = {**event.to_dict(), "title": prompt}
+        row = {**self._event_row(event), "title": prompt}
         if not hides(row):
             return False
         # Its first words are kept nowhere, so the session is marked; its folder and host app can be judged again.
@@ -199,7 +207,7 @@ class IngestMixin:
             return
         logs = self.session_logs
         title = body.get("session_title") or logs and logs.title(event.source, event.session_id)
-        session = {**event.to_dict(), "title": title if isinstance(title, str) and title else None}
+        session = {**self._event_row(event), "title": title if isinstance(title, str) and title else None}
         signals = self.signals
         if signals is not None and self._signals_allowed(session):
             signals.on_hook(event, body)
@@ -208,7 +216,7 @@ class IngestMixin:
             return
         self.keep_scope()
         self.coding.add(
-            self.character, event, body, title=session["title"], bundle_id=(event.origin or {}).get("bundle_id"),
+            self.character, replace(event, cwd=session["cwd"]), body, title=session["title"], bundle_id=(session["origin"] or {}).get("bundle_id"),
             mask=self.egress.observed if self.egress is not None else str,
             current=lambda: not (self.observation_paused() or attention is not None and attention.secure_input()
                                  or "agent_sessions" in consent.revoked_since(counts)))
