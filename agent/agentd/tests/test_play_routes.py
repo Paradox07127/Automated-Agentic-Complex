@@ -46,9 +46,9 @@ class PlayRoutesTest(unittest.TestCase):
         table, left = self.server.card_table, []
         stepped = table.stepped
 
-        def late(body, cause, rev):  # the timer's thread, after Table._expire let go of its lock
+        def late(body, rev):  # the timer's thread, after Table._expire let go of its lock
             left.append(self.call("POST", "/play/blackjack/leave"))
-            stepped(body, cause, rev)
+            stepped(body, rev)
         table.stepped = late
         [timer] = [t for t in self.turns.made if t.started and not t.cancelled]
         timer.cancelled = True

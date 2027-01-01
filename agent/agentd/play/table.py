@@ -32,7 +32,7 @@ class Table:
         self._begun = False  # she sits: the game takes its steps
         self._reveal = False  # the opening shows the decks: nothing is drawn
         self._guests = []
-        self.stepped = lambda body, cause, rev: None
+        self.stepped = lambda body, rev: None  # after a step of the timers
         self.bought = lambda relic: None
         self.away = lambda game: None  # called with _steps held, so no step comes between the check and the leave
         self._timers = []
@@ -46,7 +46,7 @@ class Table:
     def told(self):
         """What she knows of the game on it, for her model; "" without one."""
         with self._lock:
-            return "" if self.game is None else seen(self.game, self._body()["game"])
+            return "" if self.game is None else seen(self.game, lambda: self._body()["game"])
 
     def start(self, kind=Game, guests=0, candidates=()):
         with self._lock:
@@ -168,7 +168,7 @@ class Table:
                     self._arm()
                     body, rev = self._body(), self._armed
             if kind == "reveal":
-                self.stepped(body, "turn", rev)
+                self.stepped(body, rev)
                 return
             if kind == "away":
                 self.away(game)
@@ -183,7 +183,7 @@ class Table:
                 body, rev, bought = self._body(), self._armed, getattr(game, "bought", ())
         for relic in bought:
             self.bought(relic)
-        self.stepped(body, "turn", rev)
+        self.stepped(body, rev)
 
     def _body(self):
         if self.game is None:

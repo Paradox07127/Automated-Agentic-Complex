@@ -98,7 +98,7 @@ def _dou_dizhu(game):
 
 
 def seen(game, view):
-    """game: what is on the table; view: Table's own of it. Under the table's lock."""
+    """game: what is on the table; view: makes Table's own of it. Under the table's lock."""
     if isinstance(game, Lobby):
         return "you sit at the card table with the user, who picks which game to play."
-    return _dou_dizhu(game) if isinstance(game, Landlord) else _twenty_one(view)
+    return _dou_dizhu(game) if isinstance(game, Landlord) else _twenty_one(view())

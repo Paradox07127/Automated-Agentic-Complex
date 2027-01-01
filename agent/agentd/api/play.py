@@ -61,7 +61,7 @@ def _start(server, kind, extras=0, *, answer):
     table = _table(server)
     if not server.avatar["visible"]:
         return False
-    table.stepped = lambda body, cause, rev: _stepped(server, body, cause, rev)
+    table.stepped = lambda body, rev: _stepped(server, body, "turn", rev)
     table.bought = lambda relic: _bought(server, relic)
     table.away = lambda game: leave_table(server, "leave", game)
     candidates = [row["id"] for row, package, _ in server.characters.entries()
