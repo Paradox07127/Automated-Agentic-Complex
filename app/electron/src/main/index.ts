@@ -984,6 +984,7 @@ const helper = new HelperSupervisor({
     frames?.event(e.event, e.data);
     recorders?.event(e.event, e.data);
     live?.event(e.event, e.data);
+    overlays.annotation?.event(e.event, e.data);
     helperDisplays?.event(e.event, e.data);
     control?.event(e.event, e.data);
   },
@@ -1294,6 +1295,7 @@ const control = sharedBlacklist ? shellControl({
   ownPids,
   panelFocused: () => collaboration.holdingFocus(),
   aside: (run, input) => live?.aside(run, input),
+  scrolled: id => overlays.annotation?.scrolled(id),
   input: phase => {
     collaboration.pressing(phase === 'sending');
     live?.controlInput(phase);
@@ -2077,7 +2079,7 @@ void app.whenReady().then(async () => {
     helper.start();
     placer.start();
     overlays.start({ live: () => live, helper, agentd: agentdClient, log: companionLog,
-      acting: targets => collaboration.makeWay(targets),
+      acting: targets => collaboration.makeWay(targets), ownPids,
       dance: { enabled: () => !stopping && !hostLink.hidden, bar: () => readObject().desktop_dance_bar !== false, onHer: () => hovered(0), volume: danceVolume, setVolume: (volume) => {
         saveSettings(configPath, { dance_volume: volume });
         sendRender(['dance_volume']);

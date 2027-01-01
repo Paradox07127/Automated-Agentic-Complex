@@ -46,7 +46,7 @@ async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boo
   const replies = new Map<number, (reply: Reply) => void>();
   let observed = 0, ids = 0;
   /** The host's waits in ms; each moves the fake clock on and then calls `onSleep`. */
-  const sleeps: number[] = [], inputs: string[] = [], asides: string[] = [];
+  const sleeps: number[] = [], inputs: string[] = [], asides: string[] = [], scrolls: unknown[] = [];
   const hooks: { onSleep: (ms: number) => void } = { onSleep: () => {} };
   const helper: Record<string, Answer> = {
     'apps.running': ok({ apps: APPS }),
@@ -94,7 +94,7 @@ async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boo
         return typeof a === 'function' ? a(params, signal) : a;
       },
     },
-    endpoint, input: phase => inputs.push(phase), aside: (_run, input) => asides.push(input),
+    endpoint, input: phase => inputs.push(phase), aside: (_run, input) => asides.push(input), scrolled: at => scrolls.push(at),
     enabled: () => state.plugins,
     blacklist: () => state.blacklist,
     ownPids: () => [OWN],
@@ -133,7 +133,7 @@ async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boo
     return r.result.snapshot_id as string;
   };
   const sent = (op: string) => requests.filter(([o]) => o === op);
-  return { host, ask, inputs, asides, advance, observe, sent, requests, state, endpoint, helper, sleeps, hooks,
+  return { host, ask, inputs, asides, scrolls, advance, observe, sent, requests, state, endpoint, helper, sleeps, hooks,
     get clock() { return clock; } };
 }
 
@@ -907,6 +907,21 @@ test('desktop_input sends its step at once: no app, window or control is read be
     assert.deepEqual(h.inputs, ['sending', 'sent']);
     await h.ask('desktop_input', { step: CLICK });
     assert.equal(h.sent('windows.list').length, 2, 'the click may have opened another window');
+  } finally { await h.host.stop(); }
+});
+
+test('it tells which window she scrolled, by an act or an input; not when it was refused or there was none', async () => {
+  const h = await setup({ helper: { 'control.input': ok({ at: 12.5, snapped: null, window_id: 30 }) } });
+  try {
+    await h.ask('desktop_act', { snapshot_id: await h.observe(), action: 'scroll', x: 10, y: 10, delta_y: 120 });
+    await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS });
+    await h.ask('desktop_watch');
+    await h.ask('desktop_input', { step: { kind: 'scroll', x: 20, y: 30, dx: 0, dy: 90 } });
+    h.helper['control.input'] = INPUT;
+    await h.ask('desktop_input', { step: { kind: 'scroll', x: 20, y: 30, dx: 0, dy: 90 } });
+    h.helper['control.input'] = err('native_error');
+    await h.ask('desktop_input', { step: { kind: 'scroll', x: 20, y: 30, dx: 0, dy: 90 } });
+    assert.deepEqual(h.scrolls, [640, 30]);
   } finally { await h.host.stop(); }
 });
 

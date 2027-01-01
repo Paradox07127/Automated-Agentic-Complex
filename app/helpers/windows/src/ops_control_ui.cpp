@@ -1681,6 +1681,7 @@ Outcome control_input(const json::Value& params) {
     if (!input_desktop()) return no_desktop();
     std::optional<Snapped> snapped;
     const bool typed = step.points.empty();
+    HWND scrolled = nullptr;
     Hand hand(*request);
     {
         Beneath beneath(step.kind == "move" ? std::vector<POINT>() : step.points, own, hand);
@@ -1693,19 +1694,22 @@ Outcome control_input(const json::Value& params) {
         if (!commit(*request)) return answered_before();
         action_out();
         hand.step(step);
+        if (step.kind == "scroll") scrolled = taker;
         if (step.kind != "text") g_opened = GetTickCount64();
         // A countdown may begin here, and the user's first move stops it.
         if (step.kind == "move") report_next_move();
     }
     if (hand.cut()) return failure("cancelled", "the step was cancelled; what it held down was let go");
     if (hand.refused()) return failure("action_refused", "Windows did not take all of the input");
-    return success(json::object({
+    json::Value result = json::object({
         {"at", json::number(hand.at())},
         {"snapped", snapped ? json::object({{"x", json::integer(snapped->at.x)}, {"y", json::integer(snapped->at.y)},
                                             {"role", json::str(snapped->role)},
                                             {"label", snapped->label.empty() ? json::null() : json::str(snapped->label)}})
                             : json::null()},
-    }));
+    });
+    if (scrolled) result.set("window_id", win32::handle_id(scrolled));
+    return success(std::move(result));
 }
 
 void control_rest() {

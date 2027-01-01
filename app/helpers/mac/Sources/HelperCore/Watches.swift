@@ -192,6 +192,12 @@ enum InputWatch {
     /// click-through windows; none when the event names no window.
     static func pointerTarget(window id: Int, owner: (Int) -> Int32?) -> Int32? { id > 0 ? owner(id) : nil }
 
+    /// Two fingers put on a trackpad, or taken off it, are scroll events too.
+    static func scrollsNothing(_ type: CGEventType, _ event: CGEvent) -> Bool {
+        type == .scrollWheel && event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1) == 0
+            && event.getIntegerValueField(.scrollWheelEventPointDeltaAxis2) == 0
+    }
+
     /// Main thread; the tap's callback runs there too.
     static func watch(_ params: [String: Any]) throws(Outcome) -> Outcome {
         let enabled = flag(params, "enabled")
@@ -228,7 +234,7 @@ enum InputWatch {
     static func reportNextMove() { pointer = PointerMotion() }
 
     private static let tapped: CGEventTapCallBack = { _, type, event, _ in
-        guard !tap.reenable(type), !hers(event) else { return Unmanaged.passUnretained(event) }
+        guard !tap.reenable(type), !hers(event), !scrollsNothing(type, event) else { return Unmanaged.passUnretained(event) }
         let kind = kind(type), now = ProcessInfo.processInfo.systemUptime
         if escapePress(asked: escape, type: type, key: {
             (event.getIntegerValueField(.keyboardEventKeycode), event.getIntegerValueField(.keyboardEventAutorepeat))
@@ -252,7 +258,7 @@ enum InputWatch {
         // Stamp the press before the asynchronous window lookup, on the same uptime clock as the shell.
         let button = kind == "mouse_down" || kind == "mouse_up" ? event.getIntegerValueField(.mouseEventButtonNumber) : nil
         let press = kind == "mouse_down" ? (Double(event.timestamp) / 1e9, event.location) : nil
-        func send(_ target: Int32?) {
+        func send(_ target: Int32?, scrolled: Int? = nil) {
             var data = activityData(kind: kind, motion: motion, own: own, target: target, escapeAt: escapeAt)
             if let button { data["button"] = button }
             if let (at, point) = press {
@@ -260,13 +266,19 @@ enum InputWatch {
                 data["x"] = point.x
                 data["y"] = point.y
             }
+            if let scrolled { data["window_id"] = scrolled }
             state.send("input.activity", data, generation)
         }
         guard own != nil else { return send(nil) }
         let pid = Int32(truncatingIfNeeded: event.getIntegerValueField(.eventTargetUnixProcessID))
-        let window = Int(event.getIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent))
+        let window = Int(event.getIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent)), location = event.location
         reads.async {
             guard state.live(generation) else { return }
+            // The window fields of a scroll are 0.
+            if kind == "scroll" {
+                let window = DirectInput.taker(location, own: []).window
+                return send(window?.pid, scrolled: window?.id)
+            }
             // With no pid in the event, the app with the keyboard focus; a non-activating panel's app while it has the focus.
             send(kind == "key" ? pid > 0 ? pid : AXReader(pid: 0, limit: AX.probe).element(AX.systemWide, kAXFocusedApplicationAttribute).flatMap(AX.pid)
                 : pointerTarget(window: window) { Windows.owner($0) })

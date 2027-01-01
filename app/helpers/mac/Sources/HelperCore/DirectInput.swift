@@ -84,7 +84,7 @@ enum DirectInput {
     static func run(_ step: Step, own: Set<Int32>, _ request: Request) throws(Outcome) -> Outcome {
         Control.acting.lock()
         defer { Control.acting.unlock() }
-        var snapped: Snapped?
+        var snapped: Snapped?, scrolled: Int?
         let hand: Hand
         defer { if case .text = step {} else { opened = Date() } }
         switch step {
@@ -106,7 +106,9 @@ enum DirectInput {
             defer { hand.letGo(modifiers) }
             try hand.drag(points, flags(modifiers))
         case let .scroll(point, dx, dy):
-            hand = try Hand(request, past: try target(point, own: own).past)
+            let (window, past) = try target(point, own: own)
+            scrolled = window?.id
+            hand = try Hand(request, past: past)
             try hand.scroll(point, dx, dy)
         case let .key(key, modifiers, count):
             hand = try Hand(request)
@@ -118,9 +120,11 @@ enum DirectInput {
             if typed { try hand.type(text) } else { try hand.paste(text) }
         }
         if hand.refused { throw unmade }
-        return .success(["at": hand.at, "snapped": snapped.map {
+        var result: [String: Any] = ["at": hand.at, "snapped": snapped.map {
             ["x": Double($0.point.x), "y": Double($0.point.y), "role": $0.role, "label": JSON.optional($0.label)] as [String: Any]
-        } ?? NSNull()])
+        } ?? NSNull()]
+        if let scrolled { result["window_id"] = scrolled }
+        return .success(result)
     }
 
     static func flags(_ modifiers: [String]) -> CGEventFlags { CGEventFlags(modifiers.compactMap { ControlKeys.flags[$0] }) }
@@ -131,23 +135,28 @@ enum DirectInput {
     /// (NSWindow.windowNumber(at:belowWindowWithWindowNumber:)) finds nothing without an NSApplication, which the unit tests have not.
     private typealias FindWindow = @convention(c) (_ connection: Int32, _ other: UInt32, _ order: Int32, _ options: Int32, UnsafePointer<CGPoint>,
                                                    UnsafeMutablePointer<CGPoint>, UnsafeMutablePointer<UInt32>, UnsafeMutablePointer<Int32>) -> Int32
-    private static let windowServer: (find: FindWindow, connection: Int32)? = {
+    private typealias WindowTags = @convention(c) (_ connection: Int32, _ window: UInt32, UnsafeMutablePointer<UInt64>, _ bits: Int32) -> Int32
+    private static let windowServer: (find: FindWindow, tags: WindowTags, connection: Int32)? = {
         let any = UnsafeMutableRawPointer(bitPattern: -2)
-        guard let find = dlsym(any, "CGSFindWindowByGeometry"), let connection = dlsym(any, "CGSMainConnectionID") else { return nil }
-        return (unsafeBitCast(find, to: FindWindow.self), unsafeBitCast(connection, to: (@convention(c) () -> Int32).self)())
+        guard let find = dlsym(any, "CGSFindWindowByGeometry"), let tags = dlsym(any, "CGSGetWindowTags"),
+              let connection = dlsym(any, "CGSMainConnectionID") else { return nil }
+        return (unsafeBitCast(find, to: FindWindow.self), unsafeBitCast(tags, to: WindowTags.self),
+                unsafeBitCast(connection, to: (@convention(c) () -> Int32).self)())
     }()
+    /// The tag of NSWindow.ignoresMouseEvents. The hit test answers with such a window where it has painted.
+    private static let clickThrough: UInt64 = 1 << 9
 
     /// The window that takes a press at `point`, windows that let clicks through left out, past those of `own`, and whether
     /// one of those lies over it; nil when there is none or this system cannot say.
     static func taker(_ point: CGPoint, own: Set<Int32>) -> (window: Windows.Window?, covered: Bool) {
-        guard let (find, connection) = windowServer else { return (nil, false) }
+        guard let (find, tags, connection) = windowServer else { return (nil, false) }
         var point = point, inside = CGPoint.zero, id: UInt32 = 0, owner: Int32 = 0, covered = false
         while true {
             let above = id
             guard find(connection, above, above == 0 ? 1 : -1, 0, &point, &inside, &id, &owner) == 0, id > 0, id != above,
                   let window = Windows.numbered(Int(id)) else { return (nil, covered) }
-            if !own.contains(window.pid) { return (window, covered) }
-            covered = true
+            var tag: UInt64 = 0
+            if own.contains(window.pid) { covered = true } else if tags(connection, id, &tag, 64) != 0 || tag & clickThrough == 0 { return (window, covered) }
         }
     }
 

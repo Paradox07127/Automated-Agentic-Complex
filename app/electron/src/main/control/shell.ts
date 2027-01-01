@@ -14,6 +14,7 @@ export interface ShellControlOptions {
   sharedCrop?: ControlPorts['sharedCrop'];
   aside?: ControlPorts['aside'];
   input?: ControlPorts['input'];
+  scrolled?: ControlPorts['scrolled'];
   /** Shared blacklist file. */
   blacklist: BlacklistFile;
   supportDir: string;
@@ -52,7 +53,7 @@ export function savedPlugins(path: string, saved: ShellControlOptions['saved']):
 /** Idle until the helper's first hello, which asks for the endpoint. */
 export function shellControl(o: ShellControlOptions): ControlHost {
   return new ControlHost({
-    helper: o.helper, sharedCrop: o.sharedCrop, aside: o.aside, input: o.input,
+    helper: o.helper, sharedCrop: o.sharedCrop, aside: o.aside, input: o.input, scrolled: o.scrolled,
     endpoint: controlEndpoint(o.supportDir, shellPlatform(), process.getuid?.() ?? 0), enabled: savedPlugins(o.configPath, o.saved),
     blacklist: () => o.blacklist.rules(), ownPids: o.ownPids, panelFocused: o.panelFocused, now: Date.now,
     sleep, newId: randomUUID, log: o.log, onState: o.onState,

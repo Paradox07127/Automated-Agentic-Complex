@@ -159,6 +159,16 @@ final class AttentionTests: XCTestCase {
         }
     }
 
+    /// Two fingers that rest on a trackpad, and the end of a scroll, are scroll events that move nothing.
+    func testOnlyAScrollThatMovesSomethingCounts() throws {
+        for (dy, dx, moves) in [(0, 0, false), (1, 0, true), (0, -1, true)] as [(Int32, Int32, Bool)] {
+            let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0))
+            XCTAssertEqual(InputWatch.scrollsNothing(.scrollWheel, event), !moves, "\(dy) \(dx)")
+        }
+        let press = try XCTUnwrap(CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: .zero, mouseButton: .left))
+        XCTAssertFalse(InputWatch.scrollsNothing(.leftMouseDown, press))
+    }
+
     /// A plain key sends nothing, and its character is not read; Option types a character too.
     func testTypingIsNoActionAndItsCharacterIsNotRead() {
         let unread = { () -> String? in XCTFail("read the character"); return nil }

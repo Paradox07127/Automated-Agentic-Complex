@@ -136,6 +136,7 @@ void activity(const char* kind, uint64_t* sent, uint64_t now, const char* motion
     if (own) {
         DWORD target = std::strcmp(kind, "key") == 0 ? key_target() : owner_pid(GetAncestor(WindowFromPoint(point), GA_ROOTOWNER));
         data.set("own", json::boolean(std::find(own->begin(), own->end(), target) != own->end()));
+        if (const HWND window = std::strcmp(kind, "scroll") == 0 ? win32::root_at(point) : nullptr) data.set("window_id", win32::handle_id(window));
     }
     send_event("input.activity", std::move(data), g_input);
 }
@@ -294,7 +295,7 @@ void raw_input(HRAWINPUT handle) {
     count_input(raw, GetTickCount64(), dragging);
 }
 
-// The replay's switch: virtual keys (negative: released), mouse, X,Y (a click), lock, own (control.act's input).
+// The replay's switch: virtual keys (negative: released), mouse, wheel, X,Y (a click), lock, own (control.act's input).
 void probe_input() {
     wchar_t steps[256] = {};
     GetEnvironmentVariableW(L"AC_HELPER_INPUT_PROBE", steps, 256);
@@ -315,9 +316,9 @@ void probe_input() {
         }
         RAWINPUT raw{};
         raw.header.hDevice = INVALID_HANDLE_VALUE;
-        if (step == L"mouse") {
+        if (step == L"mouse" || step == L"wheel") {
             raw.header.dwType = RIM_TYPEMOUSE;
-            raw.data.mouse.usButtonFlags = RI_MOUSE_LEFT_BUTTON_DOWN;
+            raw.data.mouse.usButtonFlags = step == L"wheel" ? RI_MOUSE_WHEEL : RI_MOUSE_LEFT_BUTTON_DOWN;
             raw.data.mouse.ulExtraInformation = extra;
         } else {
             int code = static_cast<int>(std::wcstol(step.c_str(), nullptr, 10)), vkey = std::abs(code);

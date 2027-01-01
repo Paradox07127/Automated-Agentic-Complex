@@ -37,6 +37,8 @@ export interface ControlPorts {
   aside?(run: string, input: UserInput): void;
   /** `typing`: a step that needs the keyboard alone begins. */
   input?(phase: 'sending' | 'typing' | 'sent' | 'refused'): void;
+  /** She scrolled that window. */
+  scrolled?(windowId: number): void;
   /** config.json's `screen_reading` and `computer_use` plug-ins now; both off while config.json fails to load. */
   enabled(): ControlEnabled;
   /** `<agentd_state_dir>/blacklist.json`'s rules now. */
@@ -744,6 +746,7 @@ export class ControlHost {
         throw e;
       });
       notifyInput?.('sent');
+      if (action === 'scroll') this.ports.scrolled?.(target.windowId);
       run.windows.add(target.windowId);
       this.dropObservations(mutated);
       // A diff can be a blinking caret or a clock. Only the helper's readback can confirm an effect.
@@ -809,6 +812,7 @@ export class ControlHost {
           throw e;
         });
       this.ports.input?.(r.ok ? 'sent' : 'refused');
+      if (r.ok && r.result.window_id !== undefined) this.ports.scrolled?.(r.result.window_id);
       throwIfAborted(signal);
       const user = acting.abort.signal.reason as ControlError | undefined;
       if (user && user.code !== 'user_paused') throw user;

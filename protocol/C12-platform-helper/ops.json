@@ -1064,7 +1064,7 @@
     "control.input": {
       "platforms": ["macos", "windows"],
       "timeout_ms": 5000,
-      "description": "Sends step system-wide, as a person's input: no window is chosen, read or checked. step by kind: click (x, y; button, by default left; count 1 to 3, by default 1; modifiers), move (x, y), drag (points, at least two [x, y]; modifiers), scroll (x, y; dx, dy), key (key; modifiers; count, by default 1), text (text). x and y are global screen points, the space of screens.list's frame, physical pixels on Windows. dy and dx are pixels: dy above 0 scrolls up, towards the start, as control.act's delta_y, and dx above 0 scrolls left, towards the start. A click on a small button is moved to the button's middle, which snapped names. own_pids: this app's processes; a click, drag or scroll on a window of theirs goes to the window beneath it. at is when the last event went out, Unix seconds. A cancel stops the step at its next event and lets go of what it holds down.",
+      "description": "Sends step system-wide, as a person's input: no window is chosen, read or checked. step by kind: click (x, y; button, by default left; count 1 to 3, by default 1; modifiers), move (x, y), drag (points, at least two [x, y]; modifiers), scroll (x, y; dx, dy), key (key; modifiers; count, by default 1), text (text). x and y are global screen points, the space of screens.list's frame, physical pixels on Windows. dy and dx are pixels: dy above 0 scrolls up, towards the start, as control.act's delta_y, and dx above 0 scrolls left, towards the start. A click on a small button is moved to the button's middle, which snapped names. own_pids: this app's processes; a click, drag or scroll on a window of theirs goes to the window beneath it. at is when the last event went out, Unix seconds. window_id, for a scroll only, is the window it went to. A cancel stops the step at its next event and lets go of what it holds down.",
       "params": {
         "type": "object",
         "properties": {
@@ -1086,7 +1086,8 @@
               "label": {"type": ["string", "null"]}
             },
             "required": ["x", "y", "role", "label"]
-          }
+          },
+          "window_id": {"type": "integer", "minimum": 1}
         },
         "required": ["at", "snapped"]
       },
@@ -1286,7 +1287,7 @@
     "input.activity": {
       "platforms": ["macos", "windows"],
       "after": ["input.watch"],
-      "description": "Mouse down and up carry button (0 left, 1 right, 2 middle). Each mouse_down carries at in system uptime seconds and its screen x,y (top-left origin, points on macOS, physical pixels on Windows) for local desktop hit testing only. Only movement carries a motion class. own, sent only when input.watch got own_pids, is true when the input goes to a window of one of those processes: a key to the process with the keyboard focus, a pointer input to the top window under the pointer. No movement coordinates, displacement, device id or key is sent, but that a key is Escape: while input.watch's escape is on, each real press of Escape (not an auto-repeat, not control.act's own) is a key with key escape and at, its time in seconds on the helper's monotonic clock, and is never held back by the one-key-per-100-ms limit.",
+      "description": "Mouse down and up carry button (0 left, 1 right, 2 middle). Each mouse_down carries at in system uptime seconds and its screen x,y (top-left origin, points on macOS, physical pixels on Windows) for local desktop hit testing only. Only movement carries a motion class. own, sent only when input.watch got own_pids, is true when the input goes to a window of one of those processes: a key to the process with the keyboard focus, a pointer input to the top window under the pointer. A scroll then also carries window_id, that window, whatever its layer; not when there is none. Only a scroll that moves something is sent: two fingers that rest on a trackpad are none. No movement coordinates, displacement, device id or key is sent, but that a key is Escape: while input.watch's escape is on, each real press of Escape (not an auto-repeat, not control.act's own) is a key with key escape and at, its time in seconds on the helper's monotonic clock, and is never held back by the one-key-per-100-ms limit.",
       "data": {
         "type": "object",
         "properties": {
@@ -1296,6 +1297,7 @@
           "y": {"type": "number"},
           "motion": {"type": "string", "enum": ["nudge", "continuous", "drag"]},
           "own": {"type": "boolean"},
+          "window_id": {"type": "integer", "minimum": 1},
           "key": {"type": "string", "enum": ["escape"]},
           "at": {"type": "number"}
         },

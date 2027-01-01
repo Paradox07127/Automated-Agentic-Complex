@@ -73,6 +73,24 @@ export function placeAnnotations(list: readonly Annotation[], windows: readonly 
   return { placed, gone };
 }
 
+/** Points sampled along each side of a rect; a line without a height has a share too. */
+const COVER_SAMPLES = 8;
+
+/** The share of `r` under the rects `over`, 0 to 1. */
+export function coveredShare(r: Rect, over: readonly Rect[]): number {
+  let covered = 0;
+  for (let i = 0; i < COVER_SAMPLES; i++) {
+    for (let j = 0; j < COVER_SAMPLES; j++) {
+      const p = { x: r.x + r.w * (i + 0.5) / COVER_SAMPLES, y: r.y + r.h * (j + 0.5) / COVER_SAMPLES };
+      if (over.some((o) => boxContains(o, p))) covered += 1;
+    }
+  }
+  return covered / COVER_SAMPLES ** 2;
+}
+
+/** The page draws nothing of it but its text, which stands beside or in its rect. */
+export const textOnly = (a: Annotation): boolean => a.text !== undefined && (a.typography !== undefined || ['label', 'note', 'hand'].includes(a.kind));
+
 export function boxAt(placed: readonly Annotation[], p: Point): Annotation | null {
   return placed.findLast((a) => a.kind === 'box' && boxContains(a.rect, p)) ?? null;
 }

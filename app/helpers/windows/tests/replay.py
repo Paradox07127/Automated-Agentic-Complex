@@ -763,6 +763,16 @@ def keys(checks, scratch, desktop):
                if 'ptt' in e]
         # The second hold ends though no release comes, as under a UAC prompt.
         checks.expect(got == ['ptt.down', 'ptt.up'] * 2, 'a push-to-talk hold ends at a lock, and once its key is up', got)
+        was = wintypes.POINT()
+        user.GetCursorPos(ctypes.byref(was))
+        user.SetCursorPos(*centre(window.controls['edit']).values())
+        try:
+            with session(checks, 'wheel', AC_HELPER_INPUT_PROBE='wheel') as helper:
+                helper.ask('input.watch', enabled=True, own_pids=[os.getpid()])
+                got = helper.event('input.activity', kind='scroll')
+        finally:
+            user.SetCursorPos(was.x, was.y)
+        checks.expect(got == {'kind': 'scroll', 'own': True, 'window_id': window.hwnd}, 'a scroll tells the window under the pointer', got)
 
 
 def windows(checks, scratch, desktop):
@@ -1032,6 +1042,8 @@ def direct(checks, scratch, desktop):
             step(kind='key', key='a', modifiers=['ctrl'])
             step(kind='text', text='\u4e70\u725b\u5976 milk')
             checks.expect(soon(lambda: window.text('edit') == '\u4e70\u725b\u5976 milk'), 'text arrives as written', ascii(window.text('edit')))
+            got = step(kind='scroll', **middle, dx=0, dy=-120)
+            checks.expect(got.get('window_id') == window.hwnd, 'a scroll answers with the window it went to', f'{got}, {window.hwnd}')
             window.focus('password')
             step(kind='text', text='c12 typed')
             checks.expect(soon(lambda: window.text('password') == 'c12 typed'), 'a password field takes text too', ascii(window.text('password')))

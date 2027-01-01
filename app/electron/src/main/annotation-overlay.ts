@@ -4,7 +4,7 @@
 import { BridgeFailure } from '../common/bridge.ts';
 import type { HelperY } from '../common/attention.ts';
 import {
-  type Annotation, boxAt, globalToPage, pageAnnotation, type PageSpace, placeAnnotations, pointerStart,
+  type Annotation, boxAt, coveredShare, globalToPage, pageAnnotation, type PageSpace, placeAnnotations, pointerStart, textOnly,
 } from '../common/annotations.ts';
 import type { Box } from '../common/c3.ts';
 import { sameBounds } from '../common/capture.ts';
@@ -39,11 +39,19 @@ interface AnnotationOverlayOptions extends OverlayOptions {
    *  function is called. */
   mouseDowns(listener: (at: Point) => void): () => void;
   onPressed(id: string): void;
+  /** This app's processes: their windows cover no mark. */
+  ownPids(): readonly number[];
   /** The controls her step is on now, in DIP; none once it is over. */
   acting(targets: Rectangle[]): void;
 }
 
 const WINDOW_POLL_MS = 250;
+/** Half a mark no longer says what it points at. It comes back with most of its place free, so a window's edge that wavers
+ *  across it does not make it flicker. */
+const HIDE_SHARE = 0.5, SHOW_SHARE = 0.25;
+
+/** It is about what the window shows there: a scroll takes that away. A mark of her step ends with the step. */
+const onContent = (a: Annotation) => a.window_id !== undefined && !a.act;
 
 export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverlayOptions> {
   /** `annotate.onState`: the annotations in the page; the last one replayed to a new page. */
@@ -62,6 +70,14 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
   /** Ends the press listening, while the window is up. */
   private unlisten: (() => void) | null = null;
 
+  /** The marks not drawn because a window in front covers their place. */
+  private covered = new Set<string>();
+  /** The marks taken down here, which a list that agentd sent before it heard of it still has. */
+  private removed = new Set<string>();
+  /** Where the page last drew each mark's text, from the corner of the mark's rect: it measures none of a hidden mark. */
+  private readonly texts = new Map<string, Rect>();
+  /** `input.watch` is on for the user's scrolls. */
+  private hearing = false;
   private textBoxes: Rect[] = [];
   private targets: Rect[] = [];
 
@@ -69,15 +85,19 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
    * A flight path, press ring or fading stroke never makes the character walk. */
   occupied(): Rect[] { return this.open ? [...this.textBoxes, ...this.targets] : []; }
 
-  protected cards(rects: Rect[]) {
+  protected cards(rects: (Rect & { id?: string })[]) {
     const v = this.visible;
     if (!v) return;
     const scale = this.scale(v);
+    const placed = placeAnnotations(this.list, this.windows).placed;
     this.textBoxes = rects.flatMap(r => {
       const l = Math.max(0, r.x * scale), t = Math.max(0, r.y * scale);
       const right = Math.min(v.w, (r.x + r.w) * scale), bottom = Math.min(v.h, (r.y + r.h) * scale);
       if (right <= l || bottom <= t) return [];
-      return [{ x: v.x + l, y: v.y + v.h - bottom, w: right - l, h: bottom - t }];
+      const box = { x: v.x + l, y: v.y + v.h - bottom, w: right - l, h: bottom - t };
+      const mark = placed.find(a => a.id === r.id), at = mark && this.placement(mark.rect);
+      if (at) this.texts.set(mark.id, { ...box, x: box.x - at.x, y: box.y - at.y });
+      return [box];
     });
   }
 
@@ -100,7 +120,9 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
   }
 
   set(list: Annotation[], style: AnnotationStyle | null = null): void {
-    this.list = this.o.matchPage?.(list, this.list) ?? [...list];
+    this.removed = new Set(list.map((a) => a.id).filter((id) => this.removed.has(id)));
+    const left = list.filter((a) => !this.removed.has(a.id));
+    this.list = this.o.matchPage?.(left, this.list) ?? left;
     this.hadText ||= list.some(a => a.text !== undefined);
     this.style = style;
     this.generation += 1;
@@ -165,6 +187,9 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
     this.bounds = null;
     clearInterval(this.poll);
     this.poll = undefined;
+    this.hear(false);
+    this.covered.clear();
+    this.texts.clear();
     this.unlisten?.();
     this.unlisten = null;
     this.release();
@@ -176,8 +201,9 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
     const p = { x: at.x, y: this.o.helperY(at.y, 0, this.o.mainHeight()) }, v = this.visible;
     const page = v && globalToPage({ ...p, w: 0, h: 0 }, this.space(v));
     if (page && this.regions.some((r) => within(r, page.x, page.y))) return;
-    const box = boxAt(placeAnnotations(this.list, this.windows).placed, p);
-    if (box) this.o.onPressed(box.id);
+    const box = boxAt(placeAnnotations(this.list, this.windows).placed.filter((a) => !this.covered.has(a.id)), p);
+    const own = this.o.ownPids(), front = this.windows?.find((w) => this.covers(w, own) && within({ ...w.bounds, width: w.bounds.w, height: w.bounds.h }, p.x, p.y));
+    if (box && (box.window_id === undefined || !front || front.id === box.window_id)) this.o.onPressed(box.id);
   }
 
   private async readWindows(): Promise<void> {
@@ -200,10 +226,40 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
     else this.push();
   }
 
+  /** The helper's `input.activity`: the user scrolled the window `window_id`. */
+  event(name: string, data: Record<string, unknown>): void {
+    if (name !== 'input.activity' || data.kind !== 'scroll' || data.own === true || !this.hearing) return;
+    if (typeof data.window_id === 'number') this.scrolled(data.window_id);
+  }
+
+  /** The user or she scrolled that window. */
+  scrolled(windowId: number): void {
+    this.remove(this.list.filter((a) => onContent(a) && a.window_id === windowId).map((a) => a.id), 'window_gone');
+  }
+
+  private covers(w: RawWindow, own: readonly number[]): boolean { return w.layer === 0 && w.alpha > 0 && !own.includes(w.pid); }
+
+  /** `placed` without the marks under the windows in front of theirs. A mark of her step stays: she acts on what is in front. */
+  private uncovered(placed: Annotation[]): Annotation[] {
+    const windows = this.windows ?? [], own = this.o.ownPids(), was = this.covered;
+    const shown = placed.filter((a) => {
+      const at = windows.findIndex((w) => w.id === a.window_id);
+      if (a.act || at < 1) return true;
+      const over = windows.slice(0, at).filter((w) => this.covers(w, own)).map((w) => this.placement(w.bounds));
+      const rect = this.placement(a.rect), text = this.texts.get(a.id);
+      const parts = [...(text && textOnly(a) ? [] : [rect]), ...(text ? [{ ...text, x: rect.x + text.x, y: rect.y + text.y }] : [])];
+      const share = Math.max(...parts.map((r) => coveredShare(r, over)));
+      return was.has(a.id) ? share <= SHOW_SHARE : share < HIDE_SHARE;
+    });
+    this.covered = new Set(placed.filter((a) => !shown.includes(a)).map((a) => a.id));
+    return shown;
+  }
+
   private remove(ids: string[], reason: GoneReason): void {
     const removed = this.list.filter((a) => ids.includes(a.id));
     if (removed.length === 0) return;
     this.list = this.list.filter((a) => !ids.includes(a.id));
+    for (const a of removed) this.removed.add(a.id);
     if (this.open) {
       this.push();
       this.syncPoll();
@@ -212,6 +268,7 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
   }
 
   private syncPoll(): void {
+    for (const id of this.texts.keys()) if (!this.list.some((a) => a.id === id)) this.texts.delete(id);
     const onWindows = this.list.some((a) => a.window_id !== undefined);
     if (onWindows && !this.poll) {
       this.poll = setInterval(() => void this.readWindows(), WINDOW_POLL_MS);
@@ -220,6 +277,13 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
       clearInterval(this.poll);
       this.poll = undefined;
     }
+    this.hear(this.list.some(onContent));
+  }
+
+  private hear(on: boolean): void {
+    if (on === this.hearing) return;
+    this.hearing = on;
+    void this.o.helper.request('input.watch', { enabled: on }, undefined, 'annotate');
   }
 
   /** The display of the first annotation placed, else the one under her foot. */
@@ -249,11 +313,11 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
     this.bounds = bounds;
     const space = this.space(v);
     const figure = this.o.figure(), start = figure && pointerStart(figure, space.helperY, space.mainHeight);
-    const placed = placeAnnotations(this.list, this.windows, start).placed;
-    this.targets = placed.filter(a => !a.fading && ['box', 'sketch', 'pointer'].includes(a.kind)).map(a => this.placement(a.rect));
-    if (!placed.some(a => a.text)) this.textBoxes = [];
+    const placed = placeAnnotations(this.list, this.windows, start).placed, shown = this.uncovered(placed);
+    this.targets = shown.filter(a => !a.fading && ['box', 'sketch', 'pointer'].includes(a.kind)).map(a => this.placement(a.rect));
+    if (!shown.some(a => a.text)) this.textBoxes = [];
     this.o.acting(placed.filter(a => a.act && !a.fading && ['box', 'pointer', 'arrow', 'ring', 'hold'].includes(a.kind)).map(a => this.o.toDip(this.placement(a.rect))));
-    this.states.send({ annotations: placed.map((a) => pageAnnotation(a, space)), ...(this.style && { style: this.style }) });
+    this.states.send({ annotations: shown.map((a) => pageAnnotation(a, space)), ...(this.style && { style: this.style }) });
   }
 }
 

@@ -68,7 +68,7 @@ export class Overlays {
   }
 
   start(p: { photo: PhotoPorts; live(): LiveStream | null; helper: HelperPort;
-    acting(targets: Rectangle[]): void; dance: { enabled(): boolean; bar(): boolean; onHer(): boolean; volume(): number; setVolume(volume: number): void }; downloads: { quiet(): boolean; cancel(id: string): Promise<void>; close(): void; openMain(route: string): void }; visitor: { welcome(): boolean }; water: WaterPorts; agentd: Pick<AgentdApi, 'request'>; log(line: string): void }): void {
+    acting(targets: Rectangle[]): void; ownPids(): readonly number[]; dance: { enabled(): boolean; bar(): boolean; onHer(): boolean; volume(): number; setVolume(volume: number): void }; downloads: { quiet(): boolean; cancel(id: string): Promise<void>; close(): void; openMain(route: string): void }; visitor: { welcome(): boolean }; water: WaterPorts; agentd: Pick<AgentdApi, 'request'>; log(line: string): void }): void {
     const presses = this.o.mouseDowns;
     this.photo = new PhotoOverlayWindow(this.ports('photo', 'camera', {
       ...p.photo, presses,
@@ -100,7 +100,7 @@ export class Overlays {
       helper: p.helper, helperY: traits().helperY, mainHeight: () => screen.getPrimaryDisplay().bounds.height,
       onGone: (id: string, reason: GoneReason) => tell('gone', { id, reason }, `id=${id} reason=${reason}`),
       onPressed: (id: string) => tell('pressed', { id }, `id=${id}`),
-      acting: p.acting,
+      acting: p.acting, ownPids: p.ownPids,
     }));
     this.cards = new CardsOverlayWindow(this.ports('cards', 'cards', {}));
     this.dance = new DanceOverlayWindow(this.ports('dance', 'camera', p.dance));

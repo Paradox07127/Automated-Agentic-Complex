@@ -756,11 +756,12 @@ def own_input_checks(exe, checks, trusted):
     """input.watch's `own` of a person's click: the replay window (ac-helper-testwindow) posts a press without control.act's
     marker on its own empty area, under no window of own_pids, and again under a transparent window that lets clicks
     through, a level above it (ac-helper-testwindow cover), whose process is own_pids: neither is own; with the window's
-    process in own_pids the covered click is. Both windows sit above resident desktop overlays (ac-helper-testwindow
+    process in own_pids the covered click is. Its scroll names the replay window, as an open menu's would, and one by 0
+    pixels, as of two fingers that rest on a trackpad, is not reported. Both windows sit above resident desktop overlays (ac-helper-testwindow
     raised). Needs the Accessibility grant; prints a note and checks nothing without."""
     if not trusted:
         return checks.skip('no Accessibility grant; input.watch own on the replay window is not checked')
-    with test_window('raised') as (_, pid, _, tell), session(exe, checks, 'own input session') as helper:
+    with test_window('raised') as (_, pid, window, tell), session(exe, checks, 'own input session') as helper:
         def bounds(pid):
             for _ in range(20):
                 listed = helper.ask('windows.list', {'pid': pid}).get('result', {}).get('windows', [])
@@ -790,6 +791,16 @@ def own_input_checks(exe, checks, trusted):
         # The panel's empty area between its text field and its title bar.
         at = (frame['x'] + 160, frame['y'] + frame['height'] - 84)
         check_click(at, [os.getpid()], False, "a click on another process's window is not own")
+
+        def check_scroll(dy, own_pids, want, name):
+            helper.ask('input.watch', {'enabled': True, 'own_pids': own_pids})
+            helper.events_named('input.activity', 0.2)
+            posted = tell(f'scroll {at[0]} {at[1]} {dy}')
+            got = [(e.get('own'), e.get('window_id')) for e in helper.events_named('input.activity', 0.5) if e.get('kind') == 'scroll']
+            helper.ask('input.watch', {'enabled': False})
+            checks.expect(posted == 'done' and got == want, name, f'{posted}, {got}, want {want}')
+        for dy, own_pids, want in ((0, [pid], []), (-3, [pid], [(True, window)]), (-3, [os.getpid()], [(False, window)])):
+            check_scroll(dy, own_pids, want, f'a scroll by {dy} tells its window and whether it is own')
         with test_window('cover') as (_, covering, _, _):
             over = bounds(covering)
             if not checks.expect(over is not None and over['x'] <= at[0] < over['x'] + over['width'] and over['y'] <= at[1] < over['y'] + over['height'],
@@ -797,6 +808,7 @@ def own_input_checks(exe, checks, trusted):
                 return
             check_click(at, [covering], False, "a click through a transparent window in own_pids is not own")
             check_click(at, [pid], True, "a click through that window to a window in own_pids is own")
+            check_scroll(-3, [covering], [(False, window)], "a scroll through a click-through window in own_pids names the window under it and is not own")
 
 
 def inner_action_checks(exe, checks, trusted):

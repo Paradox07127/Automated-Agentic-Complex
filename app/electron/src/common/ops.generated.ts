@@ -188,7 +188,11 @@ export interface HelperResults {
     image_sensitive?: boolean;
   };
   'control.act': { effect: 'confirmed' | 'unverifiable' };
-  'control.input': { at: number; snapped: { x: number; y: number; role: string; label: string | null } | null };
+  'control.input': {
+    at: number;
+    snapped: { x: number; y: number; role: string; label: string | null } | null;
+    window_id?: number;
+  };
   'control.listen': { endpoint: string };
   'control.respond': { sent: boolean };
   'permissions.status': {

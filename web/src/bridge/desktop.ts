@@ -31,6 +31,8 @@ export interface GlassRect {
   y: number;
   w: number;
   h: number;
+  /** The value of its `data-glass`: the mark whose text it is. */
+  id?: string;
 }
 
 /** The desktop blurred under the page: a box in the space of `Region`, its opacity, and all that shows of it now. */

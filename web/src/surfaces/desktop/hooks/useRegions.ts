@@ -34,7 +34,7 @@ function collect(root: HTMLElement): Region[] {
 function glassRects(root: HTMLElement): GlassRect[] {
   return [...root.querySelectorAll<HTMLElement>(GLASS)].flatMap((el) => {
     const r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0 ? [{ x: r.left, y: r.top, w: r.width, h: r.height }] : [];
+    return r.width > 0 && r.height > 0 ? [{ x: r.left, y: r.top, w: r.width, h: r.height, ...(el.dataset.glass && { id: el.dataset.glass }) }] : [];
   });
 }
 

@@ -9,7 +9,8 @@ import AppKit
 // field or the field has it, and that a click on the empty strip above the button goes to that element, and "secret off"
 // or "secret on" takes the password field out of the panel or puts it back, each
 // printing "done"; "click <x> <y>" posts a move, press and release at that CG point without
-// control.act's marker, as a person's from the HID state, puts the pointer back and prints "done"; stdin closing ends it.
+// control.act's marker, as a person's from the HID state, puts the pointer back and prints "done"; "scroll <x> <y> <dy>" does
+// the same with a move and a scroll by dy pixels; stdin closing ends it.
 // With the argument "hidden" the panel is never on screen; AX still reads it. With the argument "raised" the panel shows
 // at the pop-up menu level. With the argument "cover" it shows, in place of the panel, a transparent window that lets
 // clicks through over where the panel shows, a level above that, and prints that window's number.
@@ -69,7 +70,8 @@ let spot = Spot(frame: NSRect(x: 10, y: 76, width: 90, height: 12))
 panel.contentView?.addSubview(spot)
 let cover = NSWindow(contentRect: panel.frame, styleMask: .borderless, backing: .buffered, defer: false)
 cover.isOpaque = false
-cover.backgroundColor = .clear
+// Painted: the window server's hit test leaves out clear pixels anyway.
+cover.backgroundColor = NSColor.black.withAlphaComponent(0.3)
 cover.hasShadow = false
 cover.ignoresMouseEvents = true
 cover.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 1)
@@ -82,13 +84,16 @@ func say(_ line: String) {
     FileHandle.standardOutput.write(Data((line + "\n").utf8))
 }
 
-func click(_ point: CGPoint) {
+func post(_ types: [CGEventType], at point: CGPoint, scroll dy: Int32? = nil) {
     let back = CGEvent(source: nil)?.location
     let source = CGEventSource(stateID: .hidSystemState)
-    for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
-        CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
+    func send(_ event: CGEvent?) {
+        event?.post(tap: .cghidEventTap)
         usleep(30_000)
     }
+    for type in types { send(CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: .left)) }
+    // Made after the move: a scroll event takes the pointer's place as it is made.
+    if let dy { send(CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 1, wheel1: dy, wheel2: 0, wheel3: 0)) }
     if let back { CGWarpMouseCursorPosition(back) }
 }
 
@@ -126,7 +131,11 @@ Thread {
                 say("done")
             case "click":
                 let xy = text.split(separator: " ").compactMap { Double($0) }
-                if xy.count == 2 { click(CGPoint(x: xy[0], y: xy[1])) }
+                if xy.count == 2 { post([.mouseMoved, .leftMouseDown, .leftMouseUp], at: CGPoint(x: xy[0], y: xy[1])) }
+                say("done")
+            case "scroll":
+                let to = text.split(separator: " ").compactMap { Double($0) }
+                if to.count == 3 { post([.mouseMoved], at: CGPoint(x: to[0], y: to[1]), scroll: Int32(to[2])) }
                 say("done")
             default:
                 break

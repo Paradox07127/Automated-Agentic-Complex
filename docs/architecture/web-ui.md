@@ -356,7 +356,7 @@ scripts/    i18n.mjs  i18n-types.mjs  route-contract.ts
 
 #### `annotate`
 
-- 作用：她在别的应用窗口上画的标注：框、圈、箭头、标签、指针、线、弧、路径、笔迹、高亮、手、便签、草图、动手前的倒计时圈（种类表在 `protocol/ui-bridge/annotations.mts`）。只有关闭按钮接收点击；她操作时的标注没有关闭按钮，不接收任何点击。连续操作快于画一笔的时间时，标注直接以画完的样子出现。样式由 agentd 随 `annotations` 事件给出：角色的墨迹（`ink`，她的每一步只画目标下面一笔）、鼠标指针（`cursor`，设置 `act_marks`，`MarkCursor.tsx`）或普通线条。
+- 作用：她在别的应用窗口上画的标注：框、圈、箭头、标签、指针、线、弧、路径、笔迹、高亮、手、便签、草图、动手前的倒计时圈（种类表在 `protocol/ui-bridge/annotations.mts`）。只有关闭按钮接收点击；她操作时的标注没有关闭按钮，不接收任何点击。连续操作快于画一笔的时间时，标注直接以画完的样子出现。画在某个窗口上的标注，位置（说明文字看文字的位置）有一半被前面的窗口盖住时不画，让开后再出现；这个窗口被滚动时，不论是她滚的还是用户滚的，画在内容上的标注都撤下。她操作时的标注不受这两条影响。样式由 agentd 随 `annotations` 事件给出：角色的墨迹（`ink`，她的每一步只画目标下面一笔）、鼠标指针（`cursor`，设置 `act_marks`，`MarkCursor.tsx`）或普通线条。
 - 入口：`stack.html#/annotate`，`AnnotateRoot.tsx`。
 - 数据：桥 `annotate.onState`、`annotate.dismiss`、`desktop.notice`；笔刷在 `inkBrush.ts`。
 - 测试：单测 `annotate`、`annotate-steps`、`ink-brush`。

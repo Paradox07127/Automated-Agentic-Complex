@@ -42,6 +42,15 @@ it('takes clicks and draws glass where the card stands once its animation ends',
   await vi.waitFor(() => expect(sent.mock.calls.at(-1)).toEqual([[{ x: 10, y: 40, width: 200, height: 80 }], [{ x: 10, y: 40, w: 200, h: 80 }]]));
 });
 
+it('names the mark whose text a glass rect is', async () => {
+  const sent = mount();
+  const { container } = render(<Panel><span data-glass="n1" /></Panel>);
+  const text = container.querySelector<HTMLElement>('[data-glass]')!;
+  vi.spyOn(text, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 40, 200, 80));
+  text.dispatchEvent(new Event('animationend', { bubbles: true }));
+  await vi.waitFor(() => expect(sent.mock.calls.at(-1)?.[1]).toEqual([{ id: 'n1', x: 10, y: 40, w: 200, h: 80 }]));
+});
+
 // The panels' CSS moves a card to her other side by an attribute alone.
 it.each(['data-side', 'data-tip', 'data-mirror', 'data-tail'])('takes clicks where the card stands after %s moved it', async (attr) => {
   const sent = mount();

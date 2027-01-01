@@ -1,6 +1,6 @@
 // Her annotations' window (src/main/annotation-overlay.ts): text stays out of captures, and an annotation follows its window and goes with it.
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { appKitY } from '../src/common/attention.ts';
 import { type Annotation, type FeedAnnotations, readAnnotations } from '../src/common/annotations.ts';
 import { PageSession } from '../src/common/page.ts';
@@ -19,11 +19,18 @@ const read = (annotations: FeedAnnotations['annotations']): Annotation[] => read
 const BOX = read([{ id: 'a1', kind: 'box', rect: { x: 100, y: 125, width: 200, height: 50 } }]);
 const ON_WINDOW = read([{ id: 'w1', kind: 'ring', rect: { x: 10, y: 20, width: 100, height: 40 }, window_id: 7 }]);
 
+const OWN = 5;
+/** The window ON_WINDOW hangs on: its mark is at 310,220, 100x40. */
+const UNDER = { window_id: 7, pid: 9, bounds: { x: 300, y: 200, width: 800, height: 600 } };
+const front = (x: number, width: number, pid = 11) => ({ window_id: 8, pid, bounds: { x, y: 100, width, height: 400 } });
+
 function overlayWith(screens: ScreenInfo[] = [MAIN], scale = () => 1) {
   const { win, calls, emit } = fakeWindow(44);
   let ops: ReadonlyMap<string, (args: unknown[], page: PageSession) => unknown> = new Map();
-  const gone: Array<[string, GoneReason]> = [], acting: unknown[][] = [];
-  let windows: unknown[] = [{ window_id: 7, pid: 9, bounds: { x: 300, y: 200, width: 800, height: 600 } }];
+  const gone: Array<[string, GoneReason]> = [], acting: unknown[][] = [], pressed: string[] = [];
+  let press: (at: { x: number; y: number }) => void = () => {};
+  let windows: unknown[] = [UNDER];
+  const watches: unknown[] = [];
   const overlay = new AnnotationOverlayWindow({
     url: 'agentic-complex-ui://app/stack.html#/annotate',
     makeWindow: () => win,
@@ -32,16 +39,25 @@ function overlayWith(screens: ScreenInfo[] = [MAIN], scale = () => 1) {
     fromC3: (b) => b, screens: () => screens, cursor: () => ({ x: 0, y: 0 }),
     register: (_c, _p, m) => { ops = m; }, unregister: () => {}, baseOps: new Map(),
     figure: () => ({ x: 700, y: 300, w: 180, h: 280 }),
-    helper: { request: async (): Promise<FakeAnswer> => ({ ok: true, result: { windows } }) },
-    helperY: appKitY, mainHeight: () => 900,
+    helper: { request: async (op, params, _signal, watcher): Promise<FakeAnswer> => {
+      if (op === 'input.watch') watches.push([watcher, params?.enabled]);
+      return { ok: true, result: { windows } };
+    } },
+    helperY: appKitY, mainHeight: () => 900, ownPids: () => [OWN],
     onGone: (id, reason) => gone.push([id, reason]),
-    mouseDowns: () => () => {},
-    onPressed: () => {}, acting: (targets) => acting.push(targets),
+    mouseDowns: (listener) => {
+      press = listener;
+      return () => {};
+    },
+    onPressed: (id) => pressed.push(id), acting: (targets) => acting.push(targets),
   });
   const pushed: unknown[] = [];
   const page = new PageSession((_sub, _stream, _kind, payload) => { if (payload) pushed.push(JSON.parse(payload.data)); });
   const call = (op: string, ...args: unknown[]) => ops.get(op)!(args, page);
-  return { overlay, calls, call, emit, pushed, gone, acting, win, setWindows: (w: unknown[]) => { windows = w; } };
+  return { overlay, calls, call, emit, pushed, gone, acting, win, watches, pressed, press: (at: { x: number; y: number }) => press(at), setWindows: (w: unknown[]) => { windows = w; },
+    /** The user scrolls that window; null: none is under the pointer. */
+    scroll: (windowId: number | null, own = false) =>
+      overlay.event('input.activity', { kind: 'scroll', own, ...(windowId !== null && { window_id: windowId }) }) };
 }
 
 test('a label stays private while it may still be on the compositor, even after replacement', () => {
@@ -109,6 +125,125 @@ test('an annotation on a window follows it, also to another display, and goes wi
   t.mock.timers.tick(250);
   await settle();
   assert.deepEqual([o.gone, o.overlay.open, o.calls.at(-1)], [[['w1', 'window_gone']], false, 'destroy']);
+});
+
+const ids = (state: unknown) => (state as { annotations: Array<{ id: string }> }).annotations.map((a) => a.id);
+
+/** What the page shows with each of `steps` in front of the window, one poll apart. */
+async function shownUnder(t: TestContext, o: ReturnType<typeof overlayWith>, steps: unknown[][]): Promise<string[][]> {
+  const seen: string[][] = [];
+  for (const windows of steps) {
+    o.setWindows(windows);
+    t.mock.timers.tick(250);
+    await settle();
+    seen.push(ids(o.pushed.at(-1)));
+  }
+  return seen;
+}
+
+test('a mark under a window in front is hidden until the place is free, and agentd hears nothing of it', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const o = overlayWith();
+  t.after(() => o.overlay.stop());
+  o.overlay.set(read([{ id: 'w1', kind: 'box', rect: { x: 10, y: 20, width: 100, height: 40 }, window_id: 7 },
+    { id: 'step', kind: 'pointer', act: true, rect: { x: 10, y: 20, width: 100, height: 40 }, window_id: 7 }]));
+  o.call('annotate.onState', 1);
+  await settle();
+  const shown = ['w1', 'step'], hidden = ['step'];
+  assert.deepEqual(await shownUnder(t, o, [
+    [front(0, 1000), UNDER], [UNDER], [UNDER, front(0, 1000)],
+    // A small overlap, then more than half, then its edge wavers about the half.
+    [front(0, 330), UNDER], [front(0, 375), UNDER], [front(0, 350), UNDER], [front(0, 330), UNDER],
+    [front(0, 1000, OWN), UNDER], [{ ...front(0, 1000), layer: 25 }, UNDER], [{ ...front(0, 1000), alpha: 0 }, UNDER],
+  ]), [hidden, shown, shown, shown, hidden, hidden, shown, shown, shown, shown]);
+  assert.deepEqual([o.gone, o.overlay.open], [[], true]);
+});
+
+test('a press on the window in front of a box is not a press in the box', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const o = overlayWith();
+  t.after(() => o.overlay.stop());
+  o.overlay.set([{ ...ON_WINDOW[0]!, kind: 'box' }]);
+  o.call('annotate.onState', 1);
+  await settle();
+  o.press({ x: 320, y: 670 });
+  assert.deepEqual(o.pressed, ['w1']);
+  // All of the box, then a part of it too small to hide it.
+  for (const width of [1000, 330]) {
+    await shownUnder(t, o, [[front(0, width), UNDER]]);
+    o.press({ x: 320, y: 670 });
+    assert.deepEqual(o.pressed, ['w1'], `${width}`);
+  }
+  o.press({ x: 340, y: 670 });
+  assert.deepEqual(o.pressed, ['w1', 'w1']);
+});
+
+test('a note goes by where its text stands, also while it is hidden and the page measures none', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const o = overlayWith();
+  t.after(() => o.overlay.stop());
+  o.overlay.set([{ ...ON_WINDOW[0]!, kind: 'note', text: 'Here' }]);
+  o.call('annotate.onState', 1);
+  await settle();
+  // The page put the text right of the place it is about: at 600 on the screen.
+  o.call('window.setInteractiveRegions', [], [{ id: 'w1', x: 600, y: 195, w: 200, h: 60 }]);
+  assert.deepEqual(await shownUnder(t, o, [[front(0, 500), UNDER], [front(580, 300), UNDER]]), [['w1'], []]);
+  o.call('window.setInteractiveRegions', [], []);
+  assert.deepEqual(o.overlay.occupied(), []);
+  // The window moves 200 to the left with the text, out from under the other one.
+  assert.deepEqual(await shownUnder(t, o, [[front(580, 300), UNDER], [front(780, 300), UNDER],
+    [front(580, 300), { ...UNDER, bounds: { ...UNDER.bounds, x: 60 } }]]), [[], ['w1'], ['w1']]);
+});
+
+test('a scroll in its window takes down what she wrote there, and nothing else', async () => {
+  const other = { window_id: 6, pid: 12, bounds: { x: 0, y: 200, width: 300, height: 600 } };
+  const list = [...read([{ id: 'step', kind: 'box', act: true, rect: { x: 10, y: 20, width: 100, height: 40 }, window_id: 7 },
+    { id: 'far', kind: 'note', text: 'There', rect: { x: 10, y: 20, width: 100, height: 40 }, window_id: 6 }]), ...BOX, ...ON_WINDOW];
+  const up = async () => {
+    const o = overlayWith();
+    o.setWindows([UNDER, other]);
+    o.overlay.set(list);
+    o.call('annotate.onState', 1);
+    await settle();
+    return o;
+  };
+  const o = await up();
+  try {
+    // 30 is an open menu or another app's floating panel over window 7: `windows.list` leaves it out.
+    o.scroll(30);
+    o.scroll(null);
+    o.scroll(7, true);
+    assert.deepEqual(o.gone, [], 'a window over it, none, our own');
+    o.scroll(7);
+    assert.deepEqual([o.gone, ids(o.pushed.at(-1))], [[['w1', 'window_gone']], ['step', 'far', 'a1']]);
+    // agentd sent this list before it heard of the scroll.
+    o.overlay.set(list);
+    assert.deepEqual([o.gone.length, ids(o.pushed.at(-1))], [1, ['step', 'far', 'a1']]);
+  } finally { o.overlay.stop(); }
+  const hers = await up();
+  try {
+    hers.overlay.scrolled(30);
+    assert.deepEqual(hers.gone, []);
+    hers.overlay.scrolled(7);
+    assert.deepEqual(hers.gone, [['w1', 'window_gone']]);
+  } finally { hers.overlay.stop(); }
+});
+
+test('it hears the user scroll only while something she wrote hangs on a window', async (t) => {
+  const o = overlayWith();
+  t.after(() => o.overlay.stop());
+  o.overlay.set(BOX);
+  o.overlay.set([{ ...ON_WINDOW[0]!, act: true }]);
+  assert.deepEqual(o.watches, []);
+  o.overlay.set(ON_WINDOW);
+  o.overlay.set([...ON_WINDOW, ...BOX]);
+  assert.deepEqual(o.watches, [['annotate', true]]);
+  o.overlay.set(BOX);
+  assert.deepEqual(o.watches.slice(1), [['annotate', false]]);
+  o.overlay.set(ON_WINDOW);
+  o.overlay.stop();
+  assert.deepEqual(o.watches.slice(2), [['annotate', true], ['annotate', false]]);
+  await settle();
 });
 
 test('the same display can change its work area and scale while a mark is up', () => {
