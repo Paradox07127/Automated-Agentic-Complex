@@ -21,7 +21,7 @@ class NativeRig(Rig):
         if any(n['index'] != i or (n['parent'] != -1 if i == 0 else not 0 <= n['parent'] < i)
                for i, n in enumerate(nodes)):
             raise ValueError('invalid_native_rig_order')
-        self.ids = {n['path'].rsplit('/', 1)[-1]: i for i, n in enumerate(nodes)}
+        self.ids = {n['name']: i for i, n in enumerate(self.nodes)}
         self.t0 = np.array([n['position'] for n in nodes], float) * [-1, 1, 1]
         self.q0 = np.array([n['rotation'] for n in nodes], float) * [1, -1, -1, 1]
         self.s = np.array([n['scale'] for n in nodes], float)

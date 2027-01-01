@@ -19,7 +19,6 @@ BONES = ('hips', 'head', 'leftFoot', 'rightFoot')
 
 class Rig:
     def __init__(self, document, humanoid=None):
-        need(document.get('schema') == 'metal-actor-rig-v1', 'stance_unsupported_rig')
         nodes = document['nodes']
         self.parent = [n['parent'] for n in nodes]
         need(all(n['index'] == i and -1 <= p < i for i, (n, p) in enumerate(zip(nodes, self.parent))), 'stance_rig_not_parent_first')
