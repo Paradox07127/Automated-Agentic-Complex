@@ -186,6 +186,11 @@ class StackViewTest(unittest.TestCase):
         self.settings["modes"]["error"] = "silent"
         self.view.hold(False)
         self.assertNotIn("announce-4", modes())
+        self.settings["modes"]["done"] = "silent"
+        self.view.hold(True)
+        self.view.announce(announce(6, kind="focus_back", level="P0"))
+        self.view.hold(False)
+        self.assertEqual(modes()["announce-6"], "sound", "the end of a break goes by the setting of reminders")
         self.settings.update(modes={**self.settings["modes"], "error": "card"}, system=True)
         self.view.hold(True)
         self.view.announce(announce(5, kind="session_failed", level="P1"))

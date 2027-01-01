@@ -155,7 +155,8 @@ class StackView:
             else "done" if terminal else "external" if a["kind"].startswith("integration_") else "brief"
         settings = self._notify()
         # The end of a break calls the user back, as a reminder does.
-        mode = "card" if kind == "external" else settings["modes"].get("reminder" if a["kind"] == "focus_back" else kind, "silent")
+        level = "reminder" if a["kind"] == "focus_back" else kind
+        mode = "card" if kind == "external" else settings["modes"].get(level, "silent")
         if mode == "silent" or reminder and a.get("silent"):
             return
         noted = settings["system"] and kind not in ("brief", "external")
@@ -184,7 +185,7 @@ class StackView:
             until = now + BRIEF_LIFE
         if kind != "error" and a.get("detail") is not None:
             card["body"] = a["detail"]
-        self._entries[ident] = {"card": card, "part": "announce", "at": ms(now), "until": until, "level": kind, "mode": mode, "collapsed": False,
+        self._entries[ident] = {"card": card, "part": "announce", "at": ms(now), "until": until, "level": level, "mode": mode, "collapsed": False,
                                 "texts": a.get("timed_texts", {})}
         if noted:
             self._entries[ident]["note"] = _note(kind, redact(a["headline"], contacts=False)[0], a.get("session_id"), **task)
