@@ -687,6 +687,20 @@ class BreezePacingTest(unittest.TestCase):
         self.assertAlmostEqual(len(said) / 2 / RATE, 1.0 + 0.8 + 0.5, delta=0.03)
         self.assertEqual((said[:len(tone(1.0))], said[-len(tone(0.4)):]), (audio[:len(tone(1.0))], audio[-len(tone(0.4)):]))
 
+    def test_a_line_that_is_quiet_all_through_keeps_every_word_and_its_pauses_are_still_found(self):
+        hiss = array("h", (10 if i // 3 % 2 else -10 for i in range(round(2.4 * RATE)))).tobytes()
+        quiet = lambda seconds: array("h", (sample // 25 for sample in array("h", tone(seconds)))).tobytes()  # noqa: E731
+        audio = hiss[:2 * round(0.1 * RATE)] + quiet(2.0) + hiss[:2 * round(0.5 * RATE)] + quiet(1.0)
+        for size in (3334, len(audio)):
+            cuts = Cuts([2.0, 1.0], [0, 0], RATE, 1.0)
+            out = [piece for at in range(0, len(audio), size) for piece in cuts.feed(audio[at:at + size])] + cuts.end()
+            self.assertEqual(b"".join(pcm for _, pcm in out), audio)
+            self.assertAlmostEqual(sum(len(pcm) for index, pcm in out if index == 0) / 2 / RATE, 2.1, delta=0.07)
+            self.assertAlmostEqual(cuts.heard_pace(), 1.0, delta=0.02)
+        cuts = Cuts([2.0], [0], RATE, 1.0)
+        out = cuts.feed(quiet(1.0) + hiss[:2 * round(1.6 * RATE)] + quiet(1.0)) + cuts.end()
+        self.assertAlmostEqual(sum(len(pcm) for _, pcm in out) / 2 / RATE, 1.0 + 0.8 + 1.0, delta=0.03)
+
     def slow_relay(self, texts, phrasing, pace, provider="breeze_cpp"):
         """A relay on a fake clock whose engine takes pace() seconds for each second it speaks, giving pieces that grow, as
         Breeze does; the (clock time, seconds) of each audio line it sends, by speech_id."""

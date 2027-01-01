@@ -14,7 +14,9 @@ SENTENCE_PAUSE = 0.4  # 。！？!?.
 OTHER_PAUSE = 0.25  # ；：;: and a clause without a mark
 TRAILING = "」』”’）)\"' \n\t"
 FRAME_S = 0.01
-QUIET = 328  # frame RMS below -40 dBFS of full scale counts as silence
+QUIET = 328  # frame RMS below -40 dBFS of full scale counts as silence; in a request whose loudest frame is less than
+SOFTER = 10  # times that, what is this many times softer than that frame does,
+FAINT = 33  # and anything below -60 dBFS
 GAP_FRAMES = 4  # a silent run this long is a pause a clause may end in
 LONGEST_FRAMES = 80  # Breeze stops for up to 1.6 s after a sentence: what a silent run has beyond this is left out
 MARK_FRAMES = 12  # a silent run this long may be the pause at a mark; the stop before a consonant is shorter
@@ -58,25 +60,28 @@ class Cuts:
         self.index = 0  # the clause now receiving audio
         self.begun = False  # it was given audio
         self.start = 0  # the frame its audio begins at, past the pause before it
-        self.sounded = [0]  # frames above QUIET before each frame
+        self.powers = []  # the mean square of each frame
+        self.silence = FAINT ** 2  # the power below which a frame is silent, by the loudest so far
+        self.sounded = [0]  # frames that are not silent before each frame
         self.pauses = []  # [first frame, frame past the last] of each silent run, the running one too
 
     def feed(self, pcm, need=0.0):
         """[(clause index, pcm)] this audio completes, in order. need: seconds of audio to give out now if at hand, with
         boundaries placed by what was heard so far."""
         self.held.frombytes(pcm)
-        while (at := len(self.sounded) - 1) < (self.given + len(self.held)) // self.frame:
+        while (at := len(self.powers)) < (self.given + len(self.held)) // self.frame:
             begin = at * self.frame - self.given
-            frame = self.held[begin:begin + self.frame]
-            loud = sum(s * s for s in frame) >= QUIET * QUIET * len(frame)
-            if not loud and self.pauses and self.pauses[-1][1] == at and at - self.pauses[-1][0] >= LONGEST_FRAMES:
+            power = sum(s * s for s in self.held[begin:begin + self.frame]) / self.frame
+            silence = min(QUIET ** 2, max(self.silence, power / SOFTER ** 2))
+            if silence > self.silence:
+                self.silence, self.sounded, self.pauses = silence, [0], []
+                for before in self.powers:
+                    self._hear(before)
+            if power < silence and self.pauses and self.pauses[-1][1] == at and at - self.pauses[-1][0] >= LONGEST_FRAMES:
                 del self.held[begin:begin + self.frame]
                 continue
-            self.sounded.append(self.sounded[-1] + loud)
-            if not loud and self.pauses and self.pauses[-1][1] == at:
-                self.pauses[-1][1] += 1
-            elif not loud:
-                self.pauses.append([at, at + 1])
+            self.powers.append(power)
+            self._hear(power)
         out, due = [], self.given + need * self.frame / FRAME_S
         if self.index < len(self.sizes) - 1:
             sure = self.sounded[self.start] + EARLIEST * self.pace * self.sizes[self.index]
@@ -95,6 +100,15 @@ class Cuts:
         if self.index == len(self.sizes) - 1:
             self._give(out, len(self.sounded) - 1)  # whole frames, as the next feed counts on from them
         return out
+
+    def _hear(self, power):
+        """Counts the next frame as sound or silence."""
+        at, loud = len(self.sounded) - 1, power >= self.silence
+        self.sounded.append(self.sounded[-1] + loud)
+        if not loud and self.pauses and self.pauses[-1][1] == at:
+            self.pauses[-1][1] += 1
+        elif not loud:
+            self.pauses.append([at, at + 1])
 
     def end(self):
         """The rest, once the request's audio is over; a clause no audio is left for gets a moment of silence."""
