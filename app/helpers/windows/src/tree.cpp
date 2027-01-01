@@ -12,8 +12,6 @@ using uia::cached_int;
 using uia::elements;
 using uia::Reads;
 
-// Above this many old-by-new line pairs the changed middle is all - lines, then all + lines.
-constexpr size_t kDiffCells = 4000000;
 // After it the values are not asked for.
 constexpr ULONGLONG kWalkMs = c12_generated::limits::control_observe_walk_ms;
 // After it no more of a window's subtrees read one at a time are asked for.
@@ -170,7 +168,7 @@ Node build_node(IUIAutomationElement* element, const uia::Info& info, const std:
 // The index pairs of a longest common subsequence of a and b.
 std::vector<std::pair<size_t, size_t>> common_lines(const std::vector<std::string>& a,
                                                     const std::vector<std::string>& b) {
-    if (a.empty() || b.empty() || a.size() * b.size() > kDiffCells) return {};
+    if (a.empty() || b.empty()) return {};
     std::map<std::string, int> codes;
     std::vector<int> x, y;
     for (const std::string& line : a) x.push_back(codes.emplace(line, static_cast<int>(codes.size())).first->second);

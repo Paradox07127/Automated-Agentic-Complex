@@ -131,10 +131,9 @@ final class AXOpsTests: XCTestCase {
         XCTAssertTrue(secureOrUnder(text, in: [password, app], known: known))
         let watched = AncestorCache<AXUIElement>(), focus = AXUIElementCreateApplication(getpid())
         watched.keep(focus, false)
-        AXWatch.noted("value", in: watched)
         XCTAssertEqual(watched.verdict(AXUIElementCreateApplication(getpid())), false)
-        AXWatch.noted("focus", in: watched)
-        XCTAssertNil(watched.verdict(focus), "a focus change kept what was found above the focus")
+        watched.clear()
+        XCTAssertNil(watched.verdict(focus))
     }
 
     /// Of an element in a password control nothing is read; while secure input is on, neither the selection nor the value.

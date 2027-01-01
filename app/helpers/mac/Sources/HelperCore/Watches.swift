@@ -21,7 +21,8 @@ enum Workspace {
     static let state = WatchState()
     private static let observers = Observers()
     private static var started = 0
-    private static var screensPending = false
+    /// The watch whose `screens` event is queued.
+    private static var screensPending: Int?
 
     /// Main thread.
     static func watch(_ params: [String: Any]) -> Outcome {
@@ -33,10 +34,10 @@ enum Workspace {
             started = state.start()
             let center = NSWorkspace.shared.notificationCenter
             observers.add(center, NSWorkspace.didActivateApplicationNotification) { note in
-                send("front_app", note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)
+                send("front_app", started, note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)
             }
             observers.add(center, NSWorkspace.activeSpaceDidChangeNotification) { _ in
-                send("space", NSWorkspace.shared.frontmostApplication)
+                send("space", started, NSWorkspace.shared.frontmostApplication)
             }
             CGDisplayRegisterReconfigurationCallback(displayChanged, nil)
         } else {
@@ -51,17 +52,18 @@ enum Workspace {
         JSON.optional(app.flatMap { $0.processIdentifier > 0 ? Int($0.processIdentifier) : nil })
     }
 
-    private static func send(_ reason: String, _ app: NSRunningApplication?) {
-        state.send("workspace.changed", ["reason": reason, "front_pid": pidJSON(app)], started)
+    private static func send(_ reason: String, _ generation: Int, _ app: NSRunningApplication?) {
+        state.send("workspace.changed", ["reason": reason, "front_pid": pidJSON(app)], generation)
     }
 
     /// One event per reconfiguration, however many displays it touched.
     private static let displayChanged: CGDisplayReconfigurationCallBack = { _, flags, _ in
-        guard !flags.contains(.beginConfigurationFlag), !screensPending else { return }
-        screensPending = true
+        let generation = started
+        guard !flags.contains(.beginConfigurationFlag), screensPending != generation else { return }
+        screensPending = generation
         DispatchQueue.main.async {
-            screensPending = false
-            send("screens", NSWorkspace.shared.frontmostApplication)
+            if screensPending == generation { screensPending = nil }
+            send("screens", generation, NSWorkspace.shared.frontmostApplication)
         }
     }
 }
@@ -188,10 +190,6 @@ enum InputWatch {
         return key.code == kVK_Escape && key.autorepeat == 0
     }
 
-    /// The process a pointer input goes to: `owner` of the window the event names as able to take it, which leaves out
-    /// click-through windows; none when the event names no window.
-    static func pointerTarget(window id: Int, owner: (Int) -> Int32?) -> Int32? { id > 0 ? owner(id) : nil }
-
     /// Two fingers put on a trackpad, or taken off it, are scroll events too.
     static func scrollsNothing(_ type: CGEventType, _ event: CGEvent) -> Bool {
         type == .scrollWheel && event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1) == 0
@@ -279,10 +277,14 @@ enum InputWatch {
                 let window = DirectInput.taker(location, own: []).window
                 return send(window?.pid, scrolled: window?.id)
             }
-            // With no pid in the event, the app with the keyboard focus; a non-activating panel's app while it has the focus.
-            send(kind == "key" ? pid > 0 ? pid : AXReader(pid: 0, limit: AX.probe).element(AX.systemWide, kAXFocusedApplicationAttribute).flatMap(AX.pid)
-                : pointerTarget(window: window) { Windows.owner($0) })
+            // The window that takes a click leaves out click-through windows.
+            send(kind == "key" ? pid > 0 ? pid : focusedApp() : window > 0 ? Windows.owner(window) : nil)
         }
+    }
+
+    /// The app with the keyboard focus: a non-activating panel's app while it has the focus, which is not the front app then.
+    static func focusedApp() -> Int32? {
+        AXReader(pid: 0, limit: AX.probe).element(AX.systemWide, kAXFocusedApplicationAttribute).flatMap(AX.pid)
     }
 }
 
@@ -401,9 +403,10 @@ enum ActionWatch {
             let code = event.getIntegerValueField(.keyboardEventKeycode)
             guard event.getIntegerValueField(.keyboardEventAutorepeat) == 0 else { return Unmanaged.passUnretained(event) }
             guard let action = keyAction(flags: event.flags, keyCode: code, character: { plainCharacter(code) }),
-                  let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return Unmanaged.passUnretained(event) }
+                  let front = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return Unmanaged.passUnretained(event) }
             reads.async {
                 guard state.live(generation) else { return }
+                let pid = InputWatch.focusedApp() ?? front
                 let focused = AX.skipped(pid) ? nil : AXReader(pid: pid, limit: AX.probe).focus()
                 state.send("input.action", actionData(kind: action.kind, pid: pid, target: focused.flatMap { target($0, pid: pid) },
                                                       keys: action.keys), generation)
@@ -445,14 +448,15 @@ enum ActionWatch {
 
     /// The key's character on the current keyboard layout without modifiers.
     private static func plainCharacter(_ keyCode: Int64) -> String? {
-        guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
-              let raw = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData),
+        guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue() else { return nil }
+        defer { withExtendedLifetime(source) {} }  // it owns the bytes of `layout`
+        guard let raw = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData),
               let bytes = CFDataGetBytePtr(Unmanaged<CFData>.fromOpaque(raw).takeUnretainedValue()) else { return nil }
         let layout = UnsafeRawPointer(bytes).assumingMemoryBound(to: UCKeyboardLayout.self)
         var dead: UInt32 = 0, length = 0
         var chars = [UniChar](repeating: 0, count: 4)
         guard UCKeyTranslate(layout, UInt16(truncatingIfNeeded: keyCode), UInt16(kUCKeyActionDisplay), 0, UInt32(LMGetKbdType()),
-                             OptionBits(kUCKeyTranslateNoDeadKeysBit), &dead, chars.count, &length, &chars) == noErr,
+                             OptionBits(kUCKeyTranslateNoDeadKeysMask), &dead, chars.count, &length, &chars) == noErr,
               length > 0 else { return nil }
         return String(utf16CodeUnits: chars, count: length)
     }
@@ -546,18 +550,20 @@ enum AXWatch {
     private static func watchGeometry(_ subscription: Subscription) -> Bool {
         let reader = AXReader(pid: subscription.pid, limit: AX.probe)
         let window = reader.element(reader.app(), kAXFocusedWindowAttribute)
+        let (live, old) = lock.withLock { (current?.generation == subscription.generation, geometryWindow) }
+        guard live else { return false }
+        if let old, let window, CFEqual(old, window) { return true }
+        // Without `lock`, which `notified` takes on the main thread: each call waits for the app.
+        let events = names["geometry"]!
+        if let old {
+            for name in events { AXObserverRemoveNotification(subscription.observer, old, name as CFString) }
+        }
+        let results = window.map { window in events.map { AXObserverAddNotification(subscription.observer, window, $0 as CFString, nil) } }
+        let watched = results?.contains(.success) == true
         return lock.withLock {
             guard current?.generation == subscription.generation else { return false }
-            let old = geometryWindow
-            if let old, let window, CFEqual(old, window) { return true }
-            let events = names["geometry"]!
-            if let old {
-                for name in events { AXObserverRemoveNotification(subscription.observer, old, name as CFString) }
-            }
-            geometryWindow = window
-            guard let window else { return false }
-            let results = events.map { AXObserverAddNotification(subscription.observer, window, $0 as CFString, nil) }
-            return results.contains(.success)
+            geometryWindow = watched ? window : nil
+            return watched
         }
     }
 
@@ -573,18 +579,13 @@ enum AXWatch {
         reads.async {
             guard state.live(current.generation) else { return }
             if current.geometry && kind == "window" { _ = watchGeometry(current) }
-            noted(kind, in: current.ancestors)
+            if kind == "focus" { current.ancestors.clear() }
             let skipped = AX.skipped(current.pid)
             var data: [String: Any] = ["pid": Int(current.pid), "notification": kind, "source_key": sourceKey,
                                        "element": JSON.optional(skipped || kind == "geometry" ? nil : focusedElement(current))]
             if kind == "window" || kind == "title" { data["window"] = JSON.optional(skipped ? nil : AXOps.focusedWindow(current.pid).map(windowJSON)) }
             state.send("ax.notification", data, current.generation)
         }
-    }
-
-    /// What a notification of `kind` leaves in `ancestors`: after a focus change the elements above the focus are read again.
-    static func noted(_ kind: String, in ancestors: AncestorCache<AXUIElement>) {
-        if kind == "focus" { ancestors.clear() }
     }
 
     static func length(_ element: AXUIElement, _ reader: AXReader) -> Int? {

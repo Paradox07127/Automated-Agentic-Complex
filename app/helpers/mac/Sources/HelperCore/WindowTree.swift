@@ -2,7 +2,7 @@ import AppKit
 import ApplicationServices
 
 /// Items `first`...`last` (from 1) of `total` are on screen.
-struct TreeRange: Equatable {
+struct TreeRange {
     var first: Int
     var last: Int
     var total: Int
@@ -83,8 +83,6 @@ struct TreeLine: Equatable {
 enum WindowTree {
     /// The whole read, the window lookup included.
     private static let seconds: TimeInterval = 0.25
-    /// Above this many old-by-new line pairs the changed middle is all `-` then all `+`.
-    private static let diffCells = 4_000_000
     private static let valueRoles: Set<String> = ["AXStaticText", "AXTextField", "AXTextArea", "AXComboBox", "AXCheckBox",
                                                   "AXRadioButton", "AXPopUpButton"]
     private static let itemAttributes = [kAXVisibleRowsAttribute, kAXRowsAttribute, kAXVisibleChildrenAttribute, kAXChildrenAttribute]
@@ -301,7 +299,7 @@ enum WindowTree {
     }
 
     private static func commonLines(_ a: [String], _ b: [String]) -> [(Int, Int)] {
-        guard !a.isEmpty, !b.isEmpty, a.count * b.count <= diffCells else { return [] }
+        guard !a.isEmpty, !b.isEmpty else { return [] }
         var codes: [String: Int] = [:]
         for key in a where codes[key] == nil { codes[key] = codes.count }
         let x = a.map { codes[$0]! }, y = b.map { codes[$0] ?? -1 }
@@ -365,7 +363,7 @@ enum WindowTree {
         let walked = Control.walk(window, pid: reader.pid, bounds: reader.frame(window), focus: reader.focus(), pointer: nil, values: .whole,
                                   limit: AX.text, deadline: deadline, maxLines: C12Ops.Limits.axWindowTreeMaxLines,
                                   maxScalars: C12Ops.Limits.axWindowTreeMaxScalars, text: TreeText(), cancelled: cancelled)
-        if walked.skipped && walked.tree.lines.isEmpty { throw AX.timeout(AX.text) }
+        if walked.unread { throw AX.timeout(AX.text) }
         return .success(answer(walked))
     }
 

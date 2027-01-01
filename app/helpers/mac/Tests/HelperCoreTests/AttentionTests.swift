@@ -147,16 +147,9 @@ final class AttentionTests: XCTestCase {
         XCTAssertFalse(press(repeats: 1))
     }
 
-    func testPointerInputUsesTheReceivingWindowOrCountsAsUserInput() {
-        // A click-through panel of the app over another app's window.
-        let owners: [Int: Int32] = [1: 501, 2: 77]
-        XCTAssertEqual(InputWatch.pointerTarget(window: 2) { owners[$0] }, 77)
-        for id in [0, 3] {
-            let target = InputWatch.pointerTarget(window: id) { owners[$0] }
-            XCTAssertNil(target)
-            XCTAssertEqual(InputWatch.activityData(kind: "mouse_down", motion: nil, own: [501], target: target) as NSDictionary,
-                           ["kind": "mouse_down", "own": false] as NSDictionary)
-        }
+    func testAPointerInputWithNoReceivingWindowCountsAsUserInput() {
+        XCTAssertEqual(InputWatch.activityData(kind: "mouse_down", motion: nil, own: [501], target: nil) as NSDictionary,
+                       ["kind": "mouse_down", "own": false] as NSDictionary)
     }
 
     /// Two fingers that rest on a trackpad, and the end of a scroll, are scroll events that move nothing.

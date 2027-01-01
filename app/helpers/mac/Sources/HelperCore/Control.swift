@@ -462,6 +462,8 @@ enum Control {
         /// The walk kept the focus element itself, though the line budget may have cut its line.
         var focusKept = false
 
+        /// Nothing came of the window: an answer of an empty text would say that it has none.
+        var unread: Bool { tree.lines.isEmpty && (skipped || stopped) }
         var imageSensitive: Bool { secure || skipped || stopped || uncertain || tree.lines.isEmpty }
 
         /// Whether the selection of the focus, read again after the walk as `id`, may be read: the walk kept it, so nothing
@@ -888,7 +890,7 @@ enum Control {
             : .failure(code: "foreground_required", message: "the target window did not come to the front")
     }
 
-    private static func settable(_ element: AXUIElement, _ attribute: String) -> Bool {
+    static func settable(_ element: AXUIElement, _ attribute: String) -> Bool {
         var settable = DarwinBoolean(false)
         return AXUIElementIsAttributeSettable(element, attribute as CFString, &settable) == .success && settable.boolValue
     }

@@ -73,9 +73,17 @@ final class WindowTreeTests: XCTestCase {
         secret[kAXSubroleAttribute] = "AXSecureTextField" as CFString
         let lost = node([(secret, true), (field, false), ([:], false)])
         XCTAssertEqual(lost.asked, [], "the value of a field the first read named a password control was read")
-        XCTAssertNotEqual(lost.got?.node.secure, false, "a field the first read named a password control was kept as a plain one")
+        XCTAssertEqual(lost.got?.node.secure, true, "a field the first read named a password control was kept as a plain one")
         let plain = node([(field, true), (field, false), ([:], false)])
         XCTAssertEqual(plain.got?.node.value, "hunter2", "a plain field read again without an error was not read")
+    }
+
+    /// A walk that ran out of time before the window's own element read nothing of it, which is not an empty window.
+    func testAWalkOutOfTimeBeforeTheWindowIsUnread() {
+        let walked = Control.walk(AXUIElementCreateApplication(getpid()), pid: getpid(), bounds: nil, focus: nil, pointer: nil,
+                                  values: .whole, limit: AX.text, deadline: .distantPast, maxLines: 10, maxScalars: 100, text: TreeText(),
+                                  cancelled: { false })
+        XCTAssertTrue(walked.unread)
     }
 
     /// An element with children whose role does not come back may hide a password control below it: its read is one an AX

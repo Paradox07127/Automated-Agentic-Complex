@@ -184,8 +184,8 @@ enum Windows {
         guard let work, expected.width < work.width, !CGEventSource.buttonState(.combinedSessionState, button: .left) else { return fixed }
         let destination = min(work.maxX - width, max(work.minX, x + CGFloat(direction) * 24))
         guard (destination - x) * CGFloat(direction) > 0, abs(destination - x) <= 24 else { return fixed }
-        var settable = DarwinBoolean(false), point = CGPoint(x: destination, y: y)
-        guard AXUIElementIsAttributeSettable(window, kAXPositionAttribute as CFString, &settable) == .success, settable.boolValue,
+        var point = CGPoint(x: destination, y: y)
+        guard Control.settable(window, kAXPositionAttribute),
               let value = AXValueCreate(.cgPoint, &point), reader.frame(window) == expected else { return fixed }
         guard request.commit() else { throw .cancelled }
         let status = AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, value)

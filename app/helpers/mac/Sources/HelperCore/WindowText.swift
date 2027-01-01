@@ -99,8 +99,8 @@ enum WindowText {
             walked = Control.walk(window, pid: pid, bounds: frame, focus: focus, pointer: nil, values: .whole, limit: AX.text,
                                   deadline: deadline, maxLines: C12Ops.Limits.axWindowTextMaxLines, maxScalars: maxScalars,
                                   text: lineText, cancelled: cancelled)
-            if walked.skipped && walked.tree.lines.isEmpty { throw AX.timeout(AX.text) }
-            (lines, kept, focused) = (walked.tree.lines, walked.tree.nodes.map(\.node), focus.flatMap { walked.tree.ids[$0] })
+            if walked.unread { throw AX.timeout(AX.text) }
+            (lines, kept, focused) = (walked.tree.lines, walked.tree.nodes.map(\.node), focus.flatMap { focus in walked.tree.nodes.firstIndex { $0.element == focus } })
         }
         let after = AXReader(pid: pid, limit: AX.probe, deadline: Date().addingTimeInterval(Control.afterSeconds))
         let selection = focused == nil ? nil : focus.flatMap { focus in
