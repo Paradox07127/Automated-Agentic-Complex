@@ -126,6 +126,8 @@ describe('GPT-SoVITS with 应用内置', () => {
     await go();
     await tell({ 'voice.gsv': at('voice.gsv', 'failed', 'disk_space') });
     expect(line().textContent).toContain('安装失败：磁盘空间不足');
+    render(<ToastHost />);
+    expect(screen.getAllByText(/安装失败：磁盘空间不足/)).toHaveLength(1);
     await click(within(line()).getByRole('button', { name: '重试' }));
     expect(screen.getByRole('dialog').textContent).toContain('100 MB');
     expect(sent.map(([what]) => what)).toEqual(['install', 'cancel', 'install']);
@@ -139,7 +141,8 @@ describe('GPT-SoVITS with 应用内置', () => {
     const back = await draw();
     expect(line().textContent).toContain('42%');
     back.unmount();
-    render(<ToastHost />);
+    // The picture of the page that leaves still has the row.
+    render(<><div data-page-exit="settings"><p id="set-use_voice.gsv" /></div><ToastHost /></>);
     await tell({ 'voice.gsv': at('voice.gsv', 'failed', 'sha256') });
     expect(screen.getByText(/GPT-SoVITS 引擎.*校验不符/)).toBeTruthy();
   });

@@ -179,7 +179,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     if (!hl) return;
     let t: number | undefined;
     const land = () => {
-      const row = document.getElementById(`set-${hl}`);
+      const row = page.current!.querySelector(`[id="set-${hl}"]`);
       if (!row) return;
       wait.disconnect();
       // A notification kind's row has no box of its own (`display: contents`); its first cell does.

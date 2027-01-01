@@ -101,6 +101,21 @@ describe('states and navigation', () => {
     }
   });
 
+  it('lands on its own row while the page that leaves still shows one of the same name', async () => {
+    const leaving = document.body.appendChild(Object.assign(document.createElement('div'), { innerHTML: '<div data-page-exit="features"><p id="set-hk_page_home"></p></div>' }));
+    const landed: Element[] = [];
+    Element.prototype.scrollIntoView = function () { landed.push(this); };
+    document.body.prepend(leaving);
+    try {
+      await mount('&group=keys&item=hk_page_home');
+      await waitFor(() => expect(landed.length).toBeGreaterThan(0));
+      expect(landed.filter((el) => leaving.contains(el))).toEqual([]);
+    } finally {
+      leaving.remove();
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
+
   it('opens the fold of the row a link names each time, at full height before it scrolls to that row', async () => {
     const router = await mount('&group=keys', '');
     const fold = await screen.findByRole('button', { name: /^主窗口内/ });

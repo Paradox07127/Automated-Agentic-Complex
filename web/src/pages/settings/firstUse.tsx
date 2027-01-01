@@ -27,7 +27,7 @@ const notOffered = ({ url_set, state, reason }: WireComponentIndex) => unavailab
 const failedInstall = (reason: string): FirstUse => ({ job: null, note: i18next.t('settingsGroups:components.installFailed', { reason }) });
 
 /** Its row or 组件's is on screen: a failure shows there, any other one in a notice. */
-const drawn = (id: string) => document.getElementById(`set-use_${id}`) !== null || document.getElementById(`set-comp_${id}`) !== null;
+const drawn = (id: string) => document.querySelector(`:is([id="set-use_${id}"], [id="set-comp_${id}"]):not([data-page-exit] *)`) !== null;
 function end(id: string, at: FirstUse): void {
   setFirstUse(id, at);
   if (!drawn(id)) toast(`${nameOf(id) ?? id} │ ${at.note}`, { severity: 'danger' });
