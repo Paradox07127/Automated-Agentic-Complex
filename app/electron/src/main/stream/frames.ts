@@ -134,15 +134,19 @@ interface Snapshot {
   /** The browser windows that show, by id. */
   pages: ReadonlySet<number>;
 }
-type Listed = (ReturnType<typeof decodeWindows>[number] & { opaque: boolean; app: boolean })[];
+type Listed = (ReturnType<typeof decodeWindows>[number] & {
+  opaque: boolean; app: boolean;
+  /** The id of the window it belongs to, as the system says; null when it says of none. */
+  belongsTo: number | null;
+})[];
 
 /** `windows.list`'s windows, `app` unless it is the system's or floats, and `opaque` only for an app's with an alpha of 1: a
  *  see-through sheet that floats, as the character's, has that alpha too. */
 function listWindows(result: Parameters<typeof decodeWindows>[0]): Listed {
   const raw = new Map(result.windows.map(w => [w.window_id, w]));
   return decodeWindows(result).map(w => {
-    const { alpha, layer } = raw.get(w.windowId) ?? {}, app = layer === 0;
-    return { ...w, opaque: app && alpha === 1, app };
+    const { alpha, layer, belongs_to } = raw.get(w.windowId) ?? {}, app = layer === 0;
+    return { ...w, opaque: app && alpha === 1, app, belongsTo: belongs_to ?? null };
   });
 }
 
@@ -187,12 +191,18 @@ function showing(windows: Listed, i: number, refused: number[]): Rect[] {
   return shows;
 }
 
-/** `w` over the window `of` is a part of it: what opens over a window, as a menu or a popover, has no title, and a sheet that has one
- *  hangs centred from its window, with another width and its top no higher. Any other titled one is another document. */
-function partOf(w: Listed[number], of: Listed[number]): boolean {
-  const a = w.bounds, b = of.bounds;
-  return w.pid === of.pid && overlaps(a, b) &&
-    (!w.title || a.y >= b.y && a.width !== b.width && Math.abs(a.x + a.width / 2 - b.x - b.width / 2) <= 1);
+/** `windows[i]` over the window `of` is a part of it: the system says that it belongs to it, itself or through others that do, or it is
+ *  of the same app and has no title, as a menu. Any other titled one may be another document. */
+function partOf(windows: Listed, i: number, of: Listed[number]): boolean {
+  const w = windows[i];
+  if (!overlaps(w.bounds, of.bounds)) return false;
+  if (!w.title && w.pid === of.pid) return true;
+  const passed = new Set<number>();
+  for (let id = w.belongsTo; id !== null && !passed.has(id); id = windows.find(v => v.windowId === id)?.belongsTo ?? null) {
+    if (id === of.windowId) return true;
+    passed.add(id);
+  }
+  return false;
 }
 
 /** The points `a` and `b` share. */
@@ -274,7 +284,7 @@ async function snapshot(p: Ports, look: Look, retryCanvas = true): Promise<Snaps
   const apps = windows.map((w, i) => ({ appId: w.appId ?? (i === at ? front!.bundleId : null), exe: w.exe }));
   const browsers = apps.map(a => browserOf(a) != null);
   /** Whether a browser window behind can show at all. */
-  const inView = (w: Listed[number], i: number) => only ? i < at && partOf(w, windows[at])
+  const inView = (w: Listed[number], i: number) => only ? i < at && partOf(windows, i, windows[at])
     : !windows.slice(0, i).some(v => v.opaque && contains(v.bounds, w.bounds));
   const rules = p.blacklist(), unasked: Tab = { host: null, incognito: null };
   // Only the user's excluded sites need a page. Null: a window that does not show, which stays hidden unread.
@@ -319,8 +329,8 @@ async function snapshot(p: Ports, look: Look, retryCanvas = true): Promise<Snaps
   if (only) {
     // The front window alone, with the parts of it that lie over it.
     const under = windows.findIndex(w => w.windowId === target?.windowId && w.pid === target.pid);
-    const shown = windows.flatMap((w, i) => !refused.includes(i) &&
-      (i === under || i < under && partOf(w, windows[under])) ? [i] : []);
+    const shown = windows.flatMap((_, i) => !refused.includes(i) &&
+      (i === under || i < under && partOf(windows, i, windows[under])) ? [i] : []);
     visible.splice(0, visible.length, ...shown.map(i => windows[i].bounds));
     refused.splice(0, refused.length, ...windows.flatMap((w, i) => !shown.includes(i) && visible.some(v => overlaps(w.bounds, v)) ? [i] : []));
     blocked.length = 0;

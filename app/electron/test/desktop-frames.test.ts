@@ -10,7 +10,8 @@ import { type FakeAnswer, SECURE_READINGS, secureAnswers } from './fake-helper.t
 const left = { x: -1280, y: 100, width: 1280, height: 800 };
 const right = { x: 0, y: 0, width: 1920, height: 1080 };
 const target = { x: 10, y: 20, width: 960, height: 540 };
-const foreground = { pid: 10, window_id: 42, app_id: 'editor', app_name: 'Editor', bounds: target, layer: 0 as number | undefined, alpha: 1 as number | undefined };
+const foreground = { pid: 10, window_id: 42, app_id: 'editor', app_name: 'Editor', bounds: target, layer: 0 as number | undefined, alpha: 1 as number | undefined,
+  belongs_to: undefined as number | null | undefined };
 /** The menu bar's strip: listed before every app's windows. */
 const menuBar = { ...foreground, pid: 5, window_id: 2, app_id: 'menus', app_name: 'Menus', layer: 24 };
 const WHOLE: Part = [0, 0, 1, 1];
@@ -449,7 +450,7 @@ test('the window in front alone shows, on its own display: what is over it is ma
 test('sharing one window, a look goes by the window in front now and never shows another document of the app over it', async () => {
   const { h, hub, reader, requests } = fixture(), frames: DesktopFrame[] = [], step = Promise.withResolvers<void>(), done = Promise.withResolvers<void>();
   const note = { ...foreground, title: 'Note' }, letter = { ...foreground, window_id: 44, title: 'Private letter', bounds: { x: 200, y: 100, width: 900, height: 400 } };
-  const sheet = { ...letter, window_id: 45, title: 'Save', bounds: { x: 350, y: 110, width: 600, height: 300 } };
+  const sheet = { ...letter, window_id: 45, belongs_to: 44, title: 'Save', bounds: { x: 350, y: 110, width: 600, height: 300 } };
   h.windows = [note];
   h.sampled = h.front;
   const share = hub.share({ side: 2576, only: true, chosen: () => null, busy: () => false }, async frame => {
@@ -541,21 +542,25 @@ test('sharing one window, a small window that keeps changing over it holds no pi
   } finally { share.stop(); }
 });
 
-test('sharing one window, its sheet shows with it at any size, and a larger document centred over it does not', async () => {
-  // Over the window at 10, 20 of 960 by 540.
-  for (const [bounds, shows] of [
-    [{ x: 190, y: 50, width: 600, height: 700 }, true],
-    [{ x: 0, y: 50, width: 980, height: 300 }, true],
-    [{ x: 0, y: 10, width: 980, height: 600 }, false],
-    [{ x: 10, y: 50, width: 960, height: 540 }, false],
+test('sharing one window, a titled window over it shows only when the system says that it belongs to it', async () => {
+  const centred = { x: 190, y: 50, width: 600, height: 300 }, wide = { x: 0, y: 10, width: 980, height: 600 };
+  const save = { ...foreground, window_id: 45, title: 'Save', bounds: wide }, ask = { ...save, window_id: 46, title: 'Replace?', bounds: centred };
+  for (const [name, over, shown] of [
+    ['its own sheet, larger than it', [{ ...save, belongs_to: 42 }], 1],
+    ['a sheet of its sheet', [{ ...ask, belongs_to: 45 }, { ...save, belongs_to: 42 }], 2],
+    ['a picker of another program that it opened', [{ ...save, belongs_to: 42, pid: 77, app_id: 'picker' }], 1],
+    ['a second document that hangs as a sheet would', [{ ...save, belongs_to: null, bounds: centred }], 0],
+    ['the same, and the system does not say', [{ ...save, bounds: centred }], 0],
+    ["another document's sheet", [{ ...save, belongs_to: 44, bounds: centred }], 0],
+    ['two that name each other', [{ ...ask, belongs_to: 45, bounds: wide }, { ...save, belongs_to: 46 }], 0],
   ] as const) {
     const { h, share, requests } = fixture(), sent = Promise.withResolvers<void>();
-    const over = { ...foreground, window_id: 45, title: 'Save', bounds };
-    h.windows = [over, foreground];
+    h.windows = [...over, foreground];
     const stop = share(async () => sent.resolve(), sent.reject, { only: true });
     try {
       await sent.promise;
-      assert.deepEqual([requests[0].allowed, requests[0].masks], shows ? [[bounds, target], []] : [[target], [bounds]], JSON.stringify(bounds));
+      assert.deepEqual(requests[0].allowed, [...over.slice(0, shown).map(w => w.bounds), target], name);
+      assert.deepEqual(requests[0].masks, over.slice(shown).map(w => w.bounds), name);
     } finally { stop(); }
   }
 });
