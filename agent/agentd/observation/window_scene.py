@@ -112,16 +112,10 @@ def _far(scene, window_id):
 class WindowScene:
     def __init__(self, spatial, clock=time.monotonic, rng=None):
         self.spatial, self.clock, self.rng = spatial, clock, rng or random.Random()
-        self._traced = (None, frozenset())
         self._lock = threading.Lock()
         self._session, self._seq = None, None
         self._windows, self._rev = {}, 0
         self._moved, self._dragged = 0, False
-        self._left_alone = {}  # window id -> (its state then, what she does not do there until that changes)
-        self._sent = None
-        self._sent_state = None
-        self._sent_at = None  # clock time since which _sent waits for the renderer's answer
-        self._answer = None
         self._body_rev = -1
         self._front = None  # the last front window, kept while there is none
         self.last = None
@@ -129,8 +123,13 @@ class WindowScene:
         self.reset()
 
     def reset(self):
+        """Another body: it has made no walk and left no window alone."""
         with self._lock:
             self._reset_play()
+            self._traced = (None, frozenset())
+            self._left_alone = {}  # window id -> (its state then, what she does not do there until that changes)
+            self._sent = self._sent_state = self._answer = None
+            self._sent_at = None  # clock time since which _sent waits for the renderer's answer
 
     def _reset_play(self):
         self._clear_play()
@@ -326,6 +325,8 @@ class WindowScene:
         reply["mask"] = [w["window_id"] for w in mask]
         self._turn_back(scene, ctx, anchor, recheck)
         self._keep_giving(scene, ctx, now, reply, recheck)
+        if ctx["gives_way"] and self._giving is None:  # clear of that window, her walk still ends first
+            ctx = {**ctx, "walking": True}
         if self._anchor is None:
             anchor = None
         self._partial_rule(scene, ctx, now, reply, recheck)
@@ -504,6 +505,8 @@ class WindowScene:
                 recheck.append(min(FULL_RECHECK, FULL_LIMIT - elapsed))
                 return True
         self._anchor = None
+        if reply["covered"] is None:
+            self._giving = None
         for w in mask:
             self._leave_alone(w["window_id"], "behind")
         self._full_since = self._contact = None

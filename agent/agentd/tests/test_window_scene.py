@@ -297,6 +297,47 @@ class WalkTest(WindowSceneCase):
                 self.assertTrue(self.sp._motion_wake.is_set())
                 self.assertIsNone(self.post(2.4, front)["covered"])
 
+    def test_no_other_window_sends_her_away_before_the_walk_out_from_under_one_ended(self):
+        self.walk_in(-1)
+        under, moved = window(500, 180, 0, 2000, 800, order=1), window(500, 248, 0, 2000, 800, order=1)
+        beside = window(700, 100, 600, 80, 800)
+        both = lambda behind: {**foreground(beside, 0.3), "windows": [beside, behind]}  # noqa: E731
+        self.post(-0.9, scene([under]))
+        self.assertEqual(self.post(-0.5, both(under))["covered"]["window_id"], 500)
+        self.answer("started", window_id=500, at=-0.4)
+        self.body_state("give_way", 1)
+        for t in (-0.3, 0, 0.3, 0.6):
+            self.assertEqual(self.post(t, both(under))["covered"]["window_id"], 500)
+        self.assertEqual([self.post(t, both(moved))["covered"] for t in (0.7, 0.8, 1.2)], [None] * 3)
+        self.body_state(None, 2, 900)
+        self.assertEqual(self.post(1.7, both(moved))["covered"]["window_id"], 700)
+
+    def test_a_cover_too_wide_to_walk_out_of_ends_the_walk_it_came_over(self):
+        self.walk_in(-1)
+        under = window(500, 180, 0, 2000, 800, order=1)
+        for t in (-0.9, -0.5, -0.4):
+            self.post(t, scene([under]))
+        self.answer("started", window_id=500, at=-0.3)
+        wide = scene([window(640, -700, 0, 2000, 800), under])
+        replies = [self.post(t, wide) for t in (0, 0.1, 0.2, 0.3, 0.4, 0.5)]
+        ended = next(i for i, r in enumerate(replies) if r["why"] == "full_cover_front")
+        self.assertEqual([r["covered"] for r in replies[ended:]], [None] * len(replies[ended:]), "and she is not sent off again")
+
+    def test_another_body_takes_over_none_of_the_walks_and_refusals_of_the_one_before(self):
+        front = foreground(COVER, 1)
+        for phase in (None, "refused"):
+            with self.subTest(phase=phase):
+                self.setUp()
+                self.post(0, front)
+                self.assertIsNotNone(self.post(0.4, front)["covered"])
+                if phase:
+                    self.answer(phase, at=0.42)
+                    self.assertIsNone(self.post(2.4, front)["covered"])
+                self.sp.window_scene.reset()
+                self.assertFalse(self.sp.window_scene.covering())
+                self.post(3, front)
+                self.assertIsNotNone(self.post(3.4, front)["covered"])
+
     def test_a_free_body_after_a_peek_walk_recovers_a_lost_end(self):
         self.cover()
         self.answer("started", kind="peek")
