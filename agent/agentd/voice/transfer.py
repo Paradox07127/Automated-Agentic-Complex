@@ -26,7 +26,7 @@ INSTALL_CAUSES = {"disk_space": "disk_full", "download": "offline", "sha256": "f
 UNPACKING = ".unpacking"
 PARTIAL = ".partial"
 SPACE_MARGIN = 256 << 20  # bytes a download leaves free on its disk
-RETRIES = 5  # failed attempts per file before the download fails
+RETRIES = 5  # attempts in a row that bring nothing new of a file before the download fails
 BACKOFF_S = 1.0  # the wait after the first failed attempt, doubled after each further one
 TIMEOUT_S = 30
 TELL_S = 0.5  # between two on_job calls of one state
@@ -75,6 +75,10 @@ class Failed(Exception):
 
     def __str__(self):
         return " ".join(self.args)
+
+
+class Missing(Failed):
+    """The server has no such file."""
 
 
 def size(path):
@@ -263,7 +267,8 @@ class Worker:
             known = isinstance(error, (Failed, OSError))
             LOG.warning("%s: %s", self.name, error, exc_info=not known,
                         extra=fault(error, "install_failed",
-                                    cause=INSTALL_CAUSES.get(error.args[0].split(":")[0]) if isinstance(error, Failed) else None))
+                                    cause="file_missing" if isinstance(error, Missing) else
+                                    INSTALL_CAUSES.get(error.args[0].split(":")[0]) if isinstance(error, Failed) else None))
             full = getattr(error, "errno", None) == errno.ENOSPC
             reason = error.args[0] if isinstance(error, Failed) else "disk_space" if full else "io" if known \
                 else f"error:{type(error).__name__}"
@@ -299,9 +304,7 @@ class Worker:
                 host = host or pick_hf_host(self._opener, self._hf_source(), path)
                 url = f"{HF_HOSTS[host]}/{path}"
                 self.update(source=host)
-            if not fetch(self._opener, url, _partial(root, f), f.bytes, self.stop,
-                         functools.partial(self._progress, done - here[f])):
-                raise Failed("download", f.name)
+            fetch(self._opener, url, _partial(root, f), f.bytes, self.stop, functools.partial(self._progress, done - here[f]))
             self._place(root, f)
             done += f.bytes - here[f]
             got(f)
@@ -336,18 +339,20 @@ class Worker:
 
 
 def fetch(opener, url, partial, total, stop, on_bytes):
-    """Brings the file at partial to total bytes from url; True once it has exactly total, False after RETRIES failed
-    attempts; a full disk raises at once. on_bytes(done): the partial's bytes after each block. Cancelled, the partial kept, once stop is set."""
-    failures = 0
+    """Brings the file at partial to total bytes from url; Failed after RETRIES attempts in a row without a new byte, a full
+    disk at once. on_bytes(done): the partial's bytes after each block. Cancelled, the partial kept, once stop is set."""
+    failures, most, missing = 0, -1, False
     while (have := size(partial)) != total:
         _check_cancelled(stop)
         if have > total:
             partial.unlink()
             continue
+        failures, most = (0, have) if have > most else (failures + 1, most)
         if failures == RETRIES:
-            return False
+            raise (Missing if missing else Failed)("download", partial.name)
         if failures and stop.wait(BACKOFF_S * 2 ** (failures - 1)):
             raise Cancelled
+        missing = False
         request = urllib.request.Request(url, headers={"Range": f"bytes={have}-"} if have else {})
         try:
             with _open(opener, request, TIMEOUT_S) as response:
@@ -376,15 +381,10 @@ def fetch(opener, url, partial, total, stop, on_bytes):
             _check_cancelled(stop)
             if e.code == 416:
                 partial.unlink(missing_ok=True)
-            failures += 1
+            missing = e.code in (404, 410)
         except (OSError, http.client.HTTPException) as e:
             if getattr(e, "errno", None) == errno.ENOSPC:
                 raise
-            failures += 1
-        else:
-            if size(partial) != total:
-                failures += 1
-    return True
 
 
 HF_HOSTS = {"huggingface": "https://huggingface.co", "hf_mirror": "https://hf-mirror.com"}

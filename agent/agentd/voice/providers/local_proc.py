@@ -292,9 +292,11 @@ class Supervisor:
             lines = _output(procs[name])
             # The gsv sidecar listens before it warms up, so a warm-up that died leaves it up and never ready. Python
             # logs a thread that ended in an exception as 'Exception in thread <name>:' and its traceback.
-            died = next((i for i, line in enumerate(lines) if line.startswith("Exception in thread ")), None)
-            if time.monotonic() >= deadline or died is not None and _exception(lines[died:]) is not None:
-                raise _Ended(f"{name}_not_ready{_cause(lines)}", final=True, stage="startup", **self._ends(procs[name], "timed_out"))
+            thread = next((i for i, line in enumerate(lines) if line.startswith("Exception in thread ")), None)
+            died = thread is not None and _exception(lines[thread:]) is not None
+            if died or time.monotonic() >= deadline:
+                raise _Ended(f"{name}_not_ready{_cause(lines)}", final=True, stage="startup",
+                             **self._ends(procs[name], "crashed" if died else "timed_out"))
             self._wait(self.READY_POLL_S)
 
     def _watch(self, procs, ready_at, url, token=None):

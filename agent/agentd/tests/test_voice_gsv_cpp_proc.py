@@ -130,6 +130,25 @@ class GsvCppProcessesTest(unittest.TestCase):
         self.assertEqual([start["who"] for start in starts].count("server"), 3)
         self.assertTrue(gone_within([start["pid"] for start in starts], 5))
 
+    def test_a_sidecar_that_never_gets_ready_is_recorded_with_what_it_ended_by(self):
+        script = self.dir / "sidecar.py"
+        for name, warm_up, cause, errors in (
+                ("its warm-up died", "raise RuntimeError('x')", "crashed",
+                 [{"type": "RuntimeError", "at": ["services/gsv.cpp/sidecar.py:3:0"]}]),
+                ("its warm-up hangs", "pass", "timed_out", None)):
+            with self.subTest(name):
+                script.write_text(f"import threading, time\ndef warm_up():\n    {warm_up}\n"
+                                  "threading.Thread(target=warm_up).start()\ntime.sleep(60)\n", encoding="utf-8")
+                procs = FakeProcesses(FAKE_SERVER, sys.executable, script, models_dir=self.models,
+                                      library_dir=self.library, state_dir=self.state, env={})
+                self.addCleanup(procs.close)
+                procs.SIDECAR_READY_S = 20.0 if errors else 0.2
+                with self.assertLogs("voice.providers.local_proc", "WARNING") as logs:
+                    procs.start()
+                    self.wait_state(procs, FAILED)
+                fault = logs.records[-1].fault
+                self.assertEqual((fault["stage"], fault["cause"], fault["errors"]), ("startup", cause, errors))
+
     def test_a_line_that_comes_while_the_processes_are_paused_is_served_afterwards_and_nothing_else_starts(self):
         procs = self.make()
         procs.start()

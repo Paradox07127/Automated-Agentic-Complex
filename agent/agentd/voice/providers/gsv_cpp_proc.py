@@ -82,7 +82,7 @@ class GsvCppProcesses(Supervisor):
         # Absolute, as the children run in root/work; not resolved, which would leave a venv by its python's symlink.
         self.server = Path(server_bin).absolute()
         self.sidecar_python = Path(sidecar_python).absolute()
-        self.sidecar_script = Path(sidecar_script).absolute()
+        self.script = Path(sidecar_script).absolute()
         self.models_dir = Path(models_dir).absolute()
         self.library_dir = Path(library_dir).absolute()
         self.env = env
@@ -96,7 +96,7 @@ class GsvCppProcesses(Supervisor):
         env = {"OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "2", "ORT_NUM_THREADS": "2",
                **child_environment(self.root / "tmp"), **self.env}
         procs["sidecar"] = self._spawn("sidecar", [
-            plain_path(self.sidecar_python), "-I", "-B", "-X", "utf8", plain_path(self.sidecar_script),
+            plain_path(self.sidecar_python), "-I", "-B", "-X", "utf8", plain_path(self.script),
             "--host", HOST, "--port", str(sidecar_port), "--parent-pid", str(os.getpid())], env)
         self._set(sidecar_pid=procs["sidecar"].pid)
         device = self.status().device

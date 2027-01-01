@@ -172,10 +172,11 @@ class CancellationTest(unittest.TestCase):
             for name, old in (("another file's", b"x" * 550), ("another one's end", whole[:350] + b"x" * 200), ("its own", whole[:550])):
                 with self.subTest(name):
                     partial.write_bytes(old)
-                    self.assertTrue(fetch(answers(whole), partial))
+                    fetch(answers(whole), partial)
                     self.assertEqual(partial.read_bytes(), whole)
             partial.write_bytes(whole[:550])
-            self.assertFalse(fetch(answers(*[whole[:300]] * transfer.RETRIES), partial))
+            with self.assertRaises(transfer.Failed):
+                fetch(answers(*[whole[:300]] * transfer.RETRIES), partial)
             self.assertEqual(partial.read_bytes(), whole[:550], "an answer that breaks off costs nothing of it")
 
     def test_a_new_download_does_not_write_into_the_file_another_one_just_began(self):
@@ -191,7 +192,7 @@ class CancellationTest(unittest.TestCase):
                     partial.write_bytes(whole[:400])
                 return real(path, flags)
             with mock.patch.object(transfer, "open_private_file", begun):
-                self.assertTrue(transfer.fetch(SimpleNamespace(open=answer), "https://example.org/model", partial, len(whole), threading.Event(), lambda n: None))
+                transfer.fetch(SimpleNamespace(open=answer), "https://example.org/model", partial, len(whole), threading.Event(), lambda n: None)
             self.assertEqual((partial.read_bytes(), asked), (whole, [None, "bytes=400-"]))
 
     def test_cancellation_stops_the_host_probe_and_verification(self):
@@ -305,6 +306,30 @@ class BaseModelTest(unittest.TestCase):
         with mock.patch.object(transfer, "copy_blocks", side_effect=OSError(errno.ENOSPC, "No space left on device")):
             model.start()
             self.assertEqual((self.finish(model).reason, len(self.server.requests)), ("disk_space", 1))
+
+    def test_a_file_the_server_no_longer_has_is_recorded_as_missing_and_one_it_fails_on_as_its_failure(self):
+        for code, cause in ((404, "file_missing"), (503, "offline")):
+            with self.subTest(code=code), self.assertLogs(transfer.LOG, "WARNING") as logs:
+                def answer(request, timeout):
+                    raise urllib.error.HTTPError(request.full_url, code, "", {}, None)
+                model = self.model(opener=SimpleNamespace(open=answer))
+                model.start()
+                self.assertEqual(self.finish(model).reason, "download")
+                self.assertEqual(logs.records[-1].fault["cause"], cause)
+
+    def test_a_connection_that_breaks_off_again_and_again_still_brings_the_whole_file(self):
+        whole, asked = self.blobs["model.bin"], []
+        def answer(request, timeout):
+            asked.append(request.get_header("Range"))
+            start = int((asked[-1] or "bytes=0-")[6:-1])
+            return urllib.response.addinfourl(io.BytesIO(whole[start:start + len(whole) // 20]),
+                                              {"Content-Range": f"bytes {start}-{len(whole) - 1}/{len(whole)}"}, request.full_url, 206)
+        del self.blobs["config.json"]
+        model = self.model(opener=SimpleNamespace(open=answer))
+        model.start()
+        self.assertEqual(self.finish(model).state, "ready")
+        self.assert_files(model)
+        self.assertEqual(len(asked), 20)
 
     def test_hugging_faces_files_come_from_the_mirror_when_it_does_not_answer(self):
         for first in self.kinds():
