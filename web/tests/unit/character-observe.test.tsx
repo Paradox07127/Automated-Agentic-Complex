@@ -90,12 +90,12 @@ describe('useInspect', () => {
     room.dataset.trainingRoom = '';
     render(<Probe />);
     expect(last().silhouette).toBe(1);
-    const transition = (type: string) => fireEvent(room, Object.assign(new Event(type), { propertyName: '--room-close' }));
+    const transition = (type: string) => fireEvent(room, Object.assign(new Event(type), { propertyName: '--room-close-now' }));
     transition('transitionrun');
-    room.style.setProperty('--room-close', '0.25');
+    room.style.setProperty('--room-close-now', '0.25');
     flush();
     expect(last().silhouette).toBe(0.75);
-    room.style.setProperty('--room-close', '1');
+    room.style.setProperty('--room-close-now', '1');
     flush();
     expect(last().silhouette).toBe(0);
     transition('transitionend');

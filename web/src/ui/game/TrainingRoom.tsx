@@ -5,6 +5,8 @@ import styles from './TrainingRoom.module.css';
 export function TrainingRoom() {
   return (
     <div className={styles.room} aria-hidden="true" data-training-room="" data-stub="TrainingRoom">
+      <div className={styles.wall} />
+      <div className={styles.ground} />
       <div className={styles.shade} />
     </div>
   );

@@ -54,7 +54,7 @@ function followStage(stage: HTMLElement, camera: () => Camera = home, room: Elem
     cancelAnimationFrame(frame);
     frame = 0;
     if (moving.size > 0) schedule();
-    const v: PreviewView = { ...camera(), frame: stageFrame(stage), ...(room && { silhouette: 1 - Number(getComputedStyle(room).getPropertyValue('--room-close')) }) };
+    const v: PreviewView = { ...camera(), frame: stageFrame(stage), ...(room && { silhouette: 1 - Number(getComputedStyle(room).getPropertyValue('--room-close-now')) }) };
     const key = JSON.stringify(v);
     if (key === sent) return;
     sent = key;
