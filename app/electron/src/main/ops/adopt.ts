@@ -84,7 +84,7 @@ export async function adoptPasted(items: unknown, page: PageSession, dir: string
   const generation = page.generation, batch = pasteGeneration;
   /** Written and not handed over yet. */
   const files: { path: string; name: string; size: number }[] = [];
-  await mkdir(dir, { recursive: true });
+  await mkdir(dir, { recursive: true, mode: 0o700 });
   try {
     for (const { type, data } of images) {
       const name = `pasted-${randomUUID()}.${imageExtensions.get(type)!}`;

@@ -7,7 +7,7 @@ import { GIFT_IDS, type Gift } from '../../../protocol/ui-bridge/desktop.mts';
 const words = (text: string) => ({ 'zh-Hans': text, en: text, ja: text });
 const TEA: Gift = { id: 'tea', name: words('Tea'), about: words('A box of tea.'), pick: 'harbour', topics: ['life'], icon: 'icons/tea.png' };
 
-function shellWith(t: TestContext, avatar_click: string) {
+function shellWith(t: TestContext, avatar_click: string, gifts = () => [TEA]) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const calls: string[] = [], requests: unknown[] = [];
   const link = {
@@ -22,7 +22,7 @@ function shellWith(t: TestContext, avatar_click: string) {
     openQuickInput() { calls.push('quickInput'); desktop.quickInputOpen = true; return 'clicked'; },
     closeQuickInput() { calls.push('close'); desktop.quickInputOpen = false; } };
   const shell = interactionShell({
-    request: async (_method, path, body) => { calls.push(path); requests.push(body); return { status: 202, body: '{}' }; }, gifts: () => [TEA],
+    request: async (_method, path, body) => { calls.push(path); requests.push(body); return { status: 202, body: '{}' }; }, gifts,
     settings: () => ({ avatar_click }), saveSettings: async () => ({}), link, desktop: () => desktop,
     openChat: () => calls.push('chat'), onContextMenu: (at, held) => calls.push(`menu ${at.x},${at.y} ${held}`),
     onRingPointer() {}, log() {},
@@ -76,6 +76,12 @@ test('pending clicks and a gift that has just started stay with the chosen chara
   link.playAction = async () => { link.currentCharacter = 'b'; };
   await assert.rejects(shell.actions.gift(null));
   assert.equal(requests.length, 2);
+});
+
+test('her own gift plays while the list of gifts cannot be read', async (t) => {
+  const { shell, requests } = shellWith(t, 'interact', () => { throw new SyntaxError('gifts.json'); });
+  await shell.actions.gift(null);
+  assert.deepEqual(requests, [{ character_id: 'a', action_id: GIFT_IDS[0] }]);
 });
 
 test('the gift the user picked goes to agentd with its name, what it is and its tags; one the app does not have plays nothing', async (t) => {

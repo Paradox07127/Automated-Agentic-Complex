@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, statSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MAX_SCOPE_FILES } from '../../../protocol/ui-bridge/shell.mts';
@@ -40,7 +40,8 @@ test('releasing a handle or ending the page deletes the pasted copies and keeps 
   const dir = temp(t), page = new PageSession(() => {}), original = join(dir, 'original.png');
   writeFileSync(original, 'x');
   await adoptPaths([original], page.picked);
-  const [item, released] = await adoptPasted([PNG, PNG], page, dir);
+  const pasted = join(dir, 'pasted'), [item, released] = await adoptPasted([PNG, PNG], page, pasted);
+  if (process.platform !== 'win32') assert.equal(statSync(pasted).mode & 0o777, 0o700, 'other users of the Mac read neither the copies nor their names');
   const removed = page.picked.get(released!.handle)!.path, path = page.picked.get(item!.handle)!.path;
   page.release(released!.handle);
   assert.deepEqual([existsSync(removed), existsSync(path)], [false, true]);

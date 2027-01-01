@@ -34,6 +34,26 @@ test('按一下说话\'s key opens the microphone only while voice can record; a
   assert.equal(s.held.size, 0);
 });
 
+test('only the selection asked for last opens the input box, and none once the keys are let go', async () => {
+  const reads: ((text: string) => void)[] = [], opened: unknown[] = [];
+  const s = setup({ hotkey_selection: 'control+option+s' }, {
+    context: { readSelection: () => new Promise((resolve) => { reads.push((message) => resolve({ decision: { kind: 'refused', message }, app: null })); }) } as unknown as ShellHotkeysOptions['context'],
+    quickInput: () => (command) => { opened.push(command); },
+  });
+  const press = s.held.get('Control+Alt+S')!;
+  press();
+  press();
+  reads[1]!('second');
+  reads[0]!('first');
+  await new Promise(setImmediate);
+  assert.deepEqual([opened.length, JSON.stringify(opened).includes('second')], [1, true]);
+  press();
+  s.hotkeys.stop();
+  reads[2]!('third');
+  await new Promise(setImmediate);
+  assert.equal(opened.length, 1);
+});
+
 test('the dance keys are left to other programs while the dance plug-in is off, but for the one that opens its page', () => {
   const pressed: string[] = [], names = { toggle: 'f1', next: 'f2', previous: 'f3', stop: 'f4', page: 'f5' };
   const settings = Object.fromEntries(Object.entries(names).map(([what, key]) => [`hotkey_dance_${what}`, `control+option+${key}`]));

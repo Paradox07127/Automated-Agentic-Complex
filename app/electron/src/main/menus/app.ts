@@ -45,7 +45,7 @@ type KeyInput = Pick<Input, 'type' | 'key' | 'code' | 'control' | 'alt' | 'shift
 function pressed(platform: ShellPlatform, input: KeyInput, keys: () => Keys): string | null {
   if (hotkeysPaused || traits(platform).menuBarKeys || input.type !== 'keyDown') return null;
   const name = pressName(input);
-  return Object.entries(keys()).find(([, key]) => key === name)?.[0] ?? null;
+  return Object.entries(keys()).find(([, key]) => key !== '' && key === name)?.[0] ?? null;
 }
 
 export function pageShortcut(platform: ShellPlatform, input: KeyInput, keys: () => Keys): string | null {

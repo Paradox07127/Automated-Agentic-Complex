@@ -98,7 +98,7 @@ export function interactionShell(o: InteractionOptions): Interaction {
     rightDrag: (e) => (e.phase === 'down' ? o.onContextMenu(e.at, true) : o.onRingPointer(e.phase, e.at)),
     actions: {
       gift: async (id) => {
-        const picked = o.gifts().find((g) => g.id === id);
+        const picked = id === null ? undefined : o.gifts().find((g) => g.id === id);
         if (id !== null && !picked) throw new BridgeFailure('invalid_args', 'a gift id');
         const { link } = o, character = link.currentCharacter;
         if (character === null) throw changed();

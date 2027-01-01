@@ -98,6 +98,7 @@ test('menus: a page opens with its saved key and no other, from the Mac menu and
   assert.deepEqual(['1', '5', ',', '9'].map((k) => pageShortcut('windows', key(k), () => keys)), ['/overview', '/tasks', '/settings', null]);
   assert.deepEqual([key('2'), key('3'), key('1', { control: true, alt: true }), key('J', { control: true, shift: true })].map((k) => pageShortcut('windows', k, () => keys)), [null, null, null, '/chat']);
   assert.equal(pageShortcut('mac', key('1'), () => keys), null);
+  assert.equal(pageShortcut('windows', key('', {}), () => keys), null, 'a key without a name is not the one a cleared shortcut waits for');
   const go = appMenu(ports(), windowHotkeys({ key_page_chat: 'command+shift+bracketleft', key_page_memory: '' }, 'mac'))[3]!.submenu as MenuItem[];
   assert.deepEqual(['go.chat', 'go.memory', 'go.tasks'].map((id) => go.find((i) => i.id === id)!.accelerator), ['Shift+Command+[', undefined, 'Command+5']);
 });

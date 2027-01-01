@@ -78,11 +78,14 @@ export function shellHotkeys(o: ShellHotkeysOptions): ShellHotkeys {
     o.log('COMMAND_RING source=hotkey action=open');
     ring.open();
   });
+  /** The last reading of a selection, or the end of these keys; only the newest opens the box. */
+  let selection = 0;
   if (context) {
     register('hotkey_selection', () => {
       const open = o.quickInput();
       if (!open) return o.log('SELECTION no_web_desktop');
-      void context.readSelection().then(({ decision, app }) => open(selectionCommand(decision, app)));
+      const serial = ++selection;
+      void context.readSelection().then(({ decision, app }) => { if (serial === selection) open(selectionCommand(decision, app)); });
     });
   } else if (unanswered) register('hotkey_selection', unanswered);
   let danceOn = settingValues(saved)['plugins.dance'] !== false;
@@ -112,7 +115,10 @@ export function shellHotkeys(o: ShellHotkeysOptions): ShellHotkeys {
       keys.tell();
     },
     failed: () => Object.fromEntries(keys.failed),
-    stop: () => keys.stop(),
+    stop: () => {
+      selection += 1;
+      keys.stop();
+    },
   };
 }
 
