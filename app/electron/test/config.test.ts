@@ -106,7 +106,7 @@ test('text, keys and tokens for a service never go in the clear past the local n
 
 test('a service address agentd takes as off is refused', () => {
   for (const url of ['ws://127.0.0.1:9888', 'http://me:pw@127.0.0.1:9888', 'http://127.0.0.1:9888/?a=1', 'http://127.0.0.1:9888/#x', ' http://127.0.0.1:9888',
-    'http://127.0.0.1:0', 'http://@127.0.0.1:9888']) {
+    'http://127.0.0.1:0', 'http://@127.0.0.1:9888', 'http:\t//user:pw@127.0.0.1:9888', 'http://127.0.0.1:9888/a\nb']) {
     assert.throws(() => serviceRecord('motion', record('motion', url)), ServiceRecordError, url);
   }
 });

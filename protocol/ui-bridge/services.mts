@@ -11,7 +11,7 @@ export function urlProblem(url: string): 'scheme' | 'invalid' | 'parts' | null {
   // URL.parse drops the blanks around an address, which agentd would keep.
   if (!/^https?:/i.test(url) || url !== url.trim()) return 'scheme';
   const u = URL.parse(url);
-  if (!u || u.port === '0') return 'invalid';
+  if (!u || u.port === '0' || /\s/.test(url)) return 'invalid';  // URL.parse drops a tab or line break inside
   return /^https?:[\\/]*[^\\/?#]*@/i.test(url) || u.search || u.hash ? 'parts' : null;  // URL.parse drops a bare @
 }
 
