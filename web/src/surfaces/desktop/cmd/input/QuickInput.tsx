@@ -100,7 +100,7 @@ export interface QuickInputProps {
 export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attachment, surface, replyTo, onDrop, onClose, stop, onEnd, onSent }: QuickInputProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins', 'userPlugins', 'appCommon', 'chat', 'features']);
   const bridge = getBridge();
-  const { draft, sending, failure } = useSend();
+  const { draft, to, sending, failure } = useSend();
   /** Still at its prefill: the kept text and its reason wait for the next plain box. */
   const [pristine, setPristine] = useState(prefill != null);
   useEffect(() => (pristine ? undefined : close), [pristine]);
@@ -175,7 +175,7 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
   }), []);
 
   /** Sends the box by `go`; it stays with its reason when that fails. `said`: the line for the log. */
-  const deliver = async (said: string, go: () => Promise<SayResult>, request?: SayRequest, apart?: boolean) => {
+  const deliver = async (said: string, go: () => Promise<SayResult>, request?: SayRequest, apart?: boolean, whom?: string) => {
     if (useSend.getState().sending) return;
     if (mic.live.current) return mic.end();
     if (pristine) {
@@ -183,17 +183,18 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
       setText(text);
     }
     const since = Date.now();
-    const out = await send(go, request, apart);
+    const out = await send(go, request, apart, whom);
     if (!out) return;
     if (out.open) onDrop?.();
     onSent(said, since, sentLine(out, request));
   };
   /** `apart`: a line of its own, which leaves what is in the box. */
   const say = (sent: SayRequest, apart = false) => {
+    const whom = (pristine ? undefined : to) ?? presence?.answering_id ?? '';
     // A selection's action and a drop carry what was selected or dropped in `text`, which is for her alone.
-    const answering = apart || attachment?.kind === 'scope' ? '' : sent.answering ?? presence?.answering_id ?? '';
+    const answering = apart || attachment?.kind === 'scope' ? '' : whom;
     const r = { ...sent, answering, surface, ...(replyTo && { reply_to: replyTo }) };
-    void deliver(r.text, () => bridge.desktop.say(r).catch((e: unknown) => ({ ok: false, reason: 'rejected', detail: reasonText(e) })), r, apart);
+    void deliver(r.text, () => bridge.desktop.say(r).catch((e: unknown) => ({ ok: false, reason: 'rejected', detail: reasonText(e) })), r, apart, whom);
   };
 
   /** A picked 「/」 action: POST /plugins/<id>/actions/<action> with what it reads, or what it lacks under the box. */
@@ -341,7 +342,7 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
           if (failure?.request) say(failure.request, failure.apart);
           // What it was about is gone, and the draft is not it.
           else if (failure?.apart) useSend.setState({ failure: null });
-          else if (said) say(dropSay({ text: said, attachWindow: attachOn, ...(failure?.answering !== undefined && { answering: failure.answering }) }, attachment));
+          else if (said) say(dropSay({ text: said, attachWindow: attachOn }, attachment));
         });
       }}
       onOpenChat={() => {

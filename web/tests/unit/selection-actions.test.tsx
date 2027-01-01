@@ -117,6 +117,7 @@ describe('what 快速输入 opened with', () => {
 describe('while a program answers in her place', () => {
   const REFUSED = /^发送失败：现在由外部程序回答/;
   const PILOTED: SayResult = { ok: false, reason: 'rejected', status: 409, code: 'piloted' };
+  const enter = () => flush(async () => fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' }));
   /** Who each line sent was written for. */
   const meant = (say: { mock: { calls: [SayRequest][] } }) => say.mock.calls.map(([r]) => r.answering);
 
@@ -172,6 +173,39 @@ describe('while a program answers in her place', () => {
     const { say, line } = await openInput({ kind: 'close' }, 'AstrBot');
     await line('你好');
     expect(say).toHaveBeenCalledExactlyOnceWith({ answering: 'program AstrBot', text: '你好', attachWindow: false, surface: 'quick_input' });
+  });
+
+  it.each(['⏎', '发送消息'])('a line that failed goes by %s to whom it was written for, and an edited one or the next to who answers now', async (way) => {
+    const { say, line, drives, press, send } = await openInput(WINDOW, 'AstrBot');
+    say.mockResolvedValue({ ok: false, reason: 'rejected', detail: '坏了' });
+    const again = () => (way === '⏎' ? enter() : press(way));
+    await line('你好');
+    await drives('另一个');
+    await again();
+    await again();
+    await line('你好呀');
+    await send({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
+    await drives('第三个');
+    await line('又一句');
+    expect(meant(say)).toEqual(['program AstrBot', 'program AstrBot', 'program AstrBot', 'program 另一个', 'program 第三个']);
+  });
+
+  it('a line refused with a drop goes to the program the box named once the drop is off', async () => {
+    const { say, line, press } = await openInput({ kind: 'scope', scopeId: 's1', files: 2 }, 'AstrBot');
+    say.mockResolvedValue(PILOTED);
+    await line('看看');
+    await press('移除附件');
+    await enter();
+    expect(meant(say)).toEqual(['', 'program AstrBot']);
+  });
+
+  it('a line refused for a program that is not connected goes to it once it is', async () => {
+    const { say, line, drives } = await openInput({ kind: 'close' });
+    say.mockResolvedValue({ ok: false, reason: 'rejected', status: 409, code: 'pilot_away' });
+    await line('你好');
+    await drives('AstrBot');
+    await enter();
+    expect(meant(say)).toEqual(['', 'program AstrBot']);
   });
 
   it('a line that failed goes to no other service of the same name when sent again', async () => {
