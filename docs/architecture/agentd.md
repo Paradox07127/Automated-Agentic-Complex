@@ -507,7 +507,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 ## Pi 内核
 
-Pi 内核用固定版本的 `@earendil-works/pi-coding-agent`（版本见 `character_agent/pi-runtime/package.json`），最低 Node 22.19.0。锁文件、许可清单、隔离方式和预算规则写在 [`pi-runtime/RUNTIME.md`](../../agent/agentd/character_agent/pi-runtime/RUNTIME.md)，这份文件随每次安装复制进运行时目录。
+Pi 内核用固定版本的 `@earendil-works/pi-coding-agent`（版本见 `character_agent/pi-runtime/package.json`），最低 Node 22.19.0。安装和打包方式、隔离方式和预算规则写在 [`pi-runtime/RUNTIME.md`](../../agent/agentd/character_agent/pi-runtime/RUNTIME.md)，这份文件随每次安装复制进运行时目录。
 
 源码模式下安装运行时：
 

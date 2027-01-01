@@ -1,4 +1,4 @@
-# Endfield Pi runtime
+# Pi runtime
 
 Pinned npm package: `@earendil-works/pi-coding-agent` **1.12.0**, MIT.
 Official source: https://github.com/earendil-works/pi/tree/main/packages/coding-agent
@@ -8,9 +8,8 @@ Minimum Node: **22.19.0**.
 `package-lock.json` records the entire npm dependency graph with registry integrity
 digests. The
 install helper (`agent/agentd/character_agent/harness/pi_install_runtime.py`, which
-takes an absolute `--npm` path) runs `npm ci --ignore-scripts --no-audit --no-fund`,
-validates the installed package versions, and writes a manifest with the lock hash
-and the original license file hashes. It then bundles the tree with the locked
+takes an absolute `--npm` path) installs into a new or empty folder or over an earlier
+install. It runs `npm ci --ignore-scripts --no-audit --no-fund` and bundles the tree with the locked
 build-only esbuild into `node_modules/@earendil-works/pi-coding-agent/dist/`, with
 whitespace and syntax minified and names kept. `dist/index.js` exports only the names
 `pi_runner.mjs` uses (`EXPORTS`); Pi's command line and interactive mode, undici, and
@@ -33,7 +32,7 @@ The app passes the provider's key itself (for a provider of the user's own `mode
 key in that file is used); Pi's `auth.json` and the login files of Claude and Codex are not read.
 
 Global and project extensions and prompt templates are absent from the resource
-loader. Without Pi's own tools (semantic work) only Endfield's exact custom tool
+loader. Without Pi's own tools (semantic work) only the app's exact custom tool
 allowlist is active, verified against the SDK's live tool inventory, and no context
 file or setting of the user is read. With them (conversations and tasks), Pi's shell
 and file tools work in the workspace, and Pi's built-in MCP, codemode and tool_search
@@ -71,4 +70,4 @@ says, so no limit stops it. API credentials reach the runner only through a priv
 inherited pipe. A session with Pi's own tools runs in the user's home folder and
 environment, without the variables that steer Node, Pi or the model SDKs (`NOT_FOR_PI`);
 one without them gets a home of its own and an allowlisted environment. No auth values
-appear in the public configuration, readiness metadata, or this manifest.
+appear in the public configuration or readiness metadata.

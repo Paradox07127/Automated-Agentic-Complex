@@ -23,6 +23,7 @@ from brain.egress import EgressPolicy
 from character_agent.engine import Engine
 from character_agent.harness import pi_transport, registry, transport
 from character_agent.harness.pi_config import PiConfig, pi_runner_environment, resolve_pi_runtime
+from character_agent.harness.pi_install_runtime import ESBUILD, install_runtime
 from character_agent.harness.pi_transport import RUNNER, ManagedPiSession
 from character_agent.harness.transport import HarnessError, join_reapers
 from character_agent.runtime import PersonalAgentRuntime
@@ -336,6 +337,18 @@ HAS_SDK = Path(NODE).is_file() and (Path(RUNTIME) / 'node_modules/@earendil-work
 NO_SDK = ('The Pi runtime in .local/pi-runtime is missing or out of date; run python3 -I '
           'agent/agentd/character_agent/harness/pi_install_runtime.py --destination .local/pi-runtime --npm "$(which npm)" '
           '--platform darwin-arm64 (win32-x64 on Windows) first')
+
+
+class PiInstallTests(unittest.TestCase):
+    def test_pi_is_never_installed_over_a_folder_of_something_else(self):
+        with tempfile.TemporaryDirectory() as temporary, patch('character_agent.harness.pi_install_runtime.subprocess.run') as npm:
+            project = Path(temporary) / 'project'
+            (project / 'node_modules').mkdir(parents=True)
+            (project / 'package.json').write_text('theirs', encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'runtime_destination_holds_something_else'):
+                install_runtime(project, sys.executable, platform=next(iter(ESBUILD)))
+            npm.assert_not_called()
+            self.assertEqual((project / 'package.json').read_text(encoding='utf-8'), 'theirs')
 
 
 @unittest.skipUnless(HAS_SDK, NO_SDK)

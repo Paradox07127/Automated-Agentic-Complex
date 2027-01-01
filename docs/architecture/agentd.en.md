@@ -507,7 +507,7 @@ A new adapter also states its model and provider range, entry version, credentia
 
 ## Pi AI Engine
 
-The Pi AI Engine uses a pinned `@earendil-works/pi-coding-agent` (version in `character_agent/pi-runtime/package.json`) and needs Node 22.19.0 or later. The lock files, license manifest, isolation, and budget rules are in [`pi-runtime/RUNTIME.md`](../../agent/agentd/character_agent/pi-runtime/RUNTIME.md), which every install copies into the runtime directory.
+The Pi AI Engine uses a pinned `@earendil-works/pi-coding-agent` (version in `character_agent/pi-runtime/package.json`) and needs Node 22.19.0 or later. How it is installed and bundled, its isolation, and the budget rules are in [`pi-runtime/RUNTIME.md`](../../agent/agentd/character_agent/pi-runtime/RUNTIME.md), which every install copies into the runtime directory.
 
 To install the runtime for a source checkout:
 
