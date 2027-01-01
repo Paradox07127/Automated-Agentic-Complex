@@ -38,6 +38,8 @@ class _Live:
         self.scope = scope
         self.jobs = {}
         self.notice = None
+        self.step, self.steps = None, 0  # what the turn is at, as last told, and how many were told
+        self.need = None  # what the last request ended for want of
         self.capture_id = self.capture_error = None
         self.display = None  # the bounds of the display the model chose as the large view; None: the pointer's
         self.view = None  # the newest picture and where it is from
@@ -54,6 +56,7 @@ class _Live:
         self.stopped = None  # the turn that ended in the middle of a reply, until the model is told how far it got
         self.started = self.active = now
         self.dormant = self.reopening = False
+        self.lost_at = 0  # Unix seconds the connection under repair was lost
         self.retried = None
         self.done = threading.Event()
         self.revision = 0
@@ -369,10 +372,25 @@ class LiveSessions:
             code = "ready"  # any other code ends the recording on the bar
         live.notice = {"code": code, **details} if pending else None
         public = {} if code == "review" else {k: v for k, v in details.items() if k in ("token", "hint", "monitor")}
-        if live.answer and code == "ready":
-            public["answer"] = True
-        self._publish("live.notice", {"session_id": live.session_id, "code": code, **public})
+        if code == "acting" and "label" in details:
+            public["private"] = True  # what she said is read from the panel
+        if code == "ready":
+            public |= {**({"answer": True} if live.answer else {}), **self._need(live)}
+        self._publish("live.notice", {"session_id": live.session_id, "code": code, **public, **self._step(live)})
         self._announce()
+
+    @staticmethod
+    def _need(live):
+        return {"need": live.need} if live.need else {}
+
+    def _step(self, live):
+        """Under _lock: what she is at, with the number that is new with each change; nothing while it may come to nothing."""
+        turn = live.turn
+        now = None if not turn or live.provisional() else {"stage": "reconnect", "since": live.lost_at} if live.reopening else turn.doing
+        if now and now != live.step:
+            live.steps += 1
+        live.step = now
+        return {"step": {"n": live.steps, **now}} if now else {}
 
     def _dismissed(self, live, revision):
         """The user closed one of her marks."""
@@ -422,7 +440,8 @@ class LiveSessions:
             if phase == "panel":
                 if live.notice:
                     return 200, {k: v for k, v in live.notice.items() if k != "transfer"}
-                return 200, {"code": "answer", "token": live.request_id, "label": live.answer} if live.answer else {"code": "ready"}
+                return 200, {**({"code": "answer", "token": live.request_id, "label": live.answer} if live.answer else {"code": "ready"}),
+                             **self._need(live)}
 
             def awake():
                 live.active = self._clock()
@@ -447,7 +466,7 @@ class LiveSessions:
                 # The shell saw the user's own input.
                 if not turn or not turn.acts or data["token"] != "character:" + turn.run_id:
                     return 409, {"error": "stale_turn"}
-                turn.step_aside()
+                turn.step_aside(data.get("kind"))
                 return 200, {"ok": True}
             if phase == "interrupt":
                 if not turn or data["token"] != turn.input_id:
@@ -616,7 +635,7 @@ class LiveSessions:
             turn.cancel(reason)
         self._cut_answer(live)
         live.reactor.close(keep_notes=keep_notes)
-        live.answer = live.request_id = None
+        live.answer = live.request_id = live.need = None
         live.revision += 1
         live.session.cut()
         self._acquire_view(live)
@@ -650,6 +669,7 @@ class LiveSessions:
                 live.stopped = None
         told = "; ".join(filter(None, (told, self._unheard(live))))
         live.task += 1
+        live.need = None
         live.turn = Turn(self, live, text, journal, activity=told, unseen=unseen)
         self._notice(live, "responding", token=live.turn.input_id, monitor=False)
         live.turn.start()
@@ -664,6 +684,7 @@ class LiveSessions:
                 state["panel_answer"] = True
             # Queried by the host: never broadcast, persist or poll usage.
             if live:
+                state |= {**self._step(live), **self._need(live)}
                 state["usage"] = {"model": live.model, **live.timings.usage()}
             elif self._last_usage:
                 state["usage"] = self._last_usage()
@@ -716,6 +737,8 @@ class LiveSessions:
                 live.turn.reconnected()
             self._frames.notify_all()
             self._announce()
+            if live.turn and live.notice:
+                self._notice(live, **live.notice)
         threading.Thread(target=self._read, args=(live,), name="live-events", daemon=True).start()
         LOG.info("live connection reopened")
 
@@ -782,7 +805,7 @@ class LiveSessions:
             # response_failed ends a session whose replies fail one after another.
             again = self._live is live and reason not in (*FATAL, "response_failed") and not self._paused() and (live.retried is not session or recovered)
             if again:
-                live.reopening = True
+                live.reopening, live.lost_at = True, time.time()
                 self._announce()
         if again:
             LOG.info("live connection lost: %s", reason)

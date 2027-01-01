@@ -44,9 +44,10 @@ class LimitTest(unittest.TestCase):
     def test_each_phase_of_live_input_takes_its_own_keys(self):
         self.edges("/live/input", {"session_id": "a"},
                    [{"phase": "panel"}, {"phase": "end", "request_id": "r"}, {"phase": "presence"},
-                    {"phase": "aside", "token": "t"}, {"phase": "confirm", "token": "t"}, {"phase": "draft_begin", "draft_id": "d"},
-                    {"phase": "text", "text": "a" * 2000}, {"phase": "text", "text": "a", "draft_id": "d", "request_id": "r"}],
-                   [{"phase": "other"}, {"phase": "panel", "token": "t"}, {"phase": "confirm"}, {"phase": "interrupt"},
+                    {"phase": "aside", "token": "t"}, {"phase": "aside", "token": "t", "kind": "move"},
+                    {"phase": "confirm", "token": "t"}, {"phase": "draft_begin", "draft_id": "d"}, {"phase": "text", "text": "a" * 2000}, {"phase": "text", "text": "a", "draft_id": "d", "request_id": "r"}],
+                   [{"phase": "other"}, {"phase": "aside", "token": "t", "kind": "other"}, {"phase": "panel", "token": "t"},
+                    {"phase": "confirm"}, {"phase": "interrupt"},
                     {"phase": "text", "text": " "}, {"phase": "text", "text": "a" * 2001}, {"phase": "text", "text": "a", "draft_id": "d"}])
 
 

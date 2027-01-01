@@ -2449,6 +2449,14 @@ export interface LiveStateResponse {
   page_text?: true;
   panel_pending?: true;
   panel_answer?: true;
+  step?: {
+    n: number;
+    stage: 'think' | 'act' | 'view' | 'look' | 'search' | 'user' | 'count' | 'reconnect';
+    since: number;
+    op?: string;
+    name?: string;
+  };
+  need?: 'accessibility' | 'input_monitoring' | 'computer_use' | 'busy' | 'picture';
   usage?: Record<string, unknown>;
 }
 
@@ -3121,6 +3129,7 @@ export type LiveInputRequestRequest = {
   session_id: string;
   phase: string;
   token?: string;
+  kind?: 'move' | 'drag' | 'press' | 'scroll' | 'key';
   text?: string;
   draft_id?: string;
   request_id?: string;

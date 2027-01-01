@@ -57,6 +57,8 @@ Words said during the work void the steps not yet taken. They go to the model wi
 
 The closing `live.step` event of a request has its durations: from sending the first request to its first token (`send_to_first_token`), from submission to the first action (`submit_to_first_action`) and to her voice (`submit_to_playback`), with the counts of pictures, tokens and dropped steps. Words, activity and pictures are never recorded.
 
+`live.notice` and `/live/state` say in `step` what she is at or waits for: working out the next step, acting, the screen settling, looking at what her steps did, a web search, the user's hands, a countdown, or the connection to the model being opened again (`live-state.json` has the fields). Its number `n` only grows through the session, so a reader drops one that comes late. There is none while the user's words may still go on, nor after the request. When a request ends for want of a permission, computer use, a desktop that another task holds, or a picture, `need` names it until the next request. What she says while she acts is in no public event: `live.notice` only carries `private`, and the shell reads the words with `panel` of `/live/input`.
+
 ### Root files
 
 Callers outside the package find the Python files in its root by path or by top-level module name.

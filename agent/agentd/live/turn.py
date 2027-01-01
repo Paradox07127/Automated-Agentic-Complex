@@ -16,7 +16,7 @@ from live import sites
 from live.commands import MARKED, Command, key_of
 from live.desktop import Refused
 from live.geometry import projection
-from live.guidance import localized, narrated, progress
+from live.guidance import localized, narrated, one_line, progress
 from live.intent import launch_target
 from live.provider import ReplyEnd
 from live.stream import DID, Picture
@@ -99,6 +99,9 @@ _MESSAGES = {
 }
 _SAME = {"disabled": "computer_use_off", "permission_denied": "ax_permission_required",
          "bridge_protocol": "bridge_unavailable", "desktop_unavailable": "bridge_unavailable"}
+# What the user has to see to before the request can be done.
+_NEEDS = {"ax_permission_required": "accessibility", "input_monitor_unavailable": "input_monitoring", "computer_use_off": "computer_use",
+          "desktop_busy": "busy"}
 
 
 def message(code, language, what=""):
@@ -147,6 +150,8 @@ class Turn:
         self.serial = 0  # of the reply whose commands count
         self.acts = False  # whether a step of hers went out, or was about to
         self.answer = ""  # what stays readable on the panel
+        self.doing = None  # what she is at or waits for, with the Unix seconds it began; None before she is first asked
+        self._said = ""  # what stays readable while she acts
         self._words = []  # what the user said while she worked, not yet told
         self._asked_more = False  # the user said more since the request began
         self._woken = None  # why the reply under way counts no more: words, user_input or connection
@@ -155,7 +160,7 @@ class Turn:
         self._queue = queue.SimpleQueue()
         self._leases = controller.tools.desktop if (controller := owner._controller()) else None
         self._watched = False
-        self._sent = 0
+        self._sent = self._sent_then = 0  # inputs that went out, and those before she was last asked
         self._unusable = ""  # why the last reply was of no use: it broke off, or had nothing in it to carry out or to say
         self._steps = []  # of the reply under way: the step in words, None or why it was not carried out
         self._report = ""  # what became of the last reply, until she has begun to answer it
@@ -196,12 +201,13 @@ class Turn:
         self.journal.step("input", source="voice" if spoken is not None else "text", joined=True)
         self._wake("words")
 
-    def step_aside(self):
+    def step_aside(self, kind=None):
         """The user works with the mouse or the keyboard: she waits until they are still."""
         self._touched = True
         if self._woken != "user_input":
-            self.journal.step("aside")
+            self.journal.step("aside", **({"kind": kind} if kind else {}))
             self._woken = "user_input"
+            self._stage("user")
             self._wake()
 
     def reconnected(self):
@@ -222,6 +228,16 @@ class Turn:
             self._queue.put(event)
         else:
             self.journal.dropped += isinstance(event, Command)
+
+    def _stage(self, stage, op=None, name="", *, anew=False):
+        """The same one again goes on, unless anew."""
+        if self._woken and stage != "user" or not self.current():
+            return  # of a reply that counts no more
+        now = {"stage": stage, **({"op": op} if op else {}), **({"name": name} if name else {})}
+        if anew or now != {k: v for k, v in (self.doing or {}).items() if k != "since"}:
+            self.doing = {**now, "since": time.time()}
+            if self.live.notice and not self.journal.provisional:
+                self.owner._notice(self.live, **self.live.notice)
 
     # On the turn's own thread.
 
@@ -309,11 +325,18 @@ class Turn:
                              for act in self._stopped) + prompt
             self._asked, self.epoch = time.monotonic(), live.view_epoch
             self.serial = live.session.ask(prompt, picture, self.live.revision, self.goal, unseen=self.unseen)
+            self._stage("look" if self._sent > self._sent_then else "think", anew=True)
+            self._sent_then = self._sent
             return True
 
     def _notice(self):
-        self.owner._notice(self.live, "acting" if self.acts else "responding", token=self.input_id,
-                           **({"hint": progress(self._done, self.owner._language())} if self.acts else {"monitor": False}))
+        if self.acts:
+            self._acting(progress(self._done, self.owner._language()))
+        else:
+            self.owner._notice(self.live, "responding", token=self.input_id, monitor=False)
+
+    def _acting(self, line):
+        self.owner._notice(self.live, "acting", token=self.input_id, **({"label": self._said + "\n" + line} if self._said else {"hint": line}))
 
     def _round(self):
         """Carries out one reply as it comes. What to ask next; None when the request is over."""
@@ -363,6 +386,10 @@ class Turn:
                 if op == "say":
                     said += args[0]
                     self._say(args[0])
+                    with self._held():
+                        self._said = said
+                        if self.acts and not self._woken:
+                            self._notice()
                 elif op == "done":
                     if self._steps or again:
                         dropping = True  # she has not seen yet what her steps did
@@ -377,6 +404,8 @@ class Turn:
                 elif op == "erase" or op in MARKED:
                     drawn = self._draw(event) or drawn
                 elif op == "wait":
+                    with self._held():
+                        self._stage("view")
                     self._pause(args[0])
                     self._steps.append((f"wait {args[0]} s", None))
                 elif op == "hold":
@@ -406,6 +435,8 @@ class Turn:
                 if aside and not self._woken:
                     with self._held():
                         self.step_aside()
+            with self._held():
+                self._stage("think")
 
     def _final(self):
         """What answers words still being spoken waits until they are the user's last."""
@@ -456,7 +487,7 @@ class Turn:
                     words = "\n".join(said)
                     note = note.replace(GO_ON, "") + JOINED.format(goal=self.goal, words=words)
                     self.goal += "\n" + words
-                    self._asked_more, self.answer = True, ""
+                    self._asked_more, self.answer, self._said = True, "", ""
                 else:
                     note += "\nWhat you are at: " + self.goal
                 self._woken = None
@@ -528,6 +559,7 @@ class Turn:
                 self.journal.dispatched(time.monotonic())
                 if not self._sent:
                     self.journal.elapsed("submit_to_first_action")
+                self._stage("act", command.op, one_line(command.op, self._target(command)))
             result = self._leases.call(self.run_id, "desktop_input", {"step": part, "hold": command.op == "hold"}, timeout=INPUT_WAIT, is_current=self.current)
             error = result.get("error")
             code = error and error["code"]
@@ -557,16 +589,18 @@ class Turn:
         if parts:
             self._steps.append((f"type, only its first {parts * CHUNK} characters", None))
 
-    def _named(self, command):
+    @staticmethod
+    def _target(command):
         op, a = command.op, command.args
-        name = a[2] if op in ("click", "double", "right", "hold") and len(a) > 2 else a[0] if op in ("key", "open") else ""
-        return f"{op} {json.dumps(name, ensure_ascii=False)}" if name else op
+        return a[2] if op in ("click", "double", "right", "hold") and len(a) > 2 else a[0] if op in ("key", "open") else ""
+
+    def _named(self, command):
+        name = self._target(command)
+        return f"{command.op} {json.dumps(name, ensure_ascii=False)}" if name else command.op
 
     def _did(self, command):
         self._steps.append((self._named(command), None))
-        op, a = command.op, command.args
-        name = a[2] if op in ("click", "double", "right") and len(a) > 2 else a[0] if op in ("key", "open") else ""
-        if step := narrated(op, name):
+        if step := narrated(command.op, self._target(command)):
             self._done.append(step)
         with self.owner._lock:
             if self.current() and not self._woken:
@@ -590,6 +624,7 @@ class Turn:
             self.journal.dispatched(time.monotonic())
             if not self._sent:
                 self.journal.elapsed("submit_to_first_action")
+            self._stage("act", "open", one_line("open", name))
         try:
             launch(target, website=website)
         except (OSError, subprocess.SubprocessError):
@@ -600,6 +635,7 @@ class Turn:
         self.journal.step("receipt", op="open", sent=True, reason="")
         self._did(Command("open", (name,)))
         with self.owner._frames:
+            self._stage("view")
             self.owner._frames.wait_for(lambda: self._broken() or self.live.view_epoch != before and self.live.view, OPEN_WAIT)
 
     def _broken(self):
@@ -615,6 +651,8 @@ class Turn:
         took, and the pictures that came during the second."""
         live, (seq, at), started, pictures = self.live, self._last_input, time.monotonic(), 0
         with self.owner._frames:
+            self._stage("view")
+
             def fresh():
                 now = live.view
                 return now and now["seq"] > seq and now["captured_at"] >= at
@@ -658,7 +696,8 @@ class Turn:
         with self._held():
             if self._woken:
                 raise Refused("interrupted")
-            self.owner._notice(self.live, "acting", token=self.input_id, hint=message("hold", self.owner._language(), act))
+            self._stage("count", name=one_line("hold", act))
+            self._acting(message("hold", self.owner._language(), act))
             self._counted = act
             self.live.reactor.hold(self.frame, x, y, HOLD)
             self.owner._frames.wait_for(self._broken, HOLD)
@@ -668,14 +707,16 @@ class Turn:
             self.journal.step("hold", ran_out=not broken)
             if self.current():
                 self.live.reactor.unmark(("action", "hold"))
+                self._stage("think")
                 self._notice()
             if broken:
                 raise Refused("interrupted")
             self._steps.append((self._named(command), None))
 
     def _search(self, query):
-        if not self.acts:  # the shell's stop key does not work under this notice
-            with self._held():
+        with self._held():
+            self._stage("search")
+            if not self.acts:  # the shell's stop key does not work under this notice
                 self.owner._notice(self.live, "lookingUp", token=self.input_id)
         try:
             rows = sites.results(self.owner._controller(), query, self.owner.egress())
@@ -683,6 +724,7 @@ class Turn:
         except Refused as refused:
             off = SEARCH_OFF.get(refused.code, refused.code)
         with self._held():
+            self._stage("think")
             self._notice()
         self.journal.step("search", "failed" if off else "ok", count=0 if off else len(rows))
         if off:
@@ -735,6 +777,9 @@ class Turn:
         live.turn = None
         if live.request_id:
             live.answer = self.answer
+        live.need = _NEEDS.get(_SAME.get(code, code))
+        if code in (None, "invalid") and not self.unseen and not live.view and live.capture_error:
+            live.need = "picture"
         self.owner._acquire_view(live)
         self.owner._notice(live, "ready")
         self.owner._report_jobs(live)

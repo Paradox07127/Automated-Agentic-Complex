@@ -70,6 +70,57 @@
     "panel_answer": {
       "const": true
     },
+    "step": {
+      "type": "object",
+      "description": "What she is at or waits for. The live.notice event carries the same one. Absent: no request is at work, or its words may still go on.",
+      "properties": {
+        "n": {
+          "type": "integer",
+          "description": "Grows by one with each change through the whole session: one with a smaller number came late."
+        },
+        "stage": {
+          "enum": [
+            "think",
+            "act",
+            "view",
+            "look",
+            "search",
+            "user",
+            "count",
+            "reconnect"
+          ],
+          "description": "think: she works out a reply. act: one input or open is out. view: the screen settles. look: she looks at what her steps did. search: a web search runs. user: the user's hands are on the mouse or the keyboard. count: the user can still stop the act that name tells. reconnect: the connection to the model is opened again."
+        },
+        "since": {
+          "type": "number",
+          "description": "Unix seconds."
+        },
+        "op": {
+          "type": "string",
+          "description": "With act: the command."
+        },
+        "name": {
+          "type": "string",
+          "description": "With act and count: what it is at, in at most 24 characters."
+        }
+      },
+      "required": [
+        "n",
+        "stage",
+        "since"
+      ],
+      "additionalProperties": false
+    },
+    "need": {
+      "enum": [
+        "accessibility",
+        "input_monitoring",
+        "computer_use",
+        "busy",
+        "picture"
+      ],
+      "description": "What the last request ended for want of, until the next one. busy: another task has the desktop. The ready live.notice and the panel's answer carry it too."
+    },
     "usage": {
       "type": "object"
     }

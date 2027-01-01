@@ -11,6 +11,16 @@
     "token": {
       "type": "string"
     },
+    "kind": {
+      "enum": [
+        "move",
+        "drag",
+        "press",
+        "scroll",
+        "key"
+      ],
+      "description": "With aside: what the user's hands did."
+    },
     "text": {
       "type": "string"
     },
@@ -132,7 +142,8 @@
         "enum": [
           "session_id",
           "phase",
-          "token"
+          "token",
+          "kind"
         ]
       }
     },

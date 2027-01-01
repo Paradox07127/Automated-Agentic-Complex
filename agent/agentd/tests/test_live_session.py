@@ -534,6 +534,179 @@ class WorkTest(unittest.TestCase):
                 c.desktop.inputs.clear()
 
 
+class StageTest(unittest.TestCase):
+    """What the bar is told that she is at, and why a request ended."""
+
+    def setUp(self):
+        self.c = Collaboration(self)
+
+    def told(self):
+        return [data for event, data in self.c.events if event == "live.notice"]
+
+    def steps(self):
+        """Each step once, as the numbers tell them apart."""
+        found = {}
+        for data in self.told():
+            if step := data.get("step"):
+                self.assertEqual(found.setdefault(step["n"], step), step)
+        self.assertEqual(list(found), sorted(found))
+        return list(found.values())
+
+    def stages(self):
+        return [" ".join(filter(None, (step["stage"], step.get("op"), step.get("name")))) for step in self.steps()]
+
+    def test_each_wait_and_each_input_is_told_in_order(self):
+        c, began = self.c, time.time()
+        c.say("写上", '["click",10,10,"正文"]\n["type","秘密"]\n', DONE)
+        c.over()
+        self.assertEqual(self.stages(), ["think", "act click 正文", "think", "act type", "think", "view", "look"])
+        self.assertEqual([step["n"] for step in self.steps()], list(range(1, 8)))
+        since = [step["since"] for step in self.steps()]
+        self.assertEqual(since, sorted(since))
+        self.assertTrue(began <= since[0] and since[-1] <= time.time())
+        self.assertNotIn("秘密", str(self.told()))
+        self.assertNotIn("step", self.told()[-1])
+        self.assertNotIn("step", c.live.state())
+
+    def test_the_input_is_told_before_it_goes_out_and_the_state_tells_the_same(self):
+        c = self.c
+        c.desktop.gate = threading.Event()
+        c.say("保存", '["click",10,10,"' + "很" * 30 + '"]\n', DONE)
+        step = until(lambda: (now := c.live.state().get("step")) and now["stage"] == "act" and now)
+        self.assertEqual((c.desktop.inputs, step["name"], step), ([], "很" * 23 + "…", self.steps()[-1]))
+        c.desktop.gate.set()
+        c.over()
+
+    def test_a_search_a_wait_and_an_opened_window_are_told(self):
+        c = self.c
+        with patch("live.sites.results", return_value=[]), patch("live.turn.launch_target", return_value=("/n.app", False)), \
+                patch("live.turn.launch"), patch("live.turn.OPEN_WAIT", .02):
+            c.say("查", '["search","私事"]\n', '["wait",0.02]\n["open","备忘录"]\n', DONE)
+            c.over()
+        self.assertEqual(self.stages(), ["think", "search", "think", "think", "view", "think", "act open 备忘录", "view", "think", "view", "look"])
+        self.assertNotIn("私事", str(self.told()))
+
+    def test_a_countdown_is_told_with_the_act(self):
+        c = self.c
+        with patch("live.turn.HOLD", .05):
+            c.say("付款", '["hold",100,50,"付 76 元"]\n["click",100,50]\n', DONE)
+            c.over()
+        self.assertEqual(self.stages(), ["think", "act hold 付 76 元", "count 付 76 元", "think", "act click", "think", "view", "look"])
+
+    def test_the_hands_of_the_user_are_told_until_she_goes_on(self):
+        c, watch, still = self.c, self.c.desktop.call, threading.Event()
+
+        def call(run, name, args, **options):
+            if args == {"aside": True}:
+                still.wait(3)
+            return watch(run, name, args, **options)
+        c.desktop.call = call
+
+        def reply(text, cancelled):
+            yield '["click",10,10]\n'
+            until(cancelled)
+        c.say("保存", reply, DONE)
+        until(lambda: self.stages() == ["think", "act click", "think"])
+        c.input("aside", token="character:" + c.turn.run_id, kind="drag")
+        until(lambda: "yielding" in c.notices())
+        self.assertEqual(self.stages()[-1], "user")
+        still.set()
+        c.over()
+        self.assertEqual(self.stages()[self.stages().index("user"):], ["user", "view", "look"])
+        self.assertEqual([a["kind"] for _, a in c.trace if a["stage"] == "aside"], ["drag"])
+
+    def test_a_lost_connection_is_told_and_then_what_it_was_before(self):
+        c = self.c
+        c.say("点", '["click",10,10]\n', ProviderError("connection_lost"), DONE)
+        c.over()
+        self.assertEqual(self.stages(), ["think", "act click", "think", "view", "look", "reconnect", "look", "view", "think"])
+        self.assertEqual(self.steps()[6]["since"], self.steps()[4]["since"])
+
+    def test_a_reply_that_counts_no_more_brings_no_step_back(self):
+        for stopped in (True, False):
+            go = threading.Event()
+            self.addCleanup(go.set)
+            with self.subTest(stopped=stopped), patch("live.sites.results", side_effect=lambda *_: go.wait(3) and []):
+                c = self.c = Collaboration(self)
+                c.say("查", '["search","汇率"]\n')
+                until(lambda: self.stages()[-1:] == ["search"])
+                if stopped:
+                    c.input("interrupt", token=c.turn.input_id)
+                    self.assertNotIn("step", self.told()[-1])
+                    self.assertNotIn("step", c.live.state())
+                c.say("算了，点保存", '["click",10,10]\n', DONE)
+                go.set()
+                c.over()
+                self.assertEqual(self.stages(), ["think", "search", "think", "act click", "think", "view", "look"])
+
+    def test_no_step_is_told_while_the_words_may_go_on(self):
+        c = self.c
+        c.input("draft_begin", draft_id="d")
+        c.input("draft_words", draft_id="d", text="点一下保存")
+        c.asks(1)
+        asked = time.time()
+        self.assertEqual((self.steps(), "step" in c.live.state()), ([], False))
+        c.input("draft_ready", draft_id="d")
+        time.sleep(.01)
+        c.say("点一下保存。", draft_id="d")
+        step, = self.steps()
+        self.assertEqual((step["n"], step["stage"]), (1, "think"))
+        self.assertLessEqual(step["since"], asked)
+        c.talk.replies.append(DONE)
+        c.over()
+
+    def test_what_is_missing_is_told_until_the_next_request(self):
+        for code, need in (("ax_permission_required", "accessibility"), ("permission_denied", "accessibility"),
+                           ("input_monitor_unavailable", "input_monitoring"), ("computer_use_off", "computer_use"),
+                           ("disabled", "computer_use"), ("desktop_busy", "busy"), ("screen_locked", None)):
+            for request in (None, "r"):
+                with self.subTest(code=code, request=request):
+                    c = self.c = Collaboration(self)
+                    c.desktop.refuse["click"] = code
+                    c.say("点", '["click",10,10]\n', **({"request_id": request} if request else {}))
+                    c.over()
+                    panel = c.panel()
+                    self.assertEqual(panel["code"], "answer" if request else "ready")
+                    self.assertEqual([part.get("need") for part in (self.told()[-1], panel, c.live.state())], [need] * 3)
+                    c.say("这是什么", '["say","一张表。"]\n', request_id="next")
+                    c.over()
+                    self.assertFalse([part for part in (self.told()[-1], c.panel(), c.live.state()) if "need" in part])
+
+    def test_a_picture_that_failed_is_told_where_the_request_wanted_one(self):
+        for words, error, need in (("这是什么", "capture_failed", "picture"), ("别看屏幕，直接说", "capture_failed", None), ("这是什么", None, None)):
+            with self.subTest(words=words, error=error), patch("live.turn.VIEW_WAIT", .01):
+                c = self.c = Collaboration(self)
+                c.live.invalidate(c.session_id)
+
+                def reply(text, cancelled):
+                    c.live.invalidate(c.session_id, error=error)
+                    yield '["say","看不到。"]\n'
+                c.say(words, reply)
+                until(lambda: not c.turn)
+                self.assertEqual([part.get("need") for part in (self.told()[-1], c.panel(), c.live.state())], [need] * 3)
+
+    def test_what_she_said_stays_readable_while_she_acts_and_goes_to_the_panel_alone(self):
+        c, go = self.c, threading.Event()
+        self.addCleanup(go.set)
+
+        def rest(text, cancelled):
+            go.wait(3)
+            yield '["hold",100,50,"付 76 元"]\n'
+        with patch("live.turn.HOLD", .1):
+            c.say("付款", '["say","先点付款。"]\n["click",10,10,"付款"]\n', rest, DONE)
+            until(lambda: self.stages()[-1:] == ["look"])
+            self.assertEqual(c.panel(), {"code": "acting", "token": c.turn.input_id, "label": "先点付款。\n✓ 点了「付款」"})
+            go.set()
+            until(lambda: self.stages()[-1:] == ["count 付 76 元"])
+            self.assertEqual(c.panel()["label"], "先点付款。\n5 秒后付 76 元，动一下鼠标就取消")
+            c.over()
+        acting = [data for data in self.told() if data["code"] == "acting"]
+        self.assertTrue(acting)
+        for data in acting:
+            self.assertEqual((data.get("private"), "hint" in data, "label" in data), (True, False, False))
+        self.assertNotIn("先点付款", str([data for event, data in c.events if event in ("live", "live.notice")]))
+
+
 class VoiceTest(unittest.TestCase):
     def setUp(self):
         self.c = Collaboration(self)

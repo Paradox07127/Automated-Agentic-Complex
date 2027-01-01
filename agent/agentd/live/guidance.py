@@ -18,15 +18,18 @@ DONE = {
 }
 
 
+def one_line(action, title):
+    """What a step is at, as one short line."""
+    title = " ".join("".join(c if c.isprintable() else " " for c in title or "").split())
+    if action == "key":
+        title = "+".join(part[:1].upper() + part[1:] for part in title.split("+"))
+    return title if len(title) <= 24 else title[:23] + "…"
+
+
 def narrated(action, title):
     """(kind, short one-line title); None for a step she does not name."""
     kind = _KINDS.get(action)
-    if kind is None:
-        return None
-    title = " ".join("".join(c if c.isprintable() else " " for c in title or "").split())
-    if kind == "key":
-        title = "+".join(part[:1].upper() + part[1:] for part in title.split("+"))
-    return kind, title if len(title) <= 24 else title[:23] + "…"
+    return kind and (kind, one_line(action, title))
 
 
 def progress(steps, language):
