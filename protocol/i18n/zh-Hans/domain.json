@@ -50,7 +50,6 @@
       "unknown_job": "该记录已不存在，请刷新后查看",
       "unknown_task": "该记录已不存在，请刷新后查看",
       "unknown_work": "该任务已不存在，请查看最新的任务列表",
-      "unknown_run": "该运行记录已不存在，请刷新后查看",
       "invalid_query": "查询内容无效，后台服务未接受",
       "invalid_cursor": "列表分页位置已失效，请刷新",
       "task_hypothesis_changed": "该任务推断已变更，请刷新后重试",

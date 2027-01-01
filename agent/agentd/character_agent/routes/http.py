@@ -294,6 +294,4 @@ def runs(h, controller):
 
 @_action
 def run_items(h, controller, ident):
-    if controller.store.get(ident) is None:
-        return 404, {"error": "unknown_run"}
     return 200, {"items": controller.store.items(ident)}

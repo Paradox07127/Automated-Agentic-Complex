@@ -50,7 +50,6 @@
       "unknown_job": "This record no longer exists; refresh to see the latest",
       "unknown_task": "This record no longer exists; refresh to see the latest",
       "unknown_work": "This task no longer exists; check the latest task list",
-      "unknown_run": "This run record no longer exists; refresh to see the latest",
       "invalid_query": "The query isn’t valid, so the background service didn’t accept it",
       "invalid_cursor": "The list position is no longer valid; refresh",
       "task_hypothesis_changed": "The guess about this task has changed; refresh and try again",

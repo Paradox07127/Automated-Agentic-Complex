@@ -666,6 +666,8 @@ class AgentItemStreamTests(unittest.TestCase):
         status, reply = fetch(self.server, 'GET', '/agent/runs/run/items')
         self.assertEqual(status, 200)
         self.assertNotIn('Private', json.dumps(reply))
+        # A scripted line has no run: its page is no error of the day.
+        self.assertEqual(fetch(self.server, 'GET', '/agent/runs/line-1/items'), (200, {'items': []}))
 
     def test_a_fact_gone_during_the_run_prevents_final_flush_restoring_item_content(self):
         fact = self.server.memory.add('Private preference', 'asserted_by_user', kind='preference')

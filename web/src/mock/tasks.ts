@@ -88,10 +88,7 @@ export const routes: MockRoute[] = [
   {
     method: 'GET',
     path: '/agent/runs/:id/items',
-    handler: ({ params }) => {
-      const items = itemsOf(params.id ?? '');
-      return items ? ok({ items }) : bad('unknown_run', 404);
-    },
+    handler: ({ params }) => ok({ items: itemsOf(params.id ?? '') ?? [] }),
   },
   {
     method: 'GET',
