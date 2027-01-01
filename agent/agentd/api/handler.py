@@ -487,8 +487,12 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                 if receipt["answer"] is None:
                     receipt["answer"] = answer
                     if answer[0] < 500 and server.receipts_db is not None:
-                        with server._receipts_lock, server.receipts_db as db:
-                            save(db, answer)
+                        try:
+                            with server._receipts_lock, server.receipts_db as db:
+                                save(db, answer)
+                        except sqlite3.Error as error:  # the work is done: an error would make the client send it again
+                            route = self._route_name()
+                            server.errors.record("internal_error", f"{route}: receipt not saved", req=route, error=error)
             finally:
                 with server._receipts_lock:
                     if answer is None:
@@ -504,7 +508,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                         del server._receipts[old]
             return self.json(*answer)
         receipt["done"].wait()
-        status, answer = receipt["answer"] or (500, {"error": "internal"})
+        status, answer = receipt["answer"] or (500, {"error": "internal_error"})
         if self.route.path == "/timed" and status == 201:
             return self._timed(lambda store: store.get(answer["entry"]["id"]), status)
         self.json(status, answer)

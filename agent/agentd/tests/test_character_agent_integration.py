@@ -3442,12 +3442,12 @@ class ScopedCancelTests(unittest.TestCase):
             return support.fetch(self.server, 'POST', '/agent/scopes', {'roots': [str(self.fixture.root)]},
                                  headers={'Idempotency-Key': 'folder'})
         db.execute("CREATE TEMP TRIGGER fail BEFORE INSERT ON idempotency_receipts BEGIN SELECT RAISE(ABORT, 'full'); END")
-        with patch.object(self.server, 'handle_error'):
-            self.assertEqual(create()[0], 500)
+        first = create()
         db.execute("DROP TRIGGER fail")
         [scope] = self.c.workspace.list_scopes()
-        status, retry = create()
-        self.assertEqual((status, retry['scope_id']), (201, scope['scope_id']))
+        self.assertEqual((first[0], first[1]['scope_id']), (201, scope['scope_id']))
+        self.assertEqual(create(), first)
+        self.assertEqual(self.c.workspace.list_scopes(), [scope])
 
     def test_a_job_and_its_receipt_are_saved_together(self):
         db = self.fixture.db

@@ -676,6 +676,16 @@ class ReceiptStoreTest(unittest.TestCase):
         self.assertNotIn("银行卡", str(row))
         self.assertEqual(self.say("别的"), (409, {"error": "idempotency_conflict"}))
 
+    def test_a_line_she_answered_is_told_as_such_when_its_receipt_cannot_be_saved(self):
+        server = self.start()
+        with server._receipts_lock, server.receipts_db as db:
+            db.execute("CREATE TRIGGER full BEFORE INSERT ON idempotency_receipts BEGIN SELECT RAISE(ABORT, 'disk full'); END")
+        first = self.say("你好")
+        self.assertEqual(first[0], 202)
+        self.assertEqual(self.say("你好"), first)
+        support.until(self, lambda: not server._live_lines)
+        self.assertEqual(len(server.mouth.calls), 1)
+
 
 class AnnounceSlotTest(unittest.TestCase):
     """An admitted non-P0 announcement that comes while speech plays waits in its key's slot for a tick."""
