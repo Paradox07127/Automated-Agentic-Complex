@@ -730,8 +730,10 @@ class AuthTest(unittest.TestCase):
         self.assertEqual((state["profiles"], state["active"], state["pending"]), ([], None, False))
         self.assertTrue(self.finish()); first = self.auth.data["active"]
         self.assertTrue(self.finish()); second = self.auth.data["active"]
+        kept = dict(self.auth.secrets._values)
         with full, self.assertLogs("models.model_auth", "ERROR"):
-            self.assertFalse(self.finish(first, self.identity(email="new@example.com")))
+            self.assertFalse(self.finish(first, self.identity(email="new@example.com"), access_token="new", refresh_token="new refresh"))
+        self.assertEqual(self.auth.secrets._values, kept)
         with full, self.assertRaises(OSError):
             self.auth.select(first)
         state = self.auth.state()

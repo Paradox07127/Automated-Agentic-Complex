@@ -706,7 +706,8 @@ class Engine:
             raise ValueError("plugin_off")
         if self.session_factory_override:
             return self.session_factory_override(definitions)
-        key = self._credential(config) if config["auth_source"] == "api_key" and config["backend"] != "acp" else ""
+        # Pi's comes from _pi_access with its address: the service may change before its session has read it.
+        key = self._credential(config) if config["auth_source"] == "api_key" and config["backend"] not in ("acp", "pi") else ""
         runner_root = paths.runner(self.state_dir) / config["backend"]
         if actor_id: runner_root = runner_root / 'jobs' / actor_id
         if folder: Path(folder).mkdir(mode=0o700, parents=True, exist_ok=True)

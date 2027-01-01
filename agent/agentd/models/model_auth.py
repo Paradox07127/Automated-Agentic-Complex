@@ -272,11 +272,13 @@ class ChatGPTAuth:
                 try:
                     self._save()
                 except OSError:
-                    if not previous:  # no account in the file names them
-                        try:
+                    try:  # the file still names the account as it was, or none
+                        if previous:
+                            self.secrets.put("chatgpt-" + ident, json.dumps(previous).encode())
+                        else:
                             self.secrets.delete("chatgpt-" + ident)
-                        except ModelError as error:
-                            LOG.warning("secrets: an unused credential stayed in the store: %s", error)
+                    except ModelError as error:
+                        LOG.warning("secrets: a credential of a failed sign-in stayed in the store: %s", error)
                     raise
                 self.error = None
                 self.cancel()

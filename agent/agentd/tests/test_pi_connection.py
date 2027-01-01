@@ -226,6 +226,21 @@ class SessionTests(PiConnectionCase):
         with self.assertRaisesRegex(ValueError, "connection_changed"):
             session.credential()
 
+    def test_a_service_changed_while_a_session_opens_gives_its_key_to_no_other(self):
+        entry = {"name": "My relay", "baseUrl": "http://127.0.0.1:8000/v1", "api": "openai-completions",
+                 "apiKey": "file-key", "models": [{"id": "fixture"}]}
+        (self.root / "models.json").write_text(json.dumps({"providers": {"relay": entry}}), encoding="utf-8")
+        opening = registry._pi_node
+
+        def changed(*args):
+            self.use("pi_catalog", pi_provider="relay")
+            return opening(*args)
+        self.use("openai", api_key="first-key", model="m")
+        with patch.dict(os.environ, PI_CODING_AGENT_DIR=str(self.root)), patch.object(registry, "_pi_node", changed):
+            session = self.engine._session_factory([], self.config(auth_source="api_key", model="m"))
+        self.addCleanup(session.close)
+        self.assertEqual((session.config.auth_source, session.config.api_key), ("user_config", ""))
+
     def test_a_provider_from_models_json_still_answers_with_the_key_saved_in_the_app(self):
         entry = {"name": "My relay", "baseUrl": "http://127.0.0.1:8000/v1", "api": "openai-completions",
                  "apiKey": "file-key", "models": [{"id": "fixture"}]}
