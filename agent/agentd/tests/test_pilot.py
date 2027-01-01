@@ -197,6 +197,16 @@ class PilotTest(PilotCase):
                 self.assertIsNone(self.server.boarded)
                 self.assertFalse(self.server.outside.held())
 
+    def test_putting_its_topic_away_from_another_one_takes_her_back_too(self):
+        self.driving()
+        topic = self.server.boarded.topic
+        self.topics.update(self.home, {"expected_version": self.topics.get(self.home)["revision"]}, activate=True)
+        version = {"expected_version": self.topics.get(topic)["revision"]}
+        self.assertEqual(self.request("PUT", f"/conversations/{topic}", {**version, "archived": True})[0], 200)
+        self.assertIsNone(self.server.boarded)
+        self.assertFalse(self.server.outside.held())
+        self.assertEqual(self.topics.active, self.home)
+
     def test_a_program_the_user_always_lets_in_needs_no_card_and_another_with_its_name_does(self):
         first = self.driving("allow_session")
         key = self.boarded["key"]

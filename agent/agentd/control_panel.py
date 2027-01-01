@@ -57,11 +57,16 @@ def _conversation(server, ident):
     return item
 
 
-def _reload(server):
-    server.cancel_turn('client_cancel')
+def _retire_pilot(server):
+    """No program drives her whose topic the user put away."""
     pilot = server.boarded
     if pilot is not None and (server.history.conversations.get(pilot.topic) or {'archived': True})['archived']:
         server.take_back()
+
+
+def _reload(server):
+    server.cancel_turn('client_cancel')
+    _retire_pilot(server)
     server.retire_foreground()
     if server.character_agent.on_configured: server.character_agent.on_configured()
 
@@ -181,6 +186,7 @@ def _update(server, ident, body, activate):
         speaking = present and (_busy(server) or bool(server._live_lines))
         value = server.history.conversations.update(ident, body, activate=activate, speaking=speaking)
     if present and item['active'] != value['active']: _reload(server)
+    else: _retire_pilot(server)
     return 200, value
 
 
