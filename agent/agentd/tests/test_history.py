@@ -82,6 +82,9 @@ class HistoryTest(unittest.TestCase):
         self.add("记录数据库", "已保存")
         self.add("记录数据", "据库房说还没到")
         self.assertEqual([t["user_text"] for t in self.history.find("数据库", "aster")], ["记录数据库"])
+        self.add("买了 food 给猫", "好的")
+        self.add("买了 food 给狗", "好的")
+        self.assertEqual([t["user_text"] for t in self.history.find("猫 food", "aster")], ["买了 food 给猫"])
 
     def test_a_reused_turn_id_does_not_target_another_topic_or_mix_its_words_into_a_reply(self):
         self.add("其他话题", "收到")

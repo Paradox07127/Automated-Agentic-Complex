@@ -4,6 +4,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -97,6 +98,19 @@ class MemoryTest(unittest.TestCase):
         self.assertEqual(texts(), shown)
         versions = self.db.execute("SELECT text, evidence FROM facts WHERE fact_id = ?", (fixed,)).fetchall()
         self.assertNotRegex(str(versions), "科幻|Draft")
+
+    def test_an_entry_that_could_not_be_written_whole_is_not_kept_by_the_next_write(self):
+        with patch("personal.memory.terms", side_effect=RuntimeError("full")), self.assertRaises(RuntimeError):
+            self.memory.add("喜欢茶", "asserted_by_user")
+        self.memory.set_setting("seen", "1")
+        self.assertEqual(self.memory.active(), [])
+
+    def test_a_pause_set_to_what_it_is_does_not_end_a_pass_that_reads_now(self):
+        epoch = self.memory.content_epoch
+        self.memory.set_paused(False)
+        self.assertEqual(self.memory.content_epoch, epoch)
+        self.memory.set_paused(True)
+        self.assertNotEqual(self.memory.content_epoch, epoch)
 
     def test_a_pause_keeps_what_the_user_adds_and_outlives_a_clear_and_a_restart(self):
         self.memory.set_paused(True)

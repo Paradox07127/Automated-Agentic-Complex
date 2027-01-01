@@ -103,8 +103,8 @@ class History:
                 self.db.execute("INSERT INTO conversation_settings VALUES(?,?)", (EMOTE + event_id, emote))
             self._index(row_id, event_id, user_text, state, reply, raw_reply)
             if unfinished:
-                self.unfinished.add(event_id)
                 self.db.execute("INSERT INTO conversation_settings VALUES(?,?)", (RUNNING + event_id, ""))
+                self.unfinished.add(event_id)
             else:
                 self._title(conversation_id, source, user_text)
         return event_id
@@ -292,11 +292,12 @@ class History:
                 for row in rows]
 
     def find(self, query, character_id, limit=20):
-        match = match_query(query, " AND ")
+        words = set(TOKEN.findall(query.lower()))
+        # The index has a run in pairs of characters: one alone is only looked for in the turns that have the other words.
+        match = match_query(" ".join(w for w in words if w.isascii() or len(w) > 1) or query, " AND ")
         if match is None:
             return []
         columns, found = ("turn_id", "conversation_id", "user_text", "reply", "started_at"), []
-        words = set(TOKEN.findall(query.lower()))
         ascii_words = {word for word in words if word.isascii()}
         phrases = words - ascii_words
         with self.lock:
@@ -390,8 +391,7 @@ class Conversations:
     def create(self, title='新对话', character_id=None):
         title = self.title(title)
         with self.lock, self.db:
-            ident = self._create(title, character_id or self.character_id)
-        return self.get(ident)
+            return self.get(self._create(title, character_id or self.character_id))
 
     def _rows(self, where, value):
         with self.lock:
@@ -538,7 +538,7 @@ class Conversations:
                         (opened,)).rowcount:
                     if active == opened:
                         self.db.execute("INSERT OR REPLACE INTO conversation_settings VALUES(?,?)", (active_key, ident))
-        return self.get(ident)
+            return self.get(ident)
 
     def delete(self, ident, body, *, runs=None, traces=None, busy_character=None, before_delete=None):
         """Its run ids and what take_back() found, for stop_readers(). The other files forget them first: a failure after that leaves the conversation listed, to be deleted again."""

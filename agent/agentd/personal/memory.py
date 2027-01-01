@@ -131,13 +131,6 @@ class Memory:
         self.content_epoch = 0
         self.runs = None  # the run store, whose records quote what is remembered
         self.reading = {}  # line_id -> fact ids, until the reply has recorded its mentions
-        with self.lock:
-            missing = self.db.execute("SELECT id, text FROM facts WHERE state = 'active'"
-                                      " AND text IS NOT NULL AND id NOT IN (SELECT rowid FROM facts_fts)").fetchall()
-            if missing:
-                self.db.executemany("INSERT INTO facts_fts (rowid, body) VALUES (?, ?)",
-                                    [(row_id, " ".join(terms(text))) for row_id, text in missing])
-                self.db.commit()
 
     def forgetting(self):
         """Held around the lock by what forgets a fact's words: the run store's lock comes before this one."""
@@ -192,9 +185,8 @@ class Memory:
 
     def add(self, text, source, kind="fact", evidence=(), by="user", owner=None):
         fact_id = str(uuid.uuid4())
-        with self.lock:
+        with self.lock, self.db:
             self._insert(fact_id, 1, kind, text, source, json.dumps(list(evidence), ensure_ascii=False), None, owner=owner, by=by)
-            self.db.commit()
             self.revision += 1
         return fact_id
 
@@ -415,13 +407,14 @@ class Memory:
             return self._paused()
 
     def set_paused(self, on):
-        with self.lock:
-            if self._paused() and not on:
+        with self.lock, self.db:
+            if self._paused() == on:
+                return
+            if not on:
                 self.db.execute("INSERT OR REPLACE INTO memory_settings VALUES('agent_memory_since',?)",(str(self.clock()),))
             self.content_epoch += 1
             self.db.execute("INSERT OR REPLACE INTO memory_settings (key, value) VALUES ('paused', ?)",
                             ("1" if on else "0",))
-            self.db.commit()
 
     def character_came(self, character_id):
         """Keeps from when on each character is the one on the desktop; the time character_id came, 0 for the first."""
@@ -463,12 +456,11 @@ class Memory:
 
     def set_setting(self, key, value):
         """value None removes the key."""
-        with self.lock:
+        with self.lock, self.db:
             if value is None:
                 self.db.execute("DELETE FROM memory_settings WHERE key = ?", (key,))
             else:
                 self.db.execute("INSERT OR REPLACE INTO memory_settings (key, value) VALUES (?, ?)", (key, value))
-            self.db.commit()
 
     def ids(self, scope, owner):
         """Of the active facts clear() takes."""
@@ -497,12 +489,11 @@ class Memory:
         return [fact_id for fact_id, active in rows if active]
 
     def set_quiet(self, fact_id, on):
-        with self.lock:
+        with self.lock, self.db:
             if self.db.execute("SELECT 1 FROM facts WHERE fact_id = ? AND state = 'active'", (fact_id,)).fetchone() is None:
                 raise KeyError(fact_id)
             self.db.execute("INSERT INTO fact_marks (fact_id, quiet) VALUES (?, ?)"
                             " ON CONFLICT (fact_id) DO UPDATE SET quiet = excluded.quiet", (fact_id, int(on)))
-            self.db.commit()
 
     def _locked(self, fact_id):
         """The user locked it in an earlier version: only the user changes or deletes it."""
