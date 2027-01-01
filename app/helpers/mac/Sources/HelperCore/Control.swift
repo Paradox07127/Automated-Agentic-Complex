@@ -325,6 +325,8 @@ enum Control {
     static let snapshots = ControlSnapshots()
     /// The walk's own limit, under the op's 5 s with a capture after it.
     private static let walkSeconds = TimeInterval(C12Ops.Limits.controlObserveWalkMs) / 1000
+    /// From the request to the end of the capture: the rest of the op's 5 s encodes the picture.
+    private static let observeSeconds: TimeInterval = 4.7
     /// A process younger than `youngSeconds` may take `youngWait` to answer its first AX message.
     private static let youngSeconds: TimeInterval = 10
     private static let youngWait: Float = 0.75
@@ -362,6 +364,7 @@ enum Control {
     }
 
     static func observe(_ params: [String: Any], cancelled: @escaping () -> Bool) throws(Outcome) -> Outcome {
+        let end = Date().addingTimeInterval(observeSeconds)
         let least = C12Ops.Limits.controlObserveMinLifetimeMs, most = C12Ops.Limits.controlObserveMaxLifetimeMs
         let lifetimeMs = JSON.int(params["lifetime_ms"])!
         guard (least...most).contains(lifetimeMs) else {
@@ -426,7 +429,7 @@ enum Control {
         if image && !read.imageSensitive {
             let picture: CGImage
             do throws(Outcome) {
-                picture = try Capture.windowImage(target.windowId, cancelled: cancelled).image
+                picture = try Capture.windowImage(target.windowId, within: min(Capture.limit, end.timeIntervalSinceNow), cancelled: cancelled).image
             } catch {
                 guard case let .failure("capture_failed", message, retryable) = error else { throw error }
                 throw .failure(code: "internal", message: message, retryable: retryable)

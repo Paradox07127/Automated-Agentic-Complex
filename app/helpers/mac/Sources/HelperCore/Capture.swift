@@ -49,11 +49,11 @@ enum Capture {
     /// SCContentFilter asserts (CGS_REQUIRE_INIT) in a process without a window-server connection; this call opens it.
     static let connected: Void = { _ = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) }()
 
-    /// One window at its backing pixel size without the cursor, and its points-to-pixels scale.
-    static func windowImage(_ id: Int, cancelled: () -> Bool) throws(Outcome) -> (image: CGImage, scale: Double) {
+    /// One window at its backing pixel size without the cursor, and its points-to-pixels scale, taken within `seconds`.
+    static func windowImage(_ id: Int, within seconds: TimeInterval = limit, cancelled: () -> Bool) throws(Outcome) -> (image: CGImage, scale: Double) {
         guard ScreenGrant.granted else { throw ScreenGrant.denied }
         _ = connected
-        let got = waitFor(limit, cancelled: cancelled) { () async throws -> (CGImage, Double)? in
+        let got = waitFor(seconds, cancelled: cancelled) { () async throws -> (CGImage, Double)? in
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
             try Task.checkCancellation()
             guard let window = content.windows.first(where: { Int($0.windowID) == id }) else { return nil }
@@ -66,7 +66,7 @@ enum Capture {
             return (image, Double(filter.pointPixelScale))
         }
         switch got {
-        case nil: throw .failure(code: "timeout", message: "the capture took longer than 4 s", retryable: true)
+        case nil: throw .failure(code: "timeout", message: "the capture did not end in time", retryable: true)
         case let .failure(error)?: throw .failure(code: "capture_failed", message: "ScreenCaptureKit failed: \(error)")
         case .success(nil)?: throw .failure(code: "window_gone", message: "window \(id) is not on screen")
         case let .success(found?)?: return (found.0, found.1)

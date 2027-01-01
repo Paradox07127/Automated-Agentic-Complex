@@ -204,7 +204,11 @@ enum Attention {
         guard AX.trusted, let agent = NSRunningApplication.runningApplications(withBundleIdentifier: menuBarAgent).first else { return nil }
         let pid = agent.processIdentifier
         guard !AX.skipped(pid) else { return nil }
-        let reader = AXReader(pid: pid, limit: AX.probe)
+        return captureIndicatorShown(AXReader(pid: pid, limit: AX.probe, deadline: Date().addingTimeInterval(0.5)))
+    }
+
+    /// Nil too when `reader` ended before every item was read.
+    static func captureIndicatorShown(_ reader: AXReader) -> Bool? {
         var level = reader.elements(reader.app(), kAXWindowsAttribute)
         for depth in 0..<4 {
             var next: [AXUIElement] = []
@@ -214,9 +218,9 @@ enum Attention {
                     continue
                 }
                 // Other apps' status items sit under MenuBarAgent's groups as their own AXApplication.
-                next += reader.elements(element, kAXChildrenAttribute).filter { AX.pid($0) == pid }
+                next += reader.elements(element, kAXChildrenAttribute).filter { AX.pid($0) == reader.pid }
             }
-            if reader.timedOut || reader.failures > 0 { return nil }
+            if reader.expired || reader.failures > 0 { return nil }
             level = next
         }
         return false

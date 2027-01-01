@@ -8,7 +8,7 @@ enum AX {
     static let text: Float = 0.25
     private static let skipSeconds: TimeInterval = 2
     private static let lock = NSLock()
-    private static var skipUntil: [Int32: Date] = [:]
+    private static var skipUntil: [Int32: DispatchTime] = [:]
     /// The replay's switch: no grant on a Mac that has it.
     private static let deniedForTests = ProcessInfo.processInfo.environment["AC_HELPER_AX_DENIED"] != nil
 
@@ -18,7 +18,7 @@ enum AX {
     static func skipped(_ pid: Int32) -> Bool {
         lock.withLock {
             guard let until = skipUntil[pid] else { return false }
-            if until > Date() { return true }
+            if until > .now() { return true }
             skipUntil[pid] = nil
             return false
         }
@@ -26,8 +26,8 @@ enum AX {
 
     static func timedOut(_ pid: Int32) {
         lock.withLock {
-            skipUntil = skipUntil.filter { $0.value > Date() }
-            skipUntil[pid] = Date().addingTimeInterval(skipSeconds)
+            skipUntil = skipUntil.filter { $0.value > .now() }
+            skipUntil[pid] = .now() + skipSeconds
         }
     }
 

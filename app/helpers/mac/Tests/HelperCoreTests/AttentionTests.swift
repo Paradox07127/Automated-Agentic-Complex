@@ -106,6 +106,11 @@ final class AttentionTests: XCTestCase {
         }
     }
 
+    /// "Not recorded" from a walk that its time limit cut short would tell that a recording ended.
+    func testACaptureIndicatorWalkThatRanOutOfTimeIsUnknown() {
+        XCTAssertNil(Attention.captureIndicatorShown(AXReader(pid: 999_999, limit: AX.probe, deadline: Date(timeIntervalSinceNow: -1))))
+    }
+
     /// The system counts GPU time per client of a process, so its sum falls when one closes.
     func testGpuTimeThatFellIsNoBusyShare() {
         XCTAssertEqual(Attention.gpuShare(from: 100, to: 350, over: 1000), 0.25)
