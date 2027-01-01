@@ -100,6 +100,11 @@ def asserted_user_quote(source, text, quote):
     return bool(norm_quote) and norm_text == norm_quote
 
 
+def said_at(source, quote):
+    """When the user last said quote; a task's words come from several times of the day."""
+    return max((at for at, text in source.get('words', ()) if quote in text), default=source['at'])
+
+
 def source_version(item):
     return digest({k:v for k,v in item.items() if k not in ('at','_history_id')})
 
@@ -295,7 +300,7 @@ class MemoryPipeline:
             if words:
                 result.append({'source_id':'job:'+job['job_id'], 'kind':'conversation', 'at':words[0][0],
                                'task':job['title'] if job['created_at'] >= since else '',
-                               'user':'\n'.join(text for _,text in words), 'assistant':''})
+                               'user':'\n'.join(text for _,text in words), 'assistant':'', 'words':words})
         with s.memory.lock:
             forgotten = {r[0] for r in s.memory.db.execute("SELECT source_id FROM agent_memory_processed WHERE version='forgotten'"
                                                            " AND (source_id LIKE 'history:%' OR source_id LIKE 'job:%' OR source_id LIKE 'tl-%')")}
@@ -303,7 +308,7 @@ class MemoryPipeline:
         # What the user said comes first when the day is too long for one call.
         for item in sorted(result, key=lambda item: (item['kind'] == 'summary', item['at'])):
             if item['source_id'] in forgotten: continue
-            seen = {k:item.pop(k) for k in ('requires','windows') if k in item}
+            seen = {k:item.pop(k) for k in ('requires','windows','words') if k in item}
             item = knowledge.sanitize({**item, 'character_id':character}, complete=True)
             length = len(json.dumps(item, ensure_ascii=False))
             if size + length > most and item.get('assistant'):  # her reply gives way to the user's words
@@ -361,7 +366,7 @@ class MemoryPipeline:
             except ValueError as exc: findings = exc
         facts = [f for f in memory.visible(character) if c._permitted('memory', f)]
         existing = [{'fact_id':f['fact_id'], 'kind':f['kind'], 'text':f['text']} for f in sorted(facts, key=lambda f: f['recorded_at'])[-100:]]
-        shown = [{k:v for k,v in source.items() if k not in ('version','requires','windows')} for source in sources]
+        shown = [{k:v for k,v in source.items() if k not in ('version','requires','windows','words')} for source in sources]
         run = None
         try:
             run = c.semantic.run('memory_extract', DAY_INSTRUCTIONS, {'day':day.isoformat(), 'sources':shown, 'existing':existing},
@@ -472,7 +477,7 @@ class MemoryPipeline:
             accepted.append({**item,'source':source})
         names = [item for item in accepted if item['kind'] == 'name']
         if names:
-            newest = max(names, key=lambda item: max(by_id[ref['source_id']]['at'] for ref in item['evidence']))
+            newest = max(names, key=lambda item: max(said_at(by_id[ref['source_id']], ref['quote']) for ref in item['evidence']))
             for item in names:
                 if item['text'].strip() != newest['text'].strip():
                     accepted.remove(item); rejected.append({'proposal':item,'reason':'superseded_name'})
@@ -515,9 +520,11 @@ class MemoryPipeline:
                 old = next((row for row in db.execute(f"SELECT fact_id,version,kind,text FROM facts WHERE {alike} AND owner IS ? AND state='active'", (owner,))
                             if (row[3] == text if named else normalized_text(row[3]) == normalized_text(text))), None)
             renamed = None
-            supported = {ref['source_id'] for ref in item['evidence']}
-            sightings = [src for src in sources if src['source_id'] in supported]
-            said = max(src['at'] for src in sightings if item['source'] not in TRUSTED or src['kind'] == 'conversation')
+            quoted_from = {}
+            for ref in item['evidence']: quoted_from.setdefault(ref['source_id'], []).append(ref['quote'])
+            sightings = [src for src in sources if src['source_id'] in quoted_from]
+            said = max(said_at(src, quote) for src in sightings if item['source'] not in TRUSTED or src['kind'] == 'conversation'
+                       for quote in quoted_from[src['source_id']])
             if old is None and named:
                 current = memory.name()
                 if current and current[3] > said:
@@ -598,6 +605,7 @@ class MemoryPipeline:
             except Exception:
                 db.rollback(); raise
         outcome = 'no_new_knowledge' if findings['noop'] else 'committed'
-        self.controller.store.keep_detail(run['run_id'], {'sources':sources}, valid, outcome=outcome)
+        self.controller.store.keep_detail(run['run_id'], {'sources':[{k:v for k,v in source.items() if k != 'words'} for source in sources]},
+                                            valid, outcome=outcome)
         s.feed.publish('memory',{'action':'extracted','run_id':run['run_id'],'count':len(commits)})
         return {'run_id':run['run_id'],'state':outcome,'episode_id':episode,'memories':commits,'rejected':findings['rejected']}

@@ -271,6 +271,23 @@ class DailyPassTests(unittest.TestCase):
         self.run_previous_day()
         self.assertNotIn('job:' + typed, self.sent())  # the user deleted what was read from it
 
+    def test_of_two_names_the_one_said_last_stays_wherever_it_was_said(self):
+        name = lambda text, source, quote: {'scope': 'shared', 'kind': 'name', 'text': text, 'evidence': [{'source_id': source, 'quote': quote}]}  # noqa: E731
+        for last, added in (('Susan', ('叫我 Susan', '再短一点')), ('Anna', ('再短一点', '写成一段'))):
+            with self.subTest(last):
+                self.setUp()
+                self.pipeline.controller.jobs = SimpleNamespace(store=JobStore(self.memory, lambda: self.now))
+                ident = self.job('写周报，叫我 Bob', self.day + 20, (self.day + 250, added[0], None), (self.day + 260, added[1], None), own_words=True)
+                self.turn('chat', '叫我 Anna', self.day + 180)
+                self.caught_up()
+                self.reply = {'no_new_knowledge': False, 'memories': [
+                    name('Bob', 'job:' + ident, '叫我 Bob'), name('Anna', 'history:chat', '叫我 Anna'),
+                    *([name('Susan', 'job:' + ident, '叫我 Susan')] if last == 'Susan' else [])]}
+                self.run_previous_day()
+                self.assertEqual(self.memory.name()[1], last)
+                self.assertEqual({'words' in s for s in self.pipeline.controller.store.keep_detail.call_args.args[1]['sources']}, {False})
+                self.assertEqual(self.memory.name()[3], self.day + (250 if last == 'Susan' else 180))
+
     def test_a_memory_loses_the_words_of_a_task_that_goes_with_its_conversation(self):
         self.pipeline.controller.jobs = SimpleNamespace(store=JobStore(self.memory, lambda: self.now))
         conversations = self.server.history.conversations
