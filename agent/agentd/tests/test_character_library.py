@@ -403,6 +403,18 @@ class CharacterLibraryTests(unittest.TestCase):
             self.assertEqual(characters.load_card("aide")["personality"], style)
             library.remove("aide")
 
+    def test_a_line_that_does_not_read_is_left_out_and_she_stays(self):
+        good = {"zh-Hans": "早。"}
+        for name, lines, kept in (("entry", {"morning": [good, {"zh-Hans": ""}, "早", {"xx": "早"}], "night": good}, {"morning": [good]}),
+                                  ("whole", [good], {})):
+            with self.subTest(name):
+                root = self.root / name
+                text_fixture(root)
+                write_json(root / "persona/card.json", read_json(root / "persona/card.json") | {"lines": lines})
+                library = Library(self.root / f"library-{name}"); library.install(pack(root))
+                with self.assertLogs("brain.characters", "WARNING"):
+                    self.assertEqual(Repository(library.root / "current.json").load_card("aide")["lines"], kept)
+
     def test_a_package_whose_card_makes_no_prompt_does_not_open(self):
         for change in ({"tone_rules": None}, {"user_title": ""}, {"knowledge": {}}, {"i18n": {"en": {"name": 1}}},
                        {"temper": {"energy": .31}}):

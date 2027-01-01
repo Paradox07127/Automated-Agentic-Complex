@@ -17,6 +17,23 @@ LOG = logging.getLogger(__name__)
 _Entry = namedtuple("_Entry", "ref watch seen package card revision error broken", defaults=(None, None, None, None, False))
 
 
+def _good_lines(lines, cid):
+    """Of a card's lines, the entries that map reply languages to text; each other part is logged and left out."""
+    good = {}
+    for event, entries in lines.items() if isinstance(lines, dict) else [("", None)]:
+        if not isinstance(entries, list):
+            LOG.warning("%s: persona card lines.%s is not a list", cid, event)
+            continue
+        good[event] = []
+        for index, entry in enumerate(entries):
+            if isinstance(entry, dict) and entry and all(
+                    code in SUPPORTED and isinstance(text, str) and text.strip() for code, text in entry.items()):
+                good[event].append(entry)
+            else:
+                LOG.warning("%s: persona card lines.%s[%s] does not map reply languages to text", cid, event, index)
+    return good
+
+
 def _stamps(paths):
     """File identity and timestamps of each path, None for a missing one."""
     result = []
@@ -207,16 +224,8 @@ class Repository:
     def _read_package_card(package):
         data = package.resolve(package.card_ref).read_bytes()
         card = json.loads(data.decode("utf-8"))
-        lines = card.get("lines", {})
-        if not isinstance(lines, dict):
-            raise ValueError("persona card lines must be an object mapping events to lists")
-        for event, entries in lines.items():
-            if not isinstance(entries, list):
-                raise ValueError(f"persona card lines.{event} must be a list")
-            for index, entry in enumerate(entries):
-                if not isinstance(entry, dict) or not entry or not all(
-                        code in SUPPORTED and isinstance(text, str) and text.strip() for code, text in entry.items()):
-                    raise ValueError(f"persona card lines.{event}[{index}] must map reply languages to non-empty text")
+        if "lines" in card:
+            card["lines"] = _good_lines(card["lines"], package.id)
         return card, hashlib.sha256(data).hexdigest()[:12]
 
     def load_card(self, cid):
