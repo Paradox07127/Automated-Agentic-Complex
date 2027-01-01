@@ -105,13 +105,14 @@ test('a version found on another channel during a download is downloaded too bef
   assert.deepEqual(h.take().filter((c) => !c.startsWith('ask')).slice(-3), ['download 0.3.0', 'apply 0.3.0', 'quit']);
 });
 
-test('a download that ends once a newer version was found, or on a channel left meanwhile, is not offered for the restart', async () => {
-  for (const [meanwhile, offered] of [['newer', { version: '0.4.0', state: 'found', fraction: 0, bytes: 300 }], ['channel', null]] as const) {
+test('a download that ends or fails once a newer version was found, or on a channel left meanwhile, leaves what is found now on offer', async () => {
+  const newer = { version: '0.4.0', state: 'found', fraction: 0, bytes: 300 };
+  for (const [meanwhile, fails, offered] of [['newer', false, newer], ['channel', false, null], ['newer', true, newer], ['channel', true, null]] as const) {
     let channel: 'beta' | 'stable' = 'stable', end = () => {};
     const h = harness({ channel: () => channel });
-    h.downloads = () => new Promise<void>((r) => { end = r; });
+    h.downloads = () => new Promise<void>((done, fail) => { end = fails ? () => fail(new Error('offline')) : done; });
     await h.updater.check(false);
-    const download = h.updater.download();
+    const download = h.updater.download().catch(() => {});
     await settle();
     if (meanwhile === 'newer') {
       h.found = '0.4.0';
@@ -119,7 +120,7 @@ test('a download that ends once a newer version was found, or on a channel left 
     } else channel = 'beta';
     end();
     await download;
-    assert.deepEqual(h.offers.at(-1), offered, meanwhile);
+    assert.deepEqual(h.offers.at(-1), offered, `${meanwhile} ${fails}`);
   }
 });
 
@@ -156,6 +157,22 @@ test('nothing is installed once the app quits, though a dialog was still open', 
   await h.updater.check(true);
   await h.updater.check(true);
   assert.deepEqual(h.take().slice(-3), ['download 0.3.0', 'check osx-arm64-stable', 'ask 新版本 0.3.0 已下载完成']);
+});
+
+test('the check of a channel left meanwhile does not take the place of the one tried again for the new channel', async (t) => {
+  let channel: 'beta' | 'stable' = 'stable';
+  const h = harness({ channel: () => {
+    if (channel === 'beta') h.found = new Error('offline');
+    return channel;
+  } }), checks = clock(t, h);
+  h.found = new Error('offline');
+  assert.equal(await checks(FIRST_CHECK_MS), 1);
+  h.found = '0.3.0';
+  const made = h.updater.check(true);
+  channel = 'beta';
+  await made;
+  h.take();
+  assert.equal(await checks(4 * FIRST_CHECK_MS), 1);
 });
 
 test('更新渠道 changed while a check is out: nothing of the old channel is installed, the new one is checked', async () => {
@@ -208,7 +225,7 @@ test('a check or a download that failed is told with its step, and no network is
   await h.updater.check(false);
   h.found = '0.4.0';
   await h.updater.check(false);
-  h.downloads = async () => { throw new Error("SHA256 checksum mismatch for file 'x'"); };
+  h.downloads = async () => { throw new Error("SHA256 checksum mismatch for file '/Connections/x'"); };
   await assert.rejects(h.updater.download());
   h.found = new TypeError('x is not a function');
   await h.updater.check(false);

@@ -61,7 +61,7 @@ export interface PackagedPorts {
 export const nodePorts: PackagedPorts = {
   run(file, args, limitMs) {
     return new Promise((resolve, reject) => {
-      const child = spawn(file, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'], timeout: limitMs });
+      const child = spawn(file, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'], timeout: limitMs, killSignal: 'SIGKILL' });
       let stderr = '';
       child.stderr.setEncoding('utf8').on('data', (chunk: string) => { stderr += chunk; });
       child.on('error', reject);

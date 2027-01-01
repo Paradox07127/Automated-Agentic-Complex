@@ -75,9 +75,13 @@ export async function crashOf(platform: string, executable: string, { pid, signa
       return null; // a system without the folder has no reports
     }
     // Their names end in the time.
-    for (const name of names.filter((n) => n.startsWith(own) && n.endsWith('.ips')).sort().slice(-5)) {
-      const found = macCrash(readFileSync(join(reports, name), 'utf8'), pid);
-      if (found !== null) return found;
+    for (const name of names.filter((n) => n.startsWith(own) && n.endsWith('.ips')).sort().slice(-5).reverse()) {
+      try {
+        const found = macCrash(readFileSync(join(reports, name), 'utf8'), pid);
+        if (found !== null) return found;
+      } catch {
+        // One that went or cannot be read: hers may be another.
+      }
     }
   }
   return null;

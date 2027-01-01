@@ -20,7 +20,7 @@ export async function devWebResponse(server: string, request: Request, fetchUrl:
   const page = new URL(target).pathname.endsWith('.html');
   let reply: Response;
   try {
-    reply = await fetchUrl(target, { headers });
+    reply = await fetchUrl(target, { headers, redirect: 'error', signal: request.signal });
   } catch (e) {
     log(`DEV_WEB ${target} unreachable: ${errorText(e)}`);
     return new Response(`vite dev server unreachable at ${server}`, { status: 502,

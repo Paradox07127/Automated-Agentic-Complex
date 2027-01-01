@@ -165,7 +165,7 @@ export class AgentdClient implements AgentdApi {
       // agentd sends a heartbeat every 10 s, so `idleTimeout` without a byte means it hangs.
       const req = httpRequest(url, { method: 'GET', headers, signal, timeout: this.idleTimeout * 1000 }, (res) => {
         if (res.statusCode !== 200) {
-          res.resume();
+          res.destroy();
           reject(new FeedStatusError(res.statusCode ?? 0));
           return;
         }
@@ -203,10 +203,10 @@ export class FeedClient {
 
   /** Each (re)connect sends `lastEventID()` as `Last-Event-ID`, or the last id this client saw when it gives undefined;
    *  `onEvent` also gets the id to resume after. `onOpen` runs as a connection opens; `onEnd` as one ends or fails (with
-   *  the error, else undefined) while still started, and false from it stops following. */
+   *  the error, else undefined) while still started. */
   start(onEvent: (e: SSEEvent, cursor: string | undefined) => void,
     lastEventID: () => string | undefined | Promise<string | undefined> = () => undefined,
-    { onOpen = () => {}, onEnd = () => true }: { onOpen?: () => void; onEnd?: (error: unknown) => boolean } = {}): void {
+    { onOpen = () => {}, onEnd = () => {} }: { onOpen?: () => void; onEnd?: (error: unknown) => void } = {}): void {
     this.stop();
     const abort = new AbortController();
     this.abort = abort;
@@ -233,7 +233,8 @@ export class FeedClient {
           logged = reason;
           slip(e);
         }
-        if (abort.signal.aborted || !onEnd(error)) break;
+        if (abort.signal.aborted) break;
+        onEnd(error);
         failures += 1;
         await sleep(this.retryDelay(failures), abort.signal);
       }

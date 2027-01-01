@@ -48,14 +48,7 @@ export class AgentStore implements EventSource {
       this.receive(e);
     }, () => this.lastEventID, {
       onOpen: () => this.connect('connected'),
-      onEnd: (e) => {
-        if (e instanceof FeedStatusError && (e.status === 401 || e.status === 403)) {
-          this.connect('unauthorized');
-          return false;
-        }
-        this.connect('offline');
-        return true;
-      },
+      onEnd: (e) => this.connect(e instanceof FeedStatusError && (e.status === 401 || e.status === 403) ? 'unauthorized' : 'offline'),
     });
   }
 

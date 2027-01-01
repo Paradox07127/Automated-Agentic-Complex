@@ -161,5 +161,5 @@ test('the switches of an earlier version for window text, web pages and actions 
 });
 
 test('a library tool that hangs past its limit is ended, so the launch goes on', { timeout: 10_000 }, async () => {
-  assert.equal((await nodePorts.run(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], 300)).status, null);
+  assert.equal((await nodePorts.run(process.execPath, ['-e', 'process.on("SIGTERM", () => {}); setInterval(() => {}, 1000)'], 300)).status, null);
 });

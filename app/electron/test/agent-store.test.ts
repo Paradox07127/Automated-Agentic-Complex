@@ -59,20 +59,24 @@ test('a subscriber that throws stops neither the later subscribers, the reloads 
   });
 });
 
-test('the connection is told as it opens, drops and is refused', async () => {
-  let answer: 'drop' | 'refuse' = 'drop';
+test('the connection is told as it opens, drops and is refused, and is tried again after each', async () => {
+  let asked = 0, left = false;
   await agentd((_req, res) => {
-    if (answer === 'refuse') return void res.writeHead(401).end();
+    if (++asked === 2) {
+      // A refusal whose body never ends keeps no socket.
+      res.on('close', () => { left = true; });
+      return void res.writeHead(401).write('no');
+    }
     res.writeHead(200, { 'Content-Type': 'text/event-stream' }).write(': open\n\n');
-    answer = 'refuse';
-    setTimeout(() => res.destroy(), 50);
+    if (asked === 1) setTimeout(() => res.destroy(), 50);
   }, async (runtime) => {
     const seen: string[] = [];
     const store = new AgentStore(runtime, () => 10, () => {}, (c) => seen.push(c));
     try {
       store.start();
-      assert.ok(await until(5, () => seen.length === 3), JSON.stringify(seen));
-      assert.deepEqual(seen, ['connected', 'offline', 'unauthorized']);
+      assert.ok(await until(5, () => seen.length === 4), JSON.stringify(seen));
+      assert.deepEqual(seen, ['connected', 'offline', 'unauthorized', 'connected']);
+      assert.ok(await until(2, () => left));
     } finally {
       store.stop();
     }

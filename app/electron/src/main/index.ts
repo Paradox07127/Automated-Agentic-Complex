@@ -1336,7 +1336,7 @@ const hotkeyRecorder = new HotkeyRecorder({ helper, platform: shellPlatform(), p
 let hideReason: string | null = null;
 const webGuard: WebGuardPorts = {
   origin: ORIGIN,
-  openExternal: (url) => { void shell.openExternal(url); },
+  openExternal: (url) => { shell.openExternal(url).catch((e) => companionLog(`a link did not open: ${errorText(e)}`)); },
   popUpMenu: (contents, items) => Menu.buildFromTemplate(items).popup({ window: BrowserWindow.fromWebContents(contents) ?? undefined }),
   uiLog: logPath(supportDir, 'ui'),
   ...(DEV_WEB !== null && { devLog: log }),

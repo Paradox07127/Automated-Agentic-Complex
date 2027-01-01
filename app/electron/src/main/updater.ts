@@ -77,8 +77,8 @@ export interface UpdaterOptions {
 /** faultOf, and what Velopack tells of in words alone. */
 export function updateFault(e: unknown): Partial<Fault> {
   const text = errorText(e);
-  if (/^(Network|Http) error|timed out|connection/i.test(text)) return { cause: 'offline' };
-  return { ...faultOf(e), ...(/checksum|size did not match/i.test(text) && { cause: 'file_corrupt' as const }) };
+  if (/checksum|size did not match/i.test(text)) return { ...faultOf(e), cause: 'file_corrupt' };
+  return /^(Network|Http) error|timed out|connection (refused|reset|aborted|closed)/i.test(text) ? { cause: 'offline' } : faultOf(e);
 }
 
 const bytesOf = (update: UpdateInfo) => (update.DeltasToTarget.length > 0 ? null : update.TargetFullRelease.Size);
@@ -158,13 +158,18 @@ export class Updater {
   private async fetch({ manager, update, version, channel }: Found): Promise<void> {
     // One download at a time: the other channel's may still run.
     if (this.fetching && this.fetching.version !== version) await this.fetching.done.catch(() => {});
-    const offer = (state: UpdateOffer['state'], fraction: number) => this.o.offer({ version, state, fraction, bytes: bytesOf(update) });
+    const offer = (fraction: number) => this.o.offer({ version, state: 'downloading', fraction, bytes: bytesOf(update) });
+    /** What the last check found, unless 更新渠道 changed since. velopackStartup applies only a newer version, so an older one is never left for the next launch. */
+    const offerFound = () => {
+      const now = this.found?.channel === this.o.channel() && !this.found.update.IsDowngrade ? this.found : null, ready = now !== null && now.version === this.downloaded;
+      this.o.offer(now && { version: now.version, state: ready ? 'ready' : 'found', fraction: ready ? 1 : 0, bytes: bytesOf(now.update) });
+    };
     this.fetching ??= { version, done: (async () => {
-      offer('downloading', 0);
+      offer(0);
       try {
-        await manager.downloadUpdateAsync(update, (percent) => offer('downloading', percent / 100));
+        await manager.downloadUpdateAsync(update, (percent) => offer(percent / 100));
       } catch (e) {
-        offer('found', 0);
+        offerFound();
         this.o.log(`update download failed: ${errorText(e)}`);
         this.o.failed(e, 'download');
         throw e;
@@ -172,9 +177,7 @@ export class Updater {
       this.downloaded = version;
       this.o.preserveChannel?.(channel);
       this.o.log(`update ${version} downloaded`);
-      // velopackStartup applies only a newer version, so an older one is never left for the next launch.
-      const now = this.found?.channel === this.o.channel() && !this.found.update.IsDowngrade ? this.found : null, ready = now?.version === version;
-      this.o.offer(now && { version: now.version, state: ready ? 'ready' : 'found', fraction: ready ? 1 : 0, bytes: bytesOf(now.update) });
+      offerFound();
     })().finally(() => { this.fetching = null; }) };
     return this.fetching.done;
   }
@@ -210,10 +213,6 @@ export class Updater {
       }
       manager = await this.manager.made;
       update = await manager.checkForUpdatesAsync();
-      this.failures = 0;
-      // A 检查更新 that got through answers for a scheduled retry still waiting.
-      clearTimeout(this.retry);
-      this.retry = undefined;
     } catch (e) {
       this.failures += 1;
       this.o.log(`update check failed: ${errorText(e)}`);
@@ -222,6 +221,10 @@ export class Updater {
       return;
     }
     if (this.moved(channel)) return this.run();
+    this.failures = 0;
+    // A 检查更新 that got through answers for a scheduled retry still waiting.
+    clearTimeout(this.retry);
+    this.retry = undefined;
     if (update === null) {
       this.found = null;
       this.o.offer(null);

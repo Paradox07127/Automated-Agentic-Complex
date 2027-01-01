@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -13,6 +13,9 @@ test('on macOS the crash is the system report\'s of that very process', async (t
       { frames: [{ imageIndex: 1, imageOffset: 2884, symbol: '_platform_strlen' }, { imageIndex: 0, imageOffset: offset }] }] })}`;
   writeFileSync(join(dir, 'efm-2026-12-28-161543.ips'), report(7, 0x1a2b));
   writeFileSync(join(dir, 'efm-2026-12-28-161544.ips'), report(8, 0x99));
+  // Another process got the same id before, and a report can be one that cannot be read.
+  writeFileSync(join(dir, 'efm-2026-12-27-090000.ips'), report(7, 0x77));
+  mkdirSync(join(dir, 'efm-2026-12-28-161545.ips'));
   const ended = { pid: 7, signal: 'SIGSEGV', log: '', from: 0 };
   assert.deepEqual(await crashOf('mac', '/x/efm', ended, dir), { type: 'SIGSEGV', at: ['libsystem_platform.dylib+0xb44', 'efm+0x1a2b'] });
   assert.equal(await crashOf('mac', '/x/efm', { ...ended, signal: null }, dir), null);
