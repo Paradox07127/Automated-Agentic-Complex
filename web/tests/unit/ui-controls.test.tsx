@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest';
 import { toast, ToastHost } from '../../src/shell/toast';
 import { formatTokens, parseTokens } from '../../src/domain';
-import { Btn, Menu, NumberField, RadioDot, Select, Slider, Switch, Toast } from '../../src/ui';
+import { Btn, Menu, NumberField, RadioDot, RadioDotGroup, Row, Select, Slider, Switch, Toast } from '../../src/ui';
 
 afterEach(cleanup);
 
@@ -34,6 +34,36 @@ it('an option marked unusable and a locked choice cannot be picked', () => {
   fireEvent.click(screen.getByRole('option', { name: /乙/ }));
   fireEvent.click(screen.getByRole('radio'));
   expect(pick).not.toHaveBeenCalled();
+});
+
+it.each(['Enter', ' '])('holding %j on a switch or a row acts once', (key) => {
+  const act = vi.fn();
+  render(
+    <>
+      <Switch checked={false} label="附上截图" onChange={act} />
+      <Row title="整理周报" onClick={act} />
+    </>,
+  );
+  for (const el of [screen.getByRole('switch'), screen.getByRole('button', { name: /整理周报/ })]) {
+    act.mockClear();
+    fireEvent.keyDown(el, { key });
+    fireEvent.keyDown(el, { key, repeat: true });
+    expect(act).toHaveBeenCalledTimes(1);
+  }
+});
+
+it('an arrow key in a choice steps over one that cannot be picked', () => {
+  const pick = vi.fn();
+  render(
+    <RadioDotGroup label="播放方式">
+      <RadioDot checked label="单次" onSelect={pick} />
+      <RadioDot checked={false} label="循环" disabled onSelect={pick} />
+      <RadioDot checked={false} label="随机" onSelect={() => pick('随机')} />
+    </RadioDotGroup>,
+  );
+  fireEvent.keyDown(screen.getByRole('radio', { name: '单次' }), { key: 'ArrowRight' });
+  expect(document.activeElement).toBe(screen.getByRole('radio', { name: '随机' }));
+  expect(pick).toHaveBeenCalledExactlyOnceWith('随机');
 });
 
 it('an emptied number keeps the saved one', () => {

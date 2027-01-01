@@ -79,8 +79,8 @@ export function OrbitPad({ label, x, y, onChange, onDrag }: OrbitPadProps) {
   const disc = useRef<HTMLDivElement>(null);
   // Measured once per drag: the disc does not move while dragged.
   const box = useRef<DOMRect | null>(null);
-  // The pair being dragged, then the pair asked last until its answer settles.
-  const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
+  // The pair being dragged and the pointer that drags it, then the pair asked last until its answer settles.
+  const [drag, setDrag] = useState<{ x: number; y: number; id: number } | null>(null);
   const [held, setHeld] = useState<{ x: number; y: number } | null>(null);
   const asks = useRef(0);
   const cur = drag ?? held ?? { x: x.value, y: y.value };
@@ -100,30 +100,32 @@ export function OrbitPad({ label, x, y, onChange, onDrag }: OrbitPadProps) {
     const b = box.current!;
     const r = b.width / 2;
     const p = fromDisc((e.clientX - b.left - r) / r, -(e.clientY - b.top - r) / r);
-    return { x: valueAt(x, p.x), y: valueAt(y, p.y) };
+    return { x: valueAt(x, p.x), y: valueAt(y, p.y), id: e.pointerId };
   };
 
-  const to = (p: { x: number; y: number }) => {
+  const to = (p: { x: number; y: number; id: number }) => {
     setDrag(p);
     onDrag?.(p.x, p.y);
   };
+  const drags = (e: PointerEvent) => drag?.id === e.pointerId;
   const down = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || drag) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     box.current = disc.current!.getBoundingClientRect();
     to(read(e));
   };
-  const move = (e: PointerEvent) => drag && to(read(e));
+  const move = (e: PointerEvent) => drags(e) && to(read(e));
   const up = (e: PointerEvent) => {
-    if (!drag) return;
+    if (!drags(e)) return;
     const p = read(e);
-    to(p);
+    onDrag?.(p.x, p.y);
     setDrag(null);
     commit(p.x, p.y);
   };
-  const cancel = () => {
-    if (!drag) return;
-    to(held ?? { x: x.value, y: y.value });
+  const cancel = (e: PointerEvent) => {
+    if (!drags(e)) return;
+    const was = held ?? { x: x.value, y: y.value };
+    onDrag?.(was.x, was.y);
     setDrag(null);
   };
 
@@ -131,6 +133,7 @@ export function OrbitPad({ label, x, y, onChange, onDrag }: OrbitPadProps) {
     const d = KEYS[e.key];
     if (!d) return;
     e.preventDefault();
+    if (drag) return;
     commit(d[0] ? stepFrom(x, cur.x, d[0]) : cur.x, d[1] ? stepFrom(y, cur.y, d[1]) : cur.y);
   };
 
@@ -162,6 +165,7 @@ export function OrbitPad({ label, x, y, onChange, onDrag }: OrbitPadProps) {
         onPointerMove={move}
         onPointerUp={up}
         onPointerCancel={cancel}
+        onLostPointerCapture={cancel}
         onDoubleClick={() => commit(x.defaultValue, y.defaultValue)}
         onKeyDown={key}
       >

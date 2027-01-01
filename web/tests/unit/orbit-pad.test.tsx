@@ -42,4 +42,28 @@ describe('OrbitPad', () => {
     expect(onChange).toHaveBeenLastCalledWith(0, 0);
     expect(ball.getAttribute('aria-valuetext')).toBe('水平 0，俯仰 0');
   });
+
+  it('a drag belongs to its own pointer: another one, or an arrow key, neither moves nor ends it', () => {
+    const { ball, onChange } = draw();
+    fireEvent.pointerDown(ball, { clientX: 50, clientY: 50, button: 0, pointerId: 1 });
+    fireEvent.pointerDown(ball, { clientX: 0, clientY: 50, button: 0, pointerId: 2 });
+    fireEvent.pointerMove(ball, { clientX: 0, clientY: 50, pointerId: 2 });
+    fireEvent.pointerUp(ball, { clientX: 0, clientY: 50, pointerId: 2 });
+    fireEvent.keyDown(ball, { key: 'ArrowRight' });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(ball.getAttribute('aria-valuetext')).toBe('水平 0，俯仰 0');
+    fireEvent.pointerUp(ball, { clientX: 100, clientY: 50, pointerId: 1 });
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(40, 0);
+  });
+
+  it('a drag whose pointer is taken away goes back to where it began, and a later hover does not move it', () => {
+    const onDrag = vi.fn();
+    const { ball, onChange } = draw({ onDrag });
+    fireEvent.pointerDown(ball, { clientX: 100, clientY: 50, button: 0, pointerId: 1 });
+    fireEvent.lostPointerCapture(ball, { pointerId: 1 });
+    expect(onDrag).toHaveBeenLastCalledWith(0, 0);
+    fireEvent.pointerMove(ball, { clientX: 0, clientY: 50, pointerId: 1 });
+    expect(ball.getAttribute('aria-valuetext')).toBe('水平 0，俯仰 0');
+    expect(onChange).not.toHaveBeenCalled();
+  });
 });

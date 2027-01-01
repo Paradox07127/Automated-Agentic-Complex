@@ -30,33 +30,25 @@ export function RadioDot({ checked, label, size = 'md', tone, disabled, onSelect
       aria-disabled={disabled || undefined}
       tabIndex={onSelect && tabStop !== false ? 0 : -1}
       onClick={pick}
-      onKeyDown={(e) => {
-        if (e.key !== ' ') return;
-        e.preventDefault();
-        pick();
-      }}
-      onKeyUp={(e) => {
-        if (e.key === ' ') e.preventDefault();
-      }}
     />
   );
 }
 
 const STEP: Readonly<Record<string, 1 | -1>> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
 
-interface RadioDotGroupProps extends HTMLAttributes<HTMLSpanElement> {
+interface RadioDotGroupProps extends Omit<HTMLAttributes<HTMLSpanElement>, 'onKeyDown'> {
   label: string;
 }
 
 export function RadioDotGroup({ label, children, ...rest }: RadioDotGroupProps) {
   const move = (e: KeyboardEvent<HTMLSpanElement>) => {
     const step = STEP[e.key];
-    if (!step) return;
-    const dots = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
-    const at = dots.indexOf(e.target as HTMLButtonElement);
-    if (at < 0) return;
+    const from = e.target as HTMLElement;
+    if (!step || from.role !== 'radio') return;
     e.preventDefault();
-    if (dots[at]!.getAttribute('aria-disabled') === 'true') return;
+    const dots = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]:not([aria-disabled="true"])')];
+    const at = dots.indexOf(from as HTMLButtonElement);
+    if (at < 0) return;
     const to = dots[(at + step + dots.length) % dots.length]!;
     to.focus();
     to.click();

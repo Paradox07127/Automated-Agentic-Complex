@@ -30,7 +30,7 @@ export function Row({ title, sub, tag, icon, category = 'none', attention, heigh
     if (e.target !== e.currentTarget) return;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      activate?.(e);
+      if (!e.repeat) activate?.(e);
     }
   };
   return (

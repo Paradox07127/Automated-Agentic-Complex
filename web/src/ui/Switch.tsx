@@ -44,7 +44,7 @@ export function Switch({ checked, label, disabled, disabledReason, size: asked, 
         // Handle both keys here so a key press flips once in every engine (no synthesized click).
         if (e.key !== ' ' && e.key !== 'Enter') return;
         e.preventDefault();
-        flip();
+        if (!e.repeat) flip();
       }}
       onKeyUp={(e) => {
         if (e.key === ' ') e.preventDefault();
