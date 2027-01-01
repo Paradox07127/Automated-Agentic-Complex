@@ -204,7 +204,7 @@ export class Dances {
       bake.fraction = p.fraction;
       this.tell();
     }).then((line) => line.folder as string, (e: unknown) => {
-      this.changed();
+      if (!stop.signal.aborted) this.changed();
       throw e;
     }).finally(() => {
       if (this.bakes.get(key) === bake) this.bakes.delete(key);

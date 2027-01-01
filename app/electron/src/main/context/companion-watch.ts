@@ -89,6 +89,8 @@ export class CompanionWatch {
     const reply = await this.ports.agentd('GET', '/watch/state');
     if (mine !== this.turn) return;
     if (reply.status === 200) this.take(reply.body as unknown as WatchState);
+    // It or what it needs is off: `agentd` is told when that changes.
+    else if (reply.body?.error === 'plugin_off') this.take(NONE);
     else this.ports.after(LOOK_MS, () => { if (mine === this.turn) void this.load(); });
   }
 

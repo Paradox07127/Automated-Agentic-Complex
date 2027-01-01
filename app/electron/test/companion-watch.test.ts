@@ -27,7 +27,7 @@ const IMAGES = { createFromBuffer: (b: Buffer) => plain(1920, 1080, Buffer.alloc
 
 function setup() {
   const s = { windows: [FILM] as C12Window[] | null, front: { pid: 701, windowId: 1 }, dead: false, now: 0, rules: parseBlacklist({ app_names: ['Secret'], titles: ['bank'] }),
-    refusal: null as Awaited<ReturnType<WindowReader['refusal']>>, framed: () => {}, down: false, seen: Promise.resolve(), read: Promise.resolve(),
+    refusal: null as Awaited<ReturnType<WindowReader['refusal']>>, framed: () => {}, down: false, off: false, seen: Promise.resolve(), read: Promise.resolve(),
     timers: [] as (() => void)[], told: [] as string[], agentd: { watch: null, ended: null } as WatchState,
     shows: { why: 'paused' } as Awaited<ReturnType<WindowReader['picture']>>, next: { on: true, read: false, now: false, moments: [] as number[] }, indicatorRead: null as number | null, paused: false, listed: 0, ocr: Promise.resolve(), readFrom: [] as unknown[], sent: [] as [string, Record<string, unknown>][] };
   const c = new CompanionWatch({
@@ -58,6 +58,7 @@ function setup() {
         return { status: 200, body: answer };
       }
       if (s.down) return { status: 0, body: null };
+      if (s.off) return { status: 409, body: { error: 'plugin_off', plugin: 'light_ai' } };
       await s.read;
       return { status: 200, body: { ...s.agentd } };
     },
@@ -237,6 +238,20 @@ test('一起看 takes the end of a watch also when an answer from before it come
   s.down = false;
   await second();
   assert.equal(c.shown().watch?.id, 'w2');
+});
+
+test('一起看 does not ask again while agentd says that it is off, and asks once its plug-ins change', async () => {
+  const { s, c, start } = setup();
+  await start();
+  s.timers = [];
+  s.off = true;
+  c.agentd(true);
+  await settle();
+  assert.deepEqual([c.state, s.timers.length], [{ watch: null, ended: null }, 0]);
+  s.off = false;
+  c.agentd(true);
+  await settle();
+  assert.equal(c.state.watch?.id, 'w1');
 });
 
 test('一起看 drops the moments of a window once it is excluded', async () => {

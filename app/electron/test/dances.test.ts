@@ -152,7 +152,7 @@ over('new songs are made one after another for whoever is on, past one that fail
   assert.equal(runs.length, 3);
 });
 
-over('while she is hidden no song is made ahead, and one somebody waits for goes on; new songs are made once she is back', async ({ dances, runs, logs }) => {
+over('while she is hidden no song is made ahead, and one somebody waits for goes on; new songs are made once she is back', async ({ dances, runs, logs, changes }) => {
   let her: string | null = 'si';
   const actions = () => runs.map((r) => r.args.find((a) => a.startsWith('--action='))!.slice(9));
   void dances.imported(() => her, ['mmd_1', 'mmd_2']);
@@ -163,6 +163,7 @@ over('while she is hidden no song is made ahead, and one somebody waits for goes
   await settle();
   await dances.imported(() => her, ['mmd_4']);
   assert.deepEqual([actions(), runs.map((r) => r.signal.aborted), logs], [['mmd_1', 'mmd_3'], [true, false], []]);
+  assert.equal(changes(), 0, 'the songs are as they were: nothing reads them again');
   her = 'si';
   void dances.resume();
   await settle();
