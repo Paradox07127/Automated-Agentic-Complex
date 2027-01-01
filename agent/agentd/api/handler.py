@@ -77,6 +77,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
               ContextInputMixin, SpeechMixin, VoiceModelsMixin, VoiceRefsMixin, DiagMixin, CharacterMixin, SettingsMixin,
               PluginsMixin):
     protocol_version = "HTTP/1.1"
+    _body_size = 0  # bytes of the request's body; None: its headers leave the end of it unclear
     _unread_body = False
     _read_body = ()
     _replied = False
@@ -91,22 +92,26 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
 
     def parse_request(self):
         self._error_recorded = False  # one handler serves every request of a keep-alive connection
-        self._read_body = ()
+        self._read_body, self.route = (), None
         if not super().parse_request():
             return False
         hosts = self.headers.get_all("Host", [])
         host = re.fullmatch(r"(?:127\.0\.0\.1|localhost|\[::1\])(?::([0-9]+))?", hosts[0], re.I) \
             if len(hosts) == 1 else None
-        has_body = bool(self.headers.get("Content-Length", "0").strip().lstrip("0")
-                        or self.headers.get("Transfer-Encoding"))
-        self._unread_body = has_body
+        sizes = [size.strip() for size in self.headers.get_all("Content-Length", ["0"])]
+        # RFC 9112 §6.1: a request with both Transfer-Encoding and Content-Length must end the connection.
+        clear = len(sizes) == 1 and re.fullmatch("[0-9]{1,18}", sizes[0]) and "Transfer-Encoding" not in self.headers
+        self._body_size = int(sizes[0]) if clear else None
+        self._unread_body = self._body_size != 0
         if host is None or host[1] is not None and host[1].lstrip("0") != str(self.server.server_port):
             code, error = 400, "invalid_host"
         elif "Origin" in self.headers or any(value != "none" for value in self.headers.get_all("Sec-Fetch-Site", [])):
             code, error = 403, "cross_site"
         elif self.command == "OPTIONS":
             code, error = 405, "method_not_allowed"
-        elif self.command in ("POST", "PUT", "PATCH") and has_body and "Content-Type" in self.headers \
+        elif self._body_size is None:
+            code, error = 400, "invalid_body_size"
+        elif self.command in ("POST", "PUT", "PATCH", "DELETE") and self._body_size and "Content-Type" in self.headers \
                 and self.headers.get_content_type() != "application/json":
             code, error = 415, "unsupported_media_type"
         else:
@@ -145,8 +150,7 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
 
     def _route_name(self):
         """`<method> <registry path>`, `-` for no route: never a query or an id."""
-        route = getattr(self, "route", None)
-        return f"{self.command} {'-' if route is None else route.path}"
+        return f"{self.command} {'-' if self.route is None else self.route.path}"
 
     def json(self, code, data):
         reply = data.get("error") if isinstance(data, dict) else None
@@ -156,14 +160,24 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             error = reply if isinstance(reply, str) and SLUG.fullmatch(reply) else f"http_{code // 100}xx"
             detail = data.get("detail") if isinstance(data, dict) else None
             self.server.errors.record(error, f"{route} {code}", detail=detail if isinstance(detail, str) else None, req=route)
-        raw = json.dumps(data, ensure_ascii=False).encode()
+        self._answer(code, json.dumps(data, ensure_ascii=False).encode(), "application/json")
+
+    def send_bytes(self, data, content_type):
+        self._answer(200, data, content_type)
+
+    def _no_content(self):
+        self._answer(204)
+
+    def _answer(self, code, raw=b"", content_type=None):
+        """content_type None: an answer that has no body."""
         if self._unread_body:
             self.close_connection = True  # leftover body bytes would be parsed as the next request
         try:
             self.send_response(code)
-            self.send_header("Content-Type", "application/json")
             self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Length", str(len(raw)))
+            if content_type is not None:
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(raw)))
             if self.close_connection:
                 self.send_header("Connection", "close")
             self.end_headers()
@@ -171,29 +185,14 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             self.close_connection = True
 
-    def send_bytes(self, data, content_type):
-        self.send_response(200)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
-
-    def _no_content(self):
-        self.send_response(204)
-        self.send_header("Content-Length", "0")
-        self.end_headers()
-
     def finish(self):
         # A close with the body unread resets the connection, and Windows then drops the reply the client has not read.
-        if self._unread_body and not self.headers.get("Transfer-Encoding"):
+        if self._unread_body and (size := self._body_size or 0) <= MAX_BODY:
             try:
-                size = int(self.headers.get("Content-Length", "0"))
-                if 0 < size <= MAX_BODY:
-                    self.connection.settimeout(DRAIN_TIMEOUT)
-                    while size > 0 and (chunk := self.rfile.read(min(size, 1 << 16))):
-                        size -= len(chunk)
-            except (OSError, ValueError):
+                self.connection.settimeout(DRAIN_TIMEOUT)
+                while size > 0 and (chunk := self.rfile.read(min(size, 1 << 16))):
+                    size -= len(chunk)
+            except OSError:
                 pass
         super().finish()
 
@@ -204,16 +203,17 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
     def body(self):
         if self._read_body:
             return self._read_body[0]
-        size = int(self.headers.get("Content-Length", "0"))
-        # RFC 9112 §6.1: a request with both Transfer-Encoding and Content-Length must end the connection.
-        if not 0 <= size <= MAX_BODY or self.headers.get("Transfer-Encoding"):
+        if self._body_size > MAX_BODY:
             self.close_connection = True
             raise ValueError("invalid_body_size")
         self._unread_body = False
         try:
-            raw = self.rfile.read(size)
+            raw = self.rfile.read(self._body_size)
         except TimeoutError as error:
             raise RequestReadTimeout() from error
+        if len(raw) < self._body_size:  # the client left in the middle of it; what came can be whole JSON all the same
+            self.close_connection = True
+            raise ValueError("invalid_body_size")
         try:
             self._read_body = (json.loads(raw) if raw else {},)
         except ValueError:  # JSONDecodeError and UnicodeDecodeError: the text would reach the client as its code
@@ -491,15 +491,17 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
                             save(db, answer)
             finally:
                 with server._receipts_lock:
+                    if answer is None:
+                        receipt["answer"] = None  # what stored() told was rolled back
                     receipt["done"].set()
-                    if not answer or answer[0] >= 500:
-                        if server._receipts.get(key) is receipt:
+                    if server._receipts.get(key) is receipt:
+                        if not answer or answer[0] >= 500:
                             del server._receipts[key]
-                    elif len(server._receipts) > RECEIPTS_KEPT:
-                        for old, entry in server._receipts.items():
-                            if entry["done"].is_set():
-                                del server._receipts[old]
-                                break
+                        else:
+                            server._receipts.move_to_end(key)
+                    finished = [old for old, entry in server._receipts.items() if entry["done"].is_set()]
+                    for old in finished[:-RECEIPTS_KEPT]:
+                        del server._receipts[old]
             return self.json(*answer)
         receipt["done"].wait()
         status, answer = receipt["answer"] or (500, {"error": "internal"})
@@ -552,9 +554,9 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         finally:
             add(-1)
 
-    def _pump(self, since, wait, seq, line, beat, until=lambda: False):
-        """Until until(): line(item) of each new item, or beat after 10 s without one, for a client that times out."""
-        while not until():
+    def _pump(self, since, wait, seq, line, beat):
+        """line(item) of each new item, or beat after 10 s without one, for a client that times out."""
+        while True:
             items = since(seq)
             for item in items:
                 self.wfile.write(line(item))
@@ -570,5 +572,4 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         def line(item):
             ident = item["seq"] if epoch is None else f"{epoch}-{item['seq']}"
             return f"id: {ident}\nevent: {item['event']}\ndata: {json.dumps(item['data'], ensure_ascii=False)}\n\n".encode()
-        self._pump(since, wait, seq, line, b": heartbeat\n\n",
-                   lambda: stream is not None and stream.stream_epoch != epoch)
+        self._pump(since, wait, seq, line, b": heartbeat\n\n")

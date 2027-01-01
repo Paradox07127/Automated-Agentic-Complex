@@ -266,6 +266,19 @@ class ServerTest(unittest.TestCase):
                         self.assertEqual(reply["error"], "invalid_payload")
                     self.assertIs(conn.sock, sock)
 
+    def test_a_request_whose_body_has_no_clear_end_changes_nothing_and_ends_the_connection(self):
+        body = b'{"paused": true}'
+        short = f"Content-Length: {len(body) + 4}"  # the client leaves before it sent all
+        for head in (short, f"Content-Length: 0\r\nContent-Length: {len(body)}", "Content-Length: abc", f"Content-Length: +{len(body)}"):
+            with self.subTest(head), socket.create_connection(("127.0.0.1", self.port), timeout=support.HANG) as sock:
+                sock.sendall(f"PUT /memory/paused HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {UI}\r\n{head}\r\n\r\n".encode() + body)
+                sock.shutdown(socket.SHUT_WR)
+                with sock.makefile("rb") as file:
+                    answer, _, rest = file.read().partition(b"\r\n\r\n")
+                self.assertIn(b" 400 ", answer.splitlines()[0])
+                self.assertEqual(json.loads(rest), {"error": "invalid_body_size"})
+                self.assertFalse(self.server.memory._paused())
+
     def test_a_terminal_card_nobody_answered_in_time_leaves_one_message(self):
         self.server.egress = EgressPolicy()
         self.server.broker.window = .05
@@ -640,7 +653,9 @@ class ReceiptStoreTest(unittest.TestCase):
             return handler.json.call_args.args
 
         def first():
-            create("second", lambda: (201, {"session_id": "two"}))
+            for key in ("second", "third"):
+                create(key, lambda: (201, {"session_id": key}))
+                self.assertEqual(create(key, lambda: (201, {"session_id": "duplicate"}))[1], {"session_id": key}, "the one that just ended")
             return 201, {"session_id": "one"}
 
         answer = create("first", first)

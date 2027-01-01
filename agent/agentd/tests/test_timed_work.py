@@ -4,6 +4,7 @@ from pathlib import Path
 import sqlite3
 import sys
 import tempfile
+import threading
 import time
 from types import SimpleNamespace
 import unittest
@@ -322,6 +323,26 @@ class TimedWorkTests(unittest.TestCase):
         with self.assertRaisesRegex(sqlite3.IntegrityError, 'busy'):
             self.server.delete_timed(saved['id'])
         self.assertEqual(self.timed.list(), [saved])
+
+    def test_a_duplicate_of_a_save_that_failed_is_not_told_it_was_saved(self):
+        self.server.load_receipts(self.db)
+        answers, twins, add = [], [], self.timed.add
+
+        def send():
+            answers.append(fetch(self.server, 'POST', '/timed', WORK, headers={'Idempotency-Key': 'save'})[0])
+
+        def failing(*args, stored, **fields):
+            def told(ident):
+                stored(ident)
+                twins.append(threading.Thread(target=send))
+                twins[0].start()
+                time.sleep(.1)  # it waits for the answer of the first
+                raise sqlite3.OperationalError('disk full')
+            return add(*args, stored=told, **fields)
+        with patch.object(self.timed, 'add', failing), patch.object(self.server, 'handle_error'):
+            send()
+            twins[0].join(support.HANG)
+        self.assertEqual((answers, self.timed.list()), ([500, 500], []))
 
     def test_retry_after_an_edit_returns_the_current_entry_without_storing_the_old_words(self):
         self.server.load_receipts(self.db)
