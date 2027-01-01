@@ -3,6 +3,7 @@ from typing import Callable, Optional
 
 from infra import paths
 from infra.secrets import ModelError
+from infra.urls import api_url_problem
 
 from . import acp_agents, deepseek, pi_config
 from .cli_transports import (AcpConfig, ClaudeConfig, CodexConfig, ManagedAcpSession, ManagedClaudeCodeSession,
@@ -106,19 +107,25 @@ def _cli_common(integration, config, common):
         common["native_home"] = str(integration.logins.home(config["backend"]))
 
 
+def openai_access(integration):
+    """The saved OpenAI key and its own host or None, from one snapshot: saving another host clears the key saved for the last one."""
+    saved = integration.server.models.snapshot().get("backends", {}).get("openai") or {}
+    if saved.get("base_url") and api_url_problem(saved["base_url"]):
+        raise ValueError("invalid_api_url")
+    if not saved.get("api_key"):
+        raise ValueError("missing_provider_api_key")
+    return saved["api_key"], saved["base_url"].rstrip("/") if saved.get("base_url") else None
+
+
 def _codex_session(integration, config, common, definitions):
     _cli_common(integration, config, common)
     common["shared_dir"] = str(paths.runner(integration.state_dir).resolve() / "codex")
     common["service_tier"], common["model_provider"] = config.get("service_tier"), config.get("model_provider")
     common["warms"] = config.get("_warms", False)
     if config["auth_source"] == "api_key":
-        # The key and its host from one snapshot: saving another host clears the key saved for the last one.
-        saved = integration.server.models.snapshot().get("backends", {}).get("openai") or {}
-        if not saved.get("api_key"):
-            raise ValueError("missing_provider_api_key")
-        common["api_key"] = saved["api_key"]
-        if saved.get("base_url"):
-            common["base_url"] = saved["base_url"].rstrip("/")
+        common["api_key"], host = openai_access(integration)
+        if host:
+            common["base_url"] = host
     return _cli_session(integration, ManagedCodexSession(CodexConfig(**common), definitions, _approvals(integration, "codex")), config)
 
 

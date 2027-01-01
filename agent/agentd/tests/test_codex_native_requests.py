@@ -291,6 +291,18 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.wait_for(task, 5)
         self.assertTrue(self.events[-1]['success'])
 
+    async def test_a_helper_that_did_all_unasked_is_stopped_even_when_codex_refuses_its_new_settings(self):
+        await self.finish_reply(await self.start_with_helper(approval_mode='all'))
+        self.runner.config['approval_mode'] = 'ask'
+
+        async def request(method, params, timeout=30):
+            if method == 'thread/settings/update':
+                raise RpcError(self.client.REJECTED, {'message': 'unknown method'})
+        self.client.request = AsyncMock(side_effect=request)
+        await self.runner.apply_approval_mode()
+        self.assertIn({'threadId': 'helper', 'turnId': 'sub'},
+                      [call.args[1] for call in self.client.request.call_args_list if call.args[0] == 'turn/interrupt'])
+
     async def test_stop_reaches_a_chat_helper_after_the_reply(self):
         for after in (True, False):
             with self.subTest(after=after):

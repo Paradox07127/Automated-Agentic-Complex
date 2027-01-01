@@ -85,7 +85,6 @@ def turn_usage(tokens):
             "output_tokens": tokens.get("outputTokens", 0),
             "cache_creation_input_tokens": 0,
             "cache_read_input_tokens": tokens.get("cachedInputTokens", 0),
-            "cached_input_tokens": tokens.get("cachedInputTokens", 0),
             "reasoning_output_tokens": tokens.get("reasoningOutputTokens", 0),
             "total_tokens": tokens.get("totalTokens", 0)}
 
@@ -247,16 +246,15 @@ class CodexRunner(Runner):
             catalog.write_text(json.dumps(facts["catalog"]), encoding="utf-8")
             catalog.chmod(0o600)
         self.settings = policy_settings(root, shared, catalog, config, facts["mcp_names"] if facts else ())
-        if config["auth_mode"] == "existing_login" and not backfill_complete(self.settings["sqlite_home"]):
-            with open(shared / "codex-seed.lock", "a", encoding="utf-8") as held:
-                await asyncio.to_thread(lock_file, held)
-                if not backfill_complete(self.settings["sqlite_home"]):
-                    await preseed_backfill(cli, env, self.settings, root / "codex-preseed-home")
-
         if config.get("warms"):
             # Codex writes what a thread it goes on with holds to its databases: they go with this session's folder.
             await self.seed(cli, env, shared, root / "sqlite")
             self.settings["sqlite_home"] = str(root / "sqlite")
+        elif config["auth_mode"] == "existing_login" and not backfill_complete(self.settings["sqlite_home"]):
+            with open(shared / "codex-seed.lock", "a", encoding="utf-8") as held:
+                await asyncio.to_thread(lock_file, held)
+                if not backfill_complete(self.settings["sqlite_home"]):
+                    await preseed_backfill(cli, env, self.settings, root / "codex-preseed-home")
 
         self.cli = cli
         self.client = AppServer(app_server_argv(cli, self.settings), env, str(root / "workspace"), self.server_request,
@@ -775,10 +773,12 @@ class CodexRunner(Runner):
             run["asked_now"] = True
         for thread, (_, helper_turn) in list(self.helpers.items()):
             try:
-                await self.client.request("thread/settings/update", {
-                    "threadId": thread, **turn_policy(mode, self.effective.get("sandbox_workspace_write") or {})})
-                if helper_turn and stops:
-                    await self.client.interrupt(thread, helper_turn)
+                try:
+                    await self.client.request("thread/settings/update", {
+                        "threadId": thread, **turn_policy(mode, self.effective.get("sandbox_workspace_write") or {})})
+                finally:
+                    if helper_turn and stops:
+                        await self.client.interrupt(thread, helper_turn)
             except RunnerFailure:  # its turn just ended, or its thread is gone
                 pass
         if not run or run["cancelled"] or not turn_id:

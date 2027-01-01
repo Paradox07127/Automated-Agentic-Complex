@@ -137,6 +137,28 @@ class CodexPolicyTests(unittest.TestCase):
         session = _codex_session(integration, {'backend': 'codex', 'auth_source': 'api_key', 'effort': None}, dict(common), [])
         self.assertEqual((session.config.api_key, session.config.base_url), ('new-key', 'https://new.example/v1'))
 
+    def test_listing_the_models_sends_no_key_to_a_host_saved_after_it_and_logs_in_the_apps_own_folder(self):
+        saved = {'backends': {'openai': {'base_url': 'https://new.example/v1/'}}}
+        config = {'backend': 'codex', 'auth_source': 'api_key'}
+        with tempfile.TemporaryDirectory() as directory:
+            integration = SimpleNamespace(state_dir=directory, _selected_runtime=lambda config: {'entry_supported': True, 'path': '/fixture/codex'},
+                                          _credential=lambda config: 'old-key',  # read before the user saved another host
+                                          server=SimpleNamespace(models=SimpleNamespace(snapshot=lambda: saved)))
+            with patch.object(model_list, 'codex') as listed:
+                with self.assertRaisesRegex(ValueError, 'auth_required'):
+                    model_list._listing(integration, config, False)
+                saved['backends']['openai']['api_key'] = 'new-key'
+                saved['backends']['openai']['base_url'] = 'http://gateway.example.com/v1'  # a hand-edited file
+                with self.assertRaisesRegex(ValueError, 'auth_required'):
+                    model_list._listing(integration, config, False)
+                listed.assert_not_called()
+                saved['backends']['openai']['base_url'] = 'https://new.example/v1/'
+                model_list._listing(integration, config, False)
+            _, env, _, settings = listed.call_args.args
+            self.assertEqual(env['AAC_CODEX_API_KEY'], 'new-key')
+            self.assertIn('https://new.example/v1', str(settings))
+            self.assertEqual(settings['log_dir'], str(paths.runner(directory).resolve() / 'codex' / 'logs'))
+
 
 class CodexNativeConfigTests(unittest.IsolatedAsyncioTestCase):
     async def start(self, directory, mcp_list, effective=None):
@@ -304,6 +326,11 @@ class RestrictedStartTests(unittest.IsolatedAsyncioTestCase):
             await self.start('one', warms=True)
         await self.start('two', warms=True)
         self.assertTrue(codex_runner.backfill_complete(seed))
+
+    async def test_a_session_that_keeps_its_instructions_scans_the_users_sessions_only_for_its_own_index(self):
+        await self.start('one', warms=True)
+        self.assertEqual(self.starts(), 5)
+        self.assertFalse((self.root / 'codex' / 'isolated-state-v1' / 'sqlite').exists())
 
     async def test_instructions_are_kept_for_one_endpoint_and_for_half_an_hour(self):
         prefixes = set()

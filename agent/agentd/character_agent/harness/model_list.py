@@ -10,7 +10,7 @@ from .acp_runner import AcpAgent, selects
 from .claude_runner import CLI_ENV, ISOLATED_ARGS, ISOLATED_ENV, STREAM_ARGS, ClaudeCli
 from .codex_client import AppServer, app_server_argv, handshake
 from .codex_runner import api_provider_settings
-from .registry import acp_agent, acp_launch, pi_catalog, selected_cli
+from .registry import acp_agent, acp_launch, openai_access, pi_catalog, selected_cli
 from .stdio import RunnerFailure, on_loop, refuse
 from .transport import NATIVE_HOME_VAR, runner_environment
 
@@ -150,14 +150,13 @@ def _listing(integration, config, refresh):
     cwd = str(root.resolve() / "workspace")
     if kernel == "claude":
         return claude(selected["path"], {**env, **CLI_ENV, **ISOLATED_ENV}, cwd)
-    settings = {"check_for_update_on_startup": False, "analytics.enabled": False}
+    settings = {"log_dir": str(root.resolve() / "logs"), "check_for_update_on_startup": False, "analytics.enabled": False}
     if config["auth_source"] == "api_key":
         try:
-            key = integration._credential(config)
+            key, host = openai_access(integration)
         except ValueError:
             raise ValueError("auth_required") from None
         (root / "codex").mkdir(mode=0o700, exist_ok=True)
-        base_url = (integration.server.models.snapshot().get("backends", {}).get("openai") or {}).get("base_url")
         env.update(CODEX_HOME=str(root.resolve() / "codex"), AAC_CODEX_API_KEY=key)
-        settings.update(api_provider_settings((base_url or "https://api.openai.com/v1").rstrip("/")))
+        settings.update(api_provider_settings(host or "https://api.openai.com/v1"))
     return codex(selected["path"], env, cwd, settings)
