@@ -222,16 +222,18 @@ class SpeechMixin:
     def _voice_test(self, body):
         relay, voice = self.server.speech, self.server.voice
         if relay is None and isinstance(voice, NoVoice) and voice.reason in VOICELESS:
-            (provider, engine), url = VOICELESS[voice.reason], self.server.bindings.voice_url
-            if self.server.bindings.voice_provider != provider:  # a switch, whose new voice is not made yet
-                return self.json(503, {"error": "no_tts"})
-            if "token" in body:
-                token = body["token"]
-            else:
-                try:
-                    token = self.server.tts_credentials[SERVICES[provider]].get()
-                except ModelError as error:
-                    return self.json(200, failed(str(error)))
+            provider, engine = VOICELESS[voice.reason]
+            with self.server._voice_lock:  # the key with the address it is for
+                if self.server.bindings.voice_provider != provider:  # a switch, whose new voice is not made yet
+                    return self.json(503, {"error": "no_tts"})
+                url = self.server.bindings.voice_url
+                if "token" in body:
+                    token = body["token"]
+                else:
+                    try:
+                        token = self.server.tts_credentials[SERVICES[provider]].get()
+                    except ModelError as error:
+                        return self.json(200, failed(str(error)))
             if not header_token(token):
                 return self.json(200, failed("invalid_token"))
             reached, reason = engine(endpoint(url, token), None).health()
@@ -306,13 +308,14 @@ class SpeechMixin:
         relay = self.server.speech
         if relay is not None:
             return voices(relay)
-        url = self.server.bindings.voice_url
-        if url is None or not plugins.on("voice"):
-            return []
-        try:
-            token = self.server.tts_credentials["tts_openai"].get()
-        except ModelError:
-            return []
+        with self.server._voice_lock:  # the key with the address it is for
+            url = self.server.bindings.voice_url
+            if url is None or self.server.bindings.voice_provider != "openai_speech" or not plugins.on("voice"):
+                return []
+            try:
+                token = self.server.tts_credentials["tts_openai"].get()
+            except ModelError:
+                return []
         return voices(endpoint(url, token))
 
     def _character_voice_put(self, cid):
@@ -336,18 +339,19 @@ class SpeechMixin:
 
     def _voice_preview(self, body):
         text, bindings, cid, relay = body["text"], self.server.bindings, body["character"], self.server.speech
-        try:
-            voice, provider = bindings.voice(cid), bindings.voice_provider
-        except ValueError:
-            return self.json(404, {"error": "unknown_character"})
-        reason = unsupported(bindings, cid)
-        if reason is None and relay is None and provider in SERVICES:
-            # A relay runs only for a character on screen who has a voice there; another one can still be heard.
+        with self.server._voice_lock:  # the key with the address it is for
             try:
-                token = self.server.tts_credentials[SERVICES[provider]].get()
-            except ModelError as error:
-                return self.json(200, {**dict.fromkeys(PREVIEW), "ok": False, "reason": str(error)})
-            relay = make_provider(None, bindings, cid, self.server.registry.epoch, token, tuning=self.server.voice_tuning).relay()
+                voice, provider = bindings.voice(cid), bindings.voice_provider
+            except ValueError:
+                return self.json(404, {"error": "unknown_character"})
+            reason = unsupported(bindings, cid)
+            if reason is None and relay is None and provider in SERVICES:
+                # A relay runs only for a character on screen who has a voice there; another one can still be heard.
+                try:
+                    token = self.server.tts_credentials[SERVICES[provider]].get()
+                except ModelError as error:
+                    return self.json(200, {**dict.fromkeys(PREVIEW), "ok": False, "reason": str(error)})
+                relay = make_provider(None, bindings, cid, self.server.registry.epoch, token, tuning=self.server.voice_tuning).relay()
         if reason is None and relay is None:
             return self.json(503, {"error": "no_tts"})
         if reason is None and ENGINE_INFO[provider].model == "gsv_base" \

@@ -136,10 +136,10 @@ def start(server, args, secret_store):
                 if provider in SERVICES and server.speech is not None and not server.tts_credentials[SERVICES[provider]].saved():
                     server.speech.token = None  # set aside by the shell: another service may take this address
             return
-        bindings.voice_provider, bindings.voice_url = provider, url
-        server.voice_speed = voice_speed(args, provider, state_dir)
-        with server._voice_lock:  # after a rebuild under way, which may have read the address left
+        with server._voice_lock:  # who reads an address and its key under the lock gets those of one service
+            bindings.voice_provider, bindings.voice_url = provider, url
             server.voice_kind = None  # a new voice for another address of the same engine too
+        server.voice_speed = voice_speed(args, provider, state_dir)
         server._follow_voice()
         server._speech_failed = server._tts_last = None  # the engine's before
     server.follow_voice_settings = follow

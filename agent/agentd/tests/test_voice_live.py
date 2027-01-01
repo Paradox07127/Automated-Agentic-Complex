@@ -18,7 +18,7 @@ import test_guide  # noqa: E402
 import test_gsv_api_engine as gsv  # noqa: E402
 from test_history_server import HistoryServerCase  # noqa: E402
 import test_openai_speech_engine as openai  # noqa: E402
-from voice.tuning import VoiceTuning  # noqa: E402
+from voice.tuning import EMPTY, VoiceTuning  # noqa: E402
 
 FIRST, REST = "第一句话说完了。", "第二句话也说完了。"
 
@@ -168,6 +168,44 @@ class VoiceLiveTest(HistoryServerCase):
         self.line("再说一句")
         self.assertTrue(wait_for(lambda: len(self.said(self.old)) == 2))
         self.assertEqual({request[3] for request in self.old.requests[before:]}, {None})
+
+    def test_a_service_changed_while_another_character_is_tried_gets_no_key_but_its_own(self):
+        """She has no voice there, so a trial, a test and the voice list each take the key and the address themselves."""
+        server, credential = self.server, self.server.tts_credentials["tts_openai"]
+        server.bindings.set("aster", openai_speech=None)
+        server.bindings.set("birch", openai_speech=openai.VOICE)
+        server.renew_voice()
+        read, places = credential.get, [(self.old, "Bearer openai-key")]
+
+        def replaced(key):
+            """Another service in the settings, with a key of its own, as the shell does it."""
+            credential.ref.replace(credential.revoked)
+            self.change("openai_speech")
+            self.assertEqual(self.request("POST", "/voice/token", {"service": "tts_openai", "token": key})[0], 200)
+
+        for count, (method, path, body, first) in enumerate((method, path, body, first) for first in (True, False)
+                for method, path, body in (("POST", "/voice/preview", {"character": "birch", "text": "你好", "tuning": EMPTY}),
+                                           ("POST", "/voice/test", {}), ("GET", "/characters/birch/voice", None))):
+            with self.subTest(path=path, changed="before" if first else "after"):
+                key, changing = f"key-{count}", []
+
+                def get():
+                    if changing:
+                        return read()
+                    kept = None if first else read()
+                    changing.append(threading.Thread(target=replaced, args=(key,)))
+                    changing[0].start()
+                    changing[0].join(0.5)
+                    return read() if first else kept
+                moved = self.service(openai.FakeService())
+                places = [places[-1], (moved, f"Bearer {key}")]
+                places[0][0].requests.clear()
+                self.services["tts_openai"] = self.at(moved)
+                with patch.object(credential, "get", get):
+                    self.assertEqual(self.request(method, path, body)[0], 200)
+                changing[0].join(5)
+                for service, own in places:
+                    self.assertLessEqual({request[3] for request in service.requests}, {own, None})
 
     def test_a_change_of_something_else_leaves_her_voice_alone(self):
         voice = self.server.voice
