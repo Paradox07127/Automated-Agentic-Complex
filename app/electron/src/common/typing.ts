@@ -1,4 +1,4 @@
-import { type AttentionWindow, mayBePrivate } from './attention.ts';
+import { type AttentionSample, type AttentionWindow, mayBePrivate } from './attention.ts';
 import type { CaptureWindow } from './capture-rules.ts';
 import { int, str } from './json.ts';
 import { timelineRecord, type TimelineRecord } from './timeline.ts';
@@ -45,29 +45,47 @@ export function decodeElement(raw: unknown, pid: number, app: string | null, bun
   };
 }
 
-interface TypedRun { element: FocusedField; first: number; last: number; count: boolean }
+/** The last sample before something was gathered and the first one taken after it, null until it came. `last`: when the
+ *  last of what these two share was gathered. */
+interface Around { before: AttentionSample | null; after: AttentionSample | null; last: number }
+interface TypedRun { element: FocusedField; first: number; last: number; count: boolean; around: Around }
+interface Gathered { record: TimelineRecord; around: Around }
 
 /** Turns AX notifications into few records: where the input is, what was typed there and what was selected. Every record
- *  leaves through `tick`, stamped with the time it was closed, so a batch stays in time order. Times in Unix seconds. */
+ *  leaves through `tick`, stamped with the time it was closed, so a batch stays in time order, once the samples around it
+ *  tell the page it was gathered on. Times in Unix seconds. */
 export class TypingCoalescer {
   static readonly VALUE_QUIET = 1.5;
   static readonly VALUE_MAX_SPAN = 10;
   static readonly SELECTION_QUIET = 0.8;
 
-  private outbox: TimelineRecord[] = [];
+  /** Those without an `after`; the last one takes what is gathered now. */
+  private arounds: Around[] = [{ before: null, after: null, last: 0 }];
+  private outbox: Gathered[] = [];
   private run: TypedRun | null = null;
   private focusedKey: string | null = null;
   private knownLength: number | null = null;
-  private selection: { element: FocusedField; at: number; count: boolean } | null = null;
+  private selection: { element: FocusedField; at: number; count: boolean; around: Around } | null = null;
   private lastSelection: { key: string; text: string } | null = null;
   private lastPlace: Place | null = null;
+
+  sampled(s: AttentionSample): void {
+    for (const a of this.arounds) if (a.last <= s.ts) a.after = s;
+    this.arounds = [...this.arounds.filter((a) => a.after === null), { before: s, after: null, last: 0 }];
+  }
+
+  private around(ts: number): Around {
+    const a = this.arounds.at(-1)!;
+    a.last = ts;
+    return a;
+  }
 
   /** The input is in this window and document. */
   place(e: Place, ts: number): void {
     const last = this.lastPlace;
     if (last && last.pid === e.pid && last.windowTitle === e.windowTitle && last.doc === e.doc) return;
     this.lastPlace = e;
-    this.outbox.push(placed('focus', e, ts));
+    this.outbox.push({ record: placed('focus', e, ts), around: this.around(ts) });
   }
 
   focus(e: FocusedField, ts: number): void {
@@ -88,21 +106,21 @@ export class TypingCoalescer {
     if (this.focusedKey !== e.key) this.knownLength = null;
     this.focusedKey = e.key;
     if (e.valueLength !== null) this.knownLength = e.valueLength;
-    this.run = { element: e, first: this.run?.first ?? ts, last: ts, count };
+    this.run = { element: e, first: this.run?.first ?? ts, last: ts, count, around: this.around(ts) };
   }
 
   selectionChanged(e: FocusedField, ts: number, count: boolean): void {
-    this.selection = { element: e, at: ts, count };
+    this.selection = { element: e, at: ts, count, around: this.around(ts) };
   }
 
   forgetCounts(): void {
-    for (const r of this.outbox) r.value_len = null;
+    for (const { record } of this.outbox) record.value_len = null;
     if (this.run) this.run.count = false;
     if (this.selection) this.selection.count = false;
   }
 
   /** A `text_input` carries the length and the text the last change reported. */
-  tick(now: number): TimelineRecord[] {
+  tick(now: number): { record: TimelineRecord; window: CaptureWindow }[] {
     const open = this.run;
     if (open && (now - open.last >= TypingCoalescer.VALUE_QUIET || now - open.first >= TypingCoalescer.VALUE_MAX_SPAN)) this.close(now);
     const pending = this.selection;
@@ -112,29 +130,49 @@ export class TypingCoalescer {
       const last = this.lastSelection;
       if (text !== '' && (last === null || last.key !== pending.element.key || last.text !== text)) {
         this.lastSelection = { key: pending.element.key, text };
-        this.outbox.push({ ...inField('selection', pending.element, now), text, value_len: pending.count ? [...text].length : null });
+        this.outbox.push({ record: { ...inField('selection', pending.element, now), text, value_len: pending.count ? [...text].length : null },
+          around: pending.around });
       }
     }
-    const out = this.outbox;
-    this.outbox = [];
-    return out;
+    const waits = this.outbox.findIndex((e) => e.around.after === null);
+    return this.outbox.splice(0, waits === -1 ? this.outbox.length : waits).flatMap(({ record, around: { before, after } }) => {
+      const window = gatheredWindow(record, before, after!);
+      return window === null ? [] : [{ record, window }];
+    });
   }
 
   /** Into the outbox in time order: a run closed at its last edit can be older than records queued since. */
   private close(ts: number): void {
     if (!this.run) return;
-    const { element, count } = this.run, after = this.outbox.findIndex((e) => e.ts > ts);
+    const { element, count, around } = this.run, after = this.outbox.findIndex((e) => e.record.ts > ts);
     this.outbox.splice(after === -1 ? this.outbox.length : after, 0,
-      { ...inField('text_input', element, ts), text: element.value, value_len: count ? element.valueLength : null });
+      { record: { ...inField('text_input', element, ts), text: element.value, value_len: count ? element.valueLength : null }, around });
     this.run = null;
   }
 }
 
+type Source = Pick<TimelineRecord, 'app' | 'bundle_id' | 'pid' | 'window_title'>;
+
+const ofApp = (r: Source, front: AttentionWindow | null): front is AttentionWindow => front?.pid === r.pid && front.bundleId === r.bundle_id;
+const showsTitle = (r: Source, front: AttentionWindow | null): front is AttentionWindow => ofApp(r, front) && (r.window_title === null || r.window_title === front.title);
+
+/** The window `r` was gathered in, from the samples before and after it. Null where a browser showed two sites under this
+ *  title, or a window that may be private and so has no title to tell it by, or `r` has no title once the browser was left. */
+function gatheredWindow(r: Source, before: AttentionSample | null, after: AttentionSample): CaptureWindow | null {
+  const by = (s: AttentionSample) => captureWindow(r, s.front, s.frontIncognito, s.secureInput);
+  const then = before !== null && showsTitle(r, before.front) ? by(before) : null, now = by(after);
+  const both = then !== null && showsTitle(r, after.front), w = both ? now : then ?? now;
+  const hidden = [before, after].some((s) => s !== null && ofApp(r, s.front) && s.frontIncognito !== false);
+  if (mayBePrivate(w.window.bundleId, w.window.exe)
+    && (hidden || (both ? then.window.urlHost !== now.window.urlHost : r.window_title === null))) return null;
+  return both ? { ...now, secureInput: then.secureInput || now.secureInput } : w;
+}
+
 /** The sampled front window's state with the record's own window title, which may be
  *  newer than the sample's. A browser shares one pid across windows, so the sample is trusted only when the titles agree. */
-export function captureWindow(r: Pick<TimelineRecord, 'app' | 'bundle_id' | 'pid' | 'window_title'>, front: AttentionWindow | null,
+export function captureWindow(r: Source, front: AttentionWindow | null,
   frontIncognito: boolean | null, secureInput: boolean): CaptureWindow {
-  const samePid = front?.pid === r.pid && front.bundleId === r.bundle_id, same = samePid && (r.window_title === null || r.window_title === front.title);
+  const samePid = ofApp(r, front), same = showsTitle(r, front);
   const window: AttentionWindow = { app: r.app, bundleId: r.bundle_id, exe: samePid ? front.exe : null, pid: r.pid,
     windowId: samePid ? front.windowId : null, title: r.window_title ?? (same ? front.title : null), urlHost: same ? front.urlHost : null };
   return { window, incognito: same ? frontIncognito : (mayBePrivate(window.bundleId, window.exe) ? null : false), secureInput };

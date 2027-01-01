@@ -7,7 +7,6 @@ import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 import {
   filterRecord, keepRecord, type TimelinePolicy, timelineRecord, type TimelineRecord, type TimelineTree, toTarget,
 } from '../../common/timeline.ts';
-import { captureWindow } from '../../common/typing.ts';
 import type { AxWatchMux } from '../attention/ax-watch.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
 import { actionsOn, watchActions } from '../stream/activity.ts';
@@ -402,10 +401,8 @@ export class TimelineRecorder {
     // Paused, nothing is gathered: only a stop the helper refused is asked for again.
     if (!this.on && !this.actionsFailed) return;
     this.settingsChanged();
-    const s = this.latestSample;
-    for (const r of s ? this.typing.tick() : []) {
-      const window = captureWindow(r, s!.front, s!.frontIncognito, s!.secureInput);
-      this.enqueue({ record: { ...r, window_id: window.window.windowId, window_title: window.window.title }, window });
+    for (const { record, window } of this.typing.tick()) {
+      this.enqueue({ record: { ...record, window_id: window.window.windowId, window_title: window.window.title }, window });
     }
     const now = this.seconds();
     if (this.retryBatch || this.queue.count === 0

@@ -152,6 +152,36 @@ test('nothing typed is recorded while the sample is locked or asleep; a password
   assert.deepEqual(t.records().map((r) => [r.kind, r.text, r.value_len]), [['text_input', null, null]]);
 });
 
+test('what was typed goes with the page it was typed on, and not at all when that is not clear', async () => {
+  const chrome = { app: 'Google Chrome', bundleId: 'com.google.Chrome', pid: 702, windowId: 640 };
+  const page = (title: string, urlHost: string) => attentionSample({ front: { ...chrome, title, urlHost } });
+  // A sample names no title for a window that may be private.
+  const hidden = (frontIncognito: true | null) => attentionSample({ front: { ...chrome, title: null, urlHost: null }, frontIncognito });
+  const mail = page('Inbox', 'mail.example.com'), vault = page('Vault', 'vault.example.com');
+  for (const [name, on, title, then, hosts] of [
+    ['the same page', mail, 'Inbox', mail, ['mail.example.com']],
+    ['a page of another title', mail, 'Inbox', page('Bank', 'bank.example.com'), ['mail.example.com']],
+    ['another app', mail, 'Inbox', attentionSample({ front: NOTES }), ['mail.example.com']],
+    ['another site under the same title', mail, 'Inbox', page('Inbox', 'bank.example.com'), []],
+    ['from a private window', hidden(true), 'Inbox', mail, []],
+    ['from a window of unknown private state', hidden(null), 'Inbox', mail, []],
+    ['a private window next, which may have the same title', mail, 'Inbox', hidden(true), []],
+    ['from an excluded site', vault, 'Vault', mail, []],
+    ['from an excluded site, title unread', vault, null, mail, []],
+    ['another app, title unread', mail, null, attentionSample({ front: NOTES }), []],
+  ] as const) {
+    const t = setup({ policy: { ...ON, allowText: false }, blacklist: parseBlacklist({ domains: ['vault.example.com'] }),
+      helper: { 'attention.sample': frontOf({ pid: 702, name: 'Google Chrome', app_id: 'com.google.Chrome' }) } });
+    await t.start(on);
+    const field = (over = {}) => area({ window_title: title, doc: null, ...over });
+    t.notify('focus', field());
+    t.notify('value', field({ value_length: 4, value: 'milk' }));
+    t.show(then);
+    await t.run(8000);
+    assert.deepEqual(t.records().filter((r) => r.kind === 'text_input').map((r) => r.url_host), hosts, name);
+  }
+});
+
 test('the typed and the selected text are read and sent only with share_typed_text on; a change of the switch watches again', async () => {
   const t = setup({ policy: { ...ON, allowText: false, allowTypedText: false } });
   await t.start();

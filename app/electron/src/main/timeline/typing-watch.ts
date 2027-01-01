@@ -2,7 +2,7 @@
 import { type AttentionSample, type BlacklistRules, hides } from '../../common/attention.ts';
 import { str } from '../../common/json.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
-import type { TimelinePolicy, TimelineRecord } from '../../common/timeline.ts';
+import type { TimelinePolicy } from '../../common/timeline.ts';
 import { decodeElement, type FocusedField, TypingCoalescer } from '../../common/typing.ts';
 import type { AxWatchMux } from '../attention/ax-watch.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
@@ -55,6 +55,7 @@ export class TypingWatch {
 
   update(s: AttentionSample): void {
     this.away = s.locked || s.asleep;
+    this.coalescer.sampled(s);
   }
 
   start(): void {
@@ -93,7 +94,7 @@ export class TypingWatch {
   }
 
   /** The records closed by now; none while the screen is locked or asleep. */
-  tick(): TimelineRecord[] {
+  tick(): ReturnType<TypingCoalescer['tick']> {
     return this.away ? [] : this.coalescer.tick(this.seconds());
   }
 
