@@ -362,3 +362,82 @@ test('a dance whose first frame did not come before the window was hidden is giv
   await settle();
   assert.equal(said, 'preview_first_frame_timeout');
 });
+
+const RECT = { x: 0, y: 0, w: 300, h: 400 };
+type ControllerOptions = ConstructorParameters<typeof PreviewController>[0];
+
+/** A controller over a view that keeps what it loads; `load` is the view's answer. */
+function controlled(o: Partial<ControllerOptions> = {}, load: () => Promise<boolean> = async () => true) {
+  const loads: PreviewSelection[] = [];
+  const controller = new PreviewController({
+    view: {
+      place() {}, load: (value) => { loads.push(value as PreviewSelection); return load(); }, sequence: async () => {}, view() {}, look() {}, control() {}, camera() {}, setVolume() {},
+      packagesChanged() {}, hide() {}, onReload() {}, progress: new PushSource('progress'), position: new PushSource('position'),
+    },
+    avatar: () => ({ character: 'si', appearance: null }), library: async () => libraryAt('/a.acchar'),
+    modSettings: () => ({}), look: () => ({}), dance: () => '/made', ...o,
+  });
+  return { controller, loads };
+}
+const libraryAt = (path: string) => ({ package: path, overlay: null, character: 'si', clips: [{ clip: 'wave', actionID: 'wave' }] });
+
+test('a show that a newer one replaced answers with the outcome of the newer one, also when its own load is drawn', async () => {
+  const drawn = [Promise.withResolvers<boolean>(), Promise.withResolvers<boolean>()];
+  const { controller, loads } = controlled({}, () => drawn[loads.length - 1]!.promise);
+  const first = controller.show(RECT, null, false, 0);
+  await settle();
+  const second = controller.show(RECT, 'wave', false, 1);
+  await settle();
+  drawn[0]!.resolve(true);
+  drawn[1]!.resolve(false);
+  assert.deepEqual(await Promise.all([first, second]), [false, false]);
+});
+
+test('no show loads her at a size that is still changing', async () => {
+  const { controller, loads } = controlled();
+  await controller.show(RECT, null, false, 0);
+  const wider = { ...RECT, w: 400 };
+  void controller.show(wider, null, false, 0);
+  const scrolled = controller.show({ ...wider, y: 20 }, null, false, 0);
+  await settle();
+  assert.equal(loads.length, 1);
+  assert.equal(await scrolled, true);
+  assert.equal(loads.length, 2);
+});
+
+test('the preview reads her library again when it had no answer, and when her package changed while it was read', async () => {
+  const first = Promise.withResolvers<ReturnType<typeof libraryAt>>();
+  const answers = [Promise.resolve(null), first.promise, Promise.resolve(libraryAt('/new.acchar'))];
+  const { controller, loads } = controlled({ library: () => answers.shift()! });
+  await assert.rejects(controller.show(RECT, null, false, 0), { code: 'unknown_character' });
+  const shown = controller.show(RECT, null, false, 0);
+  controller.packagesChanged();
+  first.resolve(libraryAt('/old.acchar'));
+  assert.equal(await shown, true);
+  assert.deepEqual(loads.map((l) => l.package), ['/new.acchar']);
+});
+
+test('a dance that cannot be made ends the wait for the dance before it', async () => {
+  const waits: AbortSignal[] = [];
+  const { controller } = controlled({ dance: (_character, id, signal) => {
+    waits.push(signal);
+    if (id === 'mmd_b') throw new Error('no dances');
+    return new Promise<string>(() => {});
+  } });
+  void controller.show(RECT, 'mmd_a', false, 0, true);
+  await settle();
+  await assert.rejects(controller.show(RECT, 'mmd_b', false, 0, true), /no dances/);
+  assert.equal(waits[0]!.aborted, true);
+});
+
+test('a generated clip that arrives after the preview was closed and opened again does not play', async () => {
+  const { controller, loads } = controlled();
+  const files = Promise.withResolvers<{ meta: string; keys: string }>();
+  await controller.show(RECT, null, false, 0);
+  const played = controller.playGenerated(() => files.promise);
+  controller.hide();
+  await controller.show(RECT, null, false, 0);
+  files.resolve({ meta: import.meta.filename, keys: import.meta.filename });
+  assert.equal(await played, false);
+  assert.equal(loads.at(-1)!.generated, undefined);
+});

@@ -371,7 +371,9 @@ async function outfitFrom(ctx: OpsContext, library: string, character: string, s
       throw fail(reason, `${name}: ${detail}`);
     }
   }, async () => {
-    if (made && ctx.avatar.currentCharacter === character) await reloadAvatar(ctx);
+    if (!made) return;
+    if (ctx.avatar.currentCharacter === character) await reloadAvatar(ctx);
+    else ctx.preview?.packagesChanged();
   });
   const appearance = line.appearance as { id: string; name: string };
   return { ok: true, appearance: { id: appearance.id, name: appearance.name }, warnings: (line.warnings ?? []) as string[] };

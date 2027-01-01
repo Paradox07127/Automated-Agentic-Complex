@@ -60,9 +60,12 @@ export class PreviewController {
   readonly progress: EventSource;
   /** `{t, duration, playing}` of the stage load on screen, null once there is none. */
   readonly position: EventSource;
-  private readonly libraries = new Map<string, Promise<MotionLibrary | null>>();
+  /** The libraries read since a package last changed. */
+  private libraries = new Map<string, MotionLibrary>();
   private request = 0;
   private placed: PreviewRect | null = null;
+  /** When the stage's size has held for SIZE_SETTLE_MS (performance.now ms). */
+  private settlesAt = 0;
   /** The page's last show, which a new expression or generated clip shows again; a hide keeps it, so the next show can tell a new
    *  selection from the same one. */
   private shown: Shown | null = null;
@@ -71,6 +74,7 @@ export class PreviewController {
   private expression: { character: string; id: string } | null = null;
   /** The generated clip playing in place of the action, until the page shows another action or revision. */
   private generated: (GeneratedFiles & { character: string; take: number }) | null = null;
+  /** Counts the plays of generated clips and what calls off one still fetching: a hide, another selection. */
   private takes = 0;
   /** Values the page's sliders are dragged to for what it shows, not saved yet. */
   private tried: DanceLook | null = null;
@@ -91,7 +95,7 @@ export class PreviewController {
   show(rect: PreviewRect, action: string | null, loop: boolean, revision: number, stage = false): Promise<boolean> {
     const newer = (): Promise<boolean> | false | null => (this.latest === answer ? null : this.latest ?? false);
     const answer: Promise<boolean> = this.load({ rect, action, loop, revision, stage })
-      .then((on) => (on ? true : newer() ?? false), (e: unknown) => newer() ?? Promise.reject(e));
+      .then((on) => newer() ?? on, (e: unknown) => newer() ?? Promise.reject(e));
     this.latest = answer;
     return answer;
   }
@@ -100,33 +104,23 @@ export class PreviewController {
     const { rect, action, loop, revision, stage } = shown;
     this.request += 1;
     const expected = this.request;
-    if ((this.shown !== null && !sameSelection(shown, this.shown)) || (this.generated && !existsSync(this.generated.meta))) this.generated = null;
+    const anew = this.shown !== null && !sameSelection(shown, this.shown);
+    if (anew) this.takes += 1;
+    if (anew || (this.generated && !existsSync(this.generated.meta))) this.generated = null;
     if (this.shown?.action !== action || this.shown.stage !== stage) this.tried = null;
     this.shown = shown;
-    const resized = this.placed !== null && (this.placed.w !== rect.w || this.placed.h !== rect.h);
+    if (this.placed !== null && (this.placed.w !== rect.w || this.placed.h !== rect.h)) this.settlesAt = performance.now() + SIZE_SETTLE_MS;
     this.placed = rect;
     this.options.view.place(rect);
     // The canvas follows each rect at once; the load waits until the size stops changing, and a newer show takes over.
-    if (resized) {
-      await sleep(SIZE_SETTLE_MS);
+    const settling = this.settlesAt - performance.now();
+    if (settling > 0) {
+      await sleep(settling);
       if (this.request !== expected) return false;
     }
     const id = this.options.avatar().character;
     if (id === null) throw new BridgeFailure('not_connected', 'no character on the avatar yet');
-    let task = this.libraries.get(id) ?? this.options.library(id);
-    this.libraries.set(id, task);
-    let library: MotionLibrary | null;
-    try {
-      library = await task;
-      if (action !== null && !stage && library?.clips.some((c) => c.actionID === action) !== true && this.request === expected) {
-        task = this.options.library(id);
-        this.libraries.set(id, task);
-        library = await task;
-      }
-    } catch (e) {
-      if (this.libraries.get(id) === task) this.libraries.delete(id);
-      throw e;
-    }
+    const library = await this.libraryOf(id, stage ? null : action);
     const avatar = this.options.avatar();
     if (this.request !== expected || avatar.character !== id) return false;
     if (library === null) throw new BridgeFailure('unknown_character', `no motion library of ${id}`);
@@ -138,7 +132,7 @@ export class PreviewController {
       if (generated === null) clip = found.clip;
     }
     const before = this.making, making = this.making = new AbortController();
-    const made = stage && action !== null ? this.options.dance(id, action, making.signal) : null;
+    const made = stage && action !== null ? (async () => this.options.dance(id, action, making.signal))() : null;
     // After the new wait began: the same dance shown again goes on being made.
     before?.abort();
     let folder: string | null;
@@ -159,6 +153,17 @@ export class PreviewController {
       ...(avatar.hiddenLayers?.length ? { hiddenLayers: avatar.hiddenLayers } : {}),
       ...(folder !== null ? { dance: { id: action!, folder } } : {}),
       ...(generated ? { generated } : {}) });
+  }
+
+  /** Her motion library, read again when the one read before does not have `action`; null when agentd does not know her. */
+  private async libraryOf(id: string, action: string | null): Promise<MotionLibrary | null> {
+    const { libraries } = this, kept = libraries.get(id);
+    if (kept && (action === null || kept.clips.some((c) => c.actionID === action))) return kept;
+    const library = await this.options.library(id);
+    // A package changed meanwhile: this may be the old one.
+    if (libraries !== this.libraries) return this.libraryOf(id, action);
+    if (library !== null) libraries.set(id, library);
+    return library;
   }
 
   private lookOf({ stage, action }: Shown) { return this.options.look(stage ? action : null, this.tried); }
@@ -184,11 +189,10 @@ export class PreviewController {
   async playGenerated(fetch: () => Promise<GeneratedFiles>): Promise<boolean> {
     const character = this.options.avatar().character;
     if (character === null) throw new BridgeFailure('not_connected', 'no character on the avatar yet');
-    const s = this.shown;
-    if (s === null || this.placed === null) return false;
+    if (this.shown === null || this.placed === null) return false;
     const take = ++this.takes;
     const files = await fetch();
-    if (take !== this.takes || this.placed === null || !sameSelection(s, this.shown) || this.options.avatar().character !== character) return false;
+    if (take !== this.takes || this.options.avatar().character !== character) return false;
     this.generated = { ...files, character, take };
     return this.again();
   }
@@ -200,6 +204,7 @@ export class PreviewController {
 
   hide(serviceEnding?: string): void {
     this.request += 1;
+    this.takes += 1;
     this.placed = null;
     this.latest = null;
     this.tried = null;
@@ -209,7 +214,7 @@ export class PreviewController {
 
   /** A package was published, removed or baked again: the next show reads the library anew. */
   packagesChanged(): void {
-    this.libraries.clear();
+    this.libraries = new Map();
     this.options.view.packagesChanged();
   }
 

@@ -687,6 +687,11 @@ over('the folder of an outfit an update would leave behind can be chosen before 
   made = true;
   await f.call('character.outfitFolder', 'si', 'mod_1');
   assert.deepEqual(f.restarts, ['reload held=true']);
+  let told = 0;
+  f.ctx.preview = { packagesChanged: () => { told += 1; } } as unknown as NonNullable<OpsContext['preview']>;
+  f.picks = ['/mods/rain'];
+  assert.equal((await f.call('character.outfitFolder', 'birch', 'mod_1') as Imported).ok, true);
+  assert.deepEqual([told, f.restarts.length], [1, 1], 'the preview reads the package of one not on the desktop again too');
   rows[1]!.outfits_left = [{ id: 'mod_2', name: '水墨' }];
   assert.equal((await f.import({ step: 'start', task, items: [{ index: 1, replace: true }] })).ok, true, 'the check still stands');
 });
