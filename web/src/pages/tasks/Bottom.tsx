@@ -1,6 +1,6 @@
 // The page's foot (.a-foot): at the left 派发任务 / 新建定时任务, the F key hint for 补充说明 and a line on the editor; at
 // the right the keys for the selection; the editor's 保存 is the one yellow key.
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, type MouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { keyText } from '../../bridge/platformText';
 import { isEnded, type Task } from '../../domain';
@@ -39,7 +39,7 @@ interface BottomBarProps {
   runOff: string | null;
   /** The schedule's run request is on its way. */
   runBusy: boolean;
-  onDelete: () => void;
+  onDelete: (e: MouseEvent) => void;
   /** The confirmed stop of the selected task is on its way. */
   stopping: boolean;
 }
@@ -103,7 +103,7 @@ export function BottomBar(p: BottomBarProps) {
   } else if (schedule) {
     right = (
       <>
-        <IconBtn icon="del" label={schedule.does === 'work' ? t('bottom.deleteSchedule') : t('reminders.cancel', { text: schedule.text })} onClick={p.onDelete} />
+        <IconBtn key={schedule.id} icon="del" label={schedule.does === 'work' ? t('bottom.deleteSchedule') : t('reminders.cancel', { text: schedule.text })} onClick={p.onDelete} />
         <Btn variant="ghost" size="lg" onClick={p.onEdit}>
           {t('common:actions.edit')}
         </Btn>

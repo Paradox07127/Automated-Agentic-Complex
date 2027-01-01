@@ -17,7 +17,7 @@ export interface EditDraft {
   date: string;
   at: string;
   weekdays: number[];
-  /** Its moment as stored (s), of `once`: saved again only when another one is picked, as it may be over. */
+  /** Its moment as stored (s), of `once`: while it is unchanged it may be over. */
   was: number | null;
   target: 'claude' | 'codex' | null;
   project: string;
@@ -83,14 +83,26 @@ export const problemOf = (d: EditDraft, now: number): string | null =>
     : d.trig === 'once' && !unmoved(d) && !(onceAt(d) > now) ? i18next.t('tasks:draft.timePassed')
     : null;
 
-export function payloadOf(d: EditDraft): TimedPayload {
+function timeOf(d: EditDraft): Pick<TimedPayload, 'at' | 'clock' | 'days' | 'event'> {
   const project = d.project.trim();
+  return d.trig === 'session_done' ? { event: { kind: d.trig, every: true, ...(d.target && { agent: d.target }), ...(project && { project }) } }
+    : d.trig === 'days' ? { clock: d.at, days: d.weekdays }
+    : d.trig === 'once' ? { at: onceAt(d) / 1000 }
+    : {};
+}
+
+/**
+ * What saving `d` sends. Of a stored entry's time only what differs from `opened`: agentd keeps the rest, which may have changed in chat since.
+ * It can keep the days or the clock time only while the entry still has them: when `listed`, the entry as it is now, repeats no more, both go.
+ */
+export function payloadOf(d: EditDraft, opened: EditDraft, listed: Timed | undefined): TimedPayload {
+  const before: Record<string, unknown> = d.id ? timeOf(opened) : {};
+  const time = timeOf(d);
+  const edited = Object.entries(time).filter(([name, value]) => JSON.stringify(value) !== JSON.stringify(before[name]));
   return {
     does: d.does,
     text: d.title.trim(),
-    ...(d.trig === 'session_done' ? { event: { kind: d.trig, every: true, ...(d.target && { agent: d.target }), ...(project && { project }) } }
-      : d.trig === 'days' ? { clock: d.at, days: d.weekdays }
-      : d.trig === 'kept' || unmoved(d) ? {} : { at: onceAt(d) / 1000 }),
+    ...(edited.length > 0 && !listed?.clock ? time : Object.fromEntries(edited)),
     ...(d.does === 'work' && { instruction: d.brief.trim(), scope_id: d.scopeId, conversation_id: d.conversationId }),
   };
 }

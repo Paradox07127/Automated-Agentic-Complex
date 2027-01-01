@@ -1,6 +1,6 @@
 // 任务页（游戏任务面板）：页签 进行中 / 会话 / 定时 / 已完成，左列表右详情，底栏放对选中项的操作；地址里是 tab=、sel=。
 // 新任务在对话里交代；派发任务与定时任务开着时，「定时」的新建打开定时任务的编辑器。「定时」先列提醒，能对话就有；只开智能体会话时没有。
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { gameClips, type GameClip } from '../../design/gameClips.generated';
 import { useTranslation } from 'react-i18next';
 import { useBlocker, useNavigate, useRouterState } from '@tanstack/react-router';
@@ -80,7 +80,7 @@ export function TasksPage() {
   useKeepFocus(root);
   const [draft, setDraft] = useState<EditDraft | null>(null);
   const editor = useRef(0);
-  const [base, setBase] = useState<string>('');
+  const [base, setBase] = useState<EditDraft | null>(null);
   const [leave, setLeave] = useState<(() => void) | null>(null);
   const [note, setNote] = useState(false);
   const [doneQ, setDoneQ] = useState('');
@@ -203,11 +203,11 @@ export function TasksPage() {
   const empty = !loading && !unread && ids.length === 0 && ((tab !== 'done' && tab !== 'sessions') || !q.trim());
 
   const problem = draft ? problemOf(draft, now) : null;
-  const dirty = draft != null && JSON.stringify(draft) !== base;
+  const dirty = draft != null && JSON.stringify(draft) !== JSON.stringify(base);
   const open = (d: EditDraft) => {
     editor.current++;
     setDraft(d);
-    setBase(JSON.stringify(d));
+    setBase(d);
     setNote(false);
   };
   const close = () => {
@@ -243,10 +243,10 @@ export function TasksPage() {
     if (scope) setDraft((d) => d && { ...d, scopeId: scope.scope_id });
   };
   const submit = async () => {
-    if (!draft || problem || busy) return;
+    if (!draft || !base || problem || busy) return;
     setBusy(true);
     const session = editor.current;
-    const body = payloadOf(draft);
+    const body = payloadOf(draft, base, edited);
     const id = await writes.save(draft.id, body);
     setBusy(false);
     if (!id || !root.current || session !== editor.current || !latest.current.draft) return;
@@ -256,7 +256,7 @@ export function TasksPage() {
     } else {
       // Keep edits made in flight. The next save updates this entry and preserves an unchanged one-off time.
       const was = draft.trig === 'once' ? body.at ?? draft.was : null;
-      setBase(JSON.stringify({ ...draft, id, was }));
+      setBase({ ...draft, id, was });
       setDraft((d) => d && { ...d, id, was });
     }
   };
@@ -319,7 +319,9 @@ export function TasksPage() {
   const pick = useCallback((id: string) => latest.current.goTo({ tab: latest.current.tab, sel: id }), []);
   const setTab = (t: string) => goTo({ tab: t as TasksTab, sel: undefined });
   const stopTask = view?.tasks.find((t) => t.id === stopId);
-  const cancel = (c: Timed) => {
+  const cancel = (c: Timed, e: MouseEvent) => {
+    // The second click of a double click may land on the entry that took this one's place.
+    if (e.detail > 1 || writes.busy(c.id)) return;
     void writes.cancel(c);
     if (c.id === sel) put({ tab: 'sched', sel: undefined });
   };
@@ -532,7 +534,7 @@ export function TasksPage() {
         onRunNow={() => schedule && void writes.runNow(schedule)}
         runOff={scopeGone ? t('page.scopeGone') : scopeUnread ? t('page.scopeUnread') : null}
         runBusy={!!schedule && writes.busy(schedule.id)}
-        onDelete={() => schedule && (schedule.does === 'work' ? setDel(schedule.id) : cancel(schedule))}
+        onDelete={(e) => schedule && (schedule.does === 'work' ? e.detail < 2 && setDel(schedule.id) : cancel(schedule, e))}
       />
       <StopConfirm
         open={!!stopTask}

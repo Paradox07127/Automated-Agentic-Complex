@@ -205,7 +205,7 @@ class Timed:
                 columns.update(instruction=None, conversation_id=None, scope_id=None, last_job_id=None, last_run_at=None)
             if {**item, **columns}["does"] == "work" and not {**item, **columns}["instruction"]:
                 raise ValueError("instruction_required")
-            # The page sends the whole entry: a time it already waits for keeps a snooze.
+            # A time it already waits for keeps a snooze.
             retimed = any(name in changes and (changes[name] != item[name] or item["state"] not in ("on", "off")) for name in TIME)
             if retimed and item["clock"] and changes.get("at") is None and changes.get("event") is None:
                 changes = {"clock": item["clock"], "days": item["days"], **changes}

@@ -11,7 +11,7 @@ import { navRoute } from '../../src/shell/nav';
 import { getPlugins } from '../../src/shell/plugins';
 import { resolveWorkRoute } from '../../src/shell/resolveWorkRoute';
 import { pluginsOn, pluginsReset } from './plugins';
-import { installBridge, mountTasksPage } from './tasksPageMount';
+import { installBridge, mountTasksPage, row } from './tasksPageMount';
 import { WIRE_WORK_APPROVAL } from './workApproval';
 
 beforeEach(() => {
@@ -87,6 +87,65 @@ describe('schedules', () => {
       { method: 'PUT', path: '/timed/schedule-1', body: { does: 'work', text: '日报', instruction: '总结今日提交与未决问题', clock: '19:00', days: [1, 2, 3, 4, 5, 6], scope_id: null, conversation_id: 'conversation-1' } },
     ]));
     expect(await screen.findByText(/^每周一、二、三、四、五、六 19:00$/, { selector: '[title]' })).toBeTruthy();
+  });
+
+  const EVERY = { ...ONCE, id: 'every', clock: '18:30', days: [1, 2, 3, 4, 5] };
+  const WAITS = { ...ONCE, id: 'waits', at: null, event: { kind: 'session_done', every: true, agent: 'codex', project: 'app' } };
+  const later = NOW / 1000 + 7200;
+  it.each([
+    ['its moment', ONCE, { at: later }],
+    ['its clock time and days', EVERY, { at: later, clock: '20:00', days: [6] }],
+    ['what it waits for', WAITS, { event: { kind: 'session_done', every: true, agent: 'claude', project: 'web' } }],
+  ])('one whose time was changed in chat while the editor was open keeps the new time when only its title is edited: %s', async (_, was, moved) => {
+    let now: object = was;
+    const { writes, calls, emit } = installBridge((m, p) => (p !== '/timed' && p !== `/timed/${was.id}` ? null : m === 'GET' ? { status: 200, body: { timed: [now] } } : { status: 200, body: { entry: now } }));
+    mountTasksPage(`&tab=sched&sel=${was.id}`);
+    fireEvent.click(await button('编辑'));
+    const form = await screen.findByRole('form', { name: /编辑定时任务/ });
+    now = { ...was, ...moved };
+    const reads = () => calls.filter((c) => c.method === 'GET' && c.path === '/timed').length;
+    const before = reads();
+    emit('timed');
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
+    fireEvent.change(within(form).getByLabelText('标题'), { target: { value: '新标题' } });
+    fireEvent.click(await button('保存'));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]!.body).toEqual({ does: 'work', text: '新标题', instruction: '订周五的会议室', scope_id: null, conversation_id: null });
+  });
+
+  it.each([
+    ['the clock time', { clock: '19:00' }, (form: HTMLElement) => setTime(form, '19:00')],
+    ['the days', { days: [1, 2, 3, 4, 5, 6] }, (form: HTMLElement) => fireEvent.click(within(form).getByRole('button', { name: '周六' }))],
+    ['what starts it', { event: { kind: 'session_done', every: true } }, (form: HTMLElement) => fireEvent.click(within(form).getByRole('radio', { name: /会话/ }))],
+  ])('an edit of %s sends no other part of the time', async (_, sent, edit) => {
+    const { writes } = installBridge((m, p) => (m === 'GET' && p === '/timed' ? { status: 200, body: { timed: [EVERY] } } : null));
+    mountTasksPage('&tab=sched&sel=every');
+    fireEvent.click(await button('编辑'));
+    edit(await screen.findByRole('form', { name: /编辑定时任务/ }));
+    fireEvent.click(await button('保存'));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    const { clock, days, at, event } = writes()[0]!.body as Record<string, unknown>;
+    expect(JSON.parse(JSON.stringify({ clock, days, at, event }))).toEqual(sent);
+  });
+
+  it.each([
+    ['the clock time', { clock: '19:00', days: [1, 2, 3, 4, 5] }, (form: HTMLElement) => setTime(form, '19:00')],
+    ['the days', { clock: '18:30', days: [1, 2, 3, 4, 5, 6] }, (form: HTMLElement) => fireEvent.click(within(form).getByRole('button', { name: '周六' }))],
+  ])('an edit of %s sends both when chat made the entry a one-off while the editor was open', async (_, sent, edit) => {
+    let now: object = EVERY;
+    const { writes, calls, emit } = installBridge((m, p) => (p !== '/timed' && p !== '/timed/every' ? null : { status: 200, body: m === 'GET' ? { timed: [now] } : { entry: now } }));
+    const { client } = mountTasksPage('&tab=sched&sel=every');
+    fireEvent.click(await button('编辑'));
+    const form = await screen.findByRole('form', { name: /编辑定时任务/ });
+    now = { ...EVERY, at: later, clock: null, days: null };
+    const before = calls.length;
+    emit('timed');
+    await waitFor(() => expect(calls.slice(before).some((c) => c.path === '/timed')).toBe(true));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    edit(form);
+    fireEvent.click(await button('保存'));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]!.body).toMatchObject(sent);
   });
 
   it('a new one is saved with the picked time, folder and conversation; one whose save failed keeps its key when sent again, so it is not made twice', async () => {
@@ -175,6 +234,55 @@ describe('reminders', () => {
     expect(writes().map((c) => c.path)).toEqual(['/timed/c0a1b2c3d4e5']);
     await act(async () => fireEvent.click(reminders.getByRole('button', { name: '取消提醒「周会」' })));
     expect(await screen.findByText(/提醒「周会」没有取消/)).toBeTruthy();
+  });
+
+  const threeReminders = () => {
+    let left = ['甲', '乙', '丙'].map((text, i) => ({ ...ONCE, id: `r${i}`, does: 'tell', text, instruction: null, at: ONCE.at + i }));
+    return installBridge((m, p) => {
+      if (!p.startsWith('/timed')) return null;
+      if (m === 'DELETE') left = left.filter((e) => p !== `/timed/${e.id}`);
+      return { status: 200, body: { timed: left } };
+    });
+  };
+
+  // The browser counts the clicks at one spot, also when another key has come under the pointer in between.
+  it('a double click on 取消 of a row cancels that one, not the one that moves up', async () => {
+    const { writes } = threeReminders();
+    mountTasksPage('&tab=sched&sel=r2');
+    fireEvent.click(await button('取消提醒「甲」'), { detail: 1 });
+    await waitFor(() => expect(row('r0')).toBeNull());
+    await act(async () => fireEvent.click(within(row('r1')!.parentElement!).getByRole('button', { name: '取消提醒「乙」' }), { detail: 2 }));
+    expect(writes().map((c) => c.path)).toEqual(['/timed/r0']);
+  });
+
+  it.each([['a double click', 2], ['a second Enter', 0]])('%s on the delete key of the foot bar deletes one entry', async (_, detail) => {
+    const { writes } = threeReminders();
+    mountTasksPage('&tab=sched&sel=r1');
+    const key = () => document.querySelector<HTMLElement>('button[data-icon="del"]')!;
+    await waitFor(() => expect(key().getAttribute('aria-label')).toBe('取消提醒「乙」'));
+    key().focus();
+    fireEvent.click(key(), { detail: detail && 1 });
+    await waitFor(() => expect(row('r1')).toBeNull());
+    expect(key().getAttribute('aria-label')).toBe('取消提醒「甲」');
+    // A click goes to what is under the pointer, a key press to what has the focus.
+    await act(async () => fireEvent.click(detail ? key() : document.activeElement!, { detail }));
+    expect(writes().map((c) => c.path)).toEqual(['/timed/r1']);
+  });
+
+  it('a double click on the delete key of a reminder does not ask to delete the work that is picked next', async () => {
+    let left: object[] = [{ ...ONCE, id: 'r0', does: 'tell', text: '甲', instruction: null }, ONCE];
+    const { writes } = installBridge((m, p) => {
+      if (!p.startsWith('/timed')) return null;
+      if (m === 'DELETE') left = [ONCE];
+      return { status: 200, body: { timed: left } };
+    });
+    mountTasksPage('&tab=sched&sel=r0');
+    await waitFor(() => expect(row('r0')).not.toBeNull());
+    fireEvent.click(document.querySelector('button[data-icon="del"]')!, { detail: 1 });
+    const next = await button('删除定时任务');
+    await act(async () => fireEvent.click(next, { detail: 2 }));
+    expect(screen.queryByText(/确认删除/)).toBeNull();
+    expect(writes().map((c) => c.path)).toEqual(['/timed/r0']);
   });
 
   it('with the plug-ins a new install has, the page opens on them, sets and pauses one, and offers nothing of schedules', async () => {
