@@ -91,7 +91,13 @@ describe('CommandBar', () => {
   it("steps through the tabs of a character's panel, which are not in the bar, and leaves them alone while a field is typed into", async () => {
     const onTab = vi.fn();
     const tabs = ['动作库', '开关', '表情'].map((label, i) => ({ id: String(i + 1), label, icon: 'check' as const }));
-    await mountCommandBar('character', () => <Panel tabs={tabs} value="2" onTab={onTab}><input aria-label="搜索" /></Panel>);
+    await mountCommandBar('character', () => (
+      <>
+        {/* The list of 舞蹈 stays, hidden, while another panel is open. */}
+        <div hidden><Panel tabs={tabs} value="1" onTab={() => onTab('hidden')}>{null}</Panel></div>
+        <Panel tabs={tabs} value="2" onTab={onTab}><input aria-label="搜索" /></Panel>
+      </>
+    ));
     fireEvent.keyDown(document.body, { key: 'e' });
     fireEvent.keyDown(document.body, { key: 'q' });
     expect(onTab.mock.calls).toEqual([['3'], ['1']]);

@@ -14,7 +14,7 @@ import { hashQuery } from '../ui/pageQuery';
 import styles from './CommandBar.module.css';
 
 /** The tabs a page draws itself, under `data-page-tabs`, rather than in the bar. */
-const PAGE_TABS = '[data-page-tabs] [role="tab"]:not(:disabled)';
+const PAGE_TABS = '[data-page-tabs] [role="tab"]:not(:disabled, [hidden] *)';
 
 /** The pages the page list says a line about, and its search row. */
 type UseId = 'search' | 'home' | 'overview' | 'character' | 'dance' | 'chat' | 'memory' | 'tasks' | 'features' | 'inbox' | 'settings' | 'diag';
