@@ -94,12 +94,14 @@ enum DirectInput {
             // The middle may lie under another window than the one checked.
             if let middle = snapped, case let there = taker(middle.point, own: own), there.window?.id != window?.id || there.covered != (past != nil) { snapped = nil }
             hand = try Hand(request, past: past)
+            defer { hand.letGo(modifiers) }
             try hand.click(snapped?.point ?? point, button, count, flags(modifiers))
         case let .move(point):
             hand = try Hand(request)
             try hand.move(point)
         case let .drag(points, modifiers):
             hand = try Hand(request, past: try target(points[0], own: own).past)
+            defer { hand.letGo(modifiers) }
             try hand.drag(points, flags(modifiers))
         case let .scroll(point, dx, dy):
             hand = try Hand(request, past: try target(point, own: own).past)
@@ -323,14 +325,20 @@ enum DirectInput {
             return event
         }
 
+        private static let codes = ["cmd": kVK_Command, "ctrl": kVK_Control, "alt": kVK_Option, "shift": kVK_Shift]
+
+        /// The system takes a modifier marked on a mouse event for held until told otherwise, also for the user's own keys.
+        func letGo(_ modifiers: [String]) {
+            for modifier in modifiers.reversed() { send(key(Self.codes[modifier]!, down: false, [])) }
+        }
+
         func key(_ key: String, _ modifiers: [String], _ count: Int) throws(Outcome) {
-            let codes = ["cmd": kVK_Command, "ctrl": kVK_Control, "alt": kVK_Option, "shift": kVK_Shift]
             var held: [String] = []
             defer {
-                while let modifier = held.popLast() { send(self.key(codes[modifier]!, down: false, flags(held))) }
+                while let modifier = held.popLast() { send(self.key(Self.codes[modifier]!, down: false, flags(held))) }
             }
             for modifier in modifiers {
-                try post(self.key(codes[modifier]!, down: true, flags(held + [modifier])))
+                try post(self.key(Self.codes[modifier]!, down: true, flags(held + [modifier])))
                 held.append(modifier)
             }
             for _ in 0..<count {

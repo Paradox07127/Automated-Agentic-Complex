@@ -451,6 +451,13 @@ final class ControlTests: XCTestCase {
         XCTAssertEqual(drag.code, "cancelled")
         XCTAssertEqual(drag.events.map(\.type), [CGEventType.mouseMoved, .leftMouseDown, .leftMouseDragged, .leftMouseUp].map(\.rawValue))
         XCTAssertEqual(drag.events.last?.x, drag.events[2].x)
+        for (step, stop) in [(["kind": "click", "x": -9000, "y": -9000, "modifiers": ["cmd", "shift"]], Int.max), (["kind": "click", "x": -9000, "y": -9000, "modifiers": ["cmd", "shift"]], 4),
+                             (["kind": "drag", "points": [[-9000, -9000], [-8000, -9000]], "modifiers": ["alt"]], 5)] as [([String: Any], Int)] {
+            let went = direct(step, stop: stop)
+            let keys = step["kind"] as! String == "click" ? [56, 55] : [58]
+            XCTAssertEqual(went.events.suffix(keys.count).map(\.key), keys, "the system takes a key marked on a mouse event for held: \(went.events)")
+            XCTAssertTrue(went.events.suffix(keys.count).allSatisfy { $0.type == CGEventType.keyUp.rawValue || $0.type == CGEventType.flagsChanged.rawValue }, "\(went.events)")
+        }
         let key = direct(["kind": "key", "key": "=", "modifiers": ["cmd", "shift"]], stop: 4)
         XCTAssertEqual(key.code, "cancelled")
         XCTAssertEqual(key.events.map(\.key), [55, 56, 56, 55])
