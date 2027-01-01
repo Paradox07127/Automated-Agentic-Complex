@@ -9,6 +9,9 @@ export const GUIDE_SETTINGS: ReadonlySet<string> = new Set(['rnd.quality', 'plug
 export const GUIDE_SERVICE = 'llm';
 export const GUIDE_SERVICE_MODES: ReadonlySet<string> = new Set(['url', 'off']);
 
+/** `s` as one word of /bin/sh. */
+const shellWord = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
+
 const WINDOWS_HOOK = 'agentic-complex-hook.cmd';
 
 /** The hook installer's command, with `flags` before the script; on Windows a cmd.exe line of double-quoted paths, as
@@ -22,10 +25,8 @@ export function hookCommand(python: string, agentdDir: string, supportDir: strin
     return [quoted(python), ...flags, quoted(`${agentdDir}\\tools\\install_hooks.py`), '--hook-script',
       quoted(`${supportDir}\\bin\\${WINDOWS_HOOK}`), '--url', url, '--token-file', quoted(`${agentd.stateDir}\\hook.token`)].join(' ');
   }
-  const script = `${agentdDir}/tools/install_hooks.py`;
-  const quoted = script.includes(' ') ? `'${script}'` : script;
-  return [`'${python}'`, ...flags, quoted, '--hook-script', `'${supportDir}/bin/agentic-complex-hook'`, '--url', url,
-    '--token-file', `'${agentd.stateDir}/hook.token'`].join(' ');
+  return [shellWord(python), ...flags, shellWord(`${agentdDir}/tools/install_hooks.py`), '--hook-script',
+    shellWord(`${supportDir}/bin/agentic-complex-hook`), '--url', url, '--token-file', shellWord(`${agentd.stateDir}/hook.token`)].join(' ');
 }
 
 /** `<support>/bin/<name>`, a fixed path users' settings run: `python flags script ...args` and then its own arguments, by
@@ -37,18 +38,18 @@ function binScript(name: string, python: string, flags: string[], script: string
     if (!/[^ -~]/.test(line)) return { name: `${name}.cmd`, text: `@echo off\r\n${line}\r\n` };
     // cmd decodes each batch line in the console's code page, so the paths go to PowerShell as UTF-16 and the
     // arguments cmd was given follow as they came; the child shares the console and its standard handles.
-    const literal = (s: string) => `'${s.replaceAll("'", "''")}'`;
+    // PowerShell ends a single-quoted string at any of these quotes.
+    const literal = (s: string) => `'${s.replaceAll(/['‘’‚‛]/g, '$&$&')}'`;
     const target = [...flags, ...[script, ...args].map((s) => `"${s}"`)].join(' ');
     // Progress records (module set-up) would reach a redirected stderr as CLIXML.
     const command = `$ProgressPreference='SilentlyContinue';$p=[System.Diagnostics.Process]::new();$p.StartInfo.FileName=${literal(python)};`
       + `$p.StartInfo.Arguments=${literal(`${target} `)}+$env:AGENTIC_COMPLEX_ARGS;$p.StartInfo.UseShellExecute=$false;`
       + '[void]$p.Start();$p.WaitForExit();exit $p.ExitCode';
     const powershell = '"%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoLogo -NoProfile -NonInteractive';
-    return { name: `${name}.cmd`, text: `@echo off\r\nset "AGENTIC_COMPLEX_ARGS=%*"\r\n${powershell} -EncodedCommand ${
+    return { name: `${name}.cmd`, text: `@echo off\r\nset AGENTIC_COMPLEX_ARGS=%*\r\n${powershell} -EncodedCommand ${
       Buffer.from(command, 'utf16le').toString('base64')}\r\n` };
   }
-  const quoted = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
-  return { name, text: `#!/bin/sh\nexec ${[python, ...flags, script, ...args].map(quoted).join(' ')} "$@"\n` };
+  return { name, text: `#!/bin/sh\nexec ${[python, ...flags, script, ...args].map(shellWord).join(' ')} "$@"\n` };
 }
 
 /** The hook settings' script: it runs `<agentdDir>/codex_hook_forward.py` with the hook's arguments. */

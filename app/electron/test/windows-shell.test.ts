@@ -1,7 +1,7 @@
 // The hook install command and hook script (common/onboarding.ts), run for real.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -13,12 +13,14 @@ const REPO = resolve(import.meta.dirname, '../../..');
 
 test('the hook install command writes hooks /diag/state counts as installed: this launch\'s agentd port and hook.token',
   { skip: process.platform === 'win32' && 'runs the command with /bin/sh', timeout: 60_000 }, async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'hooks-')), settings = join(dir, 'claude', 'settings.json');
+    const dir = mkdtempSync(join(tmpdir(), "hooks 'q' & $x-")), settings = join(dir, 'claude', 'settings.json');
     try {
       mkdirSync(join(dir, 'claude'));
-      const command = `${hookCommand('/usr/bin/python3', join(REPO, 'agent/agentd'), join(dir, 'support dir'),
-        { port: 48790, stateDir: join(dir, 'agentd state') }, 'mac', ['-I'])} --claude-settings '${settings}'`;
-      const code = await new Promise((done) => spawn('/bin/sh', ['-c', command], { stdio: 'ignore' }).on('exit', done));
+      // A path without a space is quoted as well.
+      symlinkSync(join(REPO, 'agent/agentd'), join(dir, 'a&b'));
+      const command = `cd "$1" && ${hookCommand('/usr/bin/python3', 'a&b', join(dir, 'support dir'),
+        { port: 48790, stateDir: join(dir, 'agentd state') }, 'mac', ['-I'])} --claude-settings "$2"`;
+      const code = await new Promise((done) => spawn('/bin/sh', ['-c', command, 'sh', dir, settings], { stdio: 'ignore' }).on('exit', done));
       assert.equal(code, 0, command);
       const check = ['-I', '-c', 'import json,sys; sys.path.insert(0, sys.argv[1]); from tools import install_hooks as h; '
         + 'print(json.dumps(h.owned(h.load(sys.argv[2]), sys.argv[3])))',
@@ -29,7 +31,7 @@ test('the hook install command writes hooks /diag/state counts as installed: thi
       });
       const hooks = Object.values(JSON.parse(out) as Record<string, Array<{ hooks: Array<{ command: string }> }>>);
       assert.ok(hooks.length > 0, `no hook for http://127.0.0.1:48790 in ${settings}`);
-      for (const [group] of hooks) assert.ok(group!.hooks[0]!.command.includes(`'${join(dir, 'agentd state', 'hook.token')}'`), group!.hooks[0]!.command);
+      for (const [group] of hooks) assert.ok(group!.hooks[0]!.command.includes(`'${join(dir, 'agentd state', 'hook.token').replaceAll("'", `'"'"'`)}'`), group!.hooks[0]!.command);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -56,11 +58,11 @@ test('run by cmd.exe /s as 在终端运行 runs it, the Windows hook install com
     }
   });
 
-test('the generated Windows hook script posts the hook to a fake agentd from a directory with a space, run by cmd and by PowerShell as Claude Code runs it',
+test('the generated Windows hook script posts the hook to a fake agentd from a directory with a space, an ampersand and curly quotes, run by cmd and by PowerShell as Claude Code runs it',
   { skip: process.platform !== 'win32' && 'runs cmd.exe and the host\'s Python', timeout: 60_000 }, async () => {
     const python = process.env.AGENTD_PYTHON;
     assert.ok(python, 'AGENTD_PYTHON');
-    const dir = mkdtempSync(join(tmpdir(), 'hook 测试-')), root = join(dir, 'Agentic Complex');
+    const dir = mkdtempSync(join(tmpdir(), 'hook 测试-')), root = join(dir, 'Agentic & ’Complex’');
     const agentd = join(root, 'agentd'), bin = join(root, 'bin'), token = join(root, 'hook.token');
     mkdirSync(agentd, { recursive: true });
     mkdirSync(bin);
