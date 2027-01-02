@@ -7,6 +7,7 @@ import math
 import c1
 from brain.egress import redact
 from infra import plugins
+from models.usage import day_costs
 from observation.attention import RETENTION, ROLLUP_RETENTION, _union
 from observation.blacklist import HIDDEN, judges
 from personal.history import HEARD, RUNNING
@@ -395,8 +396,7 @@ def brief_day(server, day: date, now: float):
         " LEFT JOIN idempotency_receipts card ON card.key='timed:'||id AND card.at=o.at AND card.answer!='null'"
         " WHERE does='tell' AND state!='off' AND t.at IS NOT o.at AND o.at>=? AND o.at<?"
         ' ORDER BY 2,4', (start, tomorrow) * 2)]
-    for stored_day, cost in rows('SELECT day,SUM(cost_usd) FROM model_usage WHERE day BETWEEN ? AND ? GROUP BY day',
-                                 (date.fromtimestamp(since).isoformat(), day.isoformat())):
+    for stored_day, cost in day_costs(server.memory.db, date.fromtimestamp(since).isoformat(), day.isoformat()).items():
         totals['cost'][date.fromisoformat(stored_day)] += cost
     done, errors = _outcomes(server, rows, switches, since, start, stop)
     for item in done:
@@ -464,8 +464,7 @@ def brief_range(server, first: date, last: date, now: float):
         add('self', at)
     for at, in rows('SELECT recorded_at FROM facts WHERE version=1 AND recorded_at>=? AND recorded_at<?', (start, stop)):
         add('mem', at)
-    for stored, cost in rows('SELECT day,SUM(cost_usd) FROM model_usage WHERE day BETWEEN ? AND ? GROUP BY day',
-                             (first.isoformat(), last.isoformat())):
+    for stored, cost in day_costs(server.memory.db, first.isoformat(), last.isoformat()).items():
         days[date.fromisoformat(stored)]['total']['cost'] += cost
     for key, items in zip(('done', 'err'), _outcomes(server, rows, switches, start, start, stop)):
         for item in items:

@@ -73,6 +73,22 @@ NEAR_CAP = {'zh-Hans': {'cost': '今日费用 {used} / {cap}，已到上限的 {
                    'tokens': '本日のトークン {used} / {cap}、1日の上限の {percent}%'}}
 
 
+def _spent(total):
+    return total["cost_usd"] + total["estimated_usd"]
+
+
+def day_costs(db, first, last):
+    """{iso day: priced + estimated USD} over [first, last], matching UsageMeter._total."""
+    with db.lock:
+        rows = db.execute("SELECT day, channel_json FROM model_usage WHERE day BETWEEN ? AND ?",
+                          (first, last)).fetchall()
+    totals = collections.Counter()
+    for day, raw_json in rows:
+        for item in json.loads(raw_json).values():
+            totals[day] += _spent(item)
+    return totals
+
+
 class UsageMeter:
     def __init__(self, db, clock=time.time, limits=lambda: NO_LIMITS):
         self.db, self.lock, self.clock, self.limits = db, db.lock, clock, limits
@@ -127,7 +143,7 @@ class UsageMeter:
 
     def _near_cap(self, before, after, changed, budget, tokens):
         """None once a cap's 80% was crossed today, unless the caps changed since the last call."""
-        spent = [total["cost_usd"] + total["estimated_usd"] for total in (before, after)]
+        spent = [_spent(total) for total in (before, after)]
         used = [sum(total[name] for name in TOKENS) for total in (before, after)]
         caps = [(name, cap, value) for name, cap, value in (("cost", budget, spent), ("tokens", tokens, used)) if cap is not None]
         if not caps or not changed and any(value[0] >= 0.8 * cap for _, cap, value in caps):
@@ -193,7 +209,7 @@ class UsageMeter:
             return False
         if total is None:
             total = self._total()[0]
-        return (budget is not None and total["cost_usd"] + total["estimated_usd"] >= budget
+        return (budget is not None and _spent(total) >= budget
                 or tokens is not None and sum(total[name] for name in TOKENS) >= tokens)
 
     def _day(self):

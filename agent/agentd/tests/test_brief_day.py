@@ -16,6 +16,7 @@ from character_agent.services.store import RunStore
 from infra import plugins
 from infra.localtime import wall
 from infra.store import open_activity, open_store
+from models.usage import UsageMeter
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
 from personal.episodes import Episodes
@@ -88,13 +89,21 @@ class BriefDayTest(unittest.TestCase):
 
     def test_a_range_totals_the_memories_and_the_cost_of_each_day(self):
         self.server.memory.clock = lambda: self.at
+        meter = UsageMeter(self.db, clock=lambda: self.at)
+        self.at = self.clock(10, day=-1)
+        meter.record('gateway-model', 'mouth', SimpleNamespace(input_tokens=1_000_000), provider='compatible')
+        yesterday_cost = meter.today()['cost_usd'] + meter.today()['estimated_usd']
         self.at = self.clock(10)
         self.server.memory.add('周末在写长篇日记', 'asserted_by_user')
-        self.db.execute('INSERT INTO model_usage (day, model, call, calls, input_tokens, cache_creation_input_tokens,'
-                        " cache_read_input_tokens, output_tokens, cost_usd) VALUES (?, 'm', 'mouth', 1, 1, 0, 0, 1, 0.5)",
-                        (self.day.isoformat(),))
+        meter.record('m', 'mouth', SimpleNamespace(input_tokens=1, output_tokens=1), cost_usd=0.5)
+        meter.record('gateway-model', 'character_agent', SimpleNamespace(input_tokens=1_000_000), provider='compatible')
+        today_cost = meter.today()['cost_usd'] + meter.today()['estimated_usd']
         body = brief_range(self.server, self.day - timedelta(days=1), self.day, self.now)
-        self.assertEqual([(d['total']['mem'], d['total']['cost']) for d in body['days']], [(0, 0), (1, 0.5)])
+        self.assertEqual([(d['total']['mem'], d['total']['cost']) for d in body['days']],
+                         [(0, yesterday_cost), (1, today_cost)])
+        cost = self.brief()['items']['cost']
+        self.assertAlmostEqual(cost['today'], today_cost)
+        self.assertAlmostEqual(cost['avg7'], yesterday_cost / 7)
 
     def test_the_brief_labels_costs_by_the_day_they_were_recorded(self):
         languages = Path(__file__).resolve().parents[3] / 'protocol' / 'i18n'
