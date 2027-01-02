@@ -4,7 +4,7 @@ import type { MockResponse, MockRoute } from '../../src/mock';
 import { NOW, WIRE_CONVERSATIONS, WIRE_RUNS } from '../../src/mock/fixtures';
 import { C1_TURNS, HANDOVER } from '../../src/mock/fixtures/chatDemo';
 import { createQueryClient } from '../../src/data/queryClient';
-import { C1, C2, C6 } from '../../src/mock/fixtures/ids';
+import { C1, C2, C3, C6 } from '../../src/mock/fixtures/ids';
 import { openTaskChat } from '../../src/shell/chatInput';
 import { box, chatBridge, live, mountChat, press, sendLive, tab, takesLines, topics, type } from './chatPage';
 
@@ -470,4 +470,58 @@ it('a reply names the memories it used in its menu', async () => {
   };
   expect(await items(/^改好了/)).toContain('查看引用的 1 条记忆');
   expect((await items(/^初步看是/)).join()).not.toContain('引用的');
+});
+
+describe('rapid topic switching', () => {
+  function versionedServer() {
+    let on = C1;
+    const revs = new Map(WIRE_CONVERSATIONS.map((c) => [c.id, c.revision]));
+    let release!: () => void;
+    let held = false;
+    const gate = new Promise<void>((r) => { release = r; });
+    const routes: MockRoute[] = [
+      {
+        method: 'GET',
+        path: '/conversations',
+        handler: () => ({
+          status: 200,
+          body: { conversations: WIRE_CONVERSATIONS.map((c) => ({ ...c, active: c.id === on, revision: revs.get(c.id)! })), busy: false },
+        }),
+      },
+      {
+        method: 'POST',
+        path: '/conversations/:id/activate',
+        handler: async ({ params, body }) => {
+          const id = params.id!;
+          if (!held) {
+            held = true;
+            await gate;
+          }
+          const expected = (body as { expected_version?: number } | undefined)?.expected_version;
+          if (expected == null || expected !== revs.get(id)) return { status: 409, body: { error: 'version_conflict' } };
+          revs.set(id, expected + 1);
+          on = id;
+          return { status: 200, body: {} };
+        },
+      },
+    ];
+    return { routes, release };
+  }
+
+  it('does not re-activate the same topic on double-click or A-B-A while activation is in flight', async () => {
+    const s = versionedServer();
+    const b = chatBridge(s.routes);
+    await mountChat();
+    const nav = topics();
+    fireEvent.click(within(nav).getByRole('button', { name: /HostLink 断线排查/ }));
+    await waitFor(() => expect(b.of('POST', `/conversations/${C2}/activate`)).toHaveLength(1));
+    fireEvent.click(within(nav).getByRole('button', { name: /HostLink 断线排查/ }));
+    fireEvent.click(within(nav).getByRole('button', { name: /十月开销汇总/ }));
+    fireEvent.click(within(nav).getByRole('button', { name: /HostLink 断线排查/ }));
+    await act(async () => s.release());
+    await act(async () => {});
+    expect(b.of('POST', `/conversations/${C2}/activate`)).toHaveLength(1);
+    expect(b.of('POST', `/conversations/${C3}/activate`)).toHaveLength(0);
+    expect(screen.queryByText(/切换话题失败/)).toBeNull();
+  });
 });

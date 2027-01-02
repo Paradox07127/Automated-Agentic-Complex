@@ -8,7 +8,7 @@ import type { Conversation } from '../../domain';
  */
 export function useTopicOpen(busy: boolean, activate: (c: Conversation) => Promise<void>, opened: (c: Conversation) => void) {
   const wanted = useRef<string | null>(null);
-  const run = useRef<{ queue: Promise<unknown>; pending: number }>({ queue: Promise.resolve(), pending: 0 });
+  const run = useRef<{ queue: Promise<unknown>; pending: number; told: string | null }>({ queue: Promise.resolve(), pending: 0, told: null });
   return (c: Conversation) => {
     opened(c);
     wanted.current = c.id;
@@ -17,6 +17,13 @@ export function useTopicOpen(busy: boolean, activate: (c: Conversation) => Promi
     const r = run.current;
     if (c.active && r.pending === 0) return;
     r.pending++;
-    r.queue = r.queue.then(() => (wanted.current === c.id ? activate(c) : undefined)).finally(() => void r.pending--);
+    r.queue = r.queue.then(() => {
+      // A second click on a topic holds the revision from before the first one's activation: agentd would refuse it.
+      if (wanted.current !== c.id || r.told === c.id) return;
+      r.told = c.id;
+      return activate(c);
+    }).finally(() => {
+      if (--r.pending === 0) r.told = null;
+    });
   };
 }

@@ -182,8 +182,8 @@ export function createChatActions(d: ChatDeps) {
     activate: (c: Conversation) =>
       attempt(i18next.t('chat:actions.activateFailed'), async () => {
         await postActivate(c);
-        d.reload.list();
         d.reload.turns();
+        await d.reload.list();
       }),
 
     async recheck() {
