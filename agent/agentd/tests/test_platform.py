@@ -139,6 +139,77 @@ class EnvironmentTests(unittest.TestCase):
         with unittest.mock.patch.object(win32com.client, "Dispatch", lambda _: types.SimpleNamespace(NameSpace=lambda _: folder)):
             self.assertEqual([start_menu_app_ids(name) for name in ("mail", "web app", "shell")], [[store_app], [], ["cmd.exe"]])
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows desktop harness discovery")
+    def test_windows_reg_path_and_store_data_and_cli_extensions(self):
+        from infra.platform import acp_search_dirs, agent_cli_dirs
+        from infra.platform import windows
+        self.assertEqual(windows._clean_reg_path(r'"D:\Apps\DeepSeek Harness\DeepSeek Harness.exe",0', strip_icon_index=True),
+                         Path(r"D:\Apps\DeepSeek Harness\DeepSeek Harness.exe"))
+        self.assertEqual(windows._clean_reg_path(r"D:\Apps\DeepSeek Harness\DeepSeek Harness.exe,0", strip_icon_index=True),
+                         Path(r"D:\Apps\DeepSeek Harness\DeepSeek Harness.exe"))
+        self.assertEqual(windows._clean_reg_path(r"D:\Apps\DeepSeek\Uninstall DeepSeek.exe /currentuser"),
+                         Path(r"D:\Apps\DeepSeek\Uninstall DeepSeek.exe"))
+        with tempfile.TemporaryDirectory() as tmp:
+            local = Path(tmp) / "Local"
+            custom = Path(tmp) / "CustomDSH"
+            custom_cli = custom / "resources/runtime/cli/bin"
+            custom_cli.mkdir(parents=True)
+            msix_data = local / "Packages/Claude_pzs8sxrjxfjjc/LocalCache/Roaming/Claude"
+            msix_data.mkdir(parents=True)
+            env = {k: v for k, v in os.environ.items() if k.upper() not in {
+                "VOLTA_HOME", "SCOOP", "CHOCOLATEYINSTALL", "PNPM_HOME", "NVM_HOME", "NVM_SYMLINK", "FNM_DIR",
+            }}
+            env.update({"LOCALAPPDATA": str(local), "APPDATA": str(Path(tmp) / "Roaming")})
+            with unittest.mock.patch.dict(os.environ, env, clear=True), \
+                    unittest.mock.patch.object(windows, "_registry_uninstall_dirs", return_value=[custom]), \
+                    unittest.mock.patch.object(windows, "_app_paths_exe", return_value=[]), \
+                    unittest.mock.patch.object(windows, "store_app_folders", return_value=[]), \
+                    unittest.mock.patch.object(windows.winreg, "OpenKey", side_effect=OSError("no key")):
+                search = acp_search_dirs()
+                self.assertIn(str(custom_cli), search)
+                self.assertFalse(any("Library/pnpm" in p or "/Applications/" in p for p in search))
+                self.assertEqual(windows.store_app_data_dirs(("Claude_", "Anthropic.Claude_"), Path("LocalCache/Roaming/Claude")),
+                                 [msix_data])
+                native, _ = agent_cli_dirs()
+                self.assertIn((local / "Volta/bin", ".exe"), native)
+                self.assertNotIn((local / "Volta/bin", ".cmd"), native)
+                scoop = Path.home() / "scoop/shims"
+                self.assertIn((scoop, ".exe"), native)
+                self.assertIn((scoop, ".cmd"), native)
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows desktop launcher")
+    def test_launch_desktop_app_covers_program_files_registry_and_msix(self):
+        from infra.platform import windows
+        rel = Path("Programs/DeepSeek Harness/DeepSeek Harness.exe")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            local, pf, custom = root / "Local", root / "ProgramFiles", root / "Custom"
+            for base in (local, pf, custom):
+                base.mkdir(parents=True)
+            env = {**os.environ, "LOCALAPPDATA": str(local), "ProgramFiles": str(pf), "ProgramFiles(x86)": str(root / "PFx86")}
+            with unittest.mock.patch.dict(os.environ, env, clear=True), \
+                    unittest.mock.patch.object(windows.os, "startfile") as start:
+                pf_exe = pf / "DeepSeek Harness/DeepSeek Harness.exe"
+                pf_exe.parent.mkdir(parents=True)
+                pf_exe.write_bytes(b"")
+                self.assertTrue(windows.launch_desktop_app("com.deepseek.dsh", rel, display_names=("DeepSeek Harness",)))
+                start.assert_called_with(pf_exe)
+                pf_exe.unlink()
+
+                custom_exe = custom / "DeepSeek Harness.exe"
+                custom_exe.write_bytes(b"")
+                with unittest.mock.patch.object(windows, "_registry_uninstall_dirs", return_value=[custom]), \
+                        unittest.mock.patch.object(windows, "_app_paths_exe", return_value=[]):
+                    self.assertTrue(windows.launch_desktop_app("com.deepseek.dsh", rel, display_names=("DeepSeek Harness",)))
+                    start.assert_called_with(custom_exe)
+                custom_exe.unlink()
+
+                with unittest.mock.patch.object(windows, "_registry_uninstall_dirs", return_value=[]), \
+                        unittest.mock.patch.object(windows, "_app_paths_exe", return_value=[]), \
+                        unittest.mock.patch.object(windows, "_start_menu_launch_target", return_value="shell:AppsFolder\\DS.App!App"):
+                    self.assertTrue(windows.launch_desktop_app("com.deepseek.dsh", rel, display_names=("DeepSeek Harness",)))
+                    start.assert_called_with("shell:AppsFolder\\DS.App!App")
+
 
 class PathTests(unittest.TestCase):
     def test_private_dir_refuses_a_symlink(self):

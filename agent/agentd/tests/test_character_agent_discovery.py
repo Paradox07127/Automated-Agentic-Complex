@@ -66,6 +66,8 @@ class DiscoveryTests(unittest.TestCase):
                 with self.subTest(system=system), patch("infra.platform.OS_NAME", system), \
                         patch("infra.platform.user_app_dir", return_value=home / "Claude"), \
                         patch("infra.platform.store_app_folders", return_value=[home]), \
+                        patch("infra.platform.store_app_data_dirs", return_value=[]), \
+                        patch("infra.platform.windows_desktop_app_dirs", return_value=[]), \
                         patch.object(Path, "home", return_value=home), \
                         patch("shutil.which", side_effect=commands.get), \
                         patch("character_agent.harness.discovery._runnable", lambda p: home in p.parents and p.is_file()), \
@@ -76,6 +78,30 @@ class DiscoveryTests(unittest.TestCase):
                     commands.clear()
                     commands["codex"] = desktop["codex"]
                     self.assertCountEqual(found(), [(b, "app_cli", p) for b, p in desktop.items()])
+
+    def test_windows_claude_msix_data_dir_and_unreadable_paths(self):
+        from character_agent.harness.discovery import _runnable
+        from infra.platform import desktop_agent_clis
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            win32_claude = root / "Claude"
+            msix_claude = root / "Packages/Claude_pzs8sxrjxfjjc/LocalCache/Roaming/Claude"
+            older = win32_claude / "claude-code/2.1.9/claude.exe"
+            newer = msix_claude / "claude-code/2.1.10/claude.exe"
+            for path, mtime in ((older, 1e9), (newer, 2e9)):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+                path.chmod(0o755)
+                os.utime(path, (mtime, mtime))
+            with patch("infra.platform.OS_NAME", "windows"), \
+                    patch("infra.platform.user_app_dir", return_value=win32_claude), \
+                    patch("infra.platform.store_app_folders", return_value=[]), \
+                    patch("infra.platform.windows_desktop_app_dirs", return_value=[]), \
+                    patch("infra.platform.store_app_data_dirs", return_value=[msix_claude]):
+                found = list(desktop_agent_clis())
+            self.assertEqual(found, [("claude", newer)])
+            with patch.object(Path, "is_file", side_effect=PermissionError("denied")):
+                self.assertFalse(_runnable(newer))
 
     def test_login_status_never_exports_account_or_token(self):
         completed = type("Result", (), {"returncode": 0, "stdout": "Logged in using ChatGPT as private@example.com",

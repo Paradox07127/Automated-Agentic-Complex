@@ -37,7 +37,7 @@ class AcpHarnessCase(unittest.TestCase):
         self.bin = self.root / "bin"
         self.bin.mkdir()
         self.log = self.root / "agent.jsonl"
-        for patch in (mock.patch.object(acp_agents, "SEARCH_DIRS", ()),
+        for patch in (mock.patch.object(acp_agents, "acp_search_dirs", return_value=()),
                       mock.patch.dict(os.environ, {"PATH": str(self.bin)})):
             patch.start()
             self.addCleanup(patch.stop)

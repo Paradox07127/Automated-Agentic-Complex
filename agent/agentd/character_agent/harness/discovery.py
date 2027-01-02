@@ -123,7 +123,10 @@ LOGIN_SECONDS = 30
 
 
 def _runnable(path):
-    return path.is_file() and os.access(path, os.X_OK)
+    try:
+        return path.is_file() and os.access(path, os.X_OK)
+    except OSError:
+        return False
 
 
 class DiscoveryService:

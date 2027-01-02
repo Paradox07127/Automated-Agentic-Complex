@@ -97,7 +97,7 @@ ACP 是智能体之间通用的接法，Cursor、GitHub Copilot、Kimi Code、Qw
   npm install -g @kilocode/cli
   ```
 
-DeepSeek Harness 在 Mac 上装好它的桌面应用就行，在 Windows 上要能在终端里运行 `dsh`。应用还认得这些：Amp、Google Antigravity、Auggie CLI、Autohand Code、Bob、Codebuddy Code、Cortex Code、Corust Agent、crow-cli、Cursor、DeepAgents、Devin、DimCode、Dirac、Factory Droid、fast-agent、GLM Agent、goose、Grok Build、Harn、Junie、Kimchi、Kiro CLI、MiniMax Code、Minion Code、Mistral Vibe、Muse Code、Nova、pi ACP、Qoder CLI、siGit Code、Stakpak、VT Code。
+DeepSeek Harness 在 Mac 和 Windows 上装好它的桌面应用就行；在 Windows 上如果用免安装便携版，需要把 `dsh` 加进终端能运行的 `PATH`。应用还认得这些：Amp、Google Antigravity、Auggie CLI、Autohand Code、Bob、Codebuddy Code、Cortex Code、Corust Agent、crow-cli、Cursor、DeepAgents、Devin、DimCode、Dirac、Factory Droid、fast-agent、GLM Agent、goose、Grok Build、Harn、Junie、Kimchi、Kiro CLI、MiniMax Code、Minion Code、Mistral Vibe、Muse Code、Nova、pi ACP、Qoder CLI、siGit Code、Stakpak、VT Code。
 
 写着「这台电脑上找不到」的，是你选过、但电脑上没有的。照上面装好它，或另选一个。
 

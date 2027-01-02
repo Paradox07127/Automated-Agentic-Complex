@@ -89,14 +89,14 @@ def windows_batch_line(argv):
 
 
 if sys.platform == "win32":
-    from infra.platform.windows import (child_environment, clone_file, connect_ipc, connect_ipc_until, connect_tcp,
-                                        end_group, font_folders, held_open, interrupt_socket, launch_desktop_app, lock_file,
-                                        lower_priority, machine_memory, make_private_dir, make_private_tree, new_group_options,
-                                        open_private_file, own_memory, owned_by_current_user,
-                                        port_program, private_mode, release_group, secret_store,
+    from infra.platform.windows import (acp_search_dirs as _acp_search_dirs, child_environment, clone_file, connect_ipc,
+                                        connect_ipc_until, connect_tcp, end_group, font_folders, held_open, interrupt_socket,
+                                        launch_desktop_app, lock_file, lower_priority, machine_memory, make_private_dir,
+                                        make_private_tree, new_group_options, open_private_file, own_memory,
+                                        owned_by_current_user, port_program, private_mode, release_group, secret_store,
                                         serve_ipc, set_private_mode, signal_group, start_group, start_menu_app_ids,
-                                        store_app_folders, sync_directory, track_group, unlock_file, user_app_dir,
-                                        watch_parent)
+                                        store_app_data_dirs, store_app_folders, sync_directory, track_group, unlock_file,
+                                        user_app_dir, watch_parent, windows_desktop_app_dirs)
 
     long_path, plain_path, name_alias = windows_long_path, windows_plain_path, windows_name_alias
 
@@ -116,20 +116,51 @@ if sys.platform == "win32":
                 and len(path) <= 256)
 
     def agent_cli_dirs():
+        home = Path.home()
         appdata, local = Path(os.environ["APPDATA"]), Path(os.environ["LOCALAPPDATA"])
-        scoop = Path(os.environ["SCOOP"]) if os.environ.get("SCOOP") else Path.home() / "scoop"
-        return ([(Path.home() / ".local/bin", ".exe"), (local / "Programs/OpenAI/Codex/bin", ".exe"),
-                 (local / "Microsoft/WinGet/Links", ".exe"), (scoop / "shims", ".exe")],
-                [(appdata / "npm", ".cmd"), (local / "pnpm", ".cmd"), (local / "Volta/bin", ".cmd")])
+        pnpm = Path(os.environ["PNPM_HOME"]) if os.environ.get("PNPM_HOME") else local / "pnpm"
+        volta = Path(os.environ["VOLTA_HOME"]) / "bin" if os.environ.get("VOLTA_HOME") else local / "Volta/bin"
+        bun = Path(os.environ["BUN_INSTALL"]) / "bin" if os.environ.get("BUN_INSTALL") else home / ".bun/bin"
+        cargo = Path(os.environ["CARGO_HOME"]) / "bin" if os.environ.get("CARGO_HOME") else home / ".cargo/bin"
+        scoop = Path(os.environ["SCOOP"]) if os.environ.get("SCOOP") else home / "scoop"
+        choco = (Path(os.environ["ChocolateyInstall"]) / "bin" if os.environ.get("ChocolateyInstall")
+                 else Path(os.environ.get("ProgramData", r"C:\ProgramData")) / "chocolatey/bin")
+        native = [
+            (home / ".local/bin", ".exe"),
+            (local / "Programs/OpenAI/Codex/bin", ".exe"),
+            (local / "Microsoft/WinGet/Links", ".exe"),
+            (scoop / "shims", ".exe"),
+            (scoop / "shims", ".cmd"),
+            (choco, ".exe"),
+            (choco, ".cmd"),
+            (volta, ".exe"),
+            (bun, ".exe"),
+            (cargo, ".exe"),
+        ]
+        managers = [
+            (appdata / "npm", ".cmd"),
+            (pnpm, ".cmd"),
+            (local / "Yarn/bin", ".cmd"),
+        ]
+        if nvm_symlink := os.environ.get("NVM_SYMLINK"):
+            managers.append((Path(nvm_symlink), ".cmd"))
+        nvm_home = Path(os.environ["NVM_HOME"]) if os.environ.get("NVM_HOME") else appdata / "nvm"
+        with suppress(OSError):
+            managers.extend((folder, ".cmd") for folder in sorted(nvm_home.glob("v*"), reverse=True) if folder.is_dir())
+        fnm_dir = Path(os.environ["FNM_DIR"]) if os.environ.get("FNM_DIR") else appdata / "fnm"
+        with suppress(OSError):
+            managers.extend((folder, ".cmd") for folder in sorted(fnm_dir.glob("node-versions/*/installation"), reverse=True)
+                            if folder.is_dir())
+        return native, managers
 else:
-    from infra.platform.posix import (child_environment, clone_file, connect_ipc, connect_ipc_until, connect_tcp,
-                                      end_group, font_folders, held_open, interrupt_socket, launch_desktop_app, lock_file,
-                                      lower_priority, machine_memory, make_private_dir, make_private_tree, new_group_options,
-                                      open_private_file, own_memory, owned_by_current_user,
-                                      port_program, private_ipc_endpoint, private_mode, release_group,
+    from infra.platform.posix import (acp_search_dirs as _acp_search_dirs, child_environment, clone_file, connect_ipc,
+                                      connect_ipc_until, connect_tcp, end_group, font_folders, held_open, interrupt_socket,
+                                      launch_desktop_app, lock_file, lower_priority, machine_memory, make_private_dir,
+                                      make_private_tree, new_group_options, open_private_file, own_memory,
+                                      owned_by_current_user, port_program, private_ipc_endpoint, private_mode, release_group,
                                       secret_store, serve_ipc, set_private_mode, signal_group, start_group, start_menu_app_ids,
-                                      store_app_folders, sync_directory, track_group, unlock_file,
-                                      user_app_dir, watch_parent)
+                                      store_app_data_dirs, store_app_folders, sync_directory, track_group, unlock_file,
+                                      user_app_dir, watch_parent, windows_desktop_app_dirs)
 
     long_path = plain_path = name_alias = os.fspath
     shell_quote, reread_timezone = shlex.quote, time.tzset
@@ -142,12 +173,22 @@ else:
         return [(Path.home() / ".local/bin", "")], [(Path("/opt/homebrew/bin"), ""), (Path("/usr/local/bin"), "")]
 
 
+def acp_search_dirs():
+    native, managers = agent_cli_dirs()
+    return _acp_search_dirs([directory for directory, _ in managers + native])
+
+
 def desktop_agent_clis():
     """Only the command-line engines shipped by desktop apps, never their GUI launchers."""
-    claude = user_app_dir("~/Library/Application Support/Claude", "Claude")
+    claude_roots = [user_app_dir("~/Library/Application Support/Claude", "Claude")]
     if OS_NAME == "windows":
         for root in store_app_folders("OpenAI.Codex_"):
             yield "codex", Path(root) / "app/resources/codex.exe"
+        for root in windows_desktop_app_dirs(display_names=("Codex",), exe_name="Codex.exe",
+                                             default_relpaths=(Path("Programs/Codex"),)):
+            yield "codex", root / "resources/codex.exe"
+            yield "codex", root / "app/resources/codex.exe"
+        claude_roots.extend(store_app_data_dirs(("Claude_", "Anthropic.Claude_"), Path("LocalCache/Roaming/Claude")))
         patterns = ("claude-code/*/*/claude.exe", "claude-code/*/claude.exe")
     else:
         for directory in (Path("/Applications"), Path.home() / "Applications"):
@@ -157,12 +198,13 @@ def desktop_agent_clis():
                     "claude-code/*/claude.app/Contents/MacOS/claude", "claude-code/*/claude")
     # Desktop can leave previous builds in place. Probe only the most recently updated executable.
     builds = {}
-    for pattern in patterns:
-        with suppress(OSError):
-            for path in claude.glob(pattern):
-                with suppress(OSError):
-                    if path.is_file() and os.access(path, os.X_OK):
-                        builds[path] = path.stat().st_mtime_ns
+    for claude in claude_roots:
+        for pattern in patterns:
+            with suppress(OSError):
+                for path in claude.glob(pattern):
+                    with suppress(OSError):
+                        if path.is_file() and os.access(path, os.X_OK):
+                            builds[path] = path.stat().st_mtime_ns
     if builds:
         yield "claude", max(builds, key=builds.get)
 

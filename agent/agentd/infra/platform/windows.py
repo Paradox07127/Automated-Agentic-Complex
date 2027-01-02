@@ -22,6 +22,7 @@ import math
 import msvcrt
 import os
 from pathlib import Path
+import re
 import secrets
 import socket
 import stat
@@ -555,6 +556,180 @@ def store_app_folders(prefix):
         return []
 
 
+def _clean_reg_path(raw, *, strip_icon_index=False):
+    if not isinstance(raw, str):
+        return None
+    text = os.path.expandvars(raw.strip())
+    if not text:
+        return None
+    if text.startswith('"'):
+        end = text.find('"', 1)
+        text = text[1:end] if end != -1 else text[1:]
+    elif strip_icon_index:
+        text = re.sub(r",\s*-?\d+$", "", text)
+    elif matched := re.match(r"^(.*?\.exe)(?:\s|$)", text, re.IGNORECASE):
+        text = matched.group(1)
+    text = text.strip().strip('"')
+    return Path(text) if text else None
+
+
+def _registry_uninstall_dirs(display_names=(), exe_name=None):
+    wanted_names = {name.casefold() for name in display_names}
+    wanted_exe = exe_name.casefold() if exe_name else None
+    roots = (
+        (winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Uninstall"),
+        (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
+        (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"),
+    )
+    found, seen = [], set()
+    for hive, subkey in roots:
+        with suppress(OSError), winreg.OpenKey(hive, subkey) as uninstall:
+            count = winreg.QueryInfoKey(uninstall)[0]
+            for i in range(count):
+                with suppress(OSError):
+                    name = winreg.EnumKey(uninstall, i)
+                    with winreg.OpenKey(uninstall, name) as entry:
+                        values = {}
+                        for field in ("DisplayName", "InstallLocation", "DisplayIcon", "UninstallString", "QuietUninstallString"):
+                            with suppress(OSError):
+                                value, _ = winreg.QueryValueEx(entry, field)
+                                if isinstance(value, str):
+                                    values[field] = value
+                        dn = values.get("DisplayName", "").strip().casefold()
+                        matched = any(dn == target or dn.startswith(target + " ") for target in wanted_names)
+                        icon = _clean_reg_path(values.get("DisplayIcon"), strip_icon_index=True)
+                        uninstaller = _clean_reg_path(values.get("UninstallString"))
+                        quiet_uninstaller = _clean_reg_path(values.get("QuietUninstallString"))
+                        if not matched and wanted_exe:
+                            matched = any(p is not None and p.name.casefold() == wanted_exe for p in (icon, uninstaller))
+                        if not matched:
+                            continue
+                        candidates = [_clean_reg_path(values.get("InstallLocation"))]
+                        candidates.extend(p.parent for p in (icon, uninstaller, quiet_uninstaller)
+                                          if p is not None and p.suffix.lower() == ".exe")
+                        for folder in candidates:
+                            if folder is None:
+                                continue
+                            norm = os.path.normcase(os.path.normpath(str(folder)))
+                            if norm not in seen:
+                                seen.add(norm)
+                                found.append(folder)
+    return found
+
+
+def _app_paths_exe(exe_name):
+    if not exe_name:
+        return []
+    found, seen = [], set()
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        with suppress(OSError), winreg.OpenKey(hive, rf"Software\Microsoft\Windows\CurrentVersion\App Paths\{exe_name}") as key:
+            candidates = []
+            with suppress(OSError):
+                default_val, _ = winreg.QueryValueEx(key, "")
+                candidates.append(_clean_reg_path(default_val))
+            with suppress(OSError):
+                path_val, _ = winreg.QueryValueEx(key, "Path")
+                folder = _clean_reg_path(path_val)
+                if folder is not None:
+                    candidates.append(folder / exe_name)
+            for candidate in candidates:
+                if candidate is None:
+                    continue
+                norm = os.path.normcase(os.path.normpath(str(candidate)))
+                if norm not in seen:
+                    seen.add(norm)
+                    found.append(candidate)
+    return found
+
+
+def windows_desktop_app_dirs(*, display_names=(), exe_name=None, default_relpaths=(), store_prefixes=()):
+    candidates = list(_registry_uninstall_dirs(display_names, exe_name))
+    candidates.extend(exe.parent for exe in _app_paths_exe(exe_name))
+    local = Path(os.environ["LOCALAPPDATA"])
+    for rel in default_relpaths:
+        rel_path = Path(rel)
+        candidates.append(local / rel_path)
+        for var in ("ProgramFiles", "ProgramFiles(x86)"):
+            if base := os.environ.get(var):
+                candidates.append(Path(base) / rel_path.name)
+    for prefix in store_prefixes:
+        candidates.extend(Path(root) for root in store_app_folders(prefix))
+    found, seen = [], set()
+    for folder in candidates:
+        norm = os.path.normcase(os.path.normpath(str(folder)))
+        if norm in seen:
+            continue
+        with suppress(OSError):
+            if folder.is_dir():
+                seen.add(norm)
+                found.append(folder)
+    return found
+
+
+def store_app_data_dirs(prefixes, subpath):
+    local = Path(os.environ["LOCALAPPDATA"])
+    packages_dir = local / "Packages"
+    packages_key = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages"
+    families, seen = [], set()
+
+    def add_family(family):
+        key = family.casefold()
+        if key not in seen:
+            seen.add(key)
+            families.append(family)
+
+    with suppress(OSError), winreg.OpenKey(winreg.HKEY_CURRENT_USER, packages_key) as key:
+        for i in range(winreg.QueryInfoKey(key)[0]):
+            with suppress(OSError):
+                full_name = winreg.EnumKey(key, i)
+                if any(full_name.startswith(prefix) for prefix in prefixes):
+                    parts = full_name.split("_")
+                    if len(parts) >= 2:
+                        add_family(f"{parts[0]}_{parts[-1]}")
+    with suppress(OSError):
+        for entry in packages_dir.iterdir():
+            if any(entry.name.startswith(prefix) for prefix in prefixes):
+                add_family(entry.name)
+    found = []
+    for family in families:
+        target = packages_dir / family / subpath
+        with suppress(OSError):
+            if target.is_dir():
+                found.append(target)
+    return found
+
+
+def acp_search_dirs(cli_dirs):
+    home, local = Path.home(), Path(os.environ["LOCALAPPDATA"])
+    candidates = [Path(d) for d in cli_dirs]
+    candidates.extend((
+        home / ".opencode/bin",
+        local / "opencode",
+        local / "agy/bin",
+        local / "cursor-agent",
+    ))
+    for root in windows_desktop_app_dirs(
+        display_names=("DeepSeek Harness",),
+        exe_name="DeepSeek Harness.exe",
+        default_relpaths=(Path("Programs/DeepSeek Harness"),),
+        store_prefixes=("DeepSeek.", "com.deepseek.dsh"),
+    ):
+        candidates.extend((root / "resources/runtime/cli/bin", root / "app/resources/runtime/cli/bin"))
+    for root in windows_desktop_app_dirs(
+        display_names=("Antigravity", "Google Antigravity"),
+        exe_name="Antigravity.exe",
+        default_relpaths=(Path("Programs/Antigravity"),),
+    ):
+        candidates.extend((root / "bin", root / "resources/app/bin"))
+    result, seen = [], set()
+    for folder in candidates:
+        norm = os.path.normcase(os.path.normpath(str(folder)))
+        if norm not in seen:
+            seen.add(norm)
+            result.append(str(folder))
+    return result
+
+
 def _file_description(path):
     """As the helper reads an app's name (app/helpers/windows/src/win32.h file_description)."""
     import win32api
@@ -620,12 +795,54 @@ def port_program(port):
     return os.path.basename(name.value).lower() if read else None
 
 
-def launch_desktop_app(bundle_id, windows_relpath):
-    client = user_app_dir(None, windows_relpath, local=True)
-    if not client.is_file():
-        return False
-    os.startfile(client)
-    return True
+def _start_menu_launch_target(display_names):
+    import pythoncom
+    import pywintypes
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", EncodingWarning)
+        from win32com.client import Dispatch
+    wanted = {name.casefold() for name in display_names}
+    pythoncom.CoInitialize()
+    try:
+        items = Dispatch("Shell.Application").NameSpace("shell:AppsFolder").Items()
+        for item in items:
+            if item.Name.casefold() not in wanted:
+                continue
+            if "!" in item.Path:
+                return "shell:AppsFolder\\" + item.Path
+            if not item.ExtendedProperty("System.Link.Arguments"):
+                target = item.ExtendedProperty("System.Link.TargetParsingPath") or ""
+                if target.lower().endswith(".exe"):
+                    with suppress(OSError):
+                        if Path(target).is_file():
+                            return target
+        return None
+    except (OSError, ImportError, pywintypes.com_error):
+        return None
+    finally:
+        pythoncom.CoUninitialize()
+
+
+def launch_desktop_app(bundle_id, windows_relpath, *, display_names=(), store_prefixes=()):
+    rel = Path(windows_relpath)
+    exe_name, app_folder = rel.name, rel.parent.name
+    candidates = [user_app_dir(None, rel, local=True)]
+    for var in ("ProgramFiles", "ProgramFiles(x86)"):
+        if base := os.environ.get(var):
+            candidates.append(Path(base) / app_folder / exe_name)
+    candidates.extend(folder / exe_name for folder in _registry_uninstall_dirs(display_names, exe_name))
+    candidates.extend(_app_paths_exe(exe_name))
+    for client in candidates:
+        with suppress(OSError):
+            if client.is_file():
+                os.startfile(client)
+                return True
+    if display_names:
+        with suppress(OSError, ImportError):
+            if target := _start_menu_launch_target(display_names):
+                os.startfile(target)
+                return True
+    return False
 
 
 def watch_parent(pid, stop):

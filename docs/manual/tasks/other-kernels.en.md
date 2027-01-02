@@ -97,7 +97,7 @@ You can install these in the terminal with npm, which needs Node.js:
   npm install -g @kilocode/cli
   ```
 
-For DeepSeek Harness, install its desktop app on a Mac; on Windows, the terminal must be able to run `dsh`. The app also knows these: Amp, Google Antigravity, Auggie CLI, Autohand Code, Bob, Codebuddy Code, Cortex Code, Corust Agent, crow-cli, Cursor, DeepAgents, Devin, DimCode, Dirac, Factory Droid, fast-agent, GLM Agent, goose, Grok Build, Harn, Junie, Kimchi, Kiro CLI, MiniMax Code, Minion Code, Mistral Vibe, Muse Code, Nova, pi ACP, Qoder CLI, siGit Code, Stakpak, VT Code.
+For DeepSeek Harness, installing its desktop app is enough on both Mac and Windows; for a portable Windows build, `dsh` must be on `PATH`. The app also knows these: Amp, Google Antigravity, Auggie CLI, Autohand Code, Bob, Codebuddy Code, Cortex Code, Corust Agent, crow-cli, Cursor, DeepAgents, Devin, DimCode, Dirac, Factory Droid, fast-agent, GLM Agent, goose, Grok Build, Harn, Junie, Kimchi, Kiro CLI, MiniMax Code, Minion Code, Mistral Vibe, Muse Code, Nova, pi ACP, Qoder CLI, siGit Code, Stakpak, VT Code.
 
 “Not on this computer” marks an agent you picked that is not installed here. Install it as above, or pick another one.
 

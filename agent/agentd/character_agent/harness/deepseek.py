@@ -8,7 +8,6 @@ from infra.platform import launch_desktop_app
 from .stdio import RunnerFailure, on_loop
 
 AGENT_ID = "deepseek-harness"
-SEARCH_DIR = "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin"
 # JSON, which dsh reads as YAML: the app bundle ships only .py/.json/... files from agentd.
 DSH_PATCH = Path(__file__).resolve().with_name("dsh-acp.patch.json")
 DSH_LOCKED_PATCH = Path(__file__).resolve().with_name("dsh-acp-locked.patch.json")
@@ -77,7 +76,8 @@ def signed_in(command):
 
 
 def wait_for_desktop_login(command, cancel, login_failed_cls, timeout):
-    if not launch_desktop_app("com.deepseek.dsh", Path("Programs") / "DeepSeek Harness" / "DeepSeek Harness.exe"):
+    if not launch_desktop_app("com.deepseek.dsh", Path("Programs") / "DeepSeek Harness" / "DeepSeek Harness.exe",
+                              display_names=("DeepSeek Harness",), store_prefixes=("DeepSeek.", "com.deepseek.dsh")):
         raise login_failed_cls("deepseek_desktop_missing")
     deadline = time.monotonic() + timeout
     while not signed_in(command):

@@ -1,5 +1,5 @@
 import asyncio
-from contextlib import ExitStack
+from contextlib import ExitStack, suppress
 import ctypes as C
 import errno
 import fcntl
@@ -282,7 +282,47 @@ def machine_memory():
     return os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
 
 
-def launch_desktop_app(bundle_id, windows_relpath):
+def windows_desktop_app_dirs(**_kwargs):
+    return []
+
+
+def store_app_data_dirs(prefixes, subpath):
+    return []
+
+
+def acp_search_dirs(cli_dirs):
+    home = Path.home()
+    candidates = [Path(d) for d in cli_dirs]
+    candidates.extend((
+        home / ".npm-global/bin",
+        home / ".bun/bin",
+        home / ".cargo/bin",
+        home / ".opencode/bin",
+        home / ".volta/bin",
+        home / "Library/pnpm",
+    ))
+    for base, pattern in (
+        (home / ".nvm/versions/node", "*/bin"),
+        (home / ".fnm/node-versions", "*/installation/bin"),
+        (home / "Library/Application Support/fnm/node-versions", "*/installation/bin"),
+    ):
+        with suppress(OSError):
+            candidates.extend(sorted(base.glob(pattern), reverse=True))
+    for app_root in (Path("/Applications"), home / "Applications"):
+        candidates.extend((
+            app_root / "DeepSeek Harness.app/Contents/Resources/runtime/cli/bin",
+            app_root / "Antigravity.app/Contents/Resources/app/bin",
+        ))
+    result, seen = [], set()
+    for folder in candidates:
+        text = str(folder)
+        if text not in seen:
+            seen.add(text)
+            result.append(text)
+    return result
+
+
+def launch_desktop_app(bundle_id, windows_relpath, *, display_names=(), store_prefixes=()):
     return subprocess.run(["open", "-b", bundle_id], capture_output=True, timeout=30).returncode == 0
 
 

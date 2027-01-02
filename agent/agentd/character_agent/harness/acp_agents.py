@@ -1,20 +1,15 @@
 import asyncio
 import contextlib
-import glob
 import json
 import os
 import shutil
 import tempfile
 
-from infra.platform import agent_cli_dirs
+from infra.platform import acp_search_dirs
 from . import deepseek
 from .acp_runner import INITIALIZE, AcpAgent
 from .stdio import RpcError, RunnerFailure, on_loop, refuse
 from .transport import without_own_env
-
-_native, _managers = agent_cli_dirs()
-SEARCH_DIRS = (*(str(directory) for directory, _ in _managers + _native), "~/.npm-global/bin", "~/.bun/bin", "~/.cargo/bin",
-               "~/.opencode/bin", "~/.volta/bin", "~/Library/pnpm", "~/.nvm/versions/node/*/bin", deepseek.SEARCH_DIR)
 
 # id -> (display name, command, arguments, environment)
 LOCAL_COMMANDS = {
@@ -82,8 +77,8 @@ def launch(agent, native_tools):
 
 
 def search_path():
-    paths = [p for p in os.environ.get("PATH", "").split(os.pathsep) if p]
-    return os.pathsep.join((*map(os.path.expanduser, paths), *(found for p in SEARCH_DIRS for found in glob.glob(os.path.expanduser(p)))))
+    paths = [os.path.expanduser(p) for p in os.environ.get("PATH", "").split(os.pathsep) if p]
+    return os.pathsep.join(dict.fromkeys((*paths, *acp_search_dirs())))
 
 
 def acp_child_env(extra=None):
