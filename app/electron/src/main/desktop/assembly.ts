@@ -200,7 +200,7 @@ export class DesktopAssembly {
         cursor: options.cursorDip, mouse: options.mouse, register: (contents, page) => {
           options.register(contents, page, this.ops(p));
         },
-        unregister: options.unregister, guard: options.guard, log: options.log, passAll: options.clickThroughAll, appHidden: options.appHidden,
+        unregister: options.unregister, guard: options.guard, log: options.log, passAll: () => kind !== 'console' && options.clickThroughAll(), appHidden: options.appHidden,
         ...(isFed(kind) && { covers: options.covers }), ...(options.blur && { blur: options.blur }), ...(kind === 'mood' && { inert: true }),
         ...(kind === 'bubble' && { waits: () => this.follow.bubbleWaits }),
       });
