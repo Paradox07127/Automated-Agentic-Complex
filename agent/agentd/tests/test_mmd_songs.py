@@ -4,6 +4,7 @@ import sys
 import struct
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -215,6 +216,18 @@ class MmdSongsTests(unittest.TestCase):
         found = self.scan()
         self.assertEqual([s["title"] for s in found["songs"]], ["Gift", "Orange"])
         self.assertEqual({i["name"]: i["reason"] for i in found["ignored"]}, {"broken.zip": "bad_zip", "old.rar": "other_archive", "cut.vmd": "vmd_incomplete"})
+
+    def test_archives_inside_an_archive_share_its_limit(self):
+        self.root.mkdir()
+        def packed(name, body):
+            with zipfile.ZipFile(self.root / name, "w") as archive: archive.writestr(name[:-4] + ".vmd", body)
+            return self.root / name
+        inner = [packed("one.zip", "body 100".ljust(600)), packed("two.zip", "body 200".ljust(600))]
+        with zipfile.ZipFile(self.root / "all.zip", "w") as archive:
+            for path in inner: archive.write(path, path.name)
+        room = sum(path.stat().st_size for path in inner) + 700
+        with mock.patch("motion.mmd_songs.MAX_BYTES", room): found = self.scan("all.zip")
+        self.assertEqual((len(found["songs"]), found["ignored"]), (1, [dict(name="two.zip", reason="bad_zip")]))
 
     def test_archives_with_the_same_name_stay_separate_songs(self):
         for folder, body, audio in (("Flowers", ("flowers.vmd", "body 100"), "flowers.wav"), ("Walking", ("walking.vmd", "body 200"), "walking.wav")):

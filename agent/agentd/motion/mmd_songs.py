@@ -4,7 +4,7 @@ from itertools import count
 import os
 
 from motion import lyrics
-from motion.zip_import import UNREAD, Failure, alike, extract, fail, near, song, sort, stem, track, walk
+from motion.zip_import import MAX_BYTES, UNREAD, Failure, alike, extract, fail, near, song, sort, stem, track, walk
 
 TITLE = 64
 # Dancers of one song fill a folder up to here; more files that share no name are as many songs.
@@ -104,15 +104,17 @@ def scan(paths, unpack, read, look):
     if unpack.exists(): fail("bad_source", "--unpack-to already exists: " + str(unpack))
     root, ignored, zips, used = Folder(""), [], count(1), set()
 
-    def add(folder, path, source):
+    def add(folder, path, source, left=None):
+        """left: [the bytes a ZIP inside another may still unpack to]."""
         if path.suffix.lower() == ".zip":
-            inside = unpack / str(next(zips))
-            try: files = extract(path, inside)
+            inside, left = unpack / str(next(zips)), left or [MAX_BYTES]
+            try: files = extract(path, inside, left[0])
             except Failure as error:
                 if paths == [path]: raise
                 ignored.append(dict(name=path.name, reason=error.reason if error.reason in ("zip_locked", "disk_full") else "bad_zip"))
                 return
-            fill(folder.folders.setdefault(str(path), Folder(path.stem)), inside, files)
+            left[0] -= sum(file.stat().st_size for file in files)
+            fill(folder.folders.setdefault(str(path), Folder(path.stem)), inside, files, left)
             return
         item = stage(path, source) if path.suffix.lower() == ".pmx" else sort(path, read)
         if item.get("kind") == "lyrics" and path.suffix.lower() in lyrics.SCRIPTS: used.update(lyrics.font_files(lyrics.script_fonts(lyrics.read(path)), lyrics.beside(path)))
@@ -127,11 +129,11 @@ def scan(paths, unpack, read, look):
         used.update(of)
         return dict(path=str(path), source=str(source), model=model, name=path.name, kind="stage", room=room)
 
-    def fill(folder, base, files):
+    def fill(folder, base, files, left=None):
         for path in files:
             at = folder
             for name in path.relative_to(base).parts[:-1]: at = at.folders.setdefault(name, Folder(name))
-            add(at, path, base)
+            add(at, path, base, left)
 
     for path in paths:
         if path.is_dir(): fill(root.folders.setdefault(str(path), Folder(path.name)), path, walk(path))

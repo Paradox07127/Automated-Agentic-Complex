@@ -49,14 +49,14 @@ def skipped(name):
     return any(part.startswith(".") or part == "__MACOSX" for part in name.split("/"))
 
 
-def extract(zip_path: Path, dest: Path) -> list[Path]:
+def extract(zip_path: Path, dest: Path, most: int | None = None) -> list[Path]:
     try:
         if Path(zip_path).stat().st_size > MAX_ZIP_BYTES: fail("bad_zip", "the ZIP is over %d MiB" % (MAX_ZIP_BYTES // 1024 ** 2))
         with open_zip(zip_path) as archive: infos = archive.infolist()
         if len(infos) > MAX_FILES: fail("bad_zip", "the ZIP holds more than %d files" % MAX_FILES)
         # zipfile stops each entry at its declared size, so the declared sizes bound what is written.
         size = sum(info.file_size for info in infos)
-        if size > MAX_BYTES: fail("bad_zip", "the ZIP unpacks to more than %d GiB" % (MAX_BYTES // 1024 ** 3))
+        if size > (MAX_BYTES if most is None else most): fail("bad_zip", "the ZIP unpacks to more than %d GiB" % (MAX_BYTES // 1024 ** 3))
         dest.mkdir(parents=True, exist_ok=True)
         need_space(dest, size)
         return extract_zip(Path(zip_path), dest, decode_cp932=True, skip=skipped)
