@@ -167,7 +167,7 @@ def run(args, secret_store, stages, errors):
                           mouth=mouth, events_token=events_token, integration_token=integration_token,
                           attention=attention, share_screen_text=awareness and args.share_screen_text,
                           interaction=interaction, repository=repository, character=args.character,
-                          motion_edits=motion_edits)
+                          motion_edits=motion_edits, shared_stickers=args.shared_stickers)
     # bound: /health answers from here while the rest starts
     server.state_dir, server.not_loaded, server.egress = state_dir, args.not_loaded, egress
     server.user_plugins = UserPlugins(state_dir / "plugins", lambda: plugin_state.account(server))

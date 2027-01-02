@@ -43,6 +43,7 @@ from character.outside import Outside
 from character.together import Together
 from character.returning import Return
 from character.routine import Routine
+from character.stickers import Stickers
 from observation.desktop_presence import PresenceFeed
 from observation.privacy import ConsentPolicy, saved_switch, saved_value
 from sessions.registry import Registry
@@ -167,7 +168,7 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
                  tick_interval=0.5, gate=None, mouth=None,
                  events_token=None, attention=None, share_screen_text=False,
                  interaction=PRESETS["balanced"], repository=None, integration_token=None, character=_DEFAULT_CHARACTER,
-                 motion_edits=None):
+                 motion_edits=None, shared_stickers=None):
         self.interaction = interaction
         self.motion_edits = motion_edits  # None: her package's motions as they are
         self.startup_stage = "ready"
@@ -202,6 +203,7 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self.character_agent = None
         self.runtime_notice = None
         self.characters = repository or characters.Repository()
+        self.stickers = Stickers(lambda: self.characters, shared_dir=shared_stickers)
         self.character = self.characters.startup() if character is _DEFAULT_CHARACTER else character
         self.no_character = self.character is None
         self.not_loaded = None  # Repository.refusal of the character to start with

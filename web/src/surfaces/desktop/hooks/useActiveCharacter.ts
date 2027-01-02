@@ -10,6 +10,13 @@ export function useActiveCharacter(): CharacterEntry | null {
 export function useCharacterList(): CharacterEntry[] {
   const current = useRuntimeSnapshot()?.character.current;
   const [list, setList] = useState<CharacterEntry[]>([]);
+  const [rev, setRev] = useState(0);
+  useEffect(() => {
+    if (current === undefined || !getBridge().capabilities.avatar) return;
+    return getBridge().feed.subscribe((e) => {
+      if (e.event === 'character_stickers') setRev((n) => n + 1);
+    }, () => setRev((n) => n + 1));
+  }, [current !== undefined]);
   useEffect(() => {
     if (current === undefined || !getBridge().capabilities.avatar) return;
     let alive = true;
@@ -20,6 +27,6 @@ export function useCharacterList(): CharacterEntry[] {
     return () => {
       alive = false;
     };
-  }, [current]);
+  }, [current, rev]);
   return list;
 }

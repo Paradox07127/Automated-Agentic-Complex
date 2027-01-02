@@ -7,6 +7,7 @@ import c1
 from character.binding import given_names
 from character.looks import package_appearances
 from character.pack_rows import emotions, listed
+from character.stickers import file_picture
 from character_library import DAMAGE, PackageError, package_failure, read_json
 from infra import plugins
 from infra.platform import plain_path
@@ -66,13 +67,13 @@ def _expressions(package):
     return [dict(id=pose, name=emotion) for pose, emotion in emotions(poses).items()]
 
 
-def _listed(library, row, package, refusal):
+def _listed(library, row, package, refusal, stickers_store=None):
     """One character of GET /characters."""
     base = dict({key: row[key] for key in ("id", "version", "package", "worn_by") if key in row}, name=row.get("name") or row["id"], installed_at=None)
     with suppress(OSError): base["installed_at"] = (library.root / row["package"]).stat().st_mtime_ns // 10**6
     if package is None: return dict(base, unreadable={key: value for key, value in refusal.items() if key != "id"},
                                     own_model=library.import_index(row["id"], "model").exists())
-    model, *stay = [_folder_size(library.imports_dir(package.id) / kind) for kind in ("model", "outfit", "motion", "voice-refs")]
+    model, *stay = [_folder_size(library.imports_dir(package.id) / kind) for kind in ("model", "outfit", "motion", "voice-refs", "stickers")]
     entry = dict(base | package.row(library.root), en=package.document["display"]["name"].get("en", ""), voice=package.voice_enabled,
                  overlay=_overlay(package), bytes=package.size() + model + sum(stay), kept_bytes=sum(stay), origin=package.document.get("origin"),
                  warnings={}, art={})
@@ -92,9 +93,13 @@ def _listed(library, row, package, refusal):
     entry["stickers"], entry["fan_stickers"] = {}, []
 
     def sticker(one):
-        entry["stickers"][one["name"]] = _picture(package, one)
+        if one.get("source") in ("user", "shared"):
+            entry["stickers"][one["name"]] = file_picture(one["path"])
+        else:
+            entry["stickers"][one["name"]] = _picture(package, one)
         if one.get("fan"): entry["fan_stickers"].append(one["name"])
-    for one in part("stickers", package.stickers, []): part("sticker", lambda: sticker(one), None)
+    rows = part("stickers", (lambda: stickers_store.for_character(package, fan=True)) if stickers_store is not None else package.stickers, [])
+    for one in rows: part("sticker", lambda: sticker(one), None)
     for path in (package.root / "provenance").glob("outfit-*.json"):
         entry["warnings"][path.name.removeprefix("outfit-").removesuffix(".json")] = part(path.name, lambda: read_json(path).get("warnings", []), [])
     return entry
@@ -119,7 +124,7 @@ class CharacterMixin:
     def _characters_get(self):
         characters = self.server.characters
         given = given_names(self.server)
-        rows = [_listed(characters.library(), *entry) for entry in characters.entries()]
+        rows = [_listed(characters.library(), *entry, stickers_store=self.server.stickers) for entry in characters.entries()]
         self.json(200, {"character": self.server.character, "characters": [
             {**row, "name": given[row["id"]], **({"en": ""} if "en" in row else {})} if row["id"] in given else row for row in rows]})
 

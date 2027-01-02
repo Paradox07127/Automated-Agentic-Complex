@@ -318,3 +318,20 @@
   padding: 12px 20px 18px;
   animation: hb-text 417ms cubic-bezier(0.333, 0, 0.667, 1) backwards;
 }
+
+.sticker {
+  display: block;
+  width: 88px;
+  height: 88px;
+  object-fit: contain;
+  user-select: none;
+}
+
+[data-talk='window'] .sticker {
+  width: 96px;
+  height: 96px;
+}
+
+.say + .sticker {
+  margin-top: var(--ef-sp-6);
+}

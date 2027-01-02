@@ -597,7 +597,7 @@ const supervisor = new AgentdSupervisor({
   ...(typeof AAC_UPDATE_REPO === 'string' && PACKED !== null
     && { componentIndex: `${AAC_UPDATE_REPO}/releases/download/downloads/components-index.json` }),
   character: childCharacter, appVersion: app.getVersion(), build: BUILD_ID,
-  privacyConfigPath: configPath, uiLanguage: uiLanguageNow, resolveProxy: (url) => session.defaultSession.resolveProxy(url),
+  privacyConfigPath: configPath, uiLanguage: uiLanguageNow, sharedStickers: rendererArt('stickers'), resolveProxy: (url) => session.defaultSession.resolveProxy(url),
   putProxies: (proxies) => agentdClient.request('PUT', '/network/proxies', proxies).then((r) => r.status === 204, () => false), onStatus: (state) => {
     agentdState = state;
     runtimeChanged();
@@ -1676,6 +1676,7 @@ function desktopState(): Record<string, unknown> {
     quiet: observation.state.quiet, quietUntil: observation.state.quietUntil,
     showPresence: values.desktop_presence, showHoverHints: values.desktop_hover_hints, devMode: values.dev_mode,
     showMood: values.desktop_mood, showBubble: values.desktop_bubble, bubbleOpacity: values.desktop_bubble_opacity,
+    fanStickers: values.fan_stickers,
     characters: config.characters.map((c) => ({ id: c.id, name: c.name })),
     recent: configStore.read(join(supportDir, 'state.json'))?.recent_characters ?? [], hotkeys: desktopHotkeys(s, shellPlatform()),
     pips: { voice: pushToTalk?.voice ?? 'off' },

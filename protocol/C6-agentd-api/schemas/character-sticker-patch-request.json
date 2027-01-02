@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "properties": {
+    "means": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    }
+  },
+  "required": [
+    "means"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "means": "cheerful wave"
+    }
+  ]
+}

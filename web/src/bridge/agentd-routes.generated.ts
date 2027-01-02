@@ -89,6 +89,9 @@ export interface CharacterBindingResponse {
   };
 }
 
+/** protocol/C6-agentd-api/schemas/character-stickers.json */
+export interface CharacterStickersResponse { stickers: Array<{ name: string; means: string; source: 'package' | 'user' | 'shared'; fan: boolean }> }
+
 /** protocol/C6-agentd-api/schemas/character-voice.json */
 export interface CharacterVoiceResponse {
   tuning: {
@@ -2416,6 +2419,9 @@ export interface VoiceReferenceResponse {
   duration_s: number;
 }
 
+/** protocol/C6-agentd-api/schemas/character-sticker-saved.json */
+export interface CharacterStickerSavedResponse { sticker: { name: string; means: string; source: 'package' | 'user' | 'shared'; fan: boolean } }
+
 /** protocol/C6-agentd-api/schemas/ok.json */
 export interface OkResponse { ok: true }
 
@@ -2671,10 +2677,14 @@ export interface BlacklistRemoveResponse { removed: boolean }
 /** protocol/C6-agentd-api/schemas/episode-deleted.json */
 export interface EpisodeDeletedResponse { deleted: 1; facts: number }
 
+/** protocol/C6-agentd-api/schemas/character-sticker-deleted.json */
+export interface CharacterStickerDeletedResponse { deleted: boolean }
+
 /** The response type of each route with a response schema. */
 export interface AgentdResponses {
   'GET /state': StateResponse;
   'GET /characters/:character_id/binding': CharacterBindingResponse;
+  'GET /characters/:character_id/stickers': CharacterStickersResponse;
   'GET /characters/:character_id/voice': CharacterVoiceResponse;
   'GET /characters/:character_id/voice/breeze': CharacterVoiceBreezeResponse;
   'GET /characters/:character_id/voice/references': VoiceReferencesResponse;
@@ -2787,6 +2797,7 @@ export interface AgentdResponses {
   'POST /voice/test': VoiceTestResultResponse;
   'POST /characters/:character_id/motion-graph/fits': MotionGraphFitsResponse;
   'POST /characters/:character_id/voice/references': VoiceReferenceResponse;
+  'POST /characters/:character_id/stickers': CharacterStickerSavedResponse;
   'POST /voice/token': OkResponse;
   'POST /turn/cancel': TurnCancelResponse;
   'GET /live/key': LiveKeyResponse;
@@ -2842,6 +2853,7 @@ export interface AgentdResponses {
   'PUT /characters/:character_id/voice/breeze': CharacterVoiceBreezeSavedResponse;
   'PUT /characters/:character_id/binding': CharacterBindingResponse;
   'PATCH /memory/facts/:fact_id': MemoryFactVersionResponse;
+  'PATCH /characters/:character_id/stickers/:sticker_id': CharacterStickerSavedResponse;
   'DELETE /attention': AttentionDeleteResponse;
   'DELETE /memory': MemoryDeleteResponse;
   'DELETE /observation': ObservationDeleteResponse;
@@ -2852,6 +2864,7 @@ export interface AgentdResponses {
   'DELETE /recognizer/model': RecognizerModelResponse;
   'DELETE /characters/:character_id/update': OkResponse;
   'DELETE /characters/:character_id/voice/references/:clip_id': CharacterVoiceBreezeSavedResponse;
+  'DELETE /characters/:character_id/stickers/:sticker_id': CharacterStickerDeletedResponse;
 }
 
 /** protocol/C6-agentd-api/schemas/desktop-sessions-seen-request.json */
@@ -3084,6 +3097,9 @@ export interface VoiceReferenceRequestRequest {
   base: boolean;
   emotions: Array<'happy' | 'sad' | 'angry' | 'surprised' | 'afraid' | 'shy' | 'worried' | 'puzzled' | 'serious' | 'confident' | 'sulky' | 'disdain' | 'hurt' | 'sleepy'>;
 }
+
+/** protocol/C6-agentd-api/schemas/character-sticker-add-request.json */
+export interface CharacterStickerAddRequestRequest { means: string; image_base64: string }
 
 /** protocol/C6-agentd-api/schemas/voice-token-request.json */
 export interface VoiceTokenRequestRequest { token: string; service: 'tts_api' | 'tts_openai' | 'tts_breeze' }
@@ -3686,6 +3702,9 @@ export interface CharacterBindingRequestRequest {
 /** protocol/C6-agentd-api/schemas/memory-fact-patch-request.json */
 export interface MemoryFactPatchRequestRequest { text: string; expected_version: number }
 
+/** protocol/C6-agentd-api/schemas/character-sticker-patch-request.json */
+export interface CharacterStickerPatchRequestRequest { means: string }
+
 /** protocol/C6-agentd-api/schemas/blacklist-remove-request.json */
 export interface BlacklistRemoveRequestRequest { field: 'bundle_ids' | 'app_names' | 'domains' | 'titles' | 'title_patterns' | 'mode'; value: string }
 
@@ -3742,6 +3761,7 @@ export interface AgentdRequests {
   'POST /voice/preview': VoicePreviewRequestRequest;
   'POST /characters/:character_id/motion-graph/fits': MotionGraphFitsRequestRequest;
   'POST /characters/:character_id/voice/references': VoiceReferenceRequestRequest;
+  'POST /characters/:character_id/stickers': CharacterStickerAddRequestRequest;
   'POST /voice/token': VoiceTokenRequestRequest;
   'POST /turn/cancel': TurnCancelRequestRequest;
   'POST /character': CharacterRequestRequest;
@@ -3833,6 +3853,7 @@ export interface AgentdRequests {
   'PUT /characters/:character_id/voice/breeze': CharacterVoiceBreezeRequestRequest;
   'PUT /characters/:character_id/binding': CharacterBindingRequestRequest;
   'PATCH /memory/facts/:fact_id': MemoryFactPatchRequestRequest;
+  'PATCH /characters/:character_id/stickers/:sticker_id': CharacterStickerPatchRequestRequest;
   'DELETE /blacklist': BlacklistRemoveRequestRequest;
   'DELETE /conversations/:conversation_id': ExpectedVersionRequestRequest;
   'DELETE /sessions/:session_id': ExpectedVersionRequestRequest;

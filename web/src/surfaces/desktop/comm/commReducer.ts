@@ -33,6 +33,8 @@ interface LineEvent {
   /** A thought's: her question, and the user's acceptance of it. */
   offer?: string | null;
   reply?: string | null;
+  /** The name of the sticker she sent with it. */
+  sticker?: string | null;
 }
 
 /** thinking: agentd accepted the user's turn and no word of the answer has come yet. */
@@ -64,6 +66,8 @@ export interface Bar {
   /** A thought's button and the line it sends. */
   offer?: string | null | undefined;
   reply?: string | null | undefined;
+  /** The name of the sticker she sent with it. */
+  sticker?: string | null | undefined;
 }
 
 export type Deletion = { conversation: string };
@@ -133,9 +137,10 @@ export function lingerMs(text: string): number {
 /** The phase a final event moves a streaming bar to; null when nothing is left to show. */
 function settle(bar: Bar, e: LineEvent): Bar | null {
   if (!e.final) return bar;
+  if (e.sticker) bar = { ...bar, sticker: e.sticker };
   if (e.saved === false) bar = { ...bar, unsaved: true };
   if (e.error) return { ...bar, phase: 'error', error: e.error, left: ERROR_MS };
-  if (!bar.text.trim()) return null;
+  if (!bar.text.trim() && !bar.sticker) return null;
   if (e.cancelled) return { ...bar, phase: 'interrupted', left: INTERRUPTED_MS };
   return { ...bar, phase: 'linger', left: lingerMs(bar.text) };
 }
@@ -145,10 +150,10 @@ const order = (bars: Bar[]) => [...bars.filter((b) => b.kind === 'main'), ...bar
 function add(s: CommState, fresh: Bar): Pick<CommState, 'bars' | 'before' | 'closed'> {
   // A new main line replaces the main bar; a side session supersedes the one before it.
   const gone = s.bars.filter((b) => b.kind === fresh.kind);
-  const before = fresh.kind === 'main' ? gone.filter((b) => b.text.trim()) : [];
+  const before = fresh.kind === 'main' ? gone.filter((b) => b.text.trim() || b.sticker) : [];
   // Words still on their way for a replaced line must not take the bar back. One without a word yet may still answer, unless the
   // user's new main turn replaced it, which ends it in agentd.
-  const over = gone.filter((b) => isLive(b) && (b.text.trim() || (fresh.phase === 'thinking' && fresh.kind === 'main')));
+  const over = gone.filter((b) => isLive(b) && (b.text.trim() || b.sticker || (fresh.phase === 'thinking' && fresh.kind === 'main')));
   return {
     bars: order([...s.bars.filter((b) => b.kind !== fresh.kind), fresh]),
     before: before.length ? [...s.before, ...before].slice(-BEFORE_KEEP) : s.before,
@@ -169,11 +174,11 @@ function onLine(s: CommState, e: LineEvent): CommState {
     const text = old.text + e.text_delta;
     const blank = waiting && !text.trim();
     // An accepted turn that ends without a word or an error: the model sent nothing, and the bar must not just vanish.
-    const empty = blank && e.final && !e.error && !e.cancelled;
-    const next = settle({ ...old, ...said, text, ...(blank && { phase: 'thinking' as const }) }, empty ? { ...e, error: EMPTY } : e);
+    const empty = blank && e.final && !e.error && !e.cancelled && !e.sticker;
+    const next = settle({ ...old, ...said, text, ...(blank && !e.sticker && { phase: 'thinking' as const }) }, empty ? { ...e, error: EMPTY } : e);
     return { ...s, run, bars: s.bars.flatMap((b) => (b !== old ? [b] : next ? [next] : [])) };
   }
-  if (!e.text_delta && !(e.final && e.error)) return { ...s, run };
+  if (!e.text_delta && !(e.final && (e.error || e.sticker))) return { ...s, run };
   const thought = e.reason?.code === 'thought';
   const kind = !thought && (e.lane === 'side' || (e.lane === 'character' && s.run !== null)) ? 'side' : 'main';
   const fresh = settle({ ...said, id, kind, text: e.text_delta, reason: e.reason ?? null, held: false, conversation: e.conversation_id, offer: e.offer, reply: e.reply }, e);

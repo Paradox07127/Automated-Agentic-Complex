@@ -84,6 +84,8 @@ def parse_args(argv=None):
                              "in it is the user's, and startup deletes nothing")
     parser.add_argument("--character-catalog", type=Path,
                         help="verified CharacterLibrary/current.json; AGENTD_DEV_CATALOG when absent, else no library and no character")
+    parser.add_argument("--shared-stickers", type=Path,
+                        help="directory of shared official stickers (stickers.json and .webp files)")
     parser.add_argument("--character",
                         help="character id: card, lore, TTS voice; default: the catalog's default_character, "
                         "none for a library without characters")

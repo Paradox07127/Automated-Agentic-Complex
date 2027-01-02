@@ -1,0 +1,42 @@
+{
+  "type": "object",
+  "properties": {
+    "stickers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "means": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source": {
+            "enum": [
+              "package",
+              "user",
+              "shared"
+            ]
+          },
+          "fan": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "means",
+          "source",
+          "fan"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "stickers"
+  ],
+  "additionalProperties": false
+}

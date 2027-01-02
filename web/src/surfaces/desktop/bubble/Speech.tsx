@@ -73,6 +73,10 @@ function Offer({ id, offer, reply }: { id: string; offer: string; reply: string 
   );
 }
 
+/** Whether her line has words, a live indicator, a status note or a thought offer to draw inside the text bubble. */
+export const hasSpeech = (bar: Bar, thinks = false) =>
+  isLive(bar) || bar.text.trim() !== '' || bar.phase === 'error' || bar.phase === 'interrupted' || bar.unsaved === true || Boolean(thinks && bar.offer && bar.reply);
+
 /**
  * Her line as radio chatter, five lines at most but in the talk window. Streaming, the view follows the newest words; once
  * finished it stays at the end, scrolls, and `onOpen` shows it whole.
@@ -84,8 +88,10 @@ export function Speech({ bar, thinks, onOpen, go, retry, onRead }: { bar: Bar; t
   const [clamped, setClamped] = useState(false);
   const streamed = useRef(false);
   const live = isLive(bar);
+  const showWords = live || bar.text.trim() !== '';
   useLayoutEffect(() => {
-    const el = body.current!;
+    const el = body.current;
+    if (!el) return;
     // The pass that ends a stream still scrolls to its end.
     if (bar.phase === 'streaming' || streamed.current) el.scrollTop = el.scrollHeight;
     streamed.current = bar.phase === 'streaming';
@@ -99,20 +105,22 @@ export function Speech({ bar, thinks, onOpen, go, retry, onRead }: { bar: Bar; t
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [bar.id, bar.phase, bar.text]);
+  }, [bar.id, bar.phase, bar.text, showWords]);
 
   return (
     <div className={styles.main} data-kind={thinks ? 'thought' : 'speech'} data-phase={bar.phase} role="status" aria-live="polite">
-      <div
-        ref={body}
-        key={bar.id}
-        className={styles.say}
-        data-fade={clamped && live ? '' : undefined}
-        tabIndex={clamped && !live ? 0 : undefined}
-        aria-label={clamped && !live ? t('bubble.fullReply') : undefined}
-      >
-        <LineText bar={bar} />
-      </div>
+      {showWords && (
+        <div
+          ref={body}
+          key={bar.id}
+          className={styles.say}
+          data-fade={clamped && live ? '' : undefined}
+          tabIndex={clamped && !live ? 0 : undefined}
+          aria-label={clamped && !live ? t('bubble.fullReply') : undefined}
+        >
+          <LineText bar={bar} />
+        </div>
+      )}
       <LineEnd bar={bar} go={go} retry={retry} onRead={onRead} />
       {thinks && bar.offer && bar.reply && <Offer id={bar.id} offer={bar.offer} reply={bar.reply} />}
       {onOpen && clamped && !live && (

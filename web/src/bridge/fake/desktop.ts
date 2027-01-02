@@ -50,15 +50,18 @@ export function inboxRoutes(publish: (inbox: DesktopInboxResponse) => void): Moc
   ];
 }
 
-const THOUGHTS: Record<string, { line_id: string; text_delta: string; offer?: string; reply?: string }> = {
+const THOUGHTS: Record<string, { line_id: string; text_delta: string; offer?: string; reply?: string; sticker?: string; reason?: { code: string } | null }> = {
   thought: { line_id: 'd-bubble-thought', text_delta: '测试又红了，像是同一个超时。', offer: '帮我看看', reply: '好，帮我看看报错' },
   passage: { line_id: 'd-bubble-passage', text_delta: '那份日志我看完了，'.repeat(14) },
+  sticker: { line_id: 'd-bubble-sticker', text_delta: '不客气。', sticker: 'wave', reason: null },
 };
 
-/** `demo=thought`: her thought with an offer, for the bubble; `demo=passage`: one longer than the bubble holds. */
+/** `demo=thought`: her thought with an offer, for the bubble; `demo=passage`: one longer than the bubble holds; `demo=sticker`: a reply with a sticker. */
 export function demoThought(demo: string | null): StreamEvent | null {
   const thought = hashPanel() === 'bubble' && THOUGHTS[demo ?? ''];
-  return thought ? { event: 'line', id: null, data: JSON.stringify({ ...thought, final: true, cancelled: false, error: null, lane: 'character', reason: { code: 'thought' }, conversation_id: 'thoughts' }) } : null;
+  if (!thought) return null;
+  const reason = thought.reason === undefined ? { code: 'thought' } : thought.reason;
+  return { event: 'line', id: null, data: JSON.stringify({ ...thought, final: true, cancelled: false, error: null, lane: 'character', reason, ...(reason ? { conversation_id: 'thoughts' } : {}) }) };
 }
 
 /**

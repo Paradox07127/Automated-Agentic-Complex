@@ -1099,5 +1099,24 @@
     "motions": "the motions",
     "imported": "imported motions",
     "mods": "the mod settings"
+  },
+  "stickers": {
+    "title": "Stickers",
+    "userTitle": "Custom Stickers",
+    "packageTitle": "Built-in Stickers",
+    "sharedTitle": "Shared Stickers",
+    "upload": "Upload Sticker",
+    "meansLabel": "Name or meaning",
+    "meansPlaceholder": "e.g. cheerful wave, keep going, good night",
+    "userEmpty": "Uploaded stickers belong only to {{name}} and are picked by the meaning you write.",
+    "added": "Sticker added",
+    "updated": "Sticker meaning updated",
+    "removed": "Sticker deleted",
+    "unreadable": "Couldn’t read this image. Choose a PNG, JPG, WebP or GIF.",
+    "saveFailed": "Couldn’t save sticker: {{reason}}",
+    "removeFailed": "Couldn’t delete sticker: {{reason}}",
+    "edit": "Edit Meaning",
+    "fanBadge": "Fan",
+    "fanHidden": "Fan-Made Stickers is off; stickers marked Fan below are hidden."
   }
 }

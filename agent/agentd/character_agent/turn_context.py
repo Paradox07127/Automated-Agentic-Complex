@@ -23,8 +23,7 @@ LOG = logging.getLogger(__name__)
 def _stickers(server):
     """Her stickers for the prompt; none when what the package says of them cannot be read."""
     try:
-        return [{"name": one["name"], "means": one["means"]} for one in
-                server.characters.package(server.character).stickers(saved_switch(server.privacy_config, "fan_stickers"))]
+        return server.stickers.prompt_list(server.character, fan=saved_switch(server.privacy_config, "fan_stickers"))
     except (OSError, ValueError, KeyError, TypeError) as error:
         LOG.warning("her stickers were not read: %r", error)
         return []

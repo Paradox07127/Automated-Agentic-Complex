@@ -453,6 +453,7 @@ class C6SchemaTest(unittest.TestCase):
         server.component_index = ComponentIndex("http://127.0.0.1:9/index.json", COMPONENT_PLATFORM)
         server.voice_tuning = VoiceTuning(state)
         server.breeze_models = BreezeModels(state / "support", lambda: None)
+        server.stickers._folder = lambda cid: state / "stickers" / cid
         server.recognizer_model = recognizer_model(None, state / "recognizer")
         server.gsv_base = gsv_base(SimpleNamespace(state_dir=state / "support", privacy_config=None))
         self.errors = []

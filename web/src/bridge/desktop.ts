@@ -113,6 +113,8 @@ export interface DesktopState {
   showBubble?: boolean;
   /** 气泡透明度: the bubble's and the status column's fill opacity, 0.6–1. */
   bubbleOpacity?: number;
+  /** 同人表情: whether fan-made stickers show in the desktop overlay too. */
+  fanStickers?: boolean;
   characters: { id: string; name: string }[];
   /** Who was out, by id, newest first. */
   recent?: string[];

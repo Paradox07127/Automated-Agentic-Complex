@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { NavTarget } from '../../../shell/nav';
 import { CommWave } from '../../../ui/game';
-import { Speech } from '../bubble/Speech';
+import { hasSpeech, Speech } from '../bubble/Speech';
 import { TimerLine } from '../bubble/TimerLine';
 import type { CollapseTimer } from '../bubble/useCollapse';
-import type { Bar } from './commReducer';
+import { isLive, type Bar } from './commReducer';
 import styles from './Subtitle.module.css';
 
 interface SubtitleProps {
@@ -21,6 +22,7 @@ interface SubtitleProps {
   retryOf: (bar: Bar) => (() => void) | undefined;
   /** 回复 · 停止 · the votes · ✕, on hover under the band. */
   acts: ReactNode;
+  stickerOf: (name: string | null | undefined) => string | undefined;
   timer: CollapseTimer | null;
   speaking: boolean;
   hovered: boolean;
@@ -33,7 +35,8 @@ interface SubtitleProps {
  * so it reads on a light or a dark desktop. The hover row and the lap of its time round the edge are the bubble's. It stays
  * where native puts it.
  */
-export function Subtitle({ bar, side, prev, name, onOpen, go, retryOf, acts, timer, speaking, hovered }: SubtitleProps) {
+export function Subtitle({ bar, side, prev, name, onOpen, go, retryOf, acts, stickerOf, timer, speaking, hovered }: SubtitleProps) {
+  const { t } = useTranslation('chat');
   const [focused, setFocused] = useState(false);
   const open = hovered || focused;
   return (
@@ -55,12 +58,16 @@ export function Subtitle({ bar, side, prev, name, onOpen, go, retryOf, acts, tim
           </div>
         )}
         {[bar, side].map(
-          (b) =>
-            b && (
+          (b) => {
+            if (!b) return null;
+            const sticker = !isLive(b) ? stickerOf(b.sticker) : undefined;
+            return (
               <div key={b.id} data-subtitle="">
-                <Speech bar={b} onOpen={onOpen} go={go} retry={retryOf(b)} />
+                {hasSpeech(b) && <Speech bar={b} onOpen={onOpen} go={go} retry={retryOf(b)} />}
+                {sticker && <img className={styles.sticker} data-sticker="" src={sticker} alt={t('message.sticker', { name })} draggable={false} />}
               </div>
-            ),
+            );
+          },
         )}
         {!speaking && timer && <TimerLine timer={timer} radius={10} />}
       </div>

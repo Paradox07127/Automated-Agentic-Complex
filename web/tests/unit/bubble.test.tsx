@@ -1460,3 +1460,52 @@ it('says a line in one place when a game goes fullscreen under it, not in the su
   await dock(null);
   expect([talk('bubble') !== null, places('早。')]).toEqual([true, 1]);
 });
+
+describe('stickers in the desktop overlay', () => {
+  function mountWithStickers() {
+    const h = desktopHarness('#/bubble');
+    let stickers: Record<string, { src: string; fan: boolean }> = {
+      wave: { src: '/si/wave.webp', fan: false },
+      shy: { src: '/si/shy.webp', fan: true },
+    };
+    const list = vi.spyOn(h.bridge.character, 'list').mockImplementation(async () => [{
+      id: 'si', name: '祀', en: 'SI', appearances: [], active: true, voice: true, stickers,
+    }]);
+    render(<BubbleRoot />);
+    return { h, list, setStickers: (next: typeof stickers) => { stickers = next; } };
+  }
+
+  const stickerSrc = (root: Element | null = document.body) => root?.querySelector<HTMLImageElement>('[data-sticker]')?.getAttribute('src') ?? null;
+
+  it('shows a reply sticker in the bubble, keeps it in the expanded window, and hides fan stickers when fanStickers is off', async () => {
+    const { h } = mountWithStickers();
+    await h.push.state(state({ fanStickers: true }));
+    await settled();
+    await h.push.line('s1', '不客气。', { final: true, sticker: 'wave' });
+    expect(stickerSrc(talk('bubble'))).toBe('/si/wave.webp');
+    await click('回复');
+    expect(stickerSrc(win())).toBe('/si/wave.webp');
+    await h.push.line('s2', '有点害羞。', { final: true, sticker: 'shy' });
+    expect([...win()!.querySelectorAll<HTMLImageElement>('[data-sticker]')].map((el) => el.getAttribute('src'))).toEqual(['/si/wave.webp', '/si/shy.webp']);
+    await h.push.state(state({ fanStickers: false }));
+    expect([...win()!.querySelectorAll<HTMLImageElement>('[data-sticker]')].map((el) => el.getAttribute('src'))).toEqual(['/si/wave.webp']);
+  });
+
+  it('shows a sticker under the docked subtitle and renders a sticker-only reply without empty_reply', async () => {
+    const { h, setStickers } = mountWithStickers();
+    await h.push.state(state({ fanStickers: true }));
+    await settled();
+    await h.push.anchor({ panel: 'bubble', state: 'settled', side: 'left', docked: 'fullscreen', toHead: null, room: { width: 500, height: 400 } });
+    await h.push.line('s1', '早。', { final: true, sticker: 'wave' });
+    expect(stickerSrc(document.querySelector('[data-subtitle]'))).toBe('/si/wave.webp');
+
+    await h.push.anchor({ panel: 'bubble', state: 'settled', side: 'left', docked: null, toHead: null, room: { width: 500, height: 400 } });
+    setStickers({ wave: { src: '/si/wave.webp', fan: false }, u_01020304: { src: '/si/u_01020304.webp', fan: false } });
+    await h.push.event('character_stickers', { character_id: 'si' });
+    await settled();
+    await h.push.accepted('s2');
+    await h.push.line('s2', '', { final: true, sticker: 'u_01020304' });
+    expect([...win()!.querySelectorAll<HTMLImageElement>('[data-sticker]')].map((el) => el.getAttribute('src'))).toEqual(['/si/wave.webp', '/si/u_01020304.webp']);
+    expect(document.body.textContent).not.toContain('空回复');
+  });
+});

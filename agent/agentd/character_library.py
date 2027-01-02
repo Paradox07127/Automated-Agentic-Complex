@@ -51,7 +51,7 @@ SUFFIX = ".acchar"
 # Its version, and -2, -3 ... for a re-import of that version with other bytes.
 PACKAGE_NAME = re.compile(r"([0-9]+\.[0-9]+\.[0-9]+)(?:-([2-9]|[1-9][0-9]+))?" + re.escape(SUFFIX))
 UNDO_S = 7 * 86400  # how long a change can be undone
-IMPORT_KINDS = ("outfit", "motion", "model")
+IMPORT_KINDS = ("outfit", "motion", "model", "stickers")
 UNPACKED = "voice/"  # where the reference clips are, also written as files beside the package
 MOVE_S = 5  # how long an install tries to move what it has just written, which a scanner may still read
 # Windows errors of a delete or a move whose file another process holds open.

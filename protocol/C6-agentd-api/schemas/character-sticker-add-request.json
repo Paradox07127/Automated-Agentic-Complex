@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "properties": {
+    "means": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "image_base64": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "means",
+    "image_base64"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "means": "cheerful wave",
+      "image_base64": "UklGRhoAAABXRUJQVlA4WAoAAAAQAAAAAAAAAAAAQUxQSA=="
+    }
+  ]
+}

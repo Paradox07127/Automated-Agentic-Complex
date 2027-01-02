@@ -35,7 +35,7 @@ export const saidBar = (id: string, text: string, conversation?: string): Bar =>
   id, kind: 'main', text, phase: 'linger', reason: null, error: null, held: false, left: 0, conversation,
 });
 
-const same = (a: Bar, b: Bar) => a === b || (a.text === b.text && a.phase === b.phase && a.error === b.error && a.offline === b.offline);
+const same = (a: Bar, b: Bar) => a === b || (a.text === b.text && a.phase === b.phase && a.error === b.error && a.offline === b.offline && a.sticker === b.sticker);
 
 const put = (rows: readonly TalkRow[], row: TalkRow, at: number) => [...rows.slice(0, at), row, ...rows.slice(at)].slice(-TALK_KEEP);
 

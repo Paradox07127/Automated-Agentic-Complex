@@ -1075,5 +1075,24 @@
     "motions": "モーション",
     "imported": "インポートしたモーション",
     "mods": "MOD設定"
+  },
+  "stickers": {
+    "title": "スタンプ",
+    "userTitle": "カスタムスタンプ",
+    "packageTitle": "収録スタンプ",
+    "sharedTitle": "共通スタンプ",
+    "upload": "スタンプを追加",
+    "meansLabel": "名前または意味",
+    "meansPlaceholder": "例：元気に手を振る、がんばれ、おやすみ",
+    "userEmpty": "追加したスタンプは{{name}}専用で、記入した意味に合わせて選ばれます。",
+    "added": "スタンプを追加しました",
+    "updated": "スタンプの意味を更新しました",
+    "removed": "スタンプを削除しました",
+    "unreadable": "画像を読み込めませんでした。PNG、JPG、WebP、GIF を選んでください。",
+    "saveFailed": "スタンプを保存できませんでした：{{reason}}",
+    "removeFailed": "スタンプを削除できませんでした：{{reason}}",
+    "edit": "意味を編集",
+    "fanBadge": "二次",
+    "fanHidden": "「ファンメイドのスタンプ」がオフのため、「二次」のスタンプは表示・送信されません。"
   }
 }

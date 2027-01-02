@@ -28,6 +28,7 @@ import { useFigures } from '../../features/character/figures';
 import { MotionTable } from './MotionTable';
 import { Panel } from './Panel';
 import { PersonaPane } from './PersonaPane';
+import { StickerPane } from './StickerPane';
 import { Rail, type RailItem } from './Rail';
 import { UpdateCard, useUpdate } from './UpdateCard';
 import { failed, firstPick, showHer, useSceneReport, type SceneReport } from './operatorScene';
@@ -95,6 +96,7 @@ export type Pane = (typeof PANES)[number];
 export const isPane = (v: string | null): v is Pane => PANES.some((x) => x === v);
 
 type MotionTab = 'motion' | 'expression';
+type PersonaTab = 'persona' | 'stickers';
 
 const NO_ACTIONS: AvatarAction[] = [];
 
@@ -106,6 +108,12 @@ export function Operator(p: OperatorProps) {
   const [sel, setSel] = useState(p.motionRow ?? '');
   const [landed, setLanded] = useState(p.motionRow);
   const [motionTab, setMotionTab] = useState<MotionTab>('motion');
+  const [personaTab, setPersonaTab] = useState<PersonaTab>('persona');
+  const [landedPersona, setLandedPersona] = useState(p.personaOpen);
+  if (p.personaOpen !== landedPersona) {
+    setLandedPersona(p.personaOpen);
+    if (p.personaOpen) setPersonaTab('persona');
+  }
   // Only a click on a row plays a motion in the live preview; a new character starts on her idle.
   const [previewAction, setPreviewAction] = useState<{ character: string; id: string; request: number }>();
   const previewRequest = useRef(0);
@@ -315,7 +323,21 @@ export function Operator(p: OperatorProps) {
   const right = overview ? null : pane === 'voice' ? (
     <VoicePane character={p.current} toast={p.toast} tab={p.voiceTab} />
   ) : pane === 'persona' ? (
-    <PersonaPane character={p.current} toast={p.toast} open={p.personaOpen} />
+    <Panel
+      tabs={[
+        { id: 'persona', label: t('persona.title'), icon: 'persona' },
+        { id: 'stickers', label: t('stickers.title'), icon: 'g-image' },
+      ]}
+      value={personaTab}
+      onTab={(id) => setPersonaTab(id as PersonaTab)}
+      pane="persona"
+    >
+      {personaTab === 'stickers' ? (
+        <StickerPane character={p.current} name={ch?.name ?? ''} stickers={ch?.stickers} toast={p.toast} />
+      ) : (
+        <PersonaPane character={p.current} toast={p.toast} open={p.personaOpen} embedded />
+      )}
+    </Panel>
   ) : pane === 'generate' ? (
     <Panel label={t('operator.generate')} pane={pane}>
       <section className={styles.motions}>

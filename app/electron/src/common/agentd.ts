@@ -202,6 +202,8 @@ export interface LaunchContext {
   componentIndex?: string;
   /** `--ui-language`: the display language, which her replies follow while 回复语言 is auto; absent passes none. */
   uiLanguage?: UiLanguage;
+  /** `--shared-stickers`: directory of shared official stickers; absent passes none. */
+  sharedStickers?: string;
 }
 
 /** The credential reference path of voice service `id`, shared with agentd (C10). */
@@ -241,6 +243,7 @@ export function agentdArguments(config: Config, ctx: LaunchContext): string[] {
     '--parent-pid', String(ctx.parentPid), '--port', String(config.agentdPort), '--state-dir', config.agentdStateDir];
   if (ctx.character !== '' || (config.characterCatalog !== null && config.characters.length > 0)) args.push('--character', ctx.character);
   if (config.characterCatalog !== null) args.push('--character-catalog', config.characterCatalog);
+  if (ctx.sharedStickers !== undefined) args.push('--shared-stickers', ctx.sharedStickers);
   for (const id of Object.keys(config.harnessSites).sort()) args.push('--harness-site', `${id}=${config.harnessSites[id]}`);
   if (config.gsvServer !== '' && config.gsvSidecarScript !== '') {
     args.push('--gsv-server', config.gsvServer, '--gsv-sidecar-python', config.python, '--gsv-sidecar-script', config.gsvSidecarScript);

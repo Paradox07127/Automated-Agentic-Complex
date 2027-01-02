@@ -151,7 +151,7 @@ export function BubbleRoot() {
 
   const anchor = useAnchor(placeOf);
   const state = useDesktopState((s) => s && {
-    tts: s.tts, playback: s.playback, showBubble: s.showBubble, bubbleOpacity: s.bubbleOpacity, character: s.character, plugins: s.plugins,
+    tts: s.tts, playback: s.playback, showBubble: s.showBubble, bubbleOpacity: s.bubbleOpacity, fanStickers: s.fanStickers, character: s.character, plugins: s.plugins,
     pips: { voice: s.pips.voice }, away: s.away, hidden: s.hidden, performing: s.performing, blur: s.blur,
   });
   // The glass is opaque under these.
@@ -417,7 +417,14 @@ export function BubbleRoot() {
     if (!ranOut) return;
     if (ranOut.id === lingered.current && asksFeedback(ranOut.reason) && unseen(ranOut.id)) keepUnseen(ranOut);
   }, [ranOut?.id]);
-  const head = useActiveCharacter()?.head ?? null;
+  const active = useActiveCharacter();
+  const head = active?.head ?? null;
+  const fanStickers = state?.fanStickers !== false;
+  const stickerOf = (name: string | null | undefined) => {
+    if (!name) return undefined;
+    const one = active?.stickers?.[name];
+    return one && (fanStickers || !one.fan) ? one.src : undefined;
+  };
   const beforeSeen = useRef<readonly Bar[]>([]);
   const fresh = before.filter((b) => !beforeSeen.current.includes(b));
   beforeSeen.current = before;
@@ -732,6 +739,7 @@ export function BubbleRoot() {
         timer={said ? timer : null}
         speaking={said && line && playing}
         voiced={said && line && (preparing || voice !== undefined)}
+        stickerOf={stickerOf}
         hovered={hovered}
         blur={state?.blur === true && !opaque}
         notes={notes}
@@ -782,6 +790,7 @@ export function BubbleRoot() {
             go={go}
             retryOf={retryOf}
             acts={<Acts key={bar.id} onReply={answer} vote={vote} onStop={stop} onClose={say?.onClose} />}
+            stickerOf={stickerOf}
             timer={line ? timer : null}
             speaking={playing}
             hovered={subHover.hovered}

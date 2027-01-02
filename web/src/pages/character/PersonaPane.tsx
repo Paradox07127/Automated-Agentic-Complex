@@ -52,7 +52,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 /** 说话's rules read as one paragraph: a rule that ends in a CJK stop runs on, any other is followed by a space. */
 const paragraph = (rules: string[]) => rules.map((r, i) => (i === rules.length - 1 || /[。！？]$/.test(r) ? r : `${r} `)).join('');
 
-export function PersonaPane({ character, toast, open: linked }: { character: string; toast: Toast; open?: string | null | undefined }) {
+export function PersonaPane({ character, toast, open: linked, embedded = false }: { character: string; toast: Toast; open?: string | null | undefined; embedded?: boolean }) {
   const { t } = useTranslation(['character', 'common', 'memory']);
   const qc = useQueryClient();
   const key = ['character', 'persona', character];
@@ -89,10 +89,17 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
   };
 
   const panel = (body: ReactNode) => (
-    <Panel label={t('persona.title')} pane="persona">
-      <ReadIssue q={q} what={t('persona.title')} />
-      {body}
-    </Panel>
+    embedded ? (
+      <>
+        <ReadIssue q={q} what={t('persona.title')} />
+        {body}
+      </>
+    ) : (
+      <Panel label={t('persona.title')} pane="persona">
+        <ReadIssue q={q} what={t('persona.title')} />
+        {body}
+      </Panel>
+    )
   );
   const p = q.data;
   if (!p) return panel(<Skel rows={6} still={q.isError} />);

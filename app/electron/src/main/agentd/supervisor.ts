@@ -269,6 +269,8 @@ export interface SupervisorOptions extends ChildOptions<Config> {
   resolveProxy?: (url: string) => Promise<string>;
   /** `PUT /network/proxies`; whether the running agentd took them. */
   putProxies?: (proxies: Record<string, string>) => Promise<boolean>;
+  /** Shared official stickers folder passed as `--shared-stickers` when present. */
+  sharedStickers?: () => string | null;
 }
 
 export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
@@ -376,10 +378,12 @@ export class AgentdSupervisor extends ChildSupervisor<SupervisorOptions> {
   private arguments(): string[] {
     const character = typeof this.options.character === 'string' ? this.options.character : this.options.character(this.config);
     const privacyConfigPath = this.options.privacyConfigPath;
+    const sharedStickers = this.options.sharedStickers?.() ?? null;
     return agentdArguments(this.config, { pythonFlags: this.options.pythonFlags, serverScript: this.options.serverScript,
       parentPid: process.pid, character, privacyConfigPath,
       settingsDefaulted: privacyConfigPath !== undefined && settingsDefaulted(privacyConfigPath), platform: shellPlatform(),
       ...(this.options.uiLanguage && { uiLanguage: this.options.uiLanguage() }),
+      ...(sharedStickers !== null && { sharedStickers }),
       uid: process.getuid?.() ?? 0, ...(this.options.componentIndex !== undefined && { componentIndex: this.options.componentIndex }) });
   }
 

@@ -1075,5 +1075,24 @@
     "motions": "动作",
     "imported": "导入的动作",
     "mods": "模组设置"
+  },
+  "stickers": {
+    "title": "表情包",
+    "userTitle": "自定义表情包",
+    "packageTitle": "自带表情包",
+    "sharedTitle": "通用表情包",
+    "upload": "上传表情包",
+    "meansLabel": "名称或含义",
+    "meansPlaceholder": "例如：开心挥手、加油、晚安",
+    "userEmpty": "上传的图片只归 {{name}} 使用，回复时会按你写的含义来挑选。",
+    "added": "已添加表情包",
+    "updated": "已更新表情包含义",
+    "removed": "已删除表情包",
+    "unreadable": "这张图片无法读取，请换一张 PNG、JPG、WebP 或 GIF",
+    "saveFailed": "保存表情包失败：{{reason}}",
+    "removeFailed": "删除表情包失败：{{reason}}",
+    "edit": "编辑含义",
+    "fanBadge": "同人",
+    "fanHidden": "「同人表情」已关闭，下列带「同人」标记的表情不会发送或显示。"
   }
 }

@@ -111,3 +111,15 @@
   padding-top: var(--ef-sp-8);
   white-space: nowrap;
 }
+
+.sticker {
+  display: block;
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+  user-select: none;
+}
+
+[data-subtitle] > :not(.sticker) + .sticker {
+  margin-top: var(--ef-sp-6);
+}

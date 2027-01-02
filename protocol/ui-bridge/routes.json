@@ -4,6 +4,7 @@
   {"method": "GET", "path": "/events", "surfaces": []},
   {"method": "GET", "path": "/speech", "surfaces": [], "plugin": "voice"},
   {"method": "GET", "path": "^/characters/([a-z0-9_-]{1,64})/binding$", "surfaces": ["main"], "templates": ["/characters/:character_id/binding"], "response": "character-binding.json"},
+  {"method": "GET", "path": "^/characters/([a-z0-9_-]{1,64})/stickers$", "surfaces": ["main"], "templates": ["/characters/:character_id/stickers"], "response": "character-stickers.json"},
   {"method": "GET", "path": "^/characters/([a-z0-9_-]{1,64})/voice$", "surfaces": ["main", "stack"], "templates": ["/characters/:character_id/voice"], "response": "character-voice.json"},
   {"method": "GET", "path": "^/characters/([a-z0-9_-]{1,64})/voice/breeze$", "surfaces": ["main"], "templates": ["/characters/:character_id/voice/breeze"], "response": "character-voice-breeze.json"},
   {"method": "GET", "path": "^/characters/([a-z0-9_-]{1,64})/voice/references$", "surfaces": ["main"], "templates": ["/characters/:character_id/voice/references"], "response": "voice-references.json"},
@@ -166,6 +167,7 @@
   {"method": "POST", "path": "/voice/preview", "surfaces": ["main"], "plugin": "voice"},
   {"method": "POST", "path": "^/characters/([a-z0-9_-]{1,64})/motion-graph/fits$", "surfaces": ["main"], "templates": ["/characters/:character_id/motion-graph/fits"], "response": "motion-graph-fits.json"},
   {"method": "POST", "path": "^/characters/([a-z0-9_-]{1,64})/voice/references$", "surfaces": ["main"], "templates": ["/characters/:character_id/voice/references"], "response": "voice-reference.json"},
+  {"method": "POST", "path": "^/characters/([a-z0-9_-]{1,64})/stickers$", "surfaces": ["main"], "templates": ["/characters/:character_id/stickers"], "response": "character-sticker-saved.json"},
   {"method": "POST", "path": "/voice/token", "surfaces": ["main", "onboarding"], "plugin": "voice", "response": "ok.json"},
   {"method": "POST", "path": "/turn/cancel", "surfaces": ["main", "stack"], "plugin": "light_ai", "response": "turn-cancel.json"},
   {"method": "POST", "path": "/character", "surfaces": []},
@@ -271,6 +273,7 @@
   {"method": "PUT", "path": "^/characters/([a-z0-9_-]{1,64})/voice/breeze$", "surfaces": ["main"], "templates": ["/characters/:character_id/voice/breeze"], "response": "character-voice-breeze-saved.json"},
   {"method": "PUT", "path": "^/characters/([a-z0-9_-]{1,64})/binding$", "surfaces": ["main"], "templates": ["/characters/:character_id/binding"], "response": "character-binding.json"},
   {"method": "PATCH", "path": "^/memory/facts/([^/]{1,64})$", "surfaces": ["main"], "plugin": "light_ai", "templates": ["/memory/facts/:fact_id"], "response": "memory-fact-version.json"},
+  {"method": "PATCH", "path": "^/characters/([a-z0-9_-]{1,64})/stickers/([A-Za-z0-9_-]{1,32})$", "surfaces": ["main"], "templates": ["/characters/:character_id/stickers/:sticker_id"], "response": "character-sticker-saved.json"},
   {"method": "DELETE", "path": "/attention", "surfaces": ["main"], "plugin": "screen_awareness", "response": "attention-delete.json"},
   {"method": "DELETE", "path": "/memory", "surfaces": ["main"], "plugin": "light_ai", "response": "memory-delete.json"},
   {"method": "DELETE", "path": "/observation", "surfaces": ["main"], "response": "observation-delete.json"},
@@ -285,5 +288,6 @@
   {"method": "DELETE", "path": "/voice/base", "surfaces": ["main", "stack"], "response": "voice-base.json"},
   {"method": "DELETE", "path": "/recognizer/model", "surfaces": ["main"], "response": "recognizer-model.json"},
   {"method": "DELETE", "path": "^/characters/([a-z0-9_-]{1,64})/update$", "surfaces": ["main"], "templates": ["/characters/:character_id/update"], "response": "ok.json"},
-  {"method": "DELETE", "path": "^/characters/([a-z0-9_-]{1,64})/voice/references/([^/]{1,64})$", "surfaces": ["main"], "templates": ["/characters/:character_id/voice/references/:clip_id"], "response": "character-voice-breeze-saved.json"}
+  {"method": "DELETE", "path": "^/characters/([a-z0-9_-]{1,64})/voice/references/([^/]{1,64})$", "surfaces": ["main"], "templates": ["/characters/:character_id/voice/references/:clip_id"], "response": "character-voice-breeze-saved.json"},
+  {"method": "DELETE", "path": "^/characters/([a-z0-9_-]{1,64})/stickers/([A-Za-z0-9_-]{1,32})$", "surfaces": ["main"], "templates": ["/characters/:character_id/stickers/:sticker_id"], "response": "character-sticker-deleted.json"}
 ]

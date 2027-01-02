@@ -57,3 +57,13 @@ it('the bar follows the voice that says the rest after the first was cut', async
   await h.push.line('a', '看完了。', { speak: true, utterance_id: 'u2' });
   expect(result.current[0].bars[0]).toMatchObject({ text: '先看一下。看完了。', utterance: 'u2' });
 });
+
+it('keeps the sticker on a reply with words and on a sticker-only reply', async () => {
+  const h = desktopHarness('');
+  const { result } = renderHook(() => useComm(false));
+  await h.push.line('a', '不客气。', { final: true, sticker: 'wave' });
+  expect(result.current[0].bars[0]).toMatchObject({ text: '不客气。', phase: 'linger', sticker: 'wave' });
+  await h.push.accepted('b');
+  await h.push.line('b', '', { final: true, sticker: 'tea' });
+  expect(result.current[0].bars[0]).toMatchObject({ id: 'b', text: '', phase: 'linger', sticker: 'tea' });
+});

@@ -157,6 +157,7 @@ const FAKE_MOODS = ['happym', 'happyl', 'happysquinta', 'seriousa', 'thinkclosee
   'surprisedsb', 'surprisedlb', 'worrieda', 'puzzlea', 'confidencea', 'shya', 'afraids', 'afraidl', 'tsunderea', 'sleepy'];
 const fakeExpressions = (): CharacterExpression[] => FAKE_MOODS.map((key) => ({ id: `data_facialmorph_emotion_${key}`, name: key }));
 
+const DEMO_STICKER = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><circle cx="48" cy="52" r="34" fill="#ffe600" stroke="#1c1c1c" stroke-width="4"/><circle cx="36" cy="46" r="4" fill="#1c1c1c"/><circle cx="60" cy="46" r="4" fill="#1c1c1c"/><path d="M36 60q12 10 24 0" fill="none" stroke="#1c1c1c" stroke-width="4" stroke-linecap="round"/></svg>')}`;
 const FAKE_VERSIONS: Readonly<Record<string, string>> = { si: '1.2.105', voice_a: '1.0.3', cedar: '1.1.0' };
 const FAKE_BYTES: Readonly<Record<string, number>> = { si: 431030272, voice_a: 289406976, cedar: 153092096 };
 /** `pkg=damaged` in the page address: the library also holds a package that cannot be read. */
@@ -268,7 +269,52 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     motion_overrides: { pools: {}, blend_in: {} }, clips: Object.fromEntries(MOTIONS.map((a) => [a.id, a.clips ?? []])), titles: {} } }) };
   const stateRoute: MockRoute = { method: 'GET', path: '/state', handler: () => ({ status: 200, body: { ...demoState(hashQuery().get('demo')), character } }) };
   const importing = fakeCharacterImport(imports, outfit, still, hashQuery);
-  const request = createDispatcher([...mockRoutes, stateRoute, ...chat, ...releaseMailRoutes(), ...voiceRoutes(), capabilities, ...pluginRoutes, ...liveRoutes, ...watchRoutes, ...inboxRoutes((inbox) => listeners.forEach((l) => l({ event: 'inbox', id: null, data: JSON.stringify(inbox) }))), switchRoute, ...packUpdateRoutes(character, hashQuery().get('pack')), ...importing.routes, ...(opts.routes ?? [])]);
+  const userStickers: Record<string, Array<{ name: string; means: string; source: 'user'; fan: false; src: string }>> = {};
+  const demoStickers = [
+    { name: 'wave', means: '打招呼、不客气', source: 'package' as const, fan: false },
+    { name: 'shy', means: '有点害羞', source: 'package' as const, fan: true },
+  ];
+  let nextSticker = 1;
+  const stickerRoutes: MockRoute[] = [
+    { method: 'GET', path: '/characters/:character_id/stickers', handler: ({ params }) => ({
+      status: 200,
+      body: {
+        stickers: [
+          ...(hashQuery().get('demo') === 'sticker' ? demoStickers : []),
+          ...(userStickers[params.character_id ?? ''] ?? []).map(({ src: _src, ...rest }) => rest),
+        ],
+      },
+    }) },
+    { method: 'POST', path: '/characters/:character_id/stickers', handler: ({ params, body }) => {
+      const cid = params.character_id ?? '';
+      const means = String((body as { means?: unknown })?.means ?? '').trim();
+      const imageBase64 = String((body as { image_base64?: unknown })?.image_base64 ?? '');
+      const row = { name: `u_${String(nextSticker++).padStart(8, '0')}`, means, source: 'user' as const, fan: false as const };
+      userStickers[cid] = [...(userStickers[cid] ?? []), { ...row, src: `data:image/webp;base64,${imageBase64}` }];
+      listeners.forEach((l) => l({ event: 'character_stickers', id: null, data: JSON.stringify({ character_id: cid }) }));
+      return { status: 201, body: { sticker: row } };
+    } },
+    { method: 'PATCH', path: '/characters/:character_id/stickers/:sticker_id', handler: ({ params, body }) => {
+      const cid = params.character_id ?? '', sid = params.sticker_id ?? '';
+      const means = String((body as { means?: unknown })?.means ?? '').trim();
+      const list = userStickers[cid] ?? [];
+      const row = list.find((s) => s.name === sid);
+      if (!row) return { status: 404, body: { error: 'unknown_sticker' } };
+      row.means = means;
+      const { src: _src, ...rest } = row;
+      return { status: 200, body: { sticker: rest } };
+    } },
+    { method: 'DELETE', path: '/characters/:character_id/stickers/:sticker_id', handler: ({ params }) => {
+      const cid = params.character_id ?? '', sid = params.sticker_id ?? '';
+      const list = userStickers[cid] ?? [];
+      const next = list.filter((s) => s.name !== sid);
+      if (next.length === list.length) return { status: 404, body: { error: 'unknown_sticker' } };
+      userStickers[cid] = next;
+      listeners.forEach((l) => l({ event: 'character_stickers', id: null, data: JSON.stringify({ character_id: cid }) }));
+      return { status: 200, body: { deleted: true } };
+    } },
+  ];
+  const request = createDispatcher([...mockRoutes, stateRoute, ...chat, ...releaseMailRoutes(), ...voiceRoutes(), capabilities, ...pluginRoutes, ...liveRoutes, ...watchRoutes, ...inboxRoutes((inbox) => listeners.forEach((l) => l({ event: 'inbox', id: null, data: JSON.stringify(inbox) }))), switchRoute, ...stickerRoutes, ...packUpdateRoutes(character, hashQuery().get('pack')), ...importing.routes, ...(opts.routes ?? [])]);
   // The characters whose weapon `avatar.setWeapon` hid.
   const weaponHidden = new Set<string>();
   let tries = 0;
@@ -456,6 +502,19 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       list: async () => pageAsks('character', 'state') === 'loading' ? new Promise<never>(() => {}) : [...CHARACTERS.filter((c) => !removed.has(c.id)).map((c) => ({
         ...c, version: FAKE_VERSIONS[c.id], bytes: FAKE_BYTES[c.id], ...PACKAGE_FACTS[c.id], gender: GENDERS[c.id], active: c.id === character, voice: !NO_VOICE.has(c.id),
         ...art(c.id, 'head'), ...art(c.id, 'portrait'), ...art(c.id, 'card', 'webp'),
+        ...((hashQuery().get('demo') === 'sticker' || (userStickers[c.id]?.length ?? 0) > 0)
+          ? {
+              stickers: {
+                ...(hashQuery().get('demo') === 'sticker' && c.id === 'si'
+                  ? {
+                      wave: { src: DEMO_STICKER, fan: false },
+                      shy: { src: DEMO_STICKER, fan: true },
+                    }
+                  : {}),
+                ...Object.fromEntries((userStickers[c.id] ?? []).map((s) => [s.name, { src: s.src, fan: false }])),
+              },
+            }
+          : {}),
         appearances: [...(CHARACTER_LOOKS[c.id] ?? []).map((l) => ({ ...l, ...(l.kind === 'imported' ? { warnings: [] } : {}), ...thumb(c.id, l.id) })), ...outfit.looks(c.id)],
         ...(c.id === character && outfit.missing.size > 0 ? { missingOutfits: [...outfit.missing.values()] } : {}),
         ...(c.id === character && hashQuery().get('pack') === 'updated' ? { lostLook: 'summer' } : {}),

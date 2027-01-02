@@ -152,3 +152,23 @@ for (const [what, params, frame, name] of [
     expect(x!.y).toBeGreaterThanOrEqual(box!.y);
     expect(x!.x + x!.width).toBeLessThanOrEqual(box!.x + box!.width);
   });
+
+test('a reply sticker fits inside the bubble and aligns with her words in the expanded window', async ({ page }) => {
+  await open(page, { demo: 'sticker' });
+  const card = page.locator('[data-talk="bubble"]');
+  const sticker = card.locator('[data-sticker]');
+  await expect(sticker).toBeVisible();
+  const [cardBox, imgBox] = (await Promise.all([card.boundingBox(), sticker.boundingBox()])) as { x: number; y: number; width: number; height: number }[];
+  expect(imgBox!.x).toBeGreaterThanOrEqual(cardBox!.x);
+  expect(imgBox!.x + imgBox!.width).toBeLessThanOrEqual(cardBox!.x + cardBox!.width);
+  expect(imgBox!.y + imgBox!.height).toBeLessThanOrEqual(cardBox!.y + cardBox!.height);
+
+  await card.hover();
+  await page.getByRole('button', { name: '回复', exact: true }).click();
+  const talk = page.locator('[data-talk="window"]');
+  await expect(talk).toBeVisible();
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
+  const [sayBox, winImgBox] = (await Promise.all([talk.locator('[data-say]').first().boundingBox(), talk.locator('[data-sticker]').boundingBox()])) as { x: number; y: number; width: number; height: number }[];
+  expect(Math.abs(winImgBox!.x - sayBox!.x)).toBeLessThanOrEqual(2);
+  expect(await talk.getByRole('log').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});

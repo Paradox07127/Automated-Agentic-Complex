@@ -10,7 +10,7 @@ import { Icon } from '../../../ui/Icon';
 import { CommFace, CommPlate, CommRule, CommTitle, CommWave } from '../../../ui/game';
 import { isLive, type Bar } from '../comm/commReducer';
 import { Acts, CloseAct, StopAct, type ActsProps } from './Acts';
-import { Speech } from './Speech';
+import { hasSpeech, Speech } from './Speech';
 import { TimerLine } from './TimerLine';
 import type { CollapseTimer } from './useCollapse';
 import { rowId, type HerRow, type TalkRow } from './useTalkLog';
@@ -75,6 +75,8 @@ export interface TalkProps {
   speaking: boolean;
   /** Her voice says `current`, from before its first sound to after its last: the bubble has its bars, which move while it plays. */
   voiced: boolean;
+  /** The picture URL for a sticker name when it should show (respecting fanStickers). */
+  stickerOf: (name: string | null | undefined) => string | undefined;
   /** The pointer is on it, by the mouse or native's pointer: the bubble's actions show, ✕ last among them. */
   hovered: boolean;
   /** The desktop is blurred under the window's glass. */
@@ -103,8 +105,8 @@ function usePinned(dep: unknown) {
 
 /** One row: her avatar at the left of the first of a run of hers, the user's at the right. A row new to the window comes in
  *  as the game's does; the one the bubble already said stays as it is. */
-function Line({ row, size, first, live, name, head, children }: { row: TalkRow; size: TalkProps['size']; first: boolean; live: boolean; name: string; head: string | null; children: ReactNode }) {
-  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
+function Line({ row, size, first, live, name, head, sticker, children }: { row: TalkRow; size: TalkProps['size']; first: boolean; live: boolean; name: string; head: string | null; sticker?: string | undefined; children?: ReactNode }) {
+  const { t } = useTranslation(['surfaces', 'common', 'plugins', 'chat']);
   const ref = useRef<HTMLDivElement>(null);
   const [enters] = useState(size === 'window');
   useGameClip(gameClips.snsCellIn, ref, { autoplay: enters });
@@ -113,10 +115,13 @@ function Line({ row, size, first, live, name, head, children }: { row: TalkRow; 
   return (
     <div ref={ref} className={styles.row} data-who={row.kind} data-first={first || undefined} data-live={live || undefined} data-g="cell">
       {win && first && (her ? <CommFace head={head} name={name} /> : <CommFace />)}
-      <div className={styles.say} data-say="" data-selectable={win && her ? '' : undefined} data-g="cellBody">
-        {!her && <span className={bubble.sr}>{t('bubble.you')}</span>}
-        {children}
-      </div>
+      {children != null && (
+        <div className={styles.say} data-say="" data-selectable={win && her ? '' : undefined} data-g="cellBody">
+          {!her && <span className={bubble.sr}>{t('bubble.you')}</span>}
+          {children}
+        </div>
+      )}
+      {sticker && <img className={styles.sticker} data-sticker="" src={sticker} alt={t('chat:message.sticker', { name })} draggable={false} />}
     </div>
   );
 }
@@ -136,7 +141,7 @@ export function Talk(p: TalkProps) {
   const talking = rows.some((r) => r.kind === 'her' && isLive(r.bar));
   const { table: plugins } = usePluginTableRead(rows.some((r) => r.kind === 'her' && r.bar.plugin));
   const ref = useRef<HTMLElement>(null);
-  const log = usePinned(shown.map(rowId).join() + shown.map((r) => (r.kind === 'her' ? r.bar.text.length + r.bar.phase : '')).join());
+  const log = usePinned(shown.map(rowId).join() + shown.map((r) => (r.kind === 'her' ? r.bar.text.length + r.bar.phase + (r.bar.sticker ?? '') : '')).join());
   const [box, setBox] = useState({ w: 0, h: 0 });
   // Keyboard focus inside shows the bubble's actions too.
   const [focused, setFocused] = useState(false);
@@ -158,12 +163,13 @@ export function Talk(p: TalkProps) {
     const [w, h] = [el.offsetWidth, el.offsetHeight];
     const from = was.current;
     was.current = { size, wide, w, h };
-    const line = el.querySelector<HTMLElement>('[data-live] [data-say]');
+    const line = el.querySelector<HTMLElement>('[data-live]');
+    const anchor = line?.querySelector<HTMLElement>('[data-say], [data-sticker]');
     if (size === 'bubble') {
       const parts = line ? [log.ref.current!.parentElement!, ...line.querySelectorAll(`.${bubble.say}`)] : [];
       if (parts.some((e) => e.scrollHeight > e.clientHeight + 1)) p.onOverflow();
     } else if (from && win && (from.size !== size || from.wide !== wide)) {
-      const [frame, said] = [el.getBoundingClientRect(), line?.getBoundingClientRect()];
+      const [frame, said] = [el.getBoundingClientRect(), anchor?.getBoundingClientRect()];
       const [dx, dy] = [Math.max(0, w - from.w), Math.max(0, h - from.h)];
       const left = side === 'left' ? dx : side === 'above' || side === 'below' ? dx / 2 : 0;
       const top = side === 'above' ? dy : 0;
@@ -261,13 +267,17 @@ export function Talk(p: TalkProps) {
           {shown.map((row, i) => {
             const id = rowId(row);
             const hint = win && row.kind === 'her' && row.bar.plugin ? actionHint(plugins, row.bar.plugin) : null;
+            const thinks = row.kind === 'her' && thought?.id === id;
+            const sticker = row.kind === 'her' && !isLive(row.bar) ? p.stickerOf(row.bar.sticker) : undefined;
+            const speech = row.kind === 'her' && hasSpeech(row.bar, thinks)
+              ? <Speech bar={row.bar} thinks={thinks} go={p.go} retry={p.retryOf(row.bar)} onRead={() => p.onRead(id)} />
+              : null;
             return (
               <Fragment key={id}>
                 {/* Her answer to a plug-in action: which plug-in and what it read, above her words. */}
                 {hint && <p className={styles.plugin}>{hint}</p>}
-                <Line row={row} size={size} first={shown[i - 1]?.kind !== row.kind} live={id === current} name={name} head={p.head}>
-                  {row.kind === 'you' ? row.text
-                    : <Speech bar={row.bar} thinks={thought?.id === id} go={p.go} retry={p.retryOf(row.bar)} onRead={() => p.onRead(id)} />}
+                <Line row={row} size={size} first={shown[i - 1]?.kind !== row.kind} live={id === current} name={name} head={p.head} sticker={sticker}>
+                  {row.kind === 'you' ? row.text : speech}
                 </Line>
               </Fragment>
             );

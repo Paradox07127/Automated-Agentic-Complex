@@ -1,3 +1,5 @@
+import base64
+import binascii
 from dataclasses import asdict
 from functools import wraps
 
@@ -172,3 +174,50 @@ def close_update(h, cid):
     if h.arg("version") == package.version:
         h.server.characters.library().update_file(cid, package.path).unlink(missing_ok=True)
     h.json(200, {"ok": True})
+
+
+def _sticker_row(one):
+    return {"name": one["name"], "means": one["means"], "source": one["source"], "fan": bool(one.get("fan"))}
+
+
+@_packaged
+def stickers(server, package):
+    return {"stickers": [_sticker_row(one) for one in server.stickers.for_character(package, fan=True)]}
+
+
+def add_sticker(h, cid, body):
+    try:
+        raw = base64.b64decode(body["image_base64"], validate=True)
+    except (binascii.Error, ValueError):
+        return h.json(400, {"error": "invalid_image"})
+    try:
+        row = h.server.stickers.add(cid, body["means"], raw)
+    except LookupError as error:
+        return h.json(404, {"error": str(error)})
+    except ValueError as error:
+        return h.json(400, {"error": str(error)})
+    h.server.feed.publish("character_stickers", {"character_id": cid})
+    h.json(201, {"sticker": _sticker_row(row)})
+
+
+def rename_sticker(h, cid, sticker_id):
+    try:
+        body = h.body()
+    except ValueError:
+        return h.json(400, {"error": "invalid_payload"})
+    try:
+        row = h.server.stickers.rename(cid, sticker_id, body.get("means"))
+    except LookupError as error:
+        return h.json(404, {"error": str(error)})
+    except ValueError as error:
+        return h.json(400, {"error": str(error)})
+    h.json(200, {"sticker": _sticker_row(row)})
+
+
+def remove_sticker(h, cid, sticker_id):
+    try:
+        h.server.stickers.remove(cid, sticker_id)
+    except LookupError as error:
+        return h.json(404, {"error": str(error)})
+    h.server.feed.publish("character_stickers", {"character_id": cid})
+    h.json(200, {"deleted": True})
