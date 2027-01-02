@@ -1,8 +1,10 @@
 """The conversation with the background model in which she watches a window with the user (character.viewer): one session kept over many looks."""
+import hashlib
 import secrets
 import threading
 import time
 
+from character_agent.harness.registry import HARNESSES, key_access
 from character_agent.harness.transport import HarnessError
 from character_agent.services.semantic import failure_code
 from infra.secrets import ModelError
@@ -27,13 +29,14 @@ class WatchTalk:
         a new conversation begins with. ValueError with the code of a failure; after any failure the next answer begins a new conversation."""
         def opened(config):
             route = self._leads(config)
-            if self._session is None or self._route != route or self._looks >= LOOKS or not self._session.running:
+            current = rules(self.takes_pictures)
+            if self._session is None or self._route != route or self._rules != current or self._looks >= LOOKS or not self._session.running:
                 self._hang_up()
                 self._route, self._looks = route, 0
                 self._config = {**config, "effort": "low"}
                 session = self._session = self._engine._session_factory([], self._config, actor_id="watch-" + secrets.token_hex(8), native_tools=False)
                 # With the rules it most likely runs by: other ones in stream() start the engine a second time.
-                self.takes_pictures = session.takes_pictures(rules(self.takes_pictures), self._over.is_set)
+                self.takes_pictures = session.takes_pictures(current, self._over.is_set)
                 self._rules = rules(self.takes_pictures)
                 told = recap() + news(self.takes_pictures)
             else:
@@ -60,7 +63,16 @@ class WatchTalk:
 
     def _leads(self, config):
         """The settings with the model and the API connection they stand for now: a conversation goes on only with the same."""
-        return config, self._engine._model(config), self._engine._pi_connection(config) if config["backend"] == "pi" else None
+        return config, self._engine._model(config), self._connection(config)
+
+    def _connection(self, config):
+        backend = config["backend"]
+        if backend == "pi":
+            return self._engine._pi_connection(config)
+        if backend in ("codex", "claude") and config.get("auth_source") == "api_key":
+            key, host = key_access(self._engine, HARNESSES[backend].provider)
+            return host, hashlib.sha256(key.encode()).digest()
+        return None
 
     def _run(self, opened):
         """opened(config) -> (session, what it is told, images)."""

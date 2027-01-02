@@ -1,6 +1,7 @@
 """What she takes in of the window of 一起看: when she looks, what she keeps, and when she speaks."""
 import sqlite3
 import threading
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 
@@ -43,13 +44,16 @@ class Session:
 
 
 class Engine:
-    full, backend, connection = False, "claude", None
+    full, backend, auth_source, connection, server = False, "claude", None, None, None
 
     def __init__(self):
         self.pictures, self.asked, self.answers, self.opened, self.closed, self.metered = True, [], [], 0, 0, 0
 
     def config(self, background):
-        return {"backend": self.backend, "model": "m"}
+        config = {"backend": self.backend, "model": "m"}
+        if self.auth_source is not None:
+            config["auth_source"] = self.auth_source
+        return config
 
     def _pi_connection(self, config):
         return self.connection
@@ -130,6 +134,48 @@ class ViewerTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             talk.sum_up("Sum up.")
         self.assertEqual((len(self.engine.asked), self.engine.closed), (3, 2))
+
+    def test_a_changed_title_or_language_starts_a_new_conversation_with_the_new_rules(self):
+        state = {"user": "Alice", "language": "English"}
+        self.viewer._user, self.viewer._language = lambda: state["user"], lambda: state["language"]
+        self.watch(int(LATEST))
+        self.assertEqual((self.engine.opened, self.engine.closed), (1, 0))
+        self.assertIn("Alice", self.engine.rules)
+        self.assertIn("English", self.engine.rules)
+        self.watch(int(LATEST))
+        self.assertEqual((self.engine.opened, self.engine.closed), (1, 0))
+        state["user"] = "Bob"
+        self.watch(int(LATEST))
+        self.assertEqual((self.engine.opened, self.engine.closed), (2, 1))
+        self.assertIn("Bob", self.engine.rules)
+        state["language"] = "Japanese"
+        self.watch(int(LATEST))
+        self.assertEqual((self.engine.opened, self.engine.closed), (3, 2))
+        self.assertIn("Japanese", self.engine.rules)
+
+    def test_a_changed_api_key_or_address_for_codex_or_claude_starts_a_new_conversation(self):
+        for backend, provider in (("codex", "openai"), ("claude", "anthropic")):
+            with self.subTest(backend=backend):
+                engine = Engine()
+                engine.backend, engine.auth_source = backend, "api_key"
+                saved = {"base_url": "https://one.example", "api_key": "sk-secret-one"}
+                engine.server = SimpleNamespace(models=SimpleNamespace(snapshot=lambda: {"backends": {provider: dict(saved)}}))
+                talk = WatchTalk(engine, engine)
+                look = lambda: talk.answer(lambda pictures: "", lambda: "So far. ", lambda pictures: "News.", None)  # noqa: E731
+                look(), look()
+                self.assertEqual((engine.opened, engine.closed), (1, 0))
+                self.assertNotIn("sk-secret-one", repr(talk._route))
+                saved["base_url"] = "https://two.example"
+                look()
+                self.assertEqual((engine.opened, engine.closed, engine.asked[-1][0]), (2, 1, "So far. News."))
+                saved["api_key"] = "sk-secret-two"
+                look()
+                self.assertEqual((engine.opened, engine.closed, engine.asked[-1][0]), (3, 2, "So far. News."))
+                self.assertNotIn("sk-secret-two", repr(talk._route))
+                saved["base_url"] = "https://three.example"
+                with self.assertRaises(ValueError):
+                    talk.sum_up("Sum up.")
+                self.assertEqual((len(engine.asked), engine.closed), (4, 3))
 
     def test_a_still_picture_costs_nothing(self):
         self.watch(3)
