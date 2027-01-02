@@ -63,9 +63,9 @@ class LiveRoutesTest(unittest.TestCase):
         self.secrets = MemorySecrets()
         self.server.live_key = LiveCredential(self.config.parent, self.secrets)
 
-    def open(self, key, model, rules):
+    def open(self, key, model, rules, preferences):
         talk = Talk()
-        talk.key = key
+        talk.key, talk.preferences = key, preferences
         self.opened.append(talk)
         return talk
 
@@ -74,6 +74,17 @@ class LiveRoutesTest(unittest.TestCase):
         self.server.privacy_config = str(self.config)
         if name == provider.LUNA:
             self.server.live_key.shared = lambda: "fixture-shared"
+
+    def test_each_new_session_reads_the_saved_limits_and_effort(self):
+        self.server.live_key.save("sk")
+        self.provide(provider.TERRA)
+        for fields, expected in (({"live_effort": "none", "live_response_seconds": 68, "live_stall_count": 0}, ("none", 68, 0)),
+                                 ({}, (None, 0, 3))):
+            self.config.write_text(json.dumps({"live_provider": "key/" + provider.TERRA, **fields}), encoding="utf-8")
+            self.assertEqual(self.server.live.start()[0], 200)
+            options = self.opened[-1].preferences
+            self.assertEqual((options.effort, options.response_seconds, options.stall_count), expected)
+            self.server.live.stop()
 
     def test_every_route_is_refused_and_nothing_runs_while_the_plug_in_is_off(self):
         off_now = patch.dict(plugins.resolved, screen_live=False)

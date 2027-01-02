@@ -56,9 +56,15 @@ it('keeps its own key: never shown, sent only to /live/key, and removed only aft
   await waitFor(() => expect(isDisabled(button('开始协作'))).toBe(true));
 });
 
+it('keeps the choice of unlimited empty rounds instead of displaying the default again', async () => {
+  const native = await demoNative();
+  render(<SettingsHost native={{ ...native, saved: { ...native.saved, liveStallCount: 0 } }}><LiveScreen /></SettingsHost>);
+  expect((await screen.findByRole('spinbutton', { name: '连续无进展的轮数' }) as HTMLInputElement).value).toBe('0');
+});
+
 it('a jump from the settings search finds each of its rows', () => {
   draw();
-  for (const id of ['liveModel', 'liveAppearance', 'liveScope', 'liveOpenMic']) expect(document.querySelector(`[data-nav-target="set-${id}"]`)?.id).toBe(`set-${id}`);
+  for (const id of ['liveModel', 'liveAppearance', 'liveScope', 'liveOpenMic', 'liveResponseSeconds', 'liveStallCount']) expect(document.querySelector(`[data-nav-target="set-${id}"]`)?.id).toBe(`set-${id}`);
 });
 
 it('says why the model and the look of the notes stay as they are while it runs', async () => {

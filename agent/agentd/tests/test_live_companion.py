@@ -740,7 +740,7 @@ class LifeTest(Companion):
         go, entered = threading.Event(), threading.Event()
         late = Talk()
 
-        def connect(rules):
+        def connect(rules, preferences):
             entered.set()
             go.wait(3)
             return late
@@ -1009,7 +1009,7 @@ class ConnectionTest(Companion):
             until(lambda: len(c.desktop.inputs) == len(before))
             raise ProviderError("connection_lost")
 
-        def connect(rules):
+        def connect(rules, preferences):
             self.go.wait(3)
             if self.fresh is None:
                 raise ProviderError("chat_unavailable")

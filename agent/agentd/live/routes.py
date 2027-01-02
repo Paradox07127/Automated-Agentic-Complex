@@ -43,11 +43,12 @@ def models(h):
             found.append({"account": account, "models": [], "error": engine.no_plan(backend)})
             continue
         try:
-            rows, error = [{"id": before + row["id"], "name": ("Claude " if before else "") + row["name"]} for row in engine.plan_models(config)], None
+            rows, error = [{"id": before + row["id"], "name": ("Claude " if before else "") + row["name"],
+                            "efforts": row.get("efforts", [])} for row in engine.plan_models(config)], None
         except ValueError:
             rows, error = [], "models_unavailable"
         found.append({"account": account, "models": rows, "error": error})
-    found.append({"account": "key", "models": [{"id": KEY + name, "name": NAMES[name]} for name in CLOUD], "error": None})
+    found.append({"account": "key", "models": [{"id": KEY + name, "name": NAMES[name], "efforts": ["none"]} for name in CLOUD], "error": None})
     return 200, {"accounts": found}
 
 

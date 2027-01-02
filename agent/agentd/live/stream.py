@@ -18,8 +18,7 @@ RECAP = 6000  # characters of that
 PART = 1500  # characters of one message in it: its beginning and its end
 LANES = tuple(f"live-{n}" for n in range(32))  # names per connection
 TERMINAL = ("response.completed", "response.incomplete", "response.failed", "response.cancelled")
-RESPONSE_LIMIT = 35  # seconds one reply may take
-OUTPUT_LIMIT = 2048  # tokens
+DRAIN_SECONDS = 35  # how long to collect outstanding bills between requests
 POLL = .05  # seconds between two looks whether the reply is still wanted
 FAILURES = 3  # failed replies in a row that end the session
 RESTART = object()  # among the text of a reply: it begins anew, in other words
@@ -55,7 +54,8 @@ class KeyTalk:
 
     keeps_cut = False  # whether a reply that was cut, and what it answers, stay in the conversation
 
-    def __init__(self, key, model, rules):
+    def __init__(self, key, model, rules, preferences):
+        self._preferences = preferences
         self._model, self._rules = model, rules
         self._head = None
         self._draining = {}  # lane of a reply nobody waits for any more: its billed, in the order they were asked
@@ -82,9 +82,10 @@ class KeyTalk:
         content = [{"type": "input_image", "detail": "original", "image_url": "data:image/jpeg;base64," + jpeg}] if jpeg else []
         request = {"type": "response.create", "model": self._model, "instructions": self._rules, "stream_id": lane, "store": False,
                    "input": [{"type": "message", "role": "user", "content": [*content, {"type": "input_text", "text": text}]}],
-                   "reasoning": {"effort": "none"}, "max_output_tokens": OUTPUT_LIMIT, "service_tier": "priority",
+                   **({"reasoning": {"effort": self._preferences.effort}} if self._preferences.effort else {}),
+                   "service_tier": "priority",
                    **({"previous_response_id": self._head} if self._head else {})}
-        until = time.monotonic() + RESPONSE_LIMIT
+        until = time.monotonic() + (self._preferences.response_seconds or float("inf"))
         try:
             self._ws.send(json.dumps(request, ensure_ascii=False, separators=(",", ":")))
             while True:
@@ -166,7 +167,7 @@ class Stream:
         self._sent = None  # the last JPEG in the conversation; None for no pictures, "" when unsure which was last
         self._said = deque()  # what was asked and answered, for a conversation that starts anew
         self._recap = False
-        self._talk = config.chat.talk(rules) if config.chat else KeyTalk(config.api_key, model, rules)
+        self._talk = config.chat.talk(rules, config.preferences) if config.chat else KeyTalk(config.api_key, model, rules, config.preferences)
 
     def ask(self, text, picture=None, revision=0, goal="", *, unseen=False):
         """The number its commands carry. goal: all the user asked for so far, told again where the conversation starts anew."""
@@ -211,7 +212,7 @@ class Stream:
     def events(self):
         failures = 0
         while True:
-            until = time.monotonic() + RESPONSE_LIMIT
+            until = time.monotonic() + DRAIN_SECONDS
             while not (self._next or self._closed) and time.monotonic() < until and self._talk.settle():
                 pass
             with self._ready:

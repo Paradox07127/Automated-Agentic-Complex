@@ -10,6 +10,7 @@ from infra import plugins
 from live.commands import Command
 from live.geometry import pixel
 from live.turn import step_of
+from live.provider import Preferences
 
 DONE = '["done","好了"]\n'
 
@@ -170,11 +171,13 @@ class WorkTest(unittest.TestCase):
         self.assertEqual(self.kinds(), ["click"])
         self.assertIn("Carried out: click. Not carried out: line 2 (press)", c.talk.asked[1])
 
-    def test_replies_that_carry_nothing_out_three_times_in_a_row_end_the_request(self):
-        c = self.c
-        c.say("做", *['["press",1,2]\n'] * 5)
-        c.over()
-        self.assertEqual(len(c.talk.asked), 3)
+    def test_the_user_can_change_or_remove_the_limit_on_empty_rounds(self):
+        for count, rounds in ((3, 3), (4, 4), (0, 6)):
+            with self.subTest(count=count):
+                c = self.c if count == 3 else Collaboration(self, preferences=lambda: Preferences(stall_count=count))
+                c.say("做", *['["press",1,2]\n'] * 5, DONE)
+                c.over()
+                self.assertEqual(len(c.talk.asked), rounds)
 
     def test_a_cut_reply_does_not_count_as_stalled_when_a_step_went_out(self):
         def cut(text, cancelled):

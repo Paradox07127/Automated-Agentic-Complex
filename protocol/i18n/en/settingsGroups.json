@@ -162,6 +162,10 @@
     "empty": "There is no window to choose. Open a game or video first; browsers, apps on the exclusion list and minimized windows aren’t listed."
   },
   "liveScreen": {
+    "effort": "The model decides by default. Changing models resets this choice.",
+    "liveResponseSeconds": "Set 0 to wait without a time limit.",
+    "liveStallCount": "Stop after this many empty rounds. Set 0 for no limit.",
+    "limitInfo": "Applies only to live collaboration. Unlimited retries or waits can keep using credits. You can stop at any time.",
     "appearanceDesc": "Choose how notes and labels look on your desktop.",
     "appearanceTip": "Match page uses the screen to estimate fonts, sizes and colors. You can dismiss notes without changing the file. Choose before starting a session.",
     "modelDesc": "Choose the model for your screen and requests.",

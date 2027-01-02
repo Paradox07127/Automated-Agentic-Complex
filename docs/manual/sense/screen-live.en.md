@@ -26,6 +26,15 @@ When you start a collaboration, the Operator can watch your screen while she ans
 6. A collaboration bar appears at the bottom of the screen. Type “Sum up the current screen in one sentence” in it and press Return. When she answers, you are set.
 
 From then on, right-click her and choose “Features › Collaborate” to start; while it runs, the same slot is “Stop Collaborating”.
+## Adjust thinking and waiting
+
+In **Features › Live Desktop Collaboration**, end the current session before changing these settings.
+
+- **Reasoning effort** uses the engine default. If the model offers levels, you can choose one. Changing models resets this choice.
+- **Reply timeout in seconds** applies to each reply. The default of 0 leaves the time limit to the service.
+- **Rounds without progress** stops the request after 3 consecutive rounds without an action or mark by default. Set 0 to keep trying. A completed step still counts when the rest of the reply is cut off.
+
+Long waits or repeated attempts can use more credits. You can always stop. Connection errors, screen locks and taking over still interrupt work.
 
 ## How to ask, and how to have her act
 

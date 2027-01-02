@@ -9,7 +9,7 @@ from character_agent.harness import acp_agents, deepseek
 from character_agent.harness.transport import HarnessError
 from character_agent.services.semantic import failure_code
 from live import stream
-from live.provider import CLOUD, OPENAI_SIDE, ProviderError, TERRA
+from live.provider import CLOUD, Preferences, OPENAI_SIDE, ProviderError, TERRA
 
 LOG = logging.getLogger(__name__)
 LIMITED = 3  # seconds before a reply the rate limit holds is asked anew: at once it is refused again, and Codex itself waits 17-43 s
@@ -119,8 +119,8 @@ class ChatModel:
         self.name = model or engine._model(engine.config()) or engine.config()["backend"]
         self.picture_limit = picture_limit(ENGINES[payer] if payer else engine.config()["backend"], self.name)
 
-    def talk(self, rules):
-        return ChatTalk(*self.account, self._began, rules)
+    def talk(self, rules, preferences=Preferences()):
+        return ChatTalk(*self.account, self._began, rules, preferences)
 
 
 class ChatTalk:
@@ -128,7 +128,8 @@ class ChatTalk:
 
     keeps_cut = True  # as stream.KeyTalk
 
-    def __init__(self, engine, payer, model, began, rules):
+    def __init__(self, engine, payer, model, began, rules, preferences):
+        self._preferences = preferences
         self._engine, self._account, self._began, self._rules = engine, (payer, model), began, rules
         self._session = None
         self._used = False  # the session holds a part of the conversation
@@ -149,7 +150,7 @@ class ChatTalk:
 
     def _open(self):
         config = self._config()
-        session = self._engine._session_factory([], {**config, "effort": "low"}, actor_id="live-" + secrets.token_hex(8), native_tools=False)
+        session = self._engine._session_factory([], {**config, "effort": self._preferences.effort}, actor_id="live-" + secrets.token_hex(8), native_tools=False)
         with self._lock:
             if self._closed:
                 raise ValueError("chat_unavailable")
@@ -182,7 +183,7 @@ class ChatTalk:
         self.reset()
 
     def reply(self, text, jpeg, cancelled, billed):
-        until = time.monotonic() + stream.RESPONSE_LIMIT
+        until = time.monotonic() + (self._preferences.response_seconds or float("inf"))
         while True:
             held = False
             for delta in self._run(text, jpeg, cancelled, billed, until):
@@ -224,7 +225,7 @@ class ChatTalk:
                 raise ProviderError("forgotten")
             ran, used, self._used = True, self._used, True
             for event in session.stream(text, system_prompt=self._rules, cancelled=cancelled, run_id="live-" + secrets.token_hex(8),
-                                        images=[{"mimeType": "image/jpeg", "data": jpeg}] if jpeg else (), timeout=max(1, until - time.monotonic())):
+                                        images=[{"mimeType": "image/jpeg", "data": jpeg}] if jpeg else (), timeout=max(0, until - time.monotonic()) if self._preferences.response_seconds else None):
                 kind = event["type"]
                 if kind == "ready" and not event.get("prompt_images", True):
                     raise ValueError("model_images_unavailable")

@@ -2419,7 +2419,7 @@ export interface LiveKeyResponse {
 export interface LiveModelsResponse {
   accounts: Array<{
     account: 'claude' | 'chatgpt' | 'key';
-    models: Array<{ id: string; name: string }>;
+    models: Array<{ id: string; name: string; efforts?: string[] }>;
     error: 'runtime_unavailable' | 'runtime_protocol_unavailable' | 'status_unavailable' | 'auth_required' | 'plan_required' | 'key_missing' | 'models_unavailable' | null;
   }>;
 }

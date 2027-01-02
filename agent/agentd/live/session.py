@@ -1,3 +1,4 @@
+from dataclasses import replace
 import json
 import logging
 import secrets
@@ -13,7 +14,7 @@ from live.guidance import localized
 from live.intent import no_view, stop_word, stops
 from live.journal import Journal
 from live.metrics import Timings
-from live.provider import Config, Ended, FATAL, OPENAI_SIDE, ProviderError, ReplyEnd, open_session
+from live.provider import Config, Preferences, Ended, FATAL, OPENAI_SIDE, ProviderError, ReplyEnd, open_session
 from live.reactor import Reactor
 from live.turn import Turn, message
 
@@ -85,7 +86,7 @@ class LiveSessions:
 
     def __init__(self, guide, publish, paused, serves, language, voice, clock=clock,
                  character=lambda: "", controller=lambda: None, wake_voice=lambda: None,
-                 appearance=lambda: "game", trace=None, user_turn=lambda active: None,
+                 appearance=lambda: "game", preferences=Preferences, trace=None, user_turn=lambda active: None,
                  egress=EgressPolicy, speech_cancelled=lambda speech_id, reason: None, reply_language=lambda: None,
                  feels=lambda line_id, clause, intent, emotion: None):
         self._reply_language, self._feels = reply_language, feels
@@ -93,7 +94,7 @@ class LiveSessions:
         self.egress = egress
         self._user_turn = user_turn
         self.trace = trace
-        self._appearance = appearance
+        self._appearance, self._preferences = appearance, preferences
         self._wake_voice = wake_voice
         self._character = character
         self._controller = controller
@@ -166,7 +167,9 @@ class LiveSessions:
             self._opening = ticket = object()
         try:
             _, name, key, chat = self._serves()
-            session = open_session(name, Config("", key, chat=chat))
+            # The connection test has no running session for the user to stop.
+            options = replace(self._preferences(), response_seconds=35)
+            session = open_session(name, Config("", key, preferences=options, chat=chat))
             try:
                 session.test()
             finally:
@@ -210,7 +213,7 @@ class LiveSessions:
             try:
                 controller = self._controller()
                 config = Config(prompt, key, Timings(controller.server.usage if controller and not chat else None, name),
-                                self._appearance() == "page", chat)
+                                self._appearance() == "page", self._preferences(), chat)
                 session = open_session(name, config)
             except ProviderError as error:
                 failure = error.code

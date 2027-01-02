@@ -189,7 +189,7 @@ class Collaboration:
         self.session_id = state["session_id"]
         self.frame()
 
-    def _talk(self, rules):
+    def _talk(self, rules, preferences):
         self.rules = rules
         return self.talk
 

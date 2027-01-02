@@ -8,7 +8,7 @@ from unittest.mock import patch
 import support  # noqa: F401
 from character_agent.harness.transport import HarnessError
 from live import chat, stream
-from live.provider import Config, Ended, ProviderError, ReplyEnd
+from live.provider import Config, Preferences, Ended, ProviderError, ReplyEnd
 from live.stream import KeyTalk, Picture, Stream
 from live_support import until
 
@@ -80,6 +80,7 @@ class Engine:
 
     def _session_factory(self, definitions, config, actor_id=None, native_tools=True):
         assert native_tools is False
+        self.effort = config["effort"]
         self.sessions.append(Session(self))
         return self.sessions[-1]
 
@@ -91,9 +92,9 @@ class Engine:
 
 
 class Conversation(unittest.TestCase):
-    def open(self, *answers):
+    def open(self, *answers, preferences=Preferences()):
         self.engine, self.got = Engine(*answers), []
-        made = Stream(Config("You help.", chat=chat.ChatModel(self.engine, "claude", "sonnet")), "sonnet")
+        made = Stream(Config("You help.", preferences=preferences, chat=chat.ChatModel(self.engine, "claude", "sonnet")), "sonnet")
         self.addCleanup(made.close)
         threading.Thread(target=lambda: self.got.extend(made.events()), daemon=True).start()
         return made
@@ -128,7 +129,7 @@ class AccountTest(Conversation):
         self.assertEqual(self.ended(n).reason, "completed")
 
     def test_an_engine_that_starts_for_longer_than_a_reply_may_take_is_not_asked_before_it_is_ready(self):
-        s, starting = self.open(says('["done","ok"]\n')), threading.Event()
+        s, starting = self.open(says('["done","ok"]\n'), preferences=Preferences(response_seconds=.1)), threading.Event()
         session = self.engine.sessions[0]
         session.starting = True
 
@@ -137,10 +138,14 @@ class AccountTest(Conversation):
             session.starting = False
         s._talk._warming = threading.Thread(target=started, daemon=True)
         s._talk._warming.start()
-        with patch.object(stream, "RESPONSE_LIMIT", .1):
-            self.assertEqual(self.ended(s.ask("hi")).reason, "response_timeout")
+        self.assertEqual(self.ended(s.ask("hi")).reason, "response_timeout")
         starting.set()
         self.assertEqual(self.ended(s.ask("hi")).reason, "completed")
+
+    def test_an_unset_effort_leaves_the_engine_in_charge_and_a_picked_level_reaches_it(self):
+        for level in (None, "high"):
+            self.open(preferences=Preferences(effort=level))
+            self.assertEqual(self.engine.effort, level)
 
     def test_an_answer_that_begins_anew_is_done_once(self):
         def again(first, then):
@@ -384,10 +389,10 @@ class Socket:
 
 
 class KeyTest(unittest.TestCase):
-    def talk(self, *events):
+    def talk(self, *events, preferences=Preferences()):
         self.socket = Socket(*events)
         with patch.object(stream, "connect", lambda key: self.socket):
-            return KeyTalk("sk", "gpt-6.1-terra", "rules")
+            return KeyTalk("sk", "gpt-6.1-terra", "rules", preferences)
 
     @staticmethod
     def answer(lane, ident, text, status="completed", **fields):
@@ -402,6 +407,12 @@ class KeyTest(unittest.TestCase):
         self.assertEqual("".join(talk.reply("c", None, lambda: False, billed.append)), "three")
         self.assertEqual([r.get("previous_response_id") for r in self.socket.sent], [None, "r1", "r1"])
         self.assertEqual(billed, [{"input_tokens": 9}] * 3)
+
+    def test_direct_replies_use_only_the_reasoning_level_the_user_picked(self):
+        for level in (None, "none"):
+            talk = self.talk(*self.answer("live-0", "r", "ok"), preferences=Preferences(effort=level))
+            list(talk.reply("a", None, lambda: False, lambda _: None))
+            self.assertEqual(self.socket.sent[0].get("reasoning"), {"effort": level} if level else None)
 
     def test_the_bill_of_a_dropped_reply_goes_to_its_own_request(self):
         talk, bills = self.talk(), []

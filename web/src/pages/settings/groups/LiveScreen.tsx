@@ -6,10 +6,11 @@ import { AgentdCallError } from '../../../bridge/agentd';
 import { PLUGIN_TABLE_KEY } from '../../../shell/pluginTable';
 import { usePlugins } from '../../../shell/plugins';
 import { GameSeg } from '../../../ui/game';
-import { Btn, SRow } from '../../../ui';
+import { Btn, NumberField, SRow } from '../../../ui';
 import { type LiveScope, type LiveState, failure, liveKey, liveModels, liveState, saveLiveKey, testLiveConnection } from '../api';
 import { useSettings } from '../ctx';
 import { labelOf } from '../registry';
+import { thinkOptions } from '../fields';
 import { useControls } from '../controls';
 import { SavedMark, SetRow } from '../SetRow';
 import { anthropicRelay, KeyEditor } from './ApiKey';
@@ -181,7 +182,7 @@ export function LiveScreen() {
   const pick = async (id: string) => {
     setWriting(true);
     try {
-      await model.set('liveModel', id);
+      if (!await model.save({ liveModel: id, liveEffort: '' }, labelOf('liveModel'))) return;
       setEditing(false);
       setError('');
       await client.invalidateQueries({ queryKey: keyQuery });
@@ -197,6 +198,16 @@ export function LiveScreen() {
   const needsKey = !payer || editing;
   const missing = t(byKey ? 'liveScreen.keyMissing' : 'liveScreen.needKey');
   const offReason = agentdOff ? t('shared.agentdOff') : !enabled ? t('liveScreen.off') : needsKey ? missing : t('shared.cantOperate');
+  const serving = selected || (payer?.startsWith('claude') ? 'claude/' : payer === 'key' ? 'key/' : '') + (credential.data?.model ?? '');
+  const efforts = accounts.flatMap((a) => a.models).find((m) => m.id === serving)?.efforts ?? [];
+  const locked = !enabled || active || testing || writing;
+  const whyLocked = active ? t('liveScreen.stopFirst') : offReason;
+  const limit = (id: 'liveResponseSeconds' | 'liveStallCount', value: number) => (
+    <SetRow key={id} id={id} keepDesc indent title={labelOf(id)} desc={t(`liveScreen.${id}`)}
+      info={t('liveScreen.limitInfo')} disabled={locked} disabledReason={whyLocked}
+      control={<NumberField label={labelOf(id)} size="inline" int min={0} value={typeof model.value(id) === 'number' ? Number(model.value(id)) : value}
+        disabled={ro || !native || locked} disabledReason={whyLocked} onChange={(n) => n !== null && model.set(id, n)} />} />
+  );
   /** Who is paid, and where the picture goes, is not known, or may be another by now. */
   const unsure = credential.isFetching || (payer === 'claude_key' && !models);
   const status = agentdOff ? t('shared.agentdOff') : !enabled ? t('liveScreen.off') : credential.isError ? failure(credential.error).text
@@ -216,6 +227,11 @@ export function LiveScreen() {
         control={<KeyEditor key={String(enabled)} label="OpenAI API Key" onEdit={setEditing} name={t('liveScreen.keyName')} saved={saved}
           locked={!enabled || ro || writing || testing || credential.isPending || phase === 'starting' || phase === 'stopping'}
           offReason={phase === 'starting' || phase === 'stopping' ? status : offReason} removeNote={t('liveScreen.removeNote')} update={updateKey} />} />}
+      {(efforts.length > 0 || !!model.value('liveEffort')) && <SetRow id="liveEffort" keepDesc indent title={labelOf('liveEffort')}
+        desc={t('liveScreen.effort')} info={t('kernel.effortInfo')} disabled={locked} disabledReason={whyLocked}
+        control={c.select('liveEffort', thinkOptions(efforts), locked, undefined, undefined, undefined, whyLocked)} />}
+      {limit('liveResponseSeconds', 0)}
+      {limit('liveStallCount', 3)}
       <SRow data-keep-description id="liveAppearance" indent title={labelOf('liveAppearance')} marks={<SavedMark id="liveAppearance" />}
         desc={t('liveScreen.appearanceDesc')} tip={t('liveScreen.appearanceTip')}
         control={seg('liveAppearance', appearance, active)} />

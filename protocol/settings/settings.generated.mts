@@ -852,6 +852,30 @@ const TABLE = [
     "restart": "none"
   },
   {
+    "key": "live_effort",
+    "id": "liveEffort",
+    "page": "features/act",
+    "kind": "text",
+    "default": "",
+    "restart": "none"
+  },
+  {
+    "key": "live_response_seconds",
+    "id": "liveResponseSeconds",
+    "page": "features/act",
+    "kind": "number",
+    "default": "",
+    "restart": "none"
+  },
+  {
+    "key": "live_stall_count",
+    "id": "liveStallCount",
+    "page": "features/act",
+    "kind": "number",
+    "default": "",
+    "restart": "none"
+  },
+  {
     "key": "live_provider",
     "id": "liveModel",
     "page": "features/act",

@@ -38,7 +38,6 @@ FOCUS_GAP = .12  # seconds between a press or a shortcut and typing: a window th
 CHUNK = 500  # characters typed at once, so that a stop is not late
 HOLD = 5  # seconds the user has to stop an act she counts down to
 ASTRAY = 4  # points from the place she aimed at that show: her mark and her look follow
-MISSES = 3  # replies in a row of which nothing could be carried out
 NOW = "This is the screen now."
 GO_ON = " Go on, or write done if it shows what the user wanted."
 JOINED = ("\nWhat they had asked for, which stands where their new words do not change it: {goal}"
@@ -299,7 +298,7 @@ class Turn:
                 # A stream can break after complete commands have already taken effect.
                 progressed = self._drew or len(refused) < len(self._steps)
                 misses = 0 if progressed or not (self._unusable or refused) else misses + 1
-                if misses == MISSES:
+                if misses and misses == self.live.config.preferences.stall_count:
                     raise Refused(refused[-1] if refused and refused[-1] in _MESSAGES | _SAME else self._unusable or "missed")
         except Refused as refused:
             code = refused.code
