@@ -2,6 +2,7 @@ import { AgentdCallError, get, post, seg } from '../../bridge/agentd';
 import { isConflict } from '../../domain/errorText';
 import type { AgentScopeResponse, ConversationsResponse } from '../../bridge/agentd-routes.generated';
 import { appNow } from '../../bridge/clock';
+import { loadEmotes } from '../../data/emotes';
 import { switchCharacter } from '../../features/character/switchCharacter';
 import i18next from '../../i18n';
 import { conversationCreate, conversationDelete, fromConversation, type Conversation, type WireConversation } from '../../domain';
@@ -74,7 +75,11 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
       }
     }
     const sent: SendOptions = { look: !!options.look, ...(scope_id ? { scope_id } : {}), ...(options.quote_turn ? { quote_turn: options.quote_turn } : {}), ...(options.emote ? { emote: options.emote } : {}) };
-    const emote = d.emotes.find((e) => e.id === options.emote);
+    const emote = options.emote ? (d.emotes.find((e) => e.id === options.emote) ?? (await loadEmotes()).find((e) => e.id === options.emote)) : undefined;
+    if (options.emote && !emote) {
+      if (here()) d.setNotice(i18next.t('chat:send.emoteUnavailable'));
+      return 'kept';
+    }
     const local = `local-${++localIds}`;
     d.addReply({ line_id: local, conversation_id: convId, ...(convId ? {} : { opened: from }), retryOf: to.retryOf,
       run_id: null, generation: 0, said: text, options: sent, at: appNow(), side: false });

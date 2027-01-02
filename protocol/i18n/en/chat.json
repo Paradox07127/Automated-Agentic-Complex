@@ -56,7 +56,8 @@
   "send": {
     "attachFailed": "Couldn’t attach the files: {{reason}}",
     "scopeGone": "The work folder is no longer available and wasn’t included in this message",
-    "listUnread": "Not sent: your topics couldn’t be loaded, so there’s no topic to send this to. Your text is kept; select Retry above, then send again."
+    "listUnread": "Not sent: your topics couldn’t be loaded, so there’s no topic to send this to. Your text is kept; select Retry above, then send again.",
+    "emoteUnavailable": "That tactical emote isn’t available right now, so it wasn’t sent"
   },
   "command": {
     "handled": "Done"

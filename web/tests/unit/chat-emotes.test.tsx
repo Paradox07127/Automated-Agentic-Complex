@@ -94,3 +94,31 @@ it('an app without the game’s art offers none and shows the words of one sent 
   fireEvent.click(plus(thread));
   expect(screen.queryByRole('menuitem', { name: '战术表情' })).toBeNull();
 });
+
+it('retrying a failed emote waits for the catalog instead of sending plain text', async () => {
+  let resolveCatalog!: () => void;
+  const catalogReady = new Promise<void>((r) => { resolveCatalog = r; });
+  vi.stubGlobal('fetch', async (file: string) => {
+    await catalogReady;
+    return { ok: file === '/game-ui/emotes/emotes.json', json: async () => ({ emotes: EMOTES }) };
+  });
+  const stored = C1_TURNS.map((turn, i) => (i === C1_TURNS.length - 1 ? { ...turn, user_text: '七', emote: 'e7', reply: '', state: 'failed' } : turn));
+  const b = chatBridge([answers(TOOK),
+    { method: 'GET', path: '/conversations/:id/turns', handler: () => ({ status: 200, body: { turns: stored, before: null, running: [] } }) }]);
+  const thread = await mountChat('', '七');
+  fireEvent.click(within(thread).getByRole('button', { name: '重试' }));
+  resolveCatalog();
+  await waitFor(() => expect(b.of('POST', `/conversations/${C1}/messages`)).toEqual([E7]));
+});
+
+it('retrying a failed emote without the game’s art aborts instead of sending plain text', async () => {
+  delete document.documentElement.dataset.kit;
+  const stored = C1_TURNS.map((turn, i) => (i === C1_TURNS.length - 1 ? { ...turn, user_text: '七', emote: 'e7', reply: '', state: 'failed' } : turn));
+  const b = chatBridge([answers(TOOK),
+    { method: 'GET', path: '/conversations/:id/turns', handler: () => ({ status: 200, body: { turns: stored, before: null, running: [] } }) }]);
+  const thread = await mountChat('', '七');
+  fireEvent.click(within(thread).getByRole('button', { name: '重试' }));
+  await within(thread).findByText(/战术表情/);
+  expect(b.of('POST', `/conversations/${C1}/messages`)).toEqual([]);
+  expect(within(thread).getByRole('button', { name: '重试' })).toBeTruthy();
+});
