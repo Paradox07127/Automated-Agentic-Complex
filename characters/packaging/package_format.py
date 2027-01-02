@@ -193,6 +193,7 @@ def text(strings, offset):
 SEGMENT = re.compile(r'[A-Za-z0-9._-]+')
 # The names under it are the renderer's own files (the stage every character stands on), which no package holds.
 STAGE = 'stage/'
+GARMENTS = 'interaction/garments.json'
 
 
 def blob_name_ok(name):
@@ -219,9 +220,11 @@ def file_names(value):
 
 def package_files(root):
     """The names an extracted package at root reaches from its character.json, bundle.json among them: each "file" of a
-    reached document, from the package root, and each blob a reached frame table names, but those under STAGE. ValueError for a missing document and
+    reached document, from the package root, and each blob a reached frame table names, but those under STAGE.
+    The garments are read by their own name, no document names them. ValueError for a missing document and
     for a clip without its own keys."""
     runtime = {'character.json'}; queue = [json.loads((root/'character.json').read_bytes())]
+    if (root/GARMENTS).is_file():queue.append({'file': GARMENTS})
     while queue:
         for name in file_names(queue.pop()):
             if name in runtime or name.startswith(STAGE):continue

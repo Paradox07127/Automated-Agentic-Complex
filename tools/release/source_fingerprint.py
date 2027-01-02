@@ -31,7 +31,7 @@ CONTENT_SOURCES = ('characters/agentic_complex_build/import_vmd.py', 'characters
     'characters/agentic_complex_build/package_copy.py', 'characters/agentic_complex_build/clip_measure.py',
     'characters/agentic_complex_build/motion_figure.py')
 CONTENT_PACKAGES = ('characters/agentic_complex_build/mmd/', 'characters/agentic_complex_build/motion_import/',
-    'characters/agentic_complex_build/model_import/')
+    'characters/agentic_complex_build/model_import/', 'characters/agentic_complex_build/garments/')
 # What build_components' stage_mocap and stage_motion copy: each directory's own .py files but those that begin so.
 SERVICES = {'mocap': ('setup_',), 'motion': ('setup_', 'bench', 'eval_')}
 # What build_components' stage_docs copies: these directories' .md and .json files, and DOCS_FILES.
