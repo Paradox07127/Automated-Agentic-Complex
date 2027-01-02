@@ -72,6 +72,12 @@ export class HelperDisplays implements MediaReader {
     return [...this.feeds.values()].some(f => f.busy) ? Infinity : this.moved;
   }
 
+  /** Has the helper hand out the displays once more, also when they stand still. */
+  refresh() {
+    const w = this.wanted;
+    if (w && this.ready()) void this.capture(w.displays, w.fps, true).catch(slip);
+  }
+
   /** Those of `windowIds` that every shared display's picture leaves out. Other windows to leave out move the captures onto them,
    *  and so does one left out that is among `shown`, the windows that may show. One that has closed does not. */
   uncaptured(windowIds: number[], shown: number[]): number[] {
@@ -101,9 +107,9 @@ export class HelperDisplays implements MediaReader {
     if (!feed.busy) void this.forward(id, feed);
   }
 
-  private async capture(displays: number[], fps: number) {
+  private async capture(displays: number[], fps: number, force = false) {
     const exclude = this.leave, w = this.wanted;
-    if (w && JSON.stringify([w.displays, w.fps, w.exclude]) === JSON.stringify([displays, fps, exclude])) return;
+    if (!force && w && JSON.stringify([w.displays, w.fps, w.exclude]) === JSON.stringify([displays, fps, exclude])) return;
     w?.first?.reject(new Error('capture_failed'));
     const wanted: Capture = this.wanted = { displays, fps, exclude };
     this.moved = Infinity;

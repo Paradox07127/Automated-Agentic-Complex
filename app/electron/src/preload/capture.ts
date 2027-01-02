@@ -285,6 +285,7 @@ function compose(request: RenderRequest) {
   const times = tiles.map(t => feeds.get(t.id)!.captured()), own = coverFor(history, times, now);
   const under = purpose === 'control' ? coverFor(covers.get('desktop') ?? [], times, now) : { masks: [], allowed: [] };
   const at = Math.min(now, ...pictures.map(p => p.at)), hidden = [...own.masks, ...under.masks], shown = [...own.allowed, ...under.allowed];
+  const stale = purpose === 'desktop' && tiles[0].id.startsWith(PUSHED_FEED) && shown.some(set => JSON.stringify(set) !== JSON.stringify(allowed));
   const bounds = tiles.map(t => t.bounds);
   const area = crop ?? extent(bounds);
   const density = Math.max(...bounds.map((b, i) => Math.min(pictures[i].width / b.width, pictures[i].height / b.height)));
@@ -330,11 +331,11 @@ function compose(request: RenderRequest) {
     }
     return ctx;
   };
-  return { width, height, at, views: desktop?.views, paint };
+  return { width, height, at, views: desktop?.views, paint, stale };
 }
 
 function draw(request: RenderRequest): Picture | null {
-  const { purpose } = request, { width, height, at, views, paint } = compose(request);
+  const { purpose } = request, { width, height, at, views, paint, stale } = compose(request);
   const surface = canvas(purpose, width, height);
   let changed: number | null | undefined, changedRows: ChangedRow[] | undefined;
   if (purpose === 'desktop') {
@@ -355,7 +356,7 @@ function draw(request: RenderRequest): Picture | null {
   }
   paint(surface);
   return { width, height, at, data: encode(surface, purpose === 'control' ? 'image/png' : 'image/jpeg', .84), views, changed,
-    ...(changedRows && { changedRows }) };
+    ...(changedRows && { changedRows }), ...(stale && { stale }) };
 }
 
 let sent: MotionPicture | null = null;

@@ -57,7 +57,7 @@ const SAMPLE_FRESH_S = 2.5;
 
 interface Ports {
   /** drawn: called after each picture a display pushed can be read, with the display's id and when it was captured. */
-  reader: MediaReader & { stopDesktop?(): void; steady?(): number; drawn?: ((id: string, at: number) => void) | null };
+  reader: MediaReader & { stopDesktop?(): void; refresh?(): void; steady?(): number; drawn?: ((id: string, at: number) => void) | null };
   displays(): Promise<SourceTile[]>;
   /** Chromium's whole-screen sources (`screen:` ids), which motion picks from. */
   screens(): Promise<SourceTile[]>;
@@ -497,6 +497,8 @@ export class FrameHub {
       let canvas = this.p.drawing(), hidden: number | null = null, exposed = o.only;
       /** The next picture is to be from now on, if the last view or this one is exposed or one between them may have been. */
       let restarted = o.only;
+      /** When the picture that the last look found stale was pushed, and the one a new picture was last asked for. */
+      let still = -1, renewed = -1;
       /** The process whose window the last look had as the target. */
       let facing: number | undefined;
       /** The other processes that came to the front since then. */
@@ -637,6 +639,14 @@ export class FrameHub {
         if (!current()) return;
         // Told before this picture was drawn: it shows that change. One that nobody watched for counts at the next look.
         stirred = !watch && !!picture;
+        // Cut to the last area as well, and the screen draws no other by itself: one more is asked for, once.
+        const stays = !!picture?.stale && newest === still;
+        still = picture?.stale ? newest : -1;
+        if (stays && newest !== renewed) {
+          renewed = newest;
+          this.p.reader.refresh?.();
+          return schedule(BUSY_MS);
+        }
         if (picture && pending === input) {
           // A track gives the time its picture is read, not when it was taken.
           // A display can push one more picture after an input before the app has drawn what the input did.

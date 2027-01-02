@@ -26,7 +26,7 @@ const places = (masks: Mask[]) => masks.map(({ windowId: _, ...place }) => place
 function fixture(panelBounds: () => typeof target | null = () => null) {
   const requests: RenderRequest[] = [], motions: MotionRequest[] = [], tracks: string[][] = [];
   const h = { cursor: right, panel: false, locked: false, paused: false, hidden: false, probe: true, stopped: 0, windows: [foreground, privateWindow], drawing: 0,
-    avatar: null as DesktopFrame['target'], leftOut: [] as number[], maskedWindows: [] as (number | undefined)[][], asked: [] as number[][], onDraw: () => {}, captured: () => Date.now(), steady: 0, still: false, data: '', onList: () => {}, onMotion: () => {}, time: 1,
+    avatar: null as DesktopFrame['target'], leftOut: [] as number[], maskedWindows: [] as (number | undefined)[][], asked: [] as number[][], onDraw: () => {}, captured: () => Date.now(), steady: 0, still: false, stale: false, refreshes: 0, data: '', onList: () => {}, onMotion: () => {}, time: 1,
     rules: parseBlacklist({ bundle_ids: ['secret'] }),
     displays: [{ id: 'one', bounds: left, points: 1280 }, { id: 'two', bounds: right, points: 1920 }], ops: [] as string[], avatarExcluded: false, shares: [] as boolean[],
     screens: [{ id: 'one', bounds: left, points: 1280 }, { id: 'two', bounds: right, points: 1920 }],
@@ -36,6 +36,7 @@ function fixture(panelBounds: () => typeof target | null = () => null) {
   const reader: ConstructorParameters<typeof FrameHub>[0]['reader'] = {
     async sources(ids) { tracks.push(ids); },
     stopDesktop() {},
+    refresh() { h.refreshes++; },
     steady: () => h.steady,
     drawn: null,
     changed: null,
@@ -44,7 +45,7 @@ function fixture(panelBounds: () => typeof target | null = () => null) {
       requests.push({ ...req, masks: places(req.masks) });
       h.onDraw();
       if (h.still && !req.force) return null;
-      return { data: h.data || req.purpose, width: 2560, height: 864, at: h.captured() };
+      return { data: h.data || req.purpose, width: 2560, height: 864, at: h.captured(), ...(h.stale && { stale: true }) };
     },
     async motion(req) { motions.push({ ...req, masks: places(req.masks) }); h.onMotion(); return { jpeg: MOTION, at: Date.now(), time: h.time }; },
     dispose: () => h.stopped++,
@@ -696,6 +697,30 @@ test('sharing one window, a small window that keeps changing over it holds no pi
       for (let i = 0; i < 20; i++) { t.mock.timers.tick(10); await settle(); }
     }
     assert.ok(sent > 20, `${sent} in 6 s`);
+  } finally { share.stop(); }
+});
+
+test('sharing one window of a still screen, a picture cut to the last window too is asked for again, once', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });
+  const { h, hub, reader } = fixture(), id = PUSHED_FEED + '2', sent: (string | undefined)[] = [];
+  const other = { ...foreground, pid: 14, window_id: 60, app_id: 'notes', app_name: 'Notes', bounds: { x: 1000, y: 20, width: 800, height: 500 } };
+  h.displays = [{ id, bounds: right, points: 1920 }];
+  h.windows = [foreground, other];
+  h.data = 'first';
+  const share = hub.share({ side: 2576, only: true, chosen: () => null, busy: () => true }, async f => { sent.push(f.picture.data); return true; }, () => {});
+  const tick = async (ms: number) => { t.mock.timers.tick(ms); await settle(); };
+  try {
+    await settle();
+    reader.drawn!(id, Date.now());
+    await tick(10);
+    Object.assign(h, { captured: () => 1005, data: 'nothing of either window', stale: true, windows: [other, foreground],
+      front: { front: { windowId: 60, pid: 14, bundleId: 'notes' } } as AttentionSample });
+    for (let i = 0; i < 20 && !h.refreshes; i++) await tick(50);
+    assert.deepEqual([h.refreshes, sent.includes('nothing of either window')], [1, false]);
+    Object.assign(h, { captured: () => Date.now(), data: 'second', stale: false });
+    reader.drawn!(id, Date.now());
+    for (let i = 0; i < 10; i++) await tick(50);
+    assert.deepEqual([h.refreshes, sent.at(-1)], [1, 'second']);
   } finally { share.stop(); }
 });
 

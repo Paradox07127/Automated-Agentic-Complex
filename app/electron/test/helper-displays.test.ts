@@ -237,3 +237,26 @@ test('the last picture is the screen as it is only while the capture moves nowhe
   await settle();
   assert.ok(displays.steady() >= first && displays.steady() <= Date.now());
 });
+
+test('refresh asks the helper for a fresh picture even when exclusions did not change, and waits while no capture is ready', async () => {
+  const { displays, h, video } = fixture();
+  displays.refresh();
+  assert.equal(h.starts.length, 0);
+  const opening = displays.sources(['display:1'], 10, -1, null);
+  await settle();
+  displays.refresh();
+  assert.equal(h.starts.length, 1, 'before the first picture arrives, no second start replaces the open wait');
+  video(1, [700]);
+  await opening;
+  const moved = Promise.withResolvers<void>();
+  h.start = () => moved.promise;
+  displays.refresh();
+  assert.equal(displays.steady(), Infinity);
+  assert.deepEqual(h.starts, [
+    { displays: [1], exclude: [700], max_fps: 10 },
+    { displays: [1], exclude: [700], max_fps: 10 },
+  ]);
+  moved.resolve();
+  await settle();
+  assert.ok(displays.steady() <= Date.now());
+});

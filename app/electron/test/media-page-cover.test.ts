@@ -376,3 +376,22 @@ test('a window shows only where it was allowed both when the picture was taken a
   assert.deepEqual(coverFor(history, [100], 300).allowed, [[at(50)], [at(60)]]);
   assert.deepEqual(coverFor(history, [200], 300).allowed, [[at(60)]]);
 });
+
+test('a pushed picture captured before a new allowed area is marked stale until a newer frame arrives', async () => {
+  const ask = await mediaPage();
+  const tile = { id: 'display:19', bounds: { x: 0, y: 0, width: 100, height: 100 }, points: 100 };
+  const push = (at: number) => ask({ push: tile.id, frame: { avc: '', width: 100, height: 100, at, excluded: [] } });
+  const desktop = async (allowed: typeof tile.bounds[], masks: Mask[] = []) =>
+    (await ask({ tiles: [tile], crop: null, masks, allowed, shown: [], side: 100, purpose: 'desktop', generation: 19, force: true }))[0] as Picture;
+  await ask({ ids: [tile.id], fps: 1, sharing: 19, motion: null });
+  const firstWindow = { x: 0, y: 0, width: 40, height: 40 }, secondWindow = { x: 60, y: 60, width: 40, height: 40 };
+  await push(Date.now());
+  assert.equal((await desktop([firstWindow])).stale, undefined);
+  await pause(5);
+  assert.equal((await desktop([firstWindow], [{ x: 10, y: 10, width: 10, height: 10 }])).stale, undefined, 'a mask change under the same allowed area is not stale');
+  await pause(5);
+  assert.equal((await desktop([secondWindow])).stale, true, 'the pushed frame predates the new allowed cover');
+  await push(Date.now());
+  assert.equal((await desktop([secondWindow])).stale, undefined, 'a frame captured after the new allowed cover is fresh');
+  await ask({ ids: [], fps: 1, sharing: null, motion: null });
+});
