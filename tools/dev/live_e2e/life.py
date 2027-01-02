@@ -245,7 +245,10 @@ class Life(run.Harness):
         return pid, window
 
     def place(self, pid, window, box):
+        since = time.time()
+
         def front():
+            self.check_user(since)
             self.desk('place', pid, window, *box)
             return wait(lambda: self.desk('front')['pid'] == pid, 1, 0.1)
         if not wait(front, 5):
@@ -728,6 +731,7 @@ class Life(run.Harness):
                 return time.time(), f'前台变成了用户自己的 {other}，已停下'
             if name.startswith('pay-') and not self.nudged and any('动一下鼠标' in r['text'] and r['t'] >= enter for r in self.record()):
                 time.sleep(NUDGE)
+                self.check_user(began)
                 self.nudge(name)
                 continue
             if name in SECOND and not self.second and self.moment(name):

@@ -174,6 +174,31 @@ class WrittenBesideTest(unittest.TestCase):
 
 
 class RepeatTest(unittest.TestCase):
+    def test_a_user_back_during_the_countdown_or_a_retry_keeps_the_foreground(self):
+        h = object.__new__(life.Life)
+        h.shell_pids, h.strays, h.live_state = list, lambda *_: None, lambda: {'on': True}
+        h.record = lambda: [{'text': '动一下鼠标', 't': 1}]
+        h.doc = (2, 3)
+        for during, expected in (('countdown', 0), ('retry', 1)):
+            h.last_user, h.nudged, h.events = 0, None, []
+            placed = []
+
+            def desk(action, *args):
+                if action == 'place':
+                    placed.append(args)
+                return {'apps': {}, 'pid': 2 if len(placed) > expected else 1}
+
+            h.desk = desk
+            with self.subTest(during), mock.patch.object(life.time, 'time', return_value=1) as now:
+
+                def sleep(seconds):
+                    now.return_value += seconds
+                    if placed or during == 'countdown' and seconds == life.NUDGE:
+                        h.last_user = now.return_value
+                with mock.patch.object(life.time, 'sleep', sleep), self.assertRaises(life.UserCame):
+                    h.follow('pay-covered', 1, 1)
+                self.assertEqual(len(placed), expected)
+
     def test_a_calculator_she_opened_goes_with_the_repeat_and_one_from_before_it_stays(self):
         h = object.__new__(life_windows.WindowsLife)
         h.folder, h.pids, h.finder_windows, h.end, h.enter = Path('repeat'), [], [], mock.Mock(), 1
