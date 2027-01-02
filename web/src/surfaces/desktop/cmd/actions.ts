@@ -149,18 +149,19 @@ export function quietItems(): CmdItem[] {
 }
 
 /** The first item opens the one panel of that view: camera, size and height. */
-export function viewItems(s: DesktopState | null): CmdItem[] {
+export function viewItems(s: DesktopState | null, away = false): CmdItem[] {
   const t = i18next.t;
+  const cameraOff = s?.hidden ? t('surfaces:ring.shareHidden') : away ? t('appMain:shared.notLinked') : null;
   const home: CmdItem = { id: 'home', label: t('surfaces:ring.home'), icon: 'loc', desc: t('surfaces:ring.homeDesc') };
   const photo: CmdItem = { id: 'photo', label: t('surfaces:photo.title'), icon: 'camera', desc: t('surfaces:ring.photoDesc'), ...(s?.capture === false && { off: t('surfaces:shared.noCapture') }) };
   if (s?.framing === 'bust' || s?.framing === 'window') return [
-    { id: 'adjustCamera', label: t('surfaces:ring.adjustBust'), icon: 'tune', desc: t('surfaces:ring.adjustBustDesc') },
+    { id: 'adjustCamera', label: t('surfaces:ring.adjustBust'), icon: 'tune', desc: t('surfaces:ring.adjustBustDesc'), ...(cameraOff && { off: cameraOff }) },
     home,
     photo,
     ...(s.framing === 'window' ? [{ id: 'goWindow', label: t('surfaces:ring.goWindow'), icon: 'settings', desc: t('surfaces:ring.goWindowDesc'), to: { page: 'settings', group: 'render', item: 'rnd.bustWindow' } } satisfies CmdItem] : []),
   ];
   return [
-    { id: 'adjustCamera', label: t('surfaces:ring.adjustFull'), icon: 'tune', desc: t('surfaces:ring.adjustFullDesc') },
+    { id: 'adjustCamera', label: t('surfaces:ring.adjustFull'), icon: 'tune', desc: t('surfaces:ring.adjustFullDesc'), ...(cameraOff && { off: cameraOff }) },
     home,
     { id: 'roam', label: t('surfaces:ring.roam'), icon: 'roam', desc: t(s?.freeRoam ? 'surfaces:ring.roamOn' : 'surfaces:ring.roamOff'), on: s?.freeRoam === true },
     photo,

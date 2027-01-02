@@ -178,7 +178,7 @@ export function RingSlot({ state, at, close }: { state: DesktopState | null; at:
         center: { name: state?.character?.name ?? t('common:nav.operator'), desc: sharing ? liveLabel(sharing) : currentFraming(state) },
       };
     const levels = {
-      play: playItems, quiet: quietItems, view: viewItems, poses: poseItems, framing: framingItems,
+      play: playItems, quiet: quietItems, view: () => viewItems(state, away), poses: poseItems, framing: framingItems,
       switch: () => switchItems(state, people),
       // Whether a dance starts the queue or plays alone is known only with the queue.
       dances: () => danceItems(state, queue === 'unread' || queue === null ? [] : queue, queue === null ? [] : dances),

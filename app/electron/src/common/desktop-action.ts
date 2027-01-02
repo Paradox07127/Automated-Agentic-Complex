@@ -19,7 +19,7 @@ export interface DesktopActionPorts {
   gift?(id: string | null): Promise<void>;
   freeRoam?(): Promise<void>;
   framing?(to: DesktopFraming): Promise<void>;
-  adjustCamera?(): void;
+  adjustCamera?(): boolean;
   openStack(): void;
   openUnread(): void;
   collaborate?(request: CollaborationAction): Promise<void>;
@@ -81,7 +81,9 @@ export function desktopAction<P>(ports: DesktopActionPorts): Handler<P> {
         if (!oneOf(FRAMINGS, id)) throw new BridgeFailure('invalid_args', FRAMINGS.join(' | '));
         await given(ports.framing)(id);
         break;
-      case 'adjustCamera': given(ports.adjustCamera)(); break;
+      case 'adjustCamera':
+        if (!given(ports.adjustCamera)()) throw new BridgeFailure('failed', i18n.t('appMain:shared.notLinked'));
+        break;
       case 'openStack': ports.openStack(); break;
       case 'openUnread': ports.openUnread(); break;
       case 'photo': ports.photo(); break;

@@ -1526,6 +1526,7 @@ function opsContext(surface: Surface): OpsContext {
     programDance: (playId) => programDances?.owns(playId) === true,
     danceLookChanged: () => { preview?.lookChanged(); desktopLook.changed(); },
     queueChanged: () => void tellDance(),
+    notice: (text, receipt) => desktop?.notice(text, receipt),
     placement: placer,
     preview,
     mocapLive: mocap,
@@ -1598,6 +1599,7 @@ function opsContext(surface: Surface): OpsContext {
       soundOutput: () => { hostLink.soundOutputChanged(); },
       renderLive: (keys) => {
         sendRender(keys);
+        tableGuests.renderLive(keys);
         captures?.saved();
         tableGuests.captureSettingsChanged();
       },
@@ -1897,7 +1899,7 @@ function startDesktop(): void {
       resetPosition: menus.resetPosition,
       photo: () => { overlays.photo?.begin(); },
       water: () => { overlays.water?.toggle(); },
-      adjustCamera: () => { camera.camera.begin(); },
+      adjustCamera: () => !hostLink.hidden && camera.camera.begin(),
       quit: () => app.quit(),
       stopPlay: () => {
         const onStage = play.id;

@@ -2,6 +2,7 @@ import { runEndpoint } from '../../common/agentd.ts';
 import type { CaptureMode } from '../../common/settings.ts';
 import { CaptureExclusion } from './captures.ts';
 import { HostLink, type LinkOptions } from './link.ts';
+import { sendLiveRender } from './saved.ts';
 import { Seating } from './seating.ts';
 import { RendererSupervisor, type RendererOptions } from './supervisor.ts';
 
@@ -20,6 +21,7 @@ interface Guest {
   link: HostLink;
   seating: Seating;
   captures: CaptureExclusion | null;
+  settings: () => Record<string, unknown>;
   started: Promise<void>;
   ready: boolean;
   stopped: boolean;
@@ -53,6 +55,13 @@ export class TableGuests {
 
   captureSettingsChanged(): void {
     for (const g of this.seats.values()) g.captures?.saved();
+  }
+
+  renderLive(keys: string[]): void {
+    for (const g of this.seats.values()) {
+      if (g.stopped || !g.link.connected) continue;
+      sendLiveRender(g.link, g.settings(), keys, () => {}, (line) => this.options.host.log(`table guest=${g.id} ${line}`));
+    }
   }
 
   pids(): number[] {
@@ -112,7 +121,7 @@ export class TableGuests {
     const captures = o.captureMode ? new CaptureExclusion(link, o.captureMode, () => fail('capture exclusion')) : null;
     captures?.share(this.sharing);
     const seating = new Seating(link);
-    const g: Guest = { id, link, seating, renderer, captures, started: link.start(), ready: false, stopped: false, action: null };
+    const g: Guest = { id, link, seating, renderer, captures, settings: launch.settings, started: link.start(), ready: false, stopped: false, action: null };
     link.on(e => {
       if (g.stopped) return;
       if (e.kind === 'lost' || e.kind === 'watchdog') return fail(e.kind);

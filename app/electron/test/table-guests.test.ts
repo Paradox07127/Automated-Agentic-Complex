@@ -79,3 +79,28 @@ test('a guest stays seated for the results and goes as the lobby opens',
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+test('a live render setting change reaches each seated guest',
+  { skip: process.platform === 'win32' && 'on Windows the renderer owns the pipe; the script connects to a Unix socket' }, async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'g-')), script = join(dir, 'avatar.mjs'), got = join(dir, 'got');
+    writeFileSync(script, renderer(got));
+    const config = { supportDir: dir, agentdStateDir: dir, avatarExecutable: process.execPath, characters: [{ id: 'birch', name: 'Birch', renderEnabled: true }],
+      worn: [] } as unknown as Config;
+    const settings: Record<string, unknown> = { render_photo_filter: 'none', render_outfield_light: false };
+    const guests = new TableGuests({ host: { transport: 'unix', pid: 1, build: { git: 't', version: 't' }, fps: () => ({ userFps: 60, batteryLow: true }), log: () => {} },
+      launch: () => ({ config, settings: () => settings, state: () => ({}), platform: 'mac' as const, captureDir: dir, picture: () => '/art/picture', prefix: [script] }),
+      window: () => 7, changed: () => {}, failed: () => {} });
+    try {
+      guests.sync({ phase: 'player', guests: ['birch'] });
+      await until(10, () => existsSync(got) && readFileSync(got, 'utf8').includes('"type":"room"'));
+      settings.render_photo_filter = 'warm';
+      settings.render_outfield_light = true;
+      guests.renderLive(['render_photo_filter', 'render_outfield_light']);
+      const renders = () => readFileSync(got, 'utf8').split('\n').flatMap((l) => (l.includes('"type":"set_render"') ? [JSON.parse(l)] : []));
+      assert.ok(await until(10, () => renders().some((m) => m.filter === 'warm' && m.light?.outfield === true)), JSON.stringify(renders()));
+    } finally {
+      await guests.stop();
+      await flushLogs();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });

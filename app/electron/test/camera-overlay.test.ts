@@ -88,12 +88,34 @@ test('during a dance 调整全身 says how to move its camera, and leaves hers',
     link: { connected: true, currentCharacter: 'aster', lastPipeline: { render: { camera: { stage: true } } } as never,
       danceLook: {}, sendCameraLive: () => true, sendSetRender: () => true, sendCloseup: () => true, sendSetPose: () => true, hidden: false, hiddenLayers: [], speaking: false, on: () => () => {} },
     configPath: '/nonexistent', save: () => {}, restartAvatar: () => {}, figure: () => ({ x: 100, y: 100, w: 200, h: 400 }), standing: () => { throw new Error('no size or height gesture here'); }, log: () => {},
-    notice: (text, receipt) => told.push([/⌘.*⇧|Alt.*Shift/.test(text), receipt]), overlay: () => ({ open: false, begin: (...a) => opened.push(a), leave: () => {} }),
+    notice: (text, receipt) => told.push([/⌘.*⇧|Alt.*Shift/.test(text), receipt]), overlay: () => ({ open: false, begin: (...a) => (opened.push(a), true), leave: () => {} }),
   });
-  shell.camera.begin();
+  assert.equal(shell.camera.begin(), true);
   shell.stop();
   assert.deepEqual(told, [[true, true]], 'beside her: no system notification');
   assert.deepEqual(opened, []);
+});
+
+test('AvatarCamera.begin returns false when disconnected, without a figure, or when the overlay cannot open', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'camera-begin-')), configPath = join(dir, 'config.json');
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  saveSettings(configPath, { framing: 'full' });
+  const state = { connected: false, figure: { x: 100, y: 100, w: 200, h: 400 } as { x: number; y: number; w: number; h: number } | null };
+  let o!: ReturnType<typeof overlayWith>;
+  const shell = shellCamera({
+    link: { get connected() { return state.connected; }, currentCharacter: 'aster', lastPipeline: null,
+      danceLook: {}, sendCameraLive: () => true, sendSetRender: () => true, sendCloseup: () => true, sendSetPose: () => true, hidden: false, hiddenLayers: [], speaking: false, on: () => () => {} },
+    configPath, save: () => {}, restartAvatar: () => {}, figure: () => state.figure,
+    standing: () => ({ resizeStart: () => null, resizePreview: () => {}, resizeCommit: () => {}, followResize: () => {} }),
+    log: () => {}, notice: () => {}, overlay: (camera) => (o = overlayWith(camera)).overlay,
+  });
+  t.after(() => { o.overlay.stop(); shell.stop(); });
+  assert.equal(shell.camera.begin(), false, 'disconnected');
+  state.connected = true;
+  state.figure = null;
+  assert.equal(shell.camera.begin(), false, 'no figure');
+  state.figure = { x: 100, y: 100, w: 200, h: 400 };
+  assert.equal(shell.camera.begin(), false, 'overlay could not open without standing state');
 });
 
 test('after a failed save, 完成 retries the edited 半身 fields and keeps concurrent camera changes in both framings', async (t) => {

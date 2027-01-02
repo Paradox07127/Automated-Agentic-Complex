@@ -253,6 +253,27 @@ describe('her wheel', () => {
     expect(action.mock.calls).toEqual([['adjustCamera']]);
   });
 
+  it('greys 调整全身 and 调整半身 when hidden or when the avatar renderer is not running', async () => {
+    const hidden = await wheelOn({ framing: 'bust', hidden: true });
+    await hidden.press('5', '1');
+    expect(isDisabled(screen.getByRole('menuitem', { name: '1 调整半身' }))).toBe(true);
+    expect(hidden.wheel().textContent).toContain('请先显示');
+    expect(hidden.action).not.toHaveBeenCalled();
+    cleanup();
+
+    const away = await wheelOn({ framing: 'full' });
+    const running = await away.bridge.app.runtime();
+    const heard = new Set<(s: RuntimeSnapshot) => void>();
+    vi.spyOn(away.bridge.app, 'onRuntime').mockImplementation((cb) => (heard.add(cb), () => heard.delete(cb)));
+    await away.press('Escape');
+    await away.open();
+    await flush(async () => heard.forEach((cb) => cb({ ...running, processes: { ...running.processes, avatar: { ...running.processes.avatar, state: 'stopped' } } })));
+    await away.press('5', '1');
+    expect(isDisabled(screen.getByRole('menuitem', { name: '1 调整全身' }))).toBe(true);
+    expect(away.wheel().textContent).toContain('角色画面尚未连接');
+    expect(away.action).not.toHaveBeenCalled();
+  });
+
   it('keeps upper-body adjustments, reset and photos reachable without full-body movement controls', async () => {
     const { action, press } = await wheelOn({ framing: 'bust' });
     await press('5');

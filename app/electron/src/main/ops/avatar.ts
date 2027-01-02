@@ -271,7 +271,7 @@ class PlaylistHost {
   get counting(): { id: string; at: number } | null { return this.counted && { id: this.counted.id, at: this.counted.at }; }
 
   /** Counts `id` in and starts the queue with it, as the queue and the library are by then. What comes of it shows in the state. */
-  async countIn(character: string, id: string, seconds: number, resume: boolean): Promise<void> {
+  async countIn(character: string, id: string, seconds: number, resume: boolean, onRefused?: (reason: 'empty' | 'not_started') => void): Promise<void> {
     const ticket = this.starts;
     let timer: ReturnType<typeof setTimeout>;
     const go = await new Promise<boolean>((over) => {
@@ -288,7 +288,10 @@ class PlaylistHost {
       const { id: first, next } = this.counted!, state = this.seen();
       this.counted = null;
       const played = songs ? this.player.start(state, songs, first, resume) : { ok: false, reason: 'not_started' } as const;
-      if (!played.ok) this.player.refused = { id: first, reason: played.reason };
+      if (!played.ok) {
+        this.player.refused = { id: first, reason: played.reason };
+        if (played.reason !== 'called_off') onRefused?.(played.reason);
+      }
       else if (next.length > 0) this.player.edit(state, next, songs!, true);
       this.opened(ticket);
     }
@@ -490,18 +493,21 @@ export function stopDances(ctx: OpsContext): void {
 /** The desktop play panel's rule: move motions and ones lacking assets do not play alone. */
 const playsAlone = (a: ActionRow): boolean => a.missing === null && a.section !== 'move';
 
-async function playDances(ctx: OpsContext, o: DancesPlay): Promise<DancesPlayResult> {
+const danceRefusal = (reason: 'empty' | 'not_started'): string =>
+  i18n.t(reason === 'empty' ? 'appMain:desktop.danceNone' : 'appMain:desktop.danceNoAnswer');
+
+async function playDances(ctx: OpsContext, o: DancesPlay, notify = false): Promise<DancesPlayResult> {
   needDance(ctx);
   const host = playlistOf(ctx), ticket = host.begin(true);
   try {
-    return await openShow(ctx, host, ticket, o);
+    return await openShow(ctx, host, ticket, o, notify);
   } finally {
     host.loaded(ticket);
     if (!host.counting) host.opened(ticket);
   }
 }
 
-async function openShow(ctx: OpsContext, host: PlaylistHost, ticket: number, o: DancesPlay): Promise<DancesPlayResult> {
+async function openShow(ctx: OpsContext, host: PlaylistHost, ticket: number, o: DancesPlay, notify: boolean): Promise<DancesPlayResult> {
   const replace = () => { if ('ids' in o && o.ids) host.change({ op: 'replace', queue: o.ids, from: o.from ?? null }); };
   const character = ctx.avatar.currentCharacter, notStarted = { ok: false, reason: 'not_started' } as const;
   if (character === null || ctx.avatar.hello === null || !ctx.dances) {
@@ -528,7 +534,7 @@ async function openShow(ctx: OpsContext, host: PlaylistHost, ticket: number, o: 
     const first = host.player.first(state, songs, start);
     if (first === undefined) return { ok: false, reason: 'empty' };
     void ctx.dances.ahead(ctx.avatar.dressed(character), first);
-    void host.countIn(character, first, countIn, resume);
+    void host.countIn(character, first, countIn, resume, notify ? (reason) => ctx.notice?.(danceRefusal(reason)) : undefined);
     return { ok: true };
   }
   return host.player.start(state, songs, start, resume);
@@ -545,8 +551,8 @@ export async function danceKey(ctx: OpsContext, what: 'toggle' | 'next' | 'previ
   const host = playlistOf(ctx);
   if (host.counting || host.waits || host.player.current !== null || ctx.avatar.livePlays.some((p) => isDance(p.id))) return;
   const resumed = host.state().resume !== null;
-  const played = await playDances(ctx, resumed ? { resume: true } : { ids: undefined, from: null, start: undefined });
-  if (!played.ok && played.reason !== 'called_off') throw new BridgeFailure('failed', i18n.t(played.reason === 'empty' ? 'appMain:desktop.danceNone' : 'appMain:desktop.danceNoAnswer'));
+  const played = await playDances(ctx, resumed ? { resume: true } : { ids: undefined, from: null, start: undefined }, true);
+  if (!played.ok && played.reason !== 'called_off') throw new BridgeFailure('failed', danceRefusal(played.reason));
 }
 
 export function avatarOps(ctx: OpsContext): PageOps {
@@ -794,7 +800,7 @@ export function avatarOps(ctx: OpsContext): PageOps {
       },
     }),
     'dances.change': ([value]) => playlistOf(ctx).asked(danceChangeArg(value)),
-    'dances.play': ([value]) => playDances(ctx, dancePlayArg(value)),
+    'dances.play': ([value]) => playDances(ctx, dancePlayArg(value), ctx.surface === 'stack'),
     'dances.stop': () => bridged(async () => endDances(ctx)),
     'dances.skip': ([by]) => {
       if (by !== 1 && by !== -1) throw new BridgeFailure('invalid_args', '1 or -1');

@@ -102,6 +102,8 @@ export interface OpsContext {
   danceLookChanged?(): void;
   /** Refresh the desktop strip's previous and next buttons. */
   queueChanged?(): void;
+  /** Shows a short line in her bubble (or system notification when hidden/full-screen). */
+  notice?(text: string, receipt?: boolean): void;
   /** Where she stands on the desktop. */
   placement: Pick<AvatarPlacer, 'setScale' | 'setGround' | 'keepClearOfMain'>;
   /** The character page's live preview. */

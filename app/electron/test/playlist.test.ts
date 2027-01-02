@@ -27,7 +27,7 @@ function show(list: Saved) {
   const save = (l: Saved) => writeFileSync(join(dir, 'config.json'), JSON.stringify({ motion_playlist: { items: IDS, loop: 'off', speed: 1, ...l } }) + ' '.repeat(saves += 1));
   save(list);
   const played: string[] = [], made: string[] = [];
-  const bars: ReturnType<typeof countedIn>[] = [], states: DancesState[] = [], stops: string[] = [], speeds: number[] = [], loops: boolean[] = [], from: number[] = [], controls: unknown[] = [], solo: unknown[] = [], held: boolean[] = [];
+  const bars: ReturnType<typeof countedIn>[] = [], states: DancesState[] = [], stops: string[] = [], speeds: number[] = [], loops: boolean[] = [], from: number[] = [], controls: unknown[] = [], solo: unknown[] = [], held: boolean[] = [], notices: string[] = [];
   const heard: ((e: unknown) => void)[] = [], hear = (e: unknown) => heard.forEach((h) => h(e));
   const link = {
     hello: {}, actionProgress: null as { id: string; paused: boolean } | null, currentCharacter: 'si', dressed: (c: string) => c, livePlays: [] as { playId: string; id: string }[], waits: false, playWaits: () => link.waits, stopAction: (id: string) => stops.push(id),
@@ -49,7 +49,7 @@ function show(list: Saved) {
   const receipts: unknown[] = [], program = danceCommands({ link: link as unknown as AvatarHost, folder: () => 'made', log: () => {},
     post: async (path, body) => { if (path === '/shell/receipts') receipts.push(body); return { status: 200 }; } });
   let looked = 0;
-  const ctx: ReturnType<typeof opsContext> = opsContext(dir, { danceLookChanged: () => { looked += 1; }, programDance: program.owns, avatar: link as unknown as AvatarHost, dances: dances as unknown as Dances, queueChanged: () => void bars.push(countedIn(ctx)) });
+  const ctx: ReturnType<typeof opsContext> = opsContext(dir, { danceLookChanged: () => { looked += 1; }, programDance: program.owns, avatar: link as unknown as AvatarHost, dances: dances as unknown as Dances, queueChanged: () => void bars.push(countedIn(ctx)), notice: (text) => void notices.push(text) });
   const page = new PageSession((_, stream, _kind, e) => { if (stream === 'dances.onChange') states.push(JSON.parse(e!.data)); });
   const surfaces = { main: registry(ctx), stack: registry({ ...ctx, surface: 'stack' }) };
   const call = async (op: string, arg?: unknown, on: 'main' | 'stack' = 'main') => {
@@ -60,7 +60,7 @@ function show(list: Saved) {
     return r.ok ? r.value : r.error;
   };
   return {
-    played, made, save, call, link, bars, states, stops, speeds, loops, from, held, controls, solo, dances, agentd: ctx.agentd, path: ctx.config.path,
+    played, made, save, call, link, bars, states, stops, speeds, loops, from, held, controls, solo, dances, notices, agentd: ctx.agentd, path: ctx.config.path,
     op: (op: string, ...args: unknown[]) => ask(op, args),
     counted: () => countedIn(ctx),
     looked: () => looked,
@@ -1233,4 +1233,25 @@ test('a limit that could not be saved with the lists counts no dance, and the st
   assert.equal(s.counted(), null);
   s.hears('completed');
   assert.deepEqual(s.played, ['mmd_a', 'mmd_b']);
+});
+
+test('a failed count-in from the wheel or hot key notifies the desktop, while the dance page keeps its own toast', async (t) => {
+  const s = counted(t, {});
+  assert.deepEqual(await s.call('dances.play', undefined, 'stack'), { ok: true });
+  s.dances.list = async () => ({ entries: [] });
+  await s.over();
+  assert.deepEqual(s.notices, ['没有能播放的舞蹈']);
+
+  s.dances.list = async () => ({ entries: IDS.map((id) => ({ id, failed: {} })) });
+  await s.toggle();
+  s.dances.list = async () => { throw new Error('no library'); };
+  await s.over();
+  assert.equal(s.notices.length, 2);
+  assert.match(s.notices[1]!, /未响应播放请求/);
+
+  s.dances.list = async () => ({ entries: IDS.map((id) => ({ id, failed: {} })) });
+  await s.call('dances.play', undefined, 'main');
+  s.dances.list = async () => ({ entries: [] });
+  await s.over();
+  assert.equal(s.notices.length, 2, 'the dance page reads state.refused itself');
 });

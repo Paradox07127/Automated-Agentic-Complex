@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ActionPlayed } from '../src/common/c3.ts';
-import { DesktopPlay, dictation } from '../src/common/desktop-action.ts';
+import { desktopAction, DesktopPlay, dictation } from '../src/common/desktop-action.ts';
 import type { Heard } from '../src/common/push-to-talk.ts';
 
 test('DesktopPlay: a play from its `started` until a final receipt of it or the lost link, whoever sent it; 停止 stops that play', () => {
@@ -33,4 +33,16 @@ test('the words of a dictation reach its box, and a take without words says why'
   assert.equal(await run(['down'], null), '明天开会');
   heard = { why: '没听清' };
   await assert.rejects(async () => run(['down'], null), { code: 'declined', detail: '没听清' });
+});
+
+test('adjustCamera rejects when the camera overlay cannot open', async () => {
+  let opens = false;
+  const run = desktopAction({
+    look: () => {}, setHidden: () => {}, resetPosition: () => {}, quit: () => {}, quickInput: () => {},
+    resetBoxes: () => {}, openStack: () => {}, openUnread: () => {}, photo: () => {},
+    adjustCamera: () => opens,
+  });
+  await assert.rejects(async () => run(['adjustCamera'], null), { code: 'failed', detail: '角色画面尚未连接' });
+  opens = true;
+  assert.equal(await run(['adjustCamera'], null), null);
 });
