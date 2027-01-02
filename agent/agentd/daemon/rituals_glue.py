@@ -183,7 +183,6 @@ class RitualsGlueMixin:
                 or time.monotonic() < self._letter_after or self._letter_thread.is_alive() or not self.rituals.birthday() \
                 or self.letters.has(self._letter_id()):
             return
-        self._letter_after = time.monotonic() + LETTER_RETRY
         self._letter_thread = threading.Thread(target=self.write_letter, args=(self._letter_id(),), name="letter", daemon=True)
         self._letter_thread.start()
 
@@ -199,9 +198,17 @@ class RitualsGlueMixin:
                     or not self.rituals.birthday():
                 return None
             return agent.knowledge(temporary=True).known()
+
+        def calls():
+            # The same error can come from a call or from the wait that keeps the next one out.
+            return self.usage.today()["by_call"].get("letter", {}).get("calls", 0)
+
+        before = calls()
         try:
             text, stands = letters.write(agent.semantic, known, room(letters.LONGEST, agent.semantic.reply()))
         except ValueError as error:
+            if str(error) != "semantic_cancelled" and calls() > before:
+                self._letter_after = time.monotonic() + LETTER_RETRY
             LOG.info("no birthday letter this time: %s", error)
             return
         with self._switch_lock:

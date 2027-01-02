@@ -4,11 +4,13 @@ import unittest
 import unittest.mock
 
 import support
+import test_character_agent_semantic as semantic
 import test_server
 
 from character.letters import Letters
 from character_agent.services.knowledge import KnowledgeService
 from infra.store import USER_DATA
+from models.usage import UsageMeter
 from personal.memory import TRUSTED
 from personal.rituals import Rituals
 
@@ -34,6 +36,39 @@ class Writer:
         return {"value": value}
 
 
+class LetterRetryTest(unittest.TestCase):
+    setUp = semantic.SemanticTests.setUp
+    tearDown = semantic.SemanticTests.tearDown
+    factory = semantic.SemanticTests.factory
+
+    def test_only_a_failed_model_call_delays_the_next_try(self):
+        server = self.server
+        clock = self.enterContext(unittest.mock.patch("daemon.rituals_glue.time"))
+        self.c.semantic.monotonic = clock.monotonic
+        server.clock = lambda: datetime.datetime(2026, 10, 22, 23, 20).timestamp() + clock.monotonic()
+        server.rituals = Rituals(self.db, clock=server.clock, memory=server.memory, character=lambda: server.character)
+        server.letters, server.thoughts = Letters(self.db, server.inbox.letters), object()
+        server.avatar_reported.set()
+        server.memory.add("10/22", "confirmed_by_user", kind="birthday")
+
+        def tick(minute):
+            clock.monotonic.return_value = minute * 60
+            server.letter_due()
+            server._letter_thread.join(support.HANG)
+            return len(self.sessions)
+
+        with unittest.mock.patch.object(server.spatial, "at_table", return_value=True):
+            self.assertEqual(tick(0), 0)
+        with unittest.mock.patch.object(self.c.semantic, "away", return_value="timeout"):
+            self.assertEqual(tick(1), 0)
+        with unittest.mock.patch.object(self, "during", side_effect=ValueError("timeout")):
+            self.assertEqual(tick(2), 1)
+        self.reply = {"letter": WORDS}
+        self.assertEqual(tick(31), 1)
+        self.assertEqual(tick(32), 2)
+        self.assertEqual(len(server.letters.messages()), 1)
+
+
 class LetterTest(test_server.FeedServerCase):
     request = test_server.SayTest.request
 
@@ -43,6 +78,7 @@ class LetterTest(test_server.FeedServerCase):
         server._beat = lambda now, due: None  # look() is the only one to run letter_due
         self.now = datetime.datetime(2026, 10, 22, 8).timestamp()
         self.db = support.give_stores(self, server, self.tmp.name)
+        server.usage = UsageMeter(self.db)
         server.clock, self.writer = lambda: self.now, Writer()
         server.rituals = Rituals(self.db, clock=server.clock, memory=server.memory, character=lambda: server.character)
         server.letters, server.thoughts = Letters(self.db, server.inbox.letters), object()
