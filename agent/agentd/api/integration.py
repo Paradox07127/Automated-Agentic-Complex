@@ -28,6 +28,7 @@ LOG = logging.getLogger(__name__)
 UNNAMED = "external"  # a program that did not say its name
 MAX_FRAME = 1 << 20  # bytes of one message of a program's
 FEED_WAIT = 10
+PILOT_INPUTS = ("user.message", "user.tap")
 RPC_ERRORS = {"unknown_method": -32601, "invalid_payload": -32602, "invalid_query": -32602}
 SESSION = "integration"  # the approval cards' session
 KIND = "integration_notice"
@@ -45,8 +46,9 @@ CARD_WINDOW = 600  # seconds a card waits for the user; agentd's hook cards wait
 CARD_TITLES = {"zh-Hans": {"memory": "添加一条记忆", "reminder": "添加一条提醒", "pilot": "让它代替她和你对话"},
                "en": {"memory": "Add a memory", "reminder": "Add a reminder", "pilot": "Let it talk to you in her place"},
                "ja": {"memory": "記憶を追加", "reminder": "リマインダーを追加", "pilot": "代わりに会話させる"}}
-PILOT_ASKS = {"zh-Hans": "「{name}」想驱动她。你对她说的话会发给它，由它回答。", "en": "“{name}” wants to drive her. What you say to her goes to it, and it answers.",
-              "ja": "「{name}」が操縦を求めています。あなたの言葉はこのプログラムに送られ、返事もこのプログラムがします。"}
+PILOT_ASKS = {"zh-Hans": "「{name}」想驱动她。在它的话题里，它会收到你说的话和你点她的部位、次数，由它回答。",
+              "en": "“{name}” wants to drive her. In its topic it will receive your messages and where and how often you tap her. It will answer you.",
+              "ja": "「{name}」が操縦を求めています。専用の話題では、あなたの言葉とタップした場所・回数がこのプログラムに送られ、返事もこのプログラムがします。"}
 PROPOSALS = 256
 TIMELINE_SPAN = 86400  # seconds: the raw timeline keeps one day
 TIMELINE_DEFAULT = 3600
@@ -299,10 +301,13 @@ class Socket(Pilot):
     def left(self):
         super().left()
         with self.server.outside.feed.cv:
-            self._told = deque(told for told in self._told if told[0] != "user.message")
+            self._told = deque(told for told in self._told if told[0] not in PILOT_INPUTS)
 
     def ask(self, turn, text, source, quote):
         self._soon("user.message", turn=turn, text=text, source=source, **({"quote": quote} if quote else {}))
+
+    def tap(self, count, region):
+        self._soon("user.tap", count=count, region=region)
 
     def cut(self, turn, heard):
         self._soon("turn.cancelled", turn=turn, heard=heard)
@@ -414,7 +419,8 @@ class Socket(Pilot):
         if self.server.boarded is self or self._asks:  # the user allowed it by the name it had
             return 409, {"error": "already_asked"}
         self.name, self._introduced = name, True
-        return 200, {**self._state(), "methods": sorted([*COMMANDS, *SOCKET_ONLY, "pilot"])}
+        return 200, {**self._state(), "methods": sorted([*COMMANDS, *SOCKET_ONLY, "pilot"]),
+                     "pilot_events": [*PILOT_INPUTS, "turn.cancelled"]}
 
     def _hold(self, params):
         """Until it lets go or leaves she does nothing of her own."""

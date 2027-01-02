@@ -28,12 +28,14 @@ For example, when Claude Code finishes a long task, it can have her come over an
 | Stop | Only what programs had her say, do and dance; her answers to you go on | No |
 | Suggest a reminder | A card appears, and the reminder is saved only if you allow it. If nobody answers within 10 minutes, it is dropped | Yes |
 | Check whether a reminder was accepted | Only for reminders it suggested itself | No |
-| Search what she remembers about you | At most 10 results at a time | No |
-| Suggest something to remember | A card pops up; once you allow it, it is on the [Memory](../talk/memory.en.md) page | Yes |
+| Search what she remembers about you | Shared memories only, up to 10 results at a time | No |
+| Suggest something to remember | A card asks you to approve it. The approved entry goes into [shared memory](../talk/memory.en.md) | Yes |
 | Look up which apps you used recently | See below | No |
 | Talk with you in her place | What you say goes to it and it answers; see [Let a bot drive her](#let-a-bot-drive-her) | Yes; not again for a bot you added yourself |
 
 Except for what you say while one drives her, they cannot read your chats with her. They cannot control your computer or change settings either.
+
+A local program you allow to drive her over WebSocket also receives the number and location of taps on her while you are in its topic. Switching topics stops these notifications. Tapping her sends no message to either type of bot you can add in the app.
 
 What you do yourself always comes first: while you drag her, play a dance or play cards with her, a motion from a program stops or is refused, and it cannot take the place of a motion you asked for that still waits. A program cannot have her dance while she talks to you or does what you asked. She does not speak while she dances; what a program has her say then shows as a card.
 
@@ -42,7 +44,7 @@ When she is in Do Not Disturb, muted, hidden by you or keeping you company in a 
 > [!WARNING]
 > Once it is on, connected programs can look up two things **directly**, without asking you again:
 >
-> - What she remembers about you.
+> - Memories about you that all characters share.
 > - Which apps you used in the last 24 hours, for how long, and their **window titles and website domains**. This is available only when both [Screen Awareness](app:features/plugins.screen_awareness) and [Read Text on Screen](app:features/wintext) are on.
 >
 > Keys, email addresses, phone numbers, card numbers and ID numbers are masked first. Window titles can still contain file names, email subjects or chat contacts. Once read, they go with that program to its own model.
@@ -266,12 +268,15 @@ Each message is one JSON-RPC 2.0 object. What happens to her has no `id`; its `m
 
 The program gives its name with `hello`, then calls `pilot`. You see a card, and the program gets its answer once you have decided: when `accepted` is true it drives her, otherwise `reason` says why not. If you chose not to be asked again, the answer also holds a `key`. Keep it and send it next time, and no card appears. If you allowed it this once only, there is no `key`, and a card appears next time too. When the program connects with a valid `key`, the answer holds no new one; the old one stays valid.
 
-While it drives her, the program gets two more notifications:
+The result of `hello` lists available commands in `methods` and the extra notifications available to an authorized driver in `pilot_events`.
 
 | `method` | When | What it carries |
 | --- | --- | --- |
 | `user.message` | You say something to her | `turn`, the id of this turn; `text`; `source`, typed or spoken; `quote` when you quoted a line |
+| `user.tap` | You tap her for a reaction in the program’s topic | `count` gives the number of taps in the group. For a single tap, `region` identifies the part you tapped, such as `arm`. It is `null` for multiple taps or an unknown location |
 | `turn.cancelled` | You stopped it or spoke over it | `turn`; `heard`, the part you had heard |
+
+Only the current driver gets `user.tap`. A tap has no `turn`. The program can call `say` or `motion` to respond. Clicks that open Quick Input and double clicks that open Chat send no tap notification. Gestures such as patting her head and pinching her cheeks have a separate public `touched` notification.
 
 Answer with `reply`: send a `delta` for each piece as you write it, and she speaks while they come in; send `done` at the end. A `delta` can hold an expression marker such as `[emotion:happy]`. In the program above, put these lines in place of `call(2, …)` and what follows it, and she repeats what you say:
 
@@ -285,7 +290,7 @@ Answer with `reply`: send a `delta` for each piece as you write it, and she spea
             call(4, "reply", turn=turn, delta=message["params"]["text"], done=True)
 ```
 
-When that turn is already over, `reply` gets `turn_over`.
+When that turn is already over, `reply` gets `turn_over`. Sending `done` ends the program’s text stream. Speech may still be playing. Only speech started by `say` or `notify` produces `said` notifications.
 
 Web pages cannot connect to this address.
 

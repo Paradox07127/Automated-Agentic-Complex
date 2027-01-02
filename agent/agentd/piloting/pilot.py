@@ -53,6 +53,9 @@ class Pilot:
     def ask(self, turn, text, source, quote):
         raise NotImplementedError
 
+    def tap(self, count, region):
+        """A click in its topic. Message-only bots have no such event and must not receive a made-up message."""
+
     def cut(self, turn, heard):
         """The user stopped it, or spoke over it. It can come again once more is known to have been heard."""
 

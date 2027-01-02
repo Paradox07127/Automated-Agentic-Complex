@@ -261,8 +261,10 @@ class PilotTest(PilotCase):
 
     def test_the_answer_to_a_question_of_hers_goes_to_her(self):
         program = self.driving()
+        self.server.character_agent.answer_over = MagicMock()
         self.assertEqual(self.server.say(Message("第二个", question="q"))[0], 202)
         support.until(self, lambda: not self.server._live_lines)
+        self.server.character_agent.answer_over.assert_called_once_with("q", "completed", None)
         self.assertEqual(self.rows()[-1][0], "text")
         self.assertEqual([name for name, _ in program.told if name == "user.message"], [])
 
@@ -507,9 +509,25 @@ class PilotTest(PilotCase):
         support.until(self, lambda: not self.server._live_lines)
 
     def test_a_touch_moves_her_and_only_tells_it(self):
-        self.driving()
-        self.assertEqual(self.server.tap(self.server.character), (200, {"kind": None}))
+        listener = support.Program(self, self.server, KEY)
+        self.assertIn("user.tap", listener.ask("hello", name="listener")["result"]["pilot_events"])
+        driver = self.driving()
+        path, body = "/interaction/tap", {"character_id": self.server.character}
+        self.assertEqual(self.request("POST", path, {"character_id": "birch"})[0], 409)
+        self.assertEqual(self.request("POST", path, {**body, "region": "arm"}), (200, {"kind": None}))
+        self.assertEqual(driver.heard("user.tap"), {"count": 1, "region": "arm"})
+        self.assertEqual(self.request("POST", path, {**body, "count": 3})[0], 200)
+        support.until(self, lambda: ("user.tap", {"count": 3, "region": None}) in driver.told)
+        self.topics.update(self.home, {"expected_version": self.topics.get(self.home)["revision"]}, activate=True)
+        self.assertEqual(self.request("POST", path, {**body, "region": "face"})[0], 200)
+        self.assertEqual(self.request("POST", "/interaction/record", {"kind": "drag"})[0], 204)
+        for program in (listener, driver):
+            self.assertEqual(program.heard("touched"), {"kind": "drag"})
+        taps = [params for name, params in driver.told if name == "user.tap"]
+        self.assertEqual(taps, [{"count": 1, "region": "arm"}, {"count": 3, "region": None}])
+        self.assertFalse(any(name == "user.tap" for name, _ in listener.told))
         self.assertFalse(self.server._live_lines)
+        self.assertEqual(self.rows(), [])
 
 
 if __name__ == "__main__":
