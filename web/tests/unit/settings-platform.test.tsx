@@ -1,9 +1,11 @@
-import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { SettingsPage } from '../../src/pages/settings/Page';
+import { pluginKey } from '../../src/shell/plugins';
+import { ToastHost } from '../../src/shell/toast';
 import { mountPage } from './mountPage';
-import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
+import { pluginsOn, pluginsReset, pluginsSaved, setPlugins } from './plugins';
 
 beforeEach(() => pluginsOn());
 afterEach(() => {
@@ -63,4 +65,24 @@ describe('settings on the Windows shell', () => {
     await act(async () => void window.dispatchEvent(new Event('focus')));
     expect(row('microphone')?.textContent).toContain('已允许');
   });
+});
+
+it('permission granted toast lists enabled features from plugins.json, not a stale static list', async () => {
+  const fake = createFakeBridge({ surface: 'main', still: true });
+  let sr: 'denied' | 'granted' = 'denied';
+  window.agenticComplex = {
+    ...fake,
+    permissions: { ...fake.permissions, status: async () => ({ screenRecording: sr }) },
+  };
+  setPlugins({ [pluginKey('motion_capture')]: false, [pluginKey('screen_live')]: true, [pluginKey('screen_reading')]: false, [pluginKey('screen_awareness')]: false, [pluginKey('computer_use')]: false, [pluginKey('watch_together')]: false });
+  await pluginsSaved();
+  mountPage(() => <><SettingsPage /><ToastHost /></>, '/?still=1&group=privacy');
+  await unfoldPerms();
+  await waitFor(() => expect(row('screenRecording')).not.toBeNull());
+  sr = 'granted';
+  const recheckBtn = within(row('screenRecording') as HTMLElement).getByRole('button', { name: '重新检测' });
+  await act(async () => fireEvent.click(recheckBtn));
+  const toast = await screen.findByText(/屏幕录制：已授予/);
+  expect(toast.textContent).toContain('实时桌面协作');
+  expect(toast.textContent).not.toContain('视频动捕');
 });

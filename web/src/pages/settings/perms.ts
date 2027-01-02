@@ -9,18 +9,10 @@ import type { PluginState } from '../../shell/plugins';
 import type { PermissionKind } from '../../../../protocol/ui-bridge/shell.mts';
 
 /** A permission row; `loading` until the shell answers, `unread` when it could not. */
-export type PermRow = Omit<PermissionRow, 'state'> & { state: PermissionState | 'loading' | 'unread' };
+export type PermRow = Omit<PermissionRow, 'state' | 'features'> & { state: PermissionState | 'loading' | 'unread' };
 
-/** Every kind the shell reports, with the text keys of what it unlocks. */
-const PERM_FEATURES = [
-  ['screenRecording', ['plugins:screen_reading', 'plugins:screen_awareness', 'plugins:computer_use', 'plugins:watch_together', 'plugins:motion_capture']],
-  ['accessibility', ['settingsItems:items.share_screen_text', 'plugins:computer_use']],
-  ['microphone', ['settingsItems:items.voice_hotkey']],
-  ['inputMonitoring', ['settingsItems:items.voice_hotkey']],
-  ['automation', ['settings:perms.automation.feature']],
-  ['browserAutomation', ['settings:perms.browserAutomation.feature']],
-  ['notifications', ['settings:perms.notifications.feature']],
-] as const satisfies ReadonlyArray<readonly [PermissionKind, readonly string[]]>;
+/** Every kind the shell reports. */
+const PERM_KINDS: readonly PermissionKind[] = ['screenRecording', 'accessibility', 'microphone', 'inputMonitoring', 'automation', 'browserAutomation', 'notifications'];
 
 /** The features on now that use a kind: the plug-ins listing it in plugins.json `permissions` or `asks_permissions`; 通知 serves 使用系统通知. `needed`: only those that cannot work without it. */
 export function permUsers(kind: PermissionKind, plugins: PluginState, sysnotify: boolean, needed = false): string[] {
@@ -94,10 +86,9 @@ export function usePerms(bridge: AgenticComplexBridge, enabled = true) {
   }, [enabled, recheckPerms]);
   const perms = useMemo(
     () =>
-      PERM_FEATURES.map(([kind, features]): PermRow => ({
+      PERM_KINDS.map((kind): PermRow => ({
         kind,
         label: i18next.t(`settings:perms.${kind}.label`),
-        features: features.map((key) => i18next.t(key)),
         state: typeof reading === 'string' ? reading : (reading[kind] ?? 'unsupported'),
       })),
     [reading],

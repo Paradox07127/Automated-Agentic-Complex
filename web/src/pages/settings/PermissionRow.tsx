@@ -31,7 +31,9 @@ export function PermissionRow({ p, guide = false }: { p: PermRow; guide?: boolea
   const goBtn = useRef<HTMLButtonElement>(null);
   const [asked, setAsked] = useState(false);
   const [asking, setAsking] = useState(false);
-  const features = p.features.join(t('shared.listSep'));
+  const users = (needed = false) => permUsers(p.kind, plugins, model.value('sysnotify') === true, needed);
+  const by = users();
+  const grantedMsg = () => (by.length > 0 ? t('act.perm.granted', { name: p.label, features: by.join(t('shared.listSep')) }) : t('act.perm.stateNow', { name: p.label, state: stateText('granted') }));
 
   const openSettings = async () => {
     try {
@@ -49,7 +51,7 @@ export function PermissionRow({ p, guide = false }: { p: PermRow; guide?: boolea
   };
   const recheck = async () => {
     const s = await recheckPerms(p.kind);
-    if (s === 'granted') model.notify({ message: t('act.perm.granted', { name: p.label, features }), severity: 'success' });
+    if (s === 'granted') model.notify({ message: grantedMsg(), severity: 'success' });
     else model.notify({ message: s ? t('act.perm.stateNow', { name: p.label, state: stateText(s) }) : t('act.perm.stateUnread', { name: p.label }), severity: 'warning' });
   };
   const ask = async () => {
@@ -64,7 +66,7 @@ export function PermissionRow({ p, guide = false }: { p: PermRow; guide?: boolea
       setAsking(false);
     }
     await recheckPerms(p.kind);
-    if (s === 'granted') model.notify({ message: t('act.perm.granted', { name: p.label, features }), severity: 'success' });
+    if (s === 'granted') model.notify({ message: grantedMsg(), severity: 'success' });
     // Terminal answers only while it runs, and the system lists it under the app only after that.
     else if (s === 'notDetermined' && p.kind === 'automation') model.notify({ message: t('act.perm.terminalMissing'), severity: 'warning' });
     else if (s === 'notDetermined' && p.kind === 'browserAutomation') model.notify({ message: t('act.perm.browserMissing'), severity: 'warning' });
@@ -75,8 +77,6 @@ export function PermissionRow({ p, guide = false }: { p: PermRow; guide?: boolea
   const ok = p.state === 'granted';
   const known = p.state !== 'loading' && p.state !== 'unread';
   const askable = p.state === 'notDetermined' && ASKABLE.has(p.kind) && (p.kind !== 'notifications' || asksForNotifications()) && !(guide && asked);
-  const users = (needed = false) => permUsers(p.kind, plugins, model.value('sysnotify') === true, needed);
-  const by = users();
   const used = by.length > 0 && t('act.perm.usedFor', { features: by.join(t('shared.listSep')) });
   const [state, text] = unconfirmed(p) ? (['waiting', t('act.perm.notConfirmed')] as const) : ([PERM_TONE[p.state], stateText(p.state)] as const);
   return (
