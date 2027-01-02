@@ -2,7 +2,9 @@ import asyncio
 import contextlib
 import json
 import os
+from pathlib import Path
 import shutil
+import sqlite3
 import tempfile
 
 from infra.platform import acp_search_dirs
@@ -60,7 +62,6 @@ LOCAL_COMMANDS = {
 # The environment that keeps a background semantic task from the agent's own tools and the user's own configuration.
 LOCKS = {
     # OpenCode names MCP tools `<server>_<tool>`; acp_runner names Agentic Complex's server `agentic_complex`.
-    # It keeps every session, with the pictures in it, in its database.
     "opencode": {"OPENCODE_CONFIG_CONTENT": json.dumps({"permission": {"*": "deny", "agentic_complex_*": "allow"}}), "OPENCODE_DB": ":memory:"},
 }
 
@@ -86,19 +87,36 @@ def acp_child_env(extra=None):
     return {**without_own_env(), "PATH": search_path(), **(extra or {})}
 
 
+def opencode_store():
+    """The environment that keeps OpenCode's sessions, with the pictures in them, out of its database. That also holds a sign-in to
+    its console, with the models of a team: a user who has one keeps the database, and the sessions in it."""
+    path = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "opencode/opencode.db"
+    if path.exists():
+        try:
+            with contextlib.closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as db:
+                if db.execute("SELECT 1 FROM account").fetchone():
+                    return {}
+        except sqlite3.OperationalError:  # one from before OpenCode had a console
+            pass
+    return {"OPENCODE_DB": ":memory:"}
+
+
 def find_local(only=None):
     path, found = search_path(), []
     for agent_id, (name, command, args, env) in LOCAL_COMMANDS.items():
         if only is not None and agent_id != only:
             continue
         if executable := shutil.which(command, path=path):
-            found.append({"id": agent_id, "name": name, "command": [os.path.abspath(executable), *args], "env": env})
+            found.append({"id": agent_id, "name": name, "command": [os.path.abspath(executable), *args],
+                          "env": {**env, **opencode_store()} if agent_id == "opencode" else env})
     return found
 
 
 @contextlib.asynccontextmanager
 async def initialized_agent(command, env, timeout, prefix):
     with tempfile.TemporaryDirectory(prefix=prefix, ignore_cleanup_errors=True) as cwd:
+        if deepseek.runs(command):
+            command = deepseek.keep_in(command, cwd)
         agent = AcpAgent(command, acp_child_env(env), cwd, refuse, lambda *_: None, lambda _code: None)
         try:
             await agent.start()

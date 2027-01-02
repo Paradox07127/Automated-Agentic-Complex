@@ -20,6 +20,7 @@ from infra.platform import make_private_dir, release_group, run_tree, signal_gro
 TIMEOUT = 300  # seconds a sign-in waits for the browser
 EXIT_WAIT = 5  # seconds a sign-in CLI has to exit by itself once its output ends
 STATUS_SECONDS = 60
+DEEPSEEK_SECONDS = 600  # while it is signed in: each look starts dsh, about a second of work
 # Codex otherwise writes its tokens to CODEX_HOME/auth.json; "keyring" fails instead of falling back to the file.
 CODEX_CONFIG = 'cli_auth_credentials_store = "keyring"\n'
 
@@ -66,7 +67,8 @@ class KernelLogin:
         """Whether the app's profile of `backend` is signed in; None while no probe has answered."""
         with self.lock:
             known = self.status.get(backend)
-            stale = known is None or time.monotonic() - known["at"] >= STATUS_SECONDS
+            seconds = DEEPSEEK_SECONDS if backend == "deepseek" and known and known["signed_in"] else STATUS_SECONDS
+            stale = known is None or time.monotonic() - known["at"] >= seconds
             if stale and backend not in self.probing:
                 done = self.probing[backend] = threading.Event()
                 threading.Thread(target=self._refresh, args=(backend, cli, done), daemon=True).start()

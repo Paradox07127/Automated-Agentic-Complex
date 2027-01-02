@@ -1,6 +1,7 @@
 """One caller owns a stream; a separate reader serves its requests."""
 import base64
 from concurrent.futures import Future
+import contextlib
 import contextvars
 from dataclasses import asdict, replace
 import functools
@@ -12,6 +13,7 @@ import queue
 import re
 import secrets
 import shutil
+import stat
 import threading
 import time
 from urllib.parse import urlsplit
@@ -91,10 +93,21 @@ def preview_input(raw):
     return out
 
 
+def unlocked(remove, path, error):
+    """onexc of rmtree: Windows deletes no read-only file, as dsh makes each picture."""
+    if remove not in (os.unlink, os.rmdir):
+        raise error
+    os.chmod(path, stat.S_IRWXU)
+    remove(path)
+
+
 def remove_run_files(runner, folder):
     """Deletes folder of the app's runner directory; what a link between the two leads to is not the app's and stays."""
     if folder.parent.resolve() == (runner.parent.resolve() / folder.relative_to(runner.parent)).parent:
-        shutil.rmtree(folder, ignore_errors=True)
+        def left(*failed):
+            with contextlib.suppress(OSError):
+                unlocked(*failed)
+        shutil.rmtree(folder, onexc=left)
 
 
 def join_reapers(folder=None):

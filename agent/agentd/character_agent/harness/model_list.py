@@ -5,7 +5,7 @@ from character_agent.services.settings import engine_on
 from infra import paths
 from infra.secrets import ModelError
 
-from . import acp_agents
+from . import acp_agents, deepseek
 from .acp_runner import AcpAgent, selects
 from .claude_runner import CLI_ENV, ISOLATED_ARGS, ISOLATED_ENV, STREAM_ARGS, ClaudeCli, key_env
 from .codex_client import AppServer, app_server_argv, handshake
@@ -97,7 +97,8 @@ def claude(cli, env, cwd, settings=None):
 def acp(command, env):
     async def listed():
         async with acp_agents.initialized_agent(command, env, 30, ".agentic-complex-acp-models-") as (agent, _):
-            return (await agent.request("session/new", {"cwd": agent.cwd, "mcpServers": []})).get("configOptions")
+            session = await agent.request("session/new", {"cwd": agent.cwd, "mcpServers": []})
+            return await deepseek.known_options(agent, session) if deepseek.runs(command) else session.get("configOptions")
     try:
         options = on_loop(listed()).result()
     except RunnerFailure as error:

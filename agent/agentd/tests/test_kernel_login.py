@@ -88,24 +88,40 @@ class KernelLoginTest(unittest.TestCase):
 
     def refresh(self, backend, cli):
         changed = threading.Event()
-        with patch.object(self.login, "on_change", changed.set), patch("character_agent.services.kernel_login.STATUS_SECONDS", 0):
+        with patch.object(self.login, "on_change", changed.set), patch("character_agent.services.kernel_login.STATUS_SECONDS", 0), \
+                patch("character_agent.services.kernel_login.DEEPSEEK_SECONDS", 0, create=True):
             self.login.signed_in(backend, cli, False)
             self.assertTrue(changed.wait(5))
 
     def test_deepseek_timeout_keeps_the_last_answer_until_a_successful_sign_out(self):
-        def models(name):
-            option = {"value": json.dumps(["deepseek-account", name], separators=(",", ":"))}
-            return {"configOptions": [{"id": "model", "options": [{"group": "deepseek-account", "options": [option]}]}]}
+        def models(*names):
+            values = [json.dumps(["deepseek-account", name], separators=(",", ":")) for name in names]
+            return {"sessionId": "s", "configOptions": [{"id": "model", "category": "model", "type": "select", "currentValue": values[0], "options": [
+                {"group": "deepseek-account", "options": [{"value": value} for value in values]}]}]}
 
         agent = AsyncMock(cwd=self.tmp.name)
         timeout = RunnerFailure("acp_request_timeout")
-        agent.request.side_effect = [timeout, models("other"), timeout, models("deepseek-flash")]
+        signed_out, signed_in = models("deepseek-flash"), models("deepseek-flash", "other")
+        agent.request.side_effect = [timeout, signed_out, signed_in, timeout, signed_out, signed_out, signed_out]
         with patch("character_agent.harness.acp_agents.initialized_agent") as opened:
             opened.return_value.__aenter__.return_value = agent, {}
             self.assertIsNone(self.login.signed_in("deepseek", [self.cli], True))
             for expected in (True, True, False):
                 self.refresh("deepseek", [self.cli])
                 self.assertIs(self.login.signed_in("deepseek", [self.cli], True), expected)
+
+    def test_a_deepseek_sign_in_is_asked_about_again_after_ten_minutes_and_a_missing_one_after_one(self):
+        for signed_in, asked_again in ((True, 601), (False, 61)):
+            with self.subTest(signed_in=signed_in), patch.object(self.login, "status", {}), \
+                    patch.object(self.login, "_probe", return_value={"signed_in": signed_in, "email": None, "plan": None}) as probe, \
+                    patch("character_agent.services.kernel_login.time.monotonic", return_value=1000.0) as clock:
+                self.login.signed_in("deepseek", [self.cli], True)
+                clock.return_value = 1000.0 + asked_again - 2
+                self.login.signed_in("deepseek", [self.cli], True)
+                self.assertEqual((probe.call_count, self.login.probing), (1, {}))
+                clock.return_value = 1000.0 + asked_again
+                self.login.signed_in("deepseek", [self.cli], True)
+                until(self, lambda: probe.call_count == 2 and not self.login.probing, 5, "it was not asked again")
 
     def test_a_turn_joins_the_initial_status_check(self):
         started, release = threading.Event(), threading.Event()

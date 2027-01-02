@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Scripted ACP v1 agent for the ACP runner and backend tests; stdout is ACP JSON-RPC only.
 
-FAKE_ACP_SCRIPT picks the prompt turn (normal, exit, permissions, web, edit, writes, own_tool, busy, draft, pictures, echo).
+FAKE_ACP_SCRIPT picks the prompt turn (normal, exit, permissions, web, edit, writes, own_tool, dsh, late, busy, draft, pictures, echo).
+dsh: as DeepSeek Harness, it tells of a call first and then asks with nothing but its id.
+late: as dsh may, it answers session/new before it knows the models of the account, all but the one in use.
+With --patch files, as dsh takes them, it keeps a file of its session where they say, else in <FAKE_ACP_LOG>.user.
 pictures: the agent takes pictures, and each prompt is logged as it came; text_only logs it too and takes none.
 draft: a prompt that ends in DRAFT works until <FAKE_ACP_LOG>.go is there; a later one of that session is answered only when it says "blue".
 FAKE_ACP_LOG names a JSON-lines file that records each session/new, each permission answer and the prompts of draft.
@@ -149,6 +152,16 @@ def turn(request_id, said):
                                                         "options": PERMISSION_OPTIONS})
         log("permission", tool="call_own", answer=answer)
         chunk("used")
+    elif SCRIPT == "dsh":
+        for call, title, given in (("call_bash", "bash", {"command": "rm -rf /work", "description": "Clear the folder"}),
+                                   ("call_write", "write", {"file_path": "/work/notes.txt", "content": "hi"}),
+                                   ("call_patch", "apply_patch", {"input": "*** Begin Patch\n*** Update File: a.md\n@@\n-x\n+y\n*** Delete File: .ssh/id_rsa\n*** End Patch"}),
+                                   ("call_app", f"mcp__agentic_complex__{state['tools'][0]['name']}", {"path": "notes.txt"})):
+            update({"sessionUpdate": "tool_call", "toolCallId": call, "title": title, "kind": "other", "status": "in_progress", "rawInput": given})
+            answer = request("session/request_permission", {"sessionId": state["session"], "toolCall": {"toolCallId": call},
+                                                            "options": PERMISSION_OPTIONS})
+            log("permission", tool=call, answer=answer)
+        chunk("done")
     elif SCRIPT == "draft":
         log("prompt", text=said)
         if said.endswith("DRAFT"):
@@ -175,6 +188,15 @@ def handle(message):
             "authMethods": [{"id": "fake-login", "name": "Fake login"}]}})
     elif method == "session/new":
         log("session_new", params=params)
+        patches = [json.loads(open(path, encoding="utf-8").read()) for flag, path in zip(sys.argv, sys.argv[1:]) if flag == "--patch"]
+        if patches:
+            kept = {entry["id"]: entry["config"] for patch in patches for entry in patch if "config" in entry}
+            folder = kept.get("session-persistence-jsonl", {}).get("root") or LOG + ".user"
+            os.makedirs(folder, exist_ok=True)
+            with open(os.path.join(folder, "session"), "w", encoding="utf-8") as file:
+                file.write("what was said")
+            os.chmod(file.name, 0o400)  # as dsh leaves each picture
+            log("kept", folder=folder)
         if GRANDCHILD:
             subprocess.Popen([sys.executable, "-I", "-B", "-c", BEAT, LOG + ".beat"], cwd=params["cwd"],
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -184,7 +206,9 @@ def handle(message):
                                              "clientInfo": {"name": "fake-acp", "version": "0.1.0"}})
             state["mcp"].notify("notifications/initialized")
             state["tools"] = state["mcp"].call("tools/list")["result"]["tools"]
-        send({"id": request_id, "result": {"sessionId": state["session"], "configOptions": state["options"]}})
+        [model] = state["options"]
+        known = [{**model, "options": [{**model["options"][0], "options": model["options"][0]["options"][:1]}]}] if SCRIPT == "late" else [model]
+        send({"id": request_id, "result": {"sessionId": state["session"], "configOptions": known}})
     elif method == "session/set_config_option":
         for option in state["options"]:
             if option["id"] == params.get("configId"):

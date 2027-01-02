@@ -3,6 +3,7 @@ import logging
 
 from infra.fault import slip
 
+from . import deepseek
 from .codex_client import CLIENT_INFO
 from .runner import McpRunner
 from .stdio import JsonRpcChild, RpcError, RunnerFailure
@@ -79,6 +80,7 @@ class AcpRunner(McpRunner):
     def __init__(self, *args):
         super().__init__(*args)
         self.bridge = None
+        self.dsh = False
         self.prompt_prefix = None
         self.init_reply = None
         self.prompts = 0
@@ -86,7 +88,11 @@ class AcpRunner(McpRunner):
         self.cost_usd = self.told_cost = 0.0  # of the whole session, and what the results so far told of it
 
     async def start_client(self):
-        self.client = AcpAgent(self.config["agent_command"], {**self.env, **self.config["agent_env"]}, self.work_dir(),
+        command = self.config["agent_command"]
+        self.dsh = deepseek.runs(command)
+        if self.dsh:
+            command = deepseek.keep_in(command, self.own_folder("sessions"))
+        self.client = AcpAgent(command, {**self.env, **self.config["agent_env"]}, self.work_dir(),
                                self.agent_request, self.agent_notification, self.exited)
         await self.client.start()
         self.init_reply = await self.client.request("initialize", INITIALIZE, timeout=STARTUP_TIMEOUT)
@@ -111,7 +117,7 @@ class AcpRunner(McpRunner):
         self.session_id = session["sessionId"]
         if session_capabilities.get("close") is not None:
             self.client.close_session = self.session_id
-        extra, options = {}, session.get("configOptions")
+        extra, options = {}, await deepseek.known_options(self.client, session) if self.dsh else session.get("configOptions")
         requested, effort = config.get("model"), config.get("effort")
         if requested:
             found = select_option(options, "model", requested)
@@ -145,6 +151,8 @@ class AcpRunner(McpRunner):
         if method != "session/request_permission":
             raise RunnerFailure("unsupported_acp_request")
         run, tool_call = self.active, params.get("toolCall") or {}
+        if run:  # a request may name only the call, and leave out what the agent told of it before
+            tool_call = {**run["calls"].get(tool_call.get("toolCallId"), {}), **{k: v for k, v in tool_call.items() if v is not None}}
         options = {option["optionId"]: option for option in params["options"]}
         allow, always, reject = (next((o for o in options.values() if o.get("kind") == kind), None)
                                  for kind in ("allow_once", "allow_always", "reject_once"))
@@ -198,7 +206,11 @@ class AcpRunner(McpRunner):
                 self.emit({"type": "item", "run_id": run["id"], **fields, "status": "started"})
             self.emit({"type": "text_delta", "run_id": run["id"], **fields, "status": "delta", "text": text})
         elif kind in ("tool_call", "tool_call_update"):
+            if self.dsh and kind == "tool_call":
+                update = deepseek.described(update)
             call_id, title = update["toolCallId"], update.get("title") or ""
+            run["calls"].setdefault(call_id, {}).update(
+                {key: update[key] for key in ("title", "kind", "locations", "rawInput") if update.get(key) is not None})
             if kind == "tool_call" and (update.get("name") in self.allowed_names or
                                         title.removeprefix(TOOL_PREFIX) in self.allowed_names):
                 run["bridge_calls"].add(call_id)
@@ -225,7 +237,7 @@ class AcpRunner(McpRunner):
 
     async def run(self, message):
         run, self.prompts = self.active, self.prompts + 1
-        run.update(text=[], text_items=[], bridge_calls=set(), tool_names={}, diffs={})
+        run.update(text=[], text_items=[], calls={}, bridge_calls=set(), tool_names={}, diffs={})
         prompt = history_prompt(message["prompt"], message.get("history"))
         if self.prompt_prefix:
             prompt = ("Session instructions from the application (system level):\n"

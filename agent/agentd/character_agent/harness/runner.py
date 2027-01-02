@@ -12,7 +12,7 @@ from infra.fault import slip
 
 from .stdio import RunnerFailure, on_loop
 from .tool_bridge import error_result
-from .transport import HarnessError, classify_failure
+from .transport import HarnessError, classify_failure, unlocked
 
 
 PERMISSION_OPTIONS = [{"option_id": "allow_once", "name": "Allow", "kind": "allow_once"},
@@ -239,14 +239,18 @@ class McpRunner(Runner):
         super().__init__(*args)
         self.session_id = None
         self.model = ""
-        self.workspace = None
+        self.folders = []  # removed at the end
 
     def work_dir(self):
         if self.config.get("native_tools"):
             return self.config["workspace_dir"]
-        self.workspace = Path(self.config["state_dir"]).resolve() / "workspace" / secrets.token_hex(8)
-        self.workspace.mkdir(mode=0o700, parents=True)
-        return str(self.workspace)
+        return str(self.own_folder("workspace"))
+
+    def own_folder(self, kind):
+        folder = Path(self.config["state_dir"]).resolve() / kind / secrets.token_hex(8)
+        folder.mkdir(mode=0o700, parents=True)
+        self.folders.append(folder)
+        return folder
 
     async def mcp_call(self, name, args, call_id=None):
         if name not in self.allowed_names or not isinstance(args, dict):
@@ -258,9 +262,10 @@ class McpRunner(Runner):
 
     async def clean_up(self):
         # On Windows an ended tree's processes release their files a moment after TerminateJobObject returns.
-        for _ in range(20 if self.workspace else 0):
-            try:
-                await asyncio.to_thread(shutil.rmtree, self.workspace)
-                break
-            except OSError:
-                await asyncio.sleep(.1)
+        for folder in self.folders:
+            for _ in range(20):
+                try:
+                    await asyncio.to_thread(shutil.rmtree, folder, onexc=unlocked)
+                    break
+                except OSError:
+                    await asyncio.sleep(.1)

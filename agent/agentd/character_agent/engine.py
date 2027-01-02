@@ -384,6 +384,9 @@ class Engine:
     def public(self, discover=False, *, wait=True):
         if discover and self.discovery is not None:
             self.discovery.scan(refresh=True)
+            with self.logins.lock:
+                self.logins.status.pop("deepseek", None)
+                self.logins.probing.pop("deepseek", None)
             wait = True
         pending = (not wait and self.discovery is not None and
                    self.discovery.scan(wait=False)['scanned_at'] is None)

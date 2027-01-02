@@ -1,5 +1,7 @@
+import asyncio
 import json
 from pathlib import Path
+import re
 import time
 
 from fsutil import atomic_write_json
@@ -12,6 +14,9 @@ AGENT_ID = "deepseek-harness"
 DSH_PATCH = Path(__file__).resolve().with_name("dsh-acp.patch.json")
 DSH_LOCKED_PATCH = Path(__file__).resolve().with_name("dsh-acp-locked.patch.json")
 DSH_ACCOUNT_PATCH = Path(__file__).resolve().with_name("dsh-acp-account.patch.json")
+# ACP's kind of each tool of dsh's own that needs one: dsh calls them all "other".
+TOOL_KINDS = {"bash": "execute", "pwsh": "execute", "read": "read", "write": "edit", "edit": "edit", "apply_patch": "edit"}
+PATCHED = re.compile(r"^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+?)\s*$", re.MULTILINE)  # the files an apply_patch names
 
 
 def account_command(command):
@@ -20,6 +25,29 @@ def account_command(command):
 
 def lock_command(command):
     return [str(DSH_LOCKED_PATCH) if arg == str(DSH_PATCH) else arg for arg in command]
+
+
+def runs(command):
+    return str(DSH_PATCH) in command or str(DSH_LOCKED_PATCH) in command
+
+
+def keep_in(command, folder):
+    """The command with its conversations, their pictures and long tool results kept in folder. In ~/.dsh DeepSeek's own app would
+    list them, and they would outlive what the user deletes here."""
+    path = Path(folder) / "store.patch.json"
+    atomic_write_json(path, [{"id": "session-persistence-jsonl", "config": {"root": str(Path(folder) / "sessions")}},
+                             {"id": "attachment-local", "config": {"dshHome": str(folder)}},
+                             {"id": "spill-local", "config": {"root": str(Path(folder) / "spill")}}])
+    return [*command, "--patch", str(path)]
+
+
+def described(call):
+    """A tool_call of dsh with the kind and the files that its title and arguments name."""
+    if call["title"] not in TOOL_KINDS:
+        return call
+    given = call["rawInput"] if isinstance(call["rawInput"], dict) else {}
+    paths = [given["file_path"]] if "file_path" in given else PATCHED.findall(str(given.get("input")))
+    return {**call, "kind": TOOL_KINDS[call["title"]], **({"locations": [{"path": path} for path in paths]} if paths else {})}
 
 
 def credentials_patch(home_dir):
@@ -54,16 +82,31 @@ def local_kernel_row(local_agents):
     return {"backend": "acp", "acp_agent": AGENT_ID, "name": "DeepSeek Harness", "version": None, "state": state}
 
 
+async def known_options(agent, session):
+    """The options of a new session. dsh may answer session/new before it has read the account and then lists of its models only
+    the one in use, which is also all a signed-out account has: so it is asked again, by setting what is set."""
+    options = session["configOptions"]
+    for wait in (0, .5):
+        [model] = [option for option in options if option["id"] == "model"]
+        current = model["currentValue"]
+        if any(len(group["options"]) > 1 for group in model["options"] if current in [offered["value"] for offered in group["options"]]):
+            break
+        await asyncio.sleep(wait)
+        options = (await agent.request("session/set_config_option", {
+            "sessionId": session["sessionId"], "configId": "model", "value": current}, timeout=20))["configOptions"]
+    return options
+
+
 async def _account_models(command):
     # acp_agents imports this module.
     from .acp_agents import initialized_agent
     try:
         async with initialized_agent(command, None, 20, ".agentic-complex-acp-probe-") as (agent, _):
             session = await agent.request("session/new", {"cwd": agent.cwd, "mcpServers": []}, timeout=20)
-            return [option["value"] for config in session.get("configOptions") or [] if config.get("id") == "model"
+            return [option["value"] for config in await known_options(agent, session) if config.get("id") == "model"
                     for group in config["options"] if group.get("group") == "deepseek-account"
                     for option in group["options"]]
-    except (RunnerFailure, KeyError, TypeError, AttributeError):
+    except (RunnerFailure, KeyError, TypeError, ValueError, AttributeError):
         return None
 
 

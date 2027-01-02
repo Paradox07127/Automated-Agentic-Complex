@@ -367,6 +367,7 @@ class IntegrationTests(IntegrationFixture):
         runner = self.root / 'character-agent' / 'runner'
         logs = runner / 'codex' / 'logs'
         left = [logs / 'logs_2.sqlite', runner / 'codex/isolated-state-v1/sqlite/state_5.sqlite',
+                runner / 'acp/sessions/1/session.jsonl',
                 *(runner / backend / 'jobs/line-1/prompt.txt' for backend in ('codex', 'pi', 'claude', 'acp'))]
         kept = [runner.parent / 'files/report.md', runner / 'codex/codex/auth.json', self.root / 'outside/jobs/user.txt']
         for file in (*left, *kept):

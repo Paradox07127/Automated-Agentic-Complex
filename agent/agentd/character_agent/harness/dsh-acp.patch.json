@@ -1,3 +1,4 @@
 [
- {"id": "session-log-deepseek", "disabled": true}
+ {"id": "session-log-deepseek", "disabled": true},
+ {"id": "session-projection-cache", "disabled": true}
 ]

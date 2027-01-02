@@ -436,7 +436,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 - 在「设置 › AI 引擎」选内核、登录来源、模型和资料范围。没保存过设置时用 Pi；只有 Pi 不可用时才自动改用已登录的本机 Codex。保存过的选择在它的账号未登录时，改用同一账号下另一个已登录的方式（Codex 与 Pi 的 ChatGPT 连接之间，或应用内登录与 CLI 自身登录之间），不会改用按量计费的 API Key。
 - Pi 随应用内置，打包版从 `--harness-site harness.pi=DIR` 找 `node/bin/node` 和 `pi-runtime/`；Codex 和 Claude Code 只用本机安装。
-- ACP 内核驱动一个本机 ACP v1 agent（stdio）：`harness/acp_agents.py` 的 `LOCAL_COMMANDS` 列出认得的 agent 和各自的命令，只提供本机找得到命令的，不下载；选中的那个后来找不到时仍留在设置里，报 `acp_agent_missing`；agent 自己管登录和模型连接，Agentic Complex 的工具经 stdio MCP 提供给它。
+- ACP 内核驱动一个本机 ACP v1 agent（stdio）：`harness/acp_agents.py` 的 `LOCAL_COMMANDS` 列出认得的 agent 和各自的命令，只提供本机找得到命令的，不下载；选中的那个后来找不到时仍留在设置里，报 `acp_agent_missing`；agent 自己管登录和模型连接，Agentic Complex 的工具经 stdio MCP 提供给它。DeepSeek Harness 的会话、图片和过长的工具结果存在这次运行自己的目录里，运行结束就删（`harness/deepseek.py` 的 `keep_in`）。OpenCode 的会话只在内存里；用户登录了 OpenCode 控制台时例外，因为登录和会话在同一个数据库里（`harness/acp_agents.py` 的 `opencode_store`），这时会话会进用户的列表。其他 agent 可能按自己的方式留下会话。
 - Codex 用 App Server stdio 适配器和产品 dynamic tools；本机登录由 Codex 自己管理，Agentic Complex 不复制 token。用户的 Codex 配置用了不需要 OpenAI 登录的模型服务时，不登录也算可用（`auth_method` 为 `own_provider`），但不会自动改用它。模型选「引擎默认」时用用户 Codex 配置里的型号，没配才用 Codex 列出的默认型号；引擎自有工具关着的会话里，型号不在随 Codex 附带的目录中也用列出的默认型号，用户自己的模型服务除外。
 - 自动发现只查已知 CLI 入口，或用户明确选的可执行文件。版本号只作诊断；启动时核对 SDK 接口、隔离选项、有效配置和实际工具，缺少本轮必需的能力时返回具体错误，不放宽工具边界。
 - 发现结果存在文件里，读取时立即返回；超过 10 分钟，或可执行文件的真实路径、inode、大小、修改时间变了，就在后台重新检测。登录状态 30 秒内不重复查询。

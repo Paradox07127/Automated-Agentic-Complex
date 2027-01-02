@@ -152,7 +152,7 @@ class CharacterAgentController:
         runner_root = paths.runner(self.state_dir)
         enter("character_agent.runner_files")
         # Before any engine uses them: what a killed agentd left, and Codex's index of the user's sessions.
-        for left in ('codex/isolated-state-v1', *(f'{backend}/jobs' for backend in HARNESSES)):
+        for left in ('codex/isolated-state-v1', 'acp/sessions', *(f'{backend}/jobs' for backend in HARNESSES)):
             remove_run_files(runner_root, runner_root / left)
         if plugins.on("light_ai"):
             from character_agent.harness.codex_runner import discard_log_db

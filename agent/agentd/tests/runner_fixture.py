@@ -22,7 +22,7 @@ def fake_claude(directory, script="normal"):
 
 
 class Link:
-    def __init__(self, test, kind, script, tools=TOOLS, agent_env=None, **config):
+    def __init__(self, test, kind, script, tools=TOOLS, agent_env=None, agent_args=(), **config):
         directory = tempfile.TemporaryDirectory()
         test.addCleanup(directory.cleanup)
         config = {"state_dir": os.path.join(directory.name, "state"), "model": "", "approval_mode": "auto", **config}
@@ -30,7 +30,7 @@ class Link:
             config["cli_path"], self.log = fake_claude(directory.name, script)
         else:
             self.log = os.path.join(directory.name, "agent.jsonl")
-            config.update(agent_command=[sys.executable, "-I", "-B", str(FIXTURES / "fake_acp_agent.py")],
+            config.update(agent_command=[sys.executable, "-I", "-B", str(FIXTURES / "fake_acp_agent.py"), *agent_args],
                           agent_env={"FAKE_ACP_SCRIPT": script, "FAKE_ACP_LOG": self.log, **(agent_env or {})})
         self.events = queue.Queue()
         self.runner = {"claude": ClaudeRunner, "acp": AcpRunner}[kind](config, dict(os.environ))

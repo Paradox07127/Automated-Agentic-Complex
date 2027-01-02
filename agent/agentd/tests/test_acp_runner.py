@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 from runner_fixture import Link
+from character_agent.harness import deepseek
 from character_agent.harness.acp_runner import AcpRunner
 from character_agent.harness.tool_bridge import BridgeServer
 
@@ -113,6 +114,39 @@ class AcpRunnerTest(unittest.TestCase):
         runner.permit(request, "reject-once")
         runner.next("result")
         self.assertEqual(self.permission_answers(runner), {"call_own": "reject-once"})
+
+    def test_a_request_that_names_only_the_call_is_shown_with_what_the_agent_told_of_it(self):
+        runner = self.native_runner("dsh", agent_args=("--patch", str(deepseek.DSH_PATCH)))
+        cards = []
+        for _ in range(3):
+            card, _ = runner.next("permission_request")
+            cards.append((card["title"], card["kind"], card["locations"], card["raw_input"]))
+            runner.permit(card, "reject-once")
+        _, after = runner.next("result")
+        self.assertEqual(cards, [
+            ("bash", "execute", None, {"command": "rm -rf /work", "description": "Clear the folder"}),
+            ("write", "edit", ["/work/notes.txt"], {"file_path": "/work/notes.txt", "content": "hi"}),
+            ("apply_patch", "edit", ["a.md", ".ssh/id_rsa"], cards[2][3])])
+        self.assertNotIn("permission_request", [f["type"] for f in after], "the app's own tool asks by itself")
+        self.assertEqual(self.permission_answers(runner), {
+            "call_bash": "reject-once", "call_write": "reject-once", "call_patch": "reject-once", "call_app": "allow-once"})
+
+    def test_a_model_deepseek_tells_of_only_when_asked_again_is_used(self):
+        ready, _ = Link(self, "acp", "late", agent_args=("--patch", str(deepseek.DSH_PATCH)), model="fake-large").next("ready")
+        self.assertEqual((ready["model"], ready["model_applied"]), ("fake-large", True))
+
+    def test_what_deepseek_keeps_of_a_conversation_goes_with_it(self):
+        for name, patch_file, config in (("chat", deepseek.DSH_PATCH, {"native_tools": True}), ("locked", deepseek.DSH_LOCKED_PATCH, {})):
+            with self.subTest(name), tempfile.TemporaryDirectory() as workspace:
+                runner = Link(self, "acp", "echo", agent_args=("--patch", str(patch_file)), workspace_dir=workspace, **config)
+                runner.next("ready")
+                [kept] = runner.logged("kept")
+                folder = Path(kept["folder"])
+                self.assertTrue(folder.is_relative_to(Path(runner.runner.config["state_dir"]).resolve()), folder)
+                self.assertTrue((folder / "session").exists())
+                runner.runner.close()
+                self.assertFalse(folder.exists(), "the conversation outlived its runner")
+                self.assertEqual(list(Path(workspace).iterdir()), [], "nothing of it is in the user's folder")
 
     def test_web_access_off_rejects_a_fetch_unasked_and_keeps_local_search_on_the_card(self):
         runner = self.native_runner("web", web_access="off")
