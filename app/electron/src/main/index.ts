@@ -2099,7 +2099,7 @@ void app.whenReady().then(async () => {
         filter: () => ({ ...settingsNow(), ...hostLink.danceLook }).render_photo_filter as string,
         pickFolder: async () => {
           const folder = await pick('photo', ['openDirectory'], i18n.t('appMain:picker.folders.photo'));
-          if (folder !== null) savePhotoFolder(config.supportDir, folder);
+          if (folder !== null && !savePhotoFolder(config.supportDir, folder)) throw new BridgeFailure('failed', i18n.t('appCommon:onboarding.notSaved'));
           return folder !== null;
         },
         captureSaved: (path) => {
