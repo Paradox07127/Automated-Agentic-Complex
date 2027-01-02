@@ -57,7 +57,7 @@ For example, the same email address is masked on a web page and sent to the mode
 Detection depends on the format.
 
 - A password written as "password: abc123", or the same in Chinese, is covered. Worded another way, such as "my password is abc123", it is **not** covered.
-- In a command, a password after an option such as `--password`, `--token` or `--api-key` is covered, whether an equals sign or a space stands between them. Where a sentence mentions such an option, the word after it is covered too. Short options such as `-p` are **not** covered.
+- In a command, a password after an option such as `--password`, `--token` or `--api-key` is covered, and so is the word after such an option in a sentence. It can be missed when the password has a space in it, starts with a Chinese or Japanese character, or starts with `-`. Short options such as `-p` are **not** covered.
 - Verification codes, names and addresses are **not** covered.
 - Content inside pictures is not covered, including screenshots and the view during collaboration.
 - What you write to Claude Code or Codex yourself, and files she opens directly with her own reading tools, do not go through it. Only text taken out of a PDF, Word, Excel or PowerPoint file you chose for her is covered.
