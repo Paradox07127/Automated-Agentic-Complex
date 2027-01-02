@@ -122,7 +122,11 @@ export function VoiceRows({ talk, children }: { talk: ReactNode; children: React
   const reconnect = () => {
     setReset({ voice: { state: 'probing', reason: null }, source: diag.voiceSource });
     void resetVoice().then(
-      (r) => setReset({ from: read.current, voice: voiceState(r.tts), source: r.tts }),
+      (r) => {
+        const answered = voiceState(r.tts);
+        // agentd sends no news of a check that ends as it was before, so one under way is not held.
+        setReset(answered.state === 'probing' ? null : { from: read.current, voice: answered, source: r.tts });
+      },
       (e) => {
         setReset(null);
         model.notify({ message: t('speak.reconnectFailed', { error: failure(e).text }), severity: 'danger' });

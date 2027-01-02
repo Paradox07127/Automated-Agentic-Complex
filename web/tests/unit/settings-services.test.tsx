@@ -319,3 +319,14 @@ describe('service cards', () => {
     expect(screen.getByText('未能停止 GPT-SoVITS 接口', { exact: false })).toBeTruthy();
   });
 });
+
+it('a reconnect that is still checking when answered leaves the state agentd tells', async () => {
+  const asked = bridge().agentd.request;
+  vi.spyOn(bridge().agentd, 'request').mockImplementation((...a) => a[1] !== '/voice/reset' ? asked(...a)
+    : Promise.resolve({ status: 200, body: { tts: { provider: 'local-gsv', state: 'probing', reason: null } } } as never));
+  render(<SettingsHost native={native} diag={{ ...diagView(null), voice: { state: 'cold', reason: null } }}><VoiceRows talk={null}>{null}</VoiceRows></SettingsHost>);
+  const row = () => document.getElementById('set-tts')!.textContent;
+  const before = row();
+  await click(screen.getByRole('button', { name: '重新连接' }));
+  expect(row()).toBe(before);
+});
