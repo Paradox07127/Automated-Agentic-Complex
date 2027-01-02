@@ -601,6 +601,23 @@ class SessionLogTitleTest(unittest.TestCase):
             {"command": "pytest a", "result": "passed"}, {"command": "pytest b", "result": "passed"},
             {"command": "pytest c", "result": "unknown"}])
 
+    def test_a_prompt_of_only_a_picture_begins_a_turn(self):
+        picture = [{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": ""}}]
+        self.write(self.claude_dir / "c.jsonl", claude("c", "Before"), stop("c"), claude("c", picture), stop("c"))
+        self.write(self.codex_dir / "rollout-p.jsonl", codex_meta("p"), *codex_prompt("t1", "Before"), *codex_prompt("t2")[:1],
+                   item("message", role="user", content=[{"type": "input_image", "image_url": "data:image/png;base64,"}]))
+        for ident in ("claude:c", "codex:p"):
+            with self.subTest(ident):
+                self.assertEqual(self.read(id=ident)["turn"]["asked"], "")
+
+    def test_what_fails_after_the_tests_is_not_told_as_failed_tests(self):
+        for n, (output, told) in enumerate((("2 passed\nbuild: no such file", "unknown"), ("1 failed", "failed"))):
+            with self.subTest(output):
+                self.write(self.claude_dir / f"c{n}.jsonl", claude(f"c{n}", "Check"),
+                           claude(f"c{n}", [tool("a", "Bash", command="pytest -q && make build")], type="assistant"),
+                           claude(f"c{n}", [result("a", "Exit code 1\n" + output, True)]))
+                self.assertEqual(self.read(id=f"claude:c{n}")["turn"]["checks"], [{"command": "pytest -q", "result": told}])
+
     def test_only_successful_edits_and_open_tasks_survive_an_interrupted_turn(self):
         path = self.claude_dir / "c.jsonl"
         self.write(path, claude("c", "Previous"), stop("c"), claude("c", "Fix"),

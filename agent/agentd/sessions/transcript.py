@@ -35,11 +35,11 @@ def _call(ident, name, given):
     return {"role": "tool", "text": text, "id": ident, "name": name, "input": given}
 
 
-def _typed(record, text):
+def _typed(record, text, pictured=False):
     """Claude Code also writes its notices, a plug-in's prompt and a command's output as the user's."""
     human = (record.get("origin") or {}).get("kind", "human") == "human"
     text = REMINDER.sub("", text)
-    return [{"role": "user", "text": text}] if human and MACHINE_BLOCK.sub("", text).strip() else []
+    return [{"role": "user", "text": text}] if human and (pictured or MACHINE_BLOCK.sub("", text).strip()) else []
 
 
 def _claude(record):
@@ -56,10 +56,11 @@ def _claude(record):
     content, said = message.get("content"), []
     blocks = _blocks(content)
     text = content if isinstance(content, str) else _texts(blocks)
-    if record["type"] == "user" and text and not any(b.get("type") == "tool_result" for b in blocks):
+    pictured = any(b.get("type") in ("image", "document") for b in blocks)
+    if record["type"] == "user" and (text or pictured) and not any(b.get("type") == "tool_result" for b in blocks):
         if INTERRUPTED.fullmatch(text.strip()):
             return [{"role": "end", "end": "interrupted"}]
-        return _typed(record, text)
+        return _typed(record, text, pictured)
     if record["type"] == "assistant" and text:
         said.append({"role": "agent", "text": text})
     for block in blocks:
@@ -96,8 +97,10 @@ def _codex(record):
     if record.get("type") != "response_item":
         return []
     if kind == "message" and item.get("role") == "user":
-        text = _prompt(_blocks(item.get("content")))
-        return [{"role": "user", "text": text}] if text else []
+        blocks = _blocks(item.get("content"))
+        text = _prompt(blocks)
+        pictures = bool(blocks) and all(b.get("type") == "input_image" for b in blocks)
+        return [{"role": "user", "text": text or ""}] if text or pictures else []
     if kind == "message" and item.get("role") == "assistant":
         return [{"role": "agent", "text": _output(item.get("content"))}]
     if kind == "function_call" and item["name"] == "update_plan":

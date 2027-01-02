@@ -45,7 +45,10 @@ def last_turn(records, cwd, mask, *, until=None):
             if result["ok"] is False:
                 body["hook_event_name"] = "PostToolUseFailure"
             parsed = check_result.parse(name, given, body)
-            if parsed:
+            line = command_text(given)
+            after = line[check_result.TEST_CMD.search(line).end():]
+            # Of `pytest && build` either may have failed: only the output tells.
+            if parsed and not (parsed[1] and "&&" in after and not check_result.FAILED.search(result["text"])):
                 checks[command] = "failed" if parsed[1] else "passed"
             continue
         if not result or not result["ok"]:
