@@ -149,6 +149,8 @@ class HeadRoiFaceTracker:
             if hx1 > hx0 + 8 and hy1 > hy0 + 8:
                 self.last_box = (hx0, hy0, hx1, hy1)
 
+        if self.last_box is not None and (self.last_box[2] > w or self.last_box[3] > h):
+            self.last_box = None
         if self.last_box is None:
             roi = np.ascontiguousarray(rgb)
         else:

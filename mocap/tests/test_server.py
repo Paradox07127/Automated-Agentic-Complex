@@ -418,6 +418,14 @@ class FaceTests(unittest.TestCase):
         self.assertGreater(first['blink_l'], 0.5)
         self.assertEqual((lost, again), (None, first))
 
+    def test_a_smaller_picture_after_a_head_at_the_edge_is_read_whole(self):
+        model = mock.Mock(ready=True)
+        model.detect.return_value = types.SimpleNamespace(face_blendshapes=[])
+        tracker = HeadRoiFaceTracker(model)
+        tracker.step_bgr(np.zeros((1000, 1000, 3), np.uint8), (500, 400, 1000, 1000))
+        tracker.step_bgr(np.zeros((300, 400, 3), np.uint8))
+        self.assertEqual(model.detect.call_args.args[0].shape, (300, 400, 3))
+
     def test_a_face_model_is_told_as_there_while_it_loads_and_no_longer_once_it_cannot(self):
         told = []
 
