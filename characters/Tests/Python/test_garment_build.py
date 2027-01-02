@@ -114,10 +114,14 @@ class Garments(unittest.TestCase):
         arm = fx.tube(.14, .5, .05, .01); garments = self.build([SLEEVE], [arm], switches=[(f'cloth{k}', 0, len(mesh[1]), {'sleeve': [k]}) for k, mesh in enumerate((SLEEVE, arm))])
         self.assertEqual([(g['mode'], g['switch'], [p['mesh'] for p in g['pieces']]) for g in garments.values()], [('off', {'id': 'sleeve', 'worn': 0}, ['cloth0'])], self.notes)
 
+    def test_a_switched_finger_ring_is_too_small_for_cloth(self):
+        ring = fx.tube(.702, .706, .009, .004, around=32); garments = self.build([SLEEVE], [ring], switches=[('cloth0', 0, len(SLEEVE[1]), {'sleeve': [0]}), ('cloth1', 0, len(ring[1]), {'ring': [0]})])
+        self.assertEqual([g['switch']['id'] for g in garments.values()], ['sleeve'], self.notes)
+
     def test_cloth_that_cannot_be_made_leaves_the_other_garments(self):
         from agentic_complex_build.garments import cloth as cloths
         def sew(pieces, up, made=cloths.sew):
-            if pieces[0].points[:, 0].mean() > 0:raise cloths.Loose('a part of the garment hangs from nothing')
+            if pieces[0].points[:, 0].mean() > 0:raise cloths.Unmade('a part of the garment hangs from nothing')
             return made(pieces, up)
         with unittest.mock.patch.object(cloths, 'sew', sew):self.assertEqual(list(self.build([SLEEVES])), ['right_arm_1'])
         self.assertIn('left_arm_1: no data, a part of the garment hangs from nothing', self.notes)

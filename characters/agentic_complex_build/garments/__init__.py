@@ -31,7 +31,7 @@ def build(root, appearance, confirmed_adult=False, out=None, names=None):
     for garment in garments:
         if isinstance(lowers[garment.id], str):continue
         try:made[garment.id] = cloths.make(package, garment)
-        except cloths.Loose as error:lowers[garment.id] = str(error)
+        except cloths.Unmade as error:lowers[garment.id] = str(error)
     for garment in garments:
         lower = lowers[garment.id]
         if garment.id not in made:notes.append(f'{garment.id}: no data, {lower}');continue

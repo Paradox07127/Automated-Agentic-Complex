@@ -5,8 +5,8 @@ from . import geometry as g, remesh, sheets
 from .parts import LIMITS, goes_round
 
 
-class Loose(ValueError):
-    """A sheet of a garment has no edge near enough to another one to be sewn to it."""
+class Unmade(ValueError):
+    """Why there can be no cloth for a garment."""
 
 
 class Piece:
@@ -68,8 +68,16 @@ def band(package, garment):
 
 def make(package, garment):
     """The Cloth of a garment."""
-    if garment.band:
-        cloth = sew([band(package, garment)], package.up); cloth.role = dict.fromkeys(range(len(garment.parts)), 'trim'); cloth.rings, cloth.limbs = rings(garment, cloth, LIMITS['band']); return cloth
+    cloth = banded(package, garment) if garment.band else sewn(package, garment); cloth.rings, cloth.limbs = rings(garment, cloth, LIMITS['band' if garment.band else 'shortest'])
+    if not cloth.rings:raise Unmade('its cloth goes round no limb')
+    return cloth
+
+
+def banded(package, garment):
+    cloth = sew([band(package, garment)], package.up); cloth.role = dict.fromkeys(range(len(garment.parts)), 'trim'); return cloth
+
+
+def sewn(package, garment):
     parts, role, pieces = garment.parts, {}, []
     off = lambda points:np.min([g.nearest(points, p.points[p.faces])[2] for p in pieces], 0)
     for number, part in sorted(enumerate(parts), key=lambda one:(one[0] != 0, -one[1].area)):
@@ -80,8 +88,7 @@ def make(package, garment):
             if (away < LIMITS['trim' if around else 'wall']).mean() > .9:role[number] = 'trim';continue
             if away.min() > 2*LIMITS['touch']:role[number] = 'hard';continue
         role[number] = 'cloth'; pieces += sheet_pieces(package, garment, number, around)
-    cloth = sew(pieces, package.up); cloth.role = role; cloth.rings, cloth.limbs = rings(garment, cloth)
-    return cloth
+    cloth = sew(pieces, package.up); cloth.role = role; return cloth
 
 
 def sew(pieces, up):
@@ -122,7 +129,7 @@ def bridge(points, faces, added):
     for k in np.argsort(far, axis=None):
         (p, q), (r, s) = a[k//len(b)], b[k % len(b)]; new = np.array([[p, q, r], [q, s, r]])
         if len({p, q, r, s}) == 4 and g.thinness(points, new).min() > LIMITS['thinnest']:return new
-    raise Loose('a part of the garment hangs from nothing')
+    raise Unmade('a part of the garment hangs from nothing')
 
 
 def rings(garment, cloth, shortest=LIMITS['shortest']):
