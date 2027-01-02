@@ -1222,4 +1222,43 @@ describe('舞蹈 page', () => {
     expect(bridge.mmd.list).not.toHaveBeenCalled();
     expect(scan).not.toHaveBeenCalled();
   });
+
+  it('zooms a short dance by button down to the minimum span and disables zoom when too short', async () => {
+    vi.mocked(bridge.mmd.list).mockResolvedValue({
+      ok: true,
+      entries: [
+        { ...DANCE, id: 'mmd_short', title: '短舞', durationS: 5 },
+        { ...DANCE, id: 'mmd_tiny', title: '极短舞', durationS: 1.5 },
+      ],
+    });
+    const s = stage();
+    await mount();
+    await waitFor(() => expect(s.show).toHaveBeenCalled());
+    const zoom = () => screen.getByRole('button', { name: '放大进度条' });
+    expect(isDisabled(zoom())).toBe(false);
+    await click(zoom());
+    expect(zoom().getAttribute('aria-pressed')).toBe('true');
+    await act(async () => shelf.props.onPreview('mmd_tiny'));
+    expect(isDisabled(zoom())).toBe(true);
+  });
+
+  it('pans a zoomed bar back to the playhead when seeking to the same paused timestamp', async () => {
+    const s = stage();
+    await mount();
+    await waitFor(() => expect(s.show).toHaveBeenCalled());
+    await s.at(0, false);
+    const bar = screen.getByRole('slider', { name: '播放进度' });
+    bar.setPointerCapture = vi.fn();
+    const press = (x: number) => {
+      fireEvent.pointerDown(bar, { pointerId: 1, button: 0, clientX: x });
+      fireEvent.pointerUp(bar, { pointerId: 1, button: 0, clientX: x });
+    };
+    // Zoom in and scroll away from 0:00 while paused at 0:00.
+    await click(screen.getByRole('button', { name: '放大进度条' }));
+    fireEvent.wheel(bar, { deltaX: 360, deltaY: 0, clientX: 580 });
+    // Seeking to 0:00 (where t already is) must pan the zoomed view back to 0:00.
+    fireEvent.keyDown(document.body, { key: 'Home', code: 'Home' });
+    press(400);
+    expect(s.control).toHaveBeenLastCalledWith({ op: 'seek', at: expect.closeTo(0, 3) });
+  });
 });

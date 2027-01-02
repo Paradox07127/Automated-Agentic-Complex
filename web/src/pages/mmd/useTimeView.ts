@@ -53,16 +53,21 @@ export function useTimeView(bar: RefObject<HTMLElement | null>, id: string | und
     if (inside) follows.current = true;
     else if (part && follows.current) show(t - part.span * 0.1, part.span);
   }, [inside, t]);
+  const zoomSpan = Math.max(SPAN_MIN, Math.min(KEY_MIN_S, total / 2), total * KEY_SHARE);
+  const canZoom = zoomSpan < total * 0.98;
   return {
     view,
     zoomed: part !== null,
+    canZoom,
     toggle: () => {
-      const span = Math.max(KEY_MIN_S, total * KEY_SHARE);
       follows.current = true;
       if (part) setPart(null);
-      else if (span < total * 0.98) show(t - span / 2, span);
+      else if (canZoom) show(t - zoomSpan / 2, zoomSpan);
     },
     /** The next place of `t` is shown, wherever the user had moved to. */
-    follow: () => void (follows.current = true),
+    follow: (at = t) => {
+      follows.current = true;
+      if (part && (at < view.from || at > view.from + view.span)) show(at - part.span * 0.1, part.span);
+    },
   };
 }

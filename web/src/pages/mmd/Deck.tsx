@@ -118,7 +118,7 @@ export function Deck({ entry, ...p }: DeckProps) {
   const seek = (at: number) => {
     aimed.current = { at, until: performance.now() + SEEK_MS, id, source };
     seen.current = performance.now();
-    follow();
+    follow(at);
     control({ op: 'seek', at });
   };
   const toggle = () => now && control({ op: now.paused ? 'resume' : 'pause' });
@@ -126,7 +126,7 @@ export function Deck({ entry, ...p }: DeckProps) {
   const track = useRef<HTMLDivElement>(null);
   const zoom = useRef<TimeView>({ from: 0, span: total });
   const { t, dragging, bar } = useSeekBar(id, now && now.t, total, seek, toggle, () => zoom.current);
-  const { view, zoomed, toggle: toggleZoom, follow } = useTimeView(track, id, total, t);
+  const { view, zoomed, canZoom, toggle: toggleZoom, follow } = useTimeView(track, id, total, t);
   zoom.current = view;
   const share = (at: number) => (at - view.from) / view.span;
   useEffect(() => p.onZoomed(zoomed), [zoomed]);
@@ -316,7 +316,7 @@ export function Deck({ entry, ...p }: DeckProps) {
           </SliderKey>
           {p.volume && <Loud {...p.volume} />}
           {p.queue && <Timer state={p.queue} onChange={p.onQueue} />}
-          <button type="button" className={styles.chip} aria-label={tr('timeline.zoom')} aria-pressed={zoomed} title={keyed(tr(zoomed ? 'timeline.whole' : 'timeline.zoom'), 'hk_dance_zoom')} disabled={total <= 0} onClick={toggleZoom}>
+          <button type="button" className={styles.chip} aria-label={tr('timeline.zoom')} aria-pressed={zoomed} title={keyed(tr(zoomed ? 'timeline.whole' : 'timeline.zoom'), 'hk_dance_zoom')} disabled={!zoomed && !canZoom} onClick={toggleZoom}>
             <svg className={styles.stretch} viewBox="0 0 16 16" aria-hidden="true"><path d="M1.500 8h13M4.500 5l-3 3 3 3M11.500 5l3 3-3 3M8 4v8" /></svg>
           </button>
         </div>
