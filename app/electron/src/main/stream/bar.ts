@@ -166,7 +166,11 @@ export class Bar {
     } else if (own?.begun && (may || !allowed)) {
       own.cut ||= !allowed;
       this.finish(own);
-    } else if (own) this.drop();
+    } else if (own) {
+      this.drop();
+      // After a pause the words before it go out only when the user sends them.
+      if (own.late && !this.typed) this.release();
+    }
     const { take, acting } = this, said = take?.begun ? take : null;
     this.o.show({
       text: this.text + (said ? this.joined(said.words) : ''), rev: this.rev, status: this.status.text, tone: this.status.tone,
@@ -255,6 +259,7 @@ export class Bar {
     const speaking = !!this.take?.begun;
     if (code === 'answer') {
       this.acting = null;
+      if (request && request.token === this.sending?.id) this.sent('accepted');
       if (speaking || this.card || !request) return;
       if (this.retry && request.token === this.retry.id) {
         const { id, field } = this.retry;
@@ -305,14 +310,8 @@ export class Bar {
   speaks(on: boolean): void {
     this.tail?.();
     this.tail = null;
-    if (on) {
-      this.herVoice = true;
-      const t = this.take;
-      if (t && !t.asked && t.phase !== 'finishing' && !this.hearsOverHer) {
-        this.drop();
-        if (t.late) this.release();
-      }
-    } else {
+    if (on) this.herVoice = true;
+    else {
       this.tail = this.o.after(VOICE_TAIL_MS, () => {
         this.herVoice = false;
         this.draw();
@@ -476,7 +475,7 @@ export class Bar {
   /** The user stopped her, here or elsewhere: what goes out by itself after that would begin another turn. */
   private stopped(): void {
     if (this.sending) Object.assign(this.sending, { auto: 'held', next: undefined });
-    if (this.retry) this.typed = true;
+    if (this.stopWaiting() || this.retry) this.typed = true;
   }
 
   private stop(): void {
@@ -742,7 +741,8 @@ export class Bar {
   /** Until agentd knows that a take ended it keeps her silent and the pictures coming. */
   private endAgain(fields: Record<string, unknown>): void {
     this.o.after(END_AGAIN_MS, () => {
-      if (!this.closed && !this.ended) void this.o.input(fields).catch(() => this.endAgain(fields));
+      if (this.closed || this.ended) return;
+      void this.o.input(fields).then((r) => { if (r.status >= 500) this.endAgain(fields); }, () => this.endAgain(fields));
     });
   }
 
@@ -756,7 +756,7 @@ export class Bar {
     };
     const pauses = this.pauses, draft = fields.draft_id;
     const gone = () => this.closed || !!this.ended || (phase === 'interrupt' && this.acting?.token !== fields.token) ||
-      (phase === 'draft_begin' && this.take?.id !== draft && this.draft?.id !== draft);
+      (phase === 'text' && this.sending?.id !== fields.request_id) || (phase === 'draft_begin' && this.take?.id !== draft && this.draft?.id !== draft);
     // A stop waits for nothing that was sent before it.
     if (phase === 'interrupt') void this.deliver(phase, fields, pauses, asked, gone).catch(failed).then(() => this.draw());
     else this.chain = this.chain.then(() => this.deliver(phase, fields, pauses, asked, gone)).catch(failed).then(() => this.draw());
@@ -777,7 +777,8 @@ export class Bar {
     }
     const r = await this.o.input({ ...fields, phase });
     // Also when the session ended meanwhile: what agentd took is not left as unsent.
-    if (phase === 'text' && r.status === 200) this.sent('accepted');
+    if (phase === 'text' && r.status === 200 && this.sending?.id === fields.request_id) this.sent('accepted');
+    if (r.status >= 500 && (phase === 'draft_discard' || phase === 'draft_ready')) this.endAgain({ ...fields, phase });
     if (gone() || phase === 'draft_discard') return;
     if (phase === 'interrupt' && interruptDone(r)) {
       this.acting = null;

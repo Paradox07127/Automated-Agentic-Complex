@@ -340,15 +340,22 @@ test('the end of a take that got lost is told again until agentd has it', async 
   const s = setup(), press = s.bar.press();
   press('start');
   await settle(5);
-  let lost = 2;
-  s.reply = (phase) => {
-    if (phase === 'draft_discard' && lost-- > 0) throw new Error('not sent');
-    return { status: 200, body: {} };
-  };
+  const failures = [() => { throw new Error('not sent'); }, () => ({ status: 503, body: {} })];
+  s.reply = (phase) => (phase === 'draft_discard' && failures.shift()?.()) || { status: 200, body: {} };
   press('discard');
   await s.advance(10_000);
   const { draft_id } = s.posts[0]!;
   assert.deepEqual(s.posts.slice(1), Array(3).fill({ phase: 'draft_discard', draft_id }));
+});
+
+test('an answer that comes before its request is confirmed stays when that confirmation is lost', async () => {
+  const s = setup(), reply = Promise.withResolvers<AgentdReply>();
+  s.reply = (phase) => (phase === 'text' ? reply.promise : { status: 200, body: {} });
+  await hold(s, '合计多少');
+  s.bar.notice('answer', { token: s.posts.find((p) => p.phase === 'text')!.request_id as string, label: '一共 320 元' });
+  reply.reject(new Error('reply lost'));
+  await settle(5);
+  assert.deepEqual([s.view!.text, s.view!.status, s.view!.sending], ['', '一共 320 元', false]);
 });
 
 test('a second sentence waits for the user once the microphone was off while the first was on its way', async () => {
@@ -472,6 +479,20 @@ test('a text still waiting to go out when the user stops her stays in the bar', 
   first.resolve({ status: 200, body: {} });
   await s.advance(0);
   assert.deepEqual([s.phases().includes('text'), s.phases().at(-1), s.view!.text, s.view!.sending], [false, 'interrupt', '最终文字', false]);
+});
+
+test('overheard words that wait for their check stay in the bar when the user stops her', async () => {
+  const s = setup({ always: true });
+  await settle(5);
+  await s.say('第一句');
+  await s.advance(0);
+  s.bar.notice('acting', { token: 'a', label: '填写合计' });
+  s.checked = 0;
+  await s.say('第二句');
+  s.bar.notice('interrupted');
+  s.checked = Infinity;
+  await s.advance(5000);
+  assert.deepEqual([s.posts.filter((p) => p.phase === 'text').map((p) => p.text), s.view!.text], [['第一句'], '第二句']);
 });
 
 test('stop can be retried after a lost request, without a late failure changing the next step', async () => {
@@ -694,6 +715,21 @@ test('where the system takes her voice out she is talked over: the microphone st
   echo = false;
   await s.tell('mic.echo', { echo_cancelled: false });
   assert.deepEqual([s.open(), s.view!.mic], [0, 'waits'], 'another output took it away');
+});
+
+test('a sentence that waited goes out though the one after it is lost with the echo canceller', async () => {
+  const s = setup({ always: true, helper: { 'mic.start': () => ok({ state: 'ready', echo_cancelled: true }) } });
+  await settle(5);
+  s.bar.speaks(true);
+  s.checked = 0;
+  await s.say('第一句');
+  await settle(5);
+  await s.tell('speech.partial', { text: '第二' });
+  assert.equal(s.view!.text, '第一句第二');
+  await s.tell('mic.echo', { echo_cancelled: false });
+  s.checked = Infinity;
+  await s.advance(5000);
+  assert.deepEqual(s.posts.filter((p) => p.phase === 'text').map((p) => p.text), ['第一句']);
 });
 
 test('the microphone is closed while she speaks and opens 300 ms after', async () => {
