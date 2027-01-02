@@ -506,16 +506,17 @@ describe('her wheel', () => {
 });
 
 describe('快速输入 under the bubble', () => {
-  async function openInput(prefill?: string) {
+  async function openInput() {
     const page = mount('bubble');
     const say = vi.spyOn(page.bridge.desktop, 'say');
+    const openMain = vi.spyOn(page.bridge.window, 'openMain');
     const open = async () => {
-      await page.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID(), ...(prefill !== undefined && { prefill }) });
+      await page.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
       return screen.findByRole<HTMLTextAreaElement>('textbox');
     };
     const type = (value: string) => void fireEvent.change(screen.getByRole('textbox'), { target: { value } });
     const key = (k: string) => flush(async () => fireEvent.keyDown(screen.getByRole('textbox'), { key: k }));
-    return { say, open, type, key, box: await open() };
+    return { say, openMain, open, type, key, box: await open() };
   }
 
   it('a failed send keeps the text, and 重试发送 sends it again', async () => {
@@ -551,12 +552,14 @@ describe('快速输入 under the bubble', () => {
     expect((await open()).value).toBe('');
   });
 
-  it('a prefill alone does not send', async () => {
-    const { say, type, key } = await openInput('派发任务：');
-    await key('Enter');
-    expect(say).not.toHaveBeenCalled();
-    type('派发任务：整理周报');
-    await key('Enter');
-    expect(say).toHaveBeenCalledWith(expect.objectContaining({ text: '派发任务：整理周报' }));
+  it('Escape closes and ⌘J opens chat even when focus is on another control in the box', async () => {
+    const { open, openMain } = await openInput();
+    const mic = () => screen.getByRole('button', { name: '语音输入' });
+    await flush(async () => fireEvent.keyDown(mic(), { key: 'Escape' }));
+    expect(screen.queryByRole('textbox')).toBeNull();
+    await open();
+    await flush(async () => fireEvent.keyDown(mic(), { key: 'j', metaKey: true }));
+    expect(openMain).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('textbox')).toBeNull();
   });
 });

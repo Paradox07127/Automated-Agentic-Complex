@@ -70,11 +70,9 @@ describe('a line that returns after its box closed', () => {
     expect(sent).not.toHaveBeenCalled();
   });
 
-  it('comes back with its reason when it failed, but not into a prefilled box', async () => {
-    const { land, rerender } = await reopened('要发的话', { prefill: '派发任务：' });
+  it('comes back with its reason when it failed', async () => {
+    const { land } = await reopened('要发的话');
     await land({ ok: false, reason: 'rejected', detail: '坏了' });
-    expect(input().value).toBe('派发任务：');
-    rerender(box(3));
     expect(input().value).toBe('要发的话');
     screen.getByText(/坏了/);
     type('');

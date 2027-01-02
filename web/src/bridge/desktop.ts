@@ -59,7 +59,7 @@ export type CmdMode = 'ring' | 'input';
 export type DesktopCommand =
   /** `at`: the wheel's centre in its page, CSS px from the top-left, where she was right-clicked; the hot key's open has none. */
   | { kind: 'open'; mode: 'ring'; id: number; at?: { x: number; y: number } }
-  | { kind: 'open'; mode: 'input'; inputId: string; prefill?: string }
+  | { kind: 'open'; mode: 'input'; inputId: string }
   | { kind: 'closeInput'; inputId: string }
   /** The user clicked elsewhere (`outside`, which closes only an empty box) or pressed 快速输入's shortcut again; the page closes it. */
   | { kind: 'leaveInput'; inputId: string; from: 'outside' | 'hotkey' }

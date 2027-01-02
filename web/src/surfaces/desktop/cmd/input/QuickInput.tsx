@@ -71,7 +71,6 @@ export interface QuickInputProps {
   role: string;
   /** capsule: nothing said yet; row: the talk window's input row. */
   kind: 'capsule' | 'row';
-  prefill?: string;
   /** Push-to-talk is on: 语音输入 shows. */
   voice?: boolean;
   autoFocus: boolean;
@@ -97,25 +96,17 @@ export interface QuickInputProps {
 
 /** 快速输入 through `desktop.say`: a sent line goes to `onSent`; a failed one stays with its reason and a fix. Without
  *  agentd or a model it opens as 未接入, before anything is sent. */
-export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attachment, surface, replyTo, onDrop, onClose, stop, onEnd, onSent }: QuickInputProps) {
+export function QuickInput({ role, kind, voice, autoFocus, look, attachment, surface, replyTo, onDrop, onClose, stop, onEnd, onSent }: QuickInputProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins', 'userPlugins', 'appCommon', 'chat', 'features']);
   const bridge = getBridge();
   const { draft, to, sending, failure } = useSend();
-  /** Still at its prefill: the kept text and its reason wait for the next plain box. */
-  const [pristine, setPristine] = useState(prefill != null);
-  useEffect(() => (pristine ? undefined : close), [pristine]);
-  const text = pristine ? prefill! : draft;
-  const setText = (t: string) => {
-    setPristine(false);
-    edit(t);
-  };
+  useEffect(() => close, []);
+  const text = draft;
   const [attach, setAttach] = useState(false);
   // A window toggled on before 屏幕识读 was turned off goes out no more.
   const attachOn = look && attach;
-  const error = pristine ? null : (failure?.res ?? null);
-  const clearError = () => {
-    if (!pristine) useSend.setState({ failure: null });
-  };
+  const error = failure?.res ?? null;
+  const clearError = () => useSend.setState({ failure: null });
   const presence = usePresence();
   const offline = presence?.offline === true;
   /** The program that answers in her place and gets what is typed. */
@@ -143,7 +134,7 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
   }, [aiOn]);
 
   const typed = (text: string) => {
-    setText(text);
+    edit(text);
     setMissing(null);
     setFolded(false);
     setPick(0);
@@ -178,10 +169,6 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
   const deliver = async (said: string, go: () => Promise<SayResult>, request?: SayRequest, apart?: boolean, whom?: string) => {
     if (useSend.getState().sending) return;
     if (mic.live.current) return mic.end();
-    if (pristine) {
-      apart = false; // the prefill is this box's, not a draft to keep
-      setText(text);
-    }
     const since = Date.now();
     const out = await send(go, request, apart, whom);
     if (!out) return;
@@ -190,7 +177,7 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
   };
   /** `apart`: a line of its own, which leaves what is in the box. */
   const say = (sent: SayRequest, apart = false) => {
-    const whom = (pristine ? undefined : to) ?? presence?.answering_id ?? '';
+    const whom = to ?? presence?.answering_id ?? '';
     // A selection's action and a drop carry what was selected or dropped in `text`, which is for her alone.
     const answering = apart || attachment?.kind === 'scope' ? '' : whom;
     const r = { ...sent, answering, surface, ...(replyTo && { reply_to: replyTo }) };
@@ -202,7 +189,7 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
     const quote = attachment?.kind === 'selection' ? { text: attachment.text, app: attachment.app } : null;
     if (a.off) return setMissing(a.off);
     if (a.inputs.includes('typed') && !words) {
-      setText(`/${a.label} `);
+      edit(`/${a.label} `);
       return setMissing(t('userPlugins:quick.needTyped', { name: a.label }));
     }
     if (a.inputs.includes('selection') && !quote) return setMissing(t('userPlugins:quick.needSelection'));
@@ -316,7 +303,6 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
       onText={typed}
       menu={menu || unread || undefined}
       notice={missing}
-      prefix={prefill}
       voice={voice ? { state: mic.state, keys: mic.keys } : undefined}
       attachment={attachment && <Attached attachment={attachment} typed={text} sending={sending != null} onDrop={onDrop} onSend={(r) => say(r, true)} />}
       blank={blank}
@@ -335,7 +321,7 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, attach
       })}
       onRecheck={() => {
         // As ⏎ would: a box left with nothing to say sends nothing.
-        const said = sayText(text, prefill, blank);
+        const said = sayText(text, blank);
         void recheckRuntime().then(() => {
           // An edit, a send, closing or a changed attachment since makes this one stale.
           if (useSend.getState().failure !== failure) return;

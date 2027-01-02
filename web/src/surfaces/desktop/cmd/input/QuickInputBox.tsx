@@ -23,8 +23,6 @@ interface QuickInputBoxProps {
   text: string;
   field: RefObject<HTMLTextAreaElement | null>;
   onText: (t: string) => void;
-  /** An instruction prefix: send once the user has entered a request. */
-  prefix?: string;
   /** 语音输入 (useDictation); absent while push-to-talk is off. */
   voice?: { state: MicState; keys: HTMLAttributes<HTMLElement> } | undefined;
   /** What 快速输入 opened with, under the head. */
@@ -58,18 +56,18 @@ interface QuickInputBoxProps {
 const refusalText = (f: SayFailure): string =>
   f.detail ?? (f.code === 'plugin_off' ? i18next.t('surfaces:quickInput.pluginOff') : explain({ status: f.status ?? 0, code: f.code }).text);
 
-/** What ⏎ sends for `text`: the text once something follows the instruction `prefix`, else `blank`; nothing while that is
- *  empty or longer than agentd takes (its say_text counts the text without its surrounding whitespace). */
-export function sayText(text: string, prefix: string | undefined, blank: string | undefined): string | undefined {
-  const body = prefix && text.startsWith(prefix) ? text.slice(prefix.length) : text;
-  if ([...text.trim()].length > MAX_MESSAGE) return undefined;
-  return body.trim() !== '' ? text.trim() : blank;
+/** What ⏎ sends for `text`: the trimmed text when non-empty, else `blank`; nothing while longer than agentd takes
+ *  (its say_text counts the text without its surrounding whitespace). */
+export function sayText(text: string, blank: string | undefined): string | undefined {
+  const trimmed = text.trim();
+  if ([...trimmed].length > MAX_MESSAGE) return undefined;
+  return trimmed !== '' ? trimmed : blank;
 }
 
 export function QuickInputBox(p: QuickInputBoxProps) {
   const { t } = useTranslation(['surfaces', 'chat', 'common', 'plugins', 'shell']);
   const onAttach = p.onAttach;
-  const said = sayText(p.text, p.prefix, p.blank);
+  const said = sayText(p.text, p.blank);
   const tooLong = [...p.text.trim()].length > MAX_MESSAGE;
   const send = () => {
     if (said && !p.sending) p.onSend({ text: said, attachWindow: p.attach });
@@ -84,7 +82,7 @@ export function QuickInputBox(p: QuickInputBoxProps) {
     if (!p.autoFocus || !el) return;
     el.focus();
     el.setSelectionRange(el.value.length, el.value.length);
-  }, [p.autoFocus, p.prefix]);
+  }, [p.autoFocus]);
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
@@ -95,7 +93,12 @@ export function QuickInputBox(p: QuickInputBoxProps) {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       send();
-    } else if (e.key === 'Escape') {
+    }
+  };
+
+  const onBoxKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.defaultPrevented || e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Escape') {
       e.preventDefault();
       p.onClose();
     } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') {
@@ -113,7 +116,7 @@ export function QuickInputBox(p: QuickInputBoxProps) {
     </span>
   );
   return (
-    <div className={styles.box} role="dialog" aria-label={t('shared.quickInput')} data-kind={p.kind} data-region="">
+    <div className={styles.box} role="dialog" aria-label={t('shared.quickInput')} data-kind={p.kind} data-region="" onKeyDown={onBoxKey}>
       {p.attachment}
       {p.menu && <div className={styles.menu}>{p.menu.node}</div>}
       <div className={styles.row}>

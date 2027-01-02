@@ -28,7 +28,7 @@ interface BubbleInputProps {
   onSent: (text: string, since: number, line?: SentLine) => void;
 }
 
-/** 快速输入, alone or in the talk window's input row; each open starts from its prefill or the draft esc kept, and only its first line
+/** 快速输入, alone or in the talk window's input row; each open starts from the draft esc kept, and only its first line
  *  answers what 回复 quoted. */
 export function BubbleInput({ open, inWindow, state, attachment, onDrop, onWrite, onClose, stop, onEnd, onSent }: BubbleInputProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
@@ -48,7 +48,6 @@ export function BubbleInput({ open, inWindow, state, attachment, onDrop, onWrite
         key={`${open.id}.${rounds}`}
         role={state?.character?.name ?? t('common:nav.operator')}
         kind={inWindow ? 'row' : 'capsule'}
-        prefill={first ? open.prefill : undefined}
         voice={state?.pips.voice === 'on'}
         autoFocus={!still}
         look={state?.plugins.includes('screen_reading') ?? false}

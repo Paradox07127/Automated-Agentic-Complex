@@ -5,7 +5,6 @@ import { useAttachment, type Attachment } from '../cmd/input/selection';
 /** One unfolding of 快速输入; `id` identifies it, so each open starts its box afresh. */
 export interface OpenInput {
   id: string;
-  prefill?: string;
   /** The bubble line 回复 quotes. */
   quote?: string;
   /** The line or thought 回复 answers. */
@@ -44,14 +43,14 @@ export function useQuickInput() {
         if (c.kind !== 'open' || c.mode !== 'input' || active.current === c.inputId) return;
         active.current = c.inputId;
         lent.current = false;
-        setOpen({ id: c.inputId, prefill: c.prefill });
+        setOpen({ id: c.inputId });
       }),
     [],
   );
 
   return {
     open,
-    unquote: () => setOpen((o) => o && { id: o.id, prefill: o.prefill }),
+    unquote: () => setOpen((o) => o && { id: o.id }),
     /** Native gives the panel the key for a card's field; `takeBack` once the card is done with it. Beside the open input the key stays with the panel. */
     lend: () => {
       lent.current = !open;

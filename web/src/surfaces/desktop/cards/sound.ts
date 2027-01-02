@@ -8,7 +8,7 @@ import type { CardRoom, WireGame } from './api';
 import { gameUi } from './gameUi';
 
 export type Cue = 'shuffle21' | 'shuffle3' | 'deal3' | 'draw' | 'play' | 'bust' | 'full' | 'delete' | 'change' | 'add' | 'bomb'
-  | 'bid' | 'choose' | 'open' | 'order' | 'round' | 'turn' | 'victory' | 'settle21' | 'settle3';
+  | 'bid' | 'choose' | 'open' | 'order' | 'round' | 'turn' | 'settle21' | 'settle3';
 export type Track = 'hall' | 'blackjack_normal' | 'blackjack_final' | 'blackjack_shop' | 'blackjack_score'
   | 'landlord_normal' | 'landlord_final' | 'landlord_score';
 type Line = 'start' | 'victory';
