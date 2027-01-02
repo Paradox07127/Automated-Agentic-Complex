@@ -99,22 +99,25 @@ class Limb:
         return best.T
 
 
-def goes_round(limb, points, faces, step=.02, ways=16):
-    """The stretch of the limb, (from, to) in metres, where a part goes all the way round it; None without one."""
+def goes_round(limb, points, faces, step=.02, ways=16, shortest=LIMITS['shortest']):
+    """The stretch of the limb, (from, to) in metres, where a part goes all the way round it; None without one of the shortest length."""
     along, angle, radius = limb.place(g.spread(points, faces, step)); near = (radius < LIMITS['reach']) & (along >= 0); along, angle = along[near], angle[near]; full = []
     for start in np.arange(along.min(), along.max(), step) if len(along) else ():
         here = angle[(along >= start-step/2) & (along < start+1.5*step)]
         if len(np.unique(((here+np.pi)/(2*np.pi)*ways).astype(int) % ways)) >= ways-3:full.append(start)
-    return (min(full), max(full)+step) if full and len(full)*step >= LIMITS['shortest'] else None
+    return (min(full), max(full)+step) if full and len(full)*step >= shortest else None
 
 
 class Garment:
     """parts, the largest one a limb passes through first; limbs pass through them; all in the space of the frame mesh. switch
     is (a setting, its value with the garment on) where the model has one for it, own the parts that are not in the switch of
-    a smaller thing too: a coat has the sleeves as well, but what lies under a sleeve waits for the sleeve."""
-    def __init__(self, parts, through, limbs, frame, switch=None, own=None):
+    a smaller thing too: a coat has the sleeves as well, but what lies under a sleeve waits for the sleeve. band: a limb passes
+    through the parts together, not through one of them, or the garment is that short. others: [(a part, the number of the garment's
+    it is another shape of)], which another setting draws in its place."""
+    def __init__(self, parts, through, limbs, frame, switch=None, own=None, band=False, others=()):
         names = {name for p in parts for name in through[id(p)]}; self.parts = sorted(parts, key=lambda p:(not through[id(p)], -p.area))
         self.limbs, self.frame, self.switch = [limb for limb in limbs if limb.name in names], frame, switch; self.own = parts if own is None else own
+        self.band = band; self.others = [(part, self.parts.index(like)) for part, like in others]
 
 
 def find(package):
@@ -171,35 +174,82 @@ def find(package):
     return scene, base, garments
 
 
+def reshapes(scene, setting):
+    """Whether a setting of two values changes the shape of cloth and takes none away: most of what it draws one way is there the
+    other way too, of as many faces. A foot in the place of a shoe is not."""
+    mine = [p for p in scene if setting in p.when]; again = 0
+    for p in mine:
+        there = [q for q in mine if len(q.faces) == len(p.faces) and q.when != p.when and {**q.when, setting: 0} == {**p.when, setting: 0}]
+        again += p.area*any((p.low < q.high).all() and (q.low < p.high).all() for q in there)
+    return again > .5*sum(p.area for p in mine)
+
+
 def switched(package, scene, limbs, base):
     """The garments the model has a switch for: the cloth that is drawn with the switch one way alone and that a limb passes
-    through. What touches and moves together is one garment, so the halves of a pair are two."""
-    found = []; cloth = [p for p in scene if not p.skin and p.word != 'underwear']; size = {setting: sum(setting in p.when for p in cloth) for setting in package.values}
-    for setting, values in package.values.items():
-        if len(values) != 2:continue
-        for worn in sorted(values, key=lambda v:v != package.state[setting]):
-            mine = [p for p in cloth if p.when.get(setting) == [worn] and p.drawn({**package.state, setting: worn})]
+    through. What touches and moves together is one garment, so the halves of a pair are two. A switch without a part that no
+    smaller one has takes off what has switches of its own."""
+    found = []; cloth = [p for p in scene if not p.skin and p.word != 'underwear']
+    settings = [setting for setting, values in package.values.items() if len(values) == 2 and word(package.titles[setting]) != 'underwear' and any(setting in p.when for p in cloth)]
+    shapes = [setting for setting in settings if reshapes(cloth, setting)]; settings = [setting for setting in settings if setting not in shapes]
+    size = {setting: sum(setting in p.when for p in cloth) for setting in settings}
+    def owner(p):return min((setting for setting in p.when if setting in size), key=size.get, default=None)
+    for setting in settings:
+        for worn in sorted(package.values[setting], key=lambda v:v != package.state[setting]):
+            state = {**package.state, setting: worn}; mine = [p for p in cloth if p.when.get(setting) == [worn]]
+            other = [p for p in mine if not p.drawn(state) and all(state[k] in v for k, v in p.when.items() if k not in shapes)]; mine = [p for p in mine if p.drawn(state)]
             through = {id(p): [limb.name for limb in limbs if goes_round(limb, p.points, p.faces)] for p in mine}; groups = []
-            if not any(through.values()):continue
+            # Pieces that only together go round a limb, or a strip too short for cloth.
+            strips = {limb.name: [p for p in mine if p.share(limb.slots).mean() > .5] for limb in limbs if not any(limb.name in names for names in through.values())}
+            strips = [limb for limb in limbs if strips.get(limb.name) and is_band(limb, strips[limb.name])]
+            if not strips and not any(through.values()):continue
             for p in mine:
                 touched = [one for one in groups if any((p.moves_with(q) or q.moves_with(p)) and p.touches(q) for q in one)]
                 groups = [one for one in groups if one not in touched]+[sum(touched, [p])]
-            halves = [one for one in groups if any(through[id(p)] for p in one)]; whole = [list(one) for one in halves]
+            bands = []
+            for limb in strips:
+                pieces = [p for one in groups if not any(through[id(q)] for q in one) for p in one if p.share(limb.slots).mean() > .5]
+                if not pieces or not is_band(limb, pieces):continue
+                band = [p for one in groups if any(p in pieces for p in one) for p in one]; groups = [one for one in groups if not any(p in pieces for p in one)]+[band]; bands.append(band)
+                for p in pieces:through[id(p)] = [limb.name]
+            halves = [one for one in groups if any(through[id(p)] for p in one)]; whole = [list(one) for one in halves]; forms = [[] for _ in halves]
+            if not halves:continue
+            def half_of(points, parts):
+                near = [k for k, half in enumerate(halves) if any(p.moves_with(q) for p in parts for q in half)]
+                return min(near, key=lambda k:g.nearest(points, np.concatenate([q.points[q.faces] for q in halves[k]]))[2].min()) if near else None
             # A loose piece goes with the nearest half it moves with. One that moves with none is not on the limb of this garment.
             for one in (one for one in groups if one not in halves):
-                points = np.concatenate([p.points for p in one]); near = [k for k, half in enumerate(halves) if any(p.moves_with(q) for p in one for q in half)]
-                if near:whole[min(near, key=lambda k:g.nearest(points, np.concatenate([q.points[q.faces] for q in halves[k]]))[2].min())] += one
-            found += [Garment(one, through, limbs, base, (setting, worn), [p for p in one if min(p.when, key=size.get) == setting]) for one in whole]; break
+                if (k := half_of(np.concatenate([p.points for p in one]), one)) is not None:whole[k] += one
+            # What is drawn in place of a part has as many faces; of what has no such part some points tell which is nearest.
+            for p in other:
+                like = [(k, q) for k, one in enumerate(whole) for q in one if len(q.faces) == len(p.faces) and (p.low < q.high).all() and (q.low < p.high).all()]
+                if not like and (k := half_of(few := p.points[::len(p.points)//100+1], [p])) is not None:
+                    of = np.repeat(np.arange(len(whole[k])), [len(q.faces) for q in whole[k]]); like = [(k, whole[k][np.bincount(of[g.nearest(few, np.concatenate([q.points[q.faces] for q in whole[k]]))[0]]).argmax()])]
+                if like:k, q = min(like, key=lambda one:np.abs(one[1].low-p.low).sum()); forms[k].append((p, q))
+            for half, one, form in zip(halves, whole, forms):
+                if own := [p for p in one if owner(p) == setting]:found.append(Garment(one, through, limbs, base, (setting, worn), own, half in bands, form))
+            break
     return found
+
+
+def is_band(limb, parts):
+    """Whether parts make one short ring round a limb. What is wound along the whole of it is none."""
+    points, faces = joined(parts); return np.ptp(limb.place(points)[0]) < LIMITS['clothLength'] and goes_round(limb, points, faces, shortest=LIMITS['band']) is not None
+
+
+def joined(parts):
+    """The points and the faces of parts as of one."""
+    base = np.cumsum([0]+[len(p.points) for p in parts]); return np.concatenate([p.points for p in parts]), np.concatenate([p.faces+b for p, b in zip(parts, base)])
 
 
 def lower_parts(package, garment):
     """{(mesh, level): [(part, numbers of the garment's parts it is a simpler form of, the main one first)]} for the
     lower levels, or words that say why there can be no data."""
     found = {}
-    for mesh in dict.fromkeys(p.mesh for p in garment.parts):
+    for mesh in dict.fromkeys(p.mesh for p in [*garment.parts, *(p for p, _ in garment.others)]):
         full = package.load(mesh); owner = np.full(len(full.points), -1)
         for number, part in enumerate(garment.parts):
+            if part.mesh == mesh:owner[part.vertices] = number
+        for part, number in garment.others:
             if part.mesh == mesh:owner[part.vertices] = number
         used = np.unique(full.faces); matrix = package.into(mesh, garment.frame); places = move(matrix, full.points[used]); owner = owner[used]
         for level in package.levels(mesh)[1:]:

@@ -62,7 +62,8 @@ class Look:
 def judge(package, garments, base, scene):
     """Gives each garment its mode, and over: the garments to take off first. It comes off when nothing is missing behind it
     and no covered skin of the trunk or the upper legs becomes bare; where the trunk does, it has no mode. What is behind it
-    is what its switch the other way draws, with all other switches as they are at first."""
+    is what its switch the other way draws, with all other switches as they are at first. Of a garment with a switch only the
+    trunk is asked: who made the switch made what is under it."""
     looks = {one: Look(package, one, base, scene) for one in garments}
     for one in garments:
         state = {**package.state, **dict([one.switch] if one.switch else ())}; others = [o for o in garments if o is not one and (not o.switch or state[o.switch[0]] == o.switch[1])]
@@ -74,6 +75,6 @@ def judge(package, garments, base, scene):
         state = package.state
         if one.switch:setting, value = one.switch; state = {**state, setting: next(v for v in package.values[setting] if v != value)}
         depth, _, bare = looks[one].seen(state, [p for o in one.over for p in o.parts])
-        one.mode = 'off' if np.isinf(depth).sum() <= LIMITS['hole'] and np.isin(bare, COVERED).sum() <= LIMITS['bare'] else 'pull'
+        one.mode = 'off' if one.switch or np.isinf(depth).sum() <= LIMITS['hole'] and np.isin(bare, COVERED).sum() <= LIMITS['bare'] else 'pull'
         if np.isin(bare, TRUNK[:-1]).sum() > LIMITS['bare']:one.mode = None
     for one in [o for o in garments if o.mode and any(x.mode != 'off' for x in o.over)]:one.mode = 'pull'

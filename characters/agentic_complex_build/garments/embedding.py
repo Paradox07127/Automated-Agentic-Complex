@@ -25,7 +25,7 @@ def bind(cloth, garment, lower):
     for n, role in cloth.role.items():
         if role == 'trim':on[n] = np.bincount(part_of[g.nearest(garment.parts[n].points, corners)[0]]).argmax()
     levels = {(p.mesh, p.level): [] for p in garment.parts}
-    for number, part in enumerate(garment.parts):levels[part.mesh, part.level].append((part, [number]))
+    for part, numbers in [*((part, [number]) for number, part in enumerate(garment.parts)), *((part, [number]) for part, number in garment.others)]:levels.setdefault((part.mesh, part.level), []).append((part, numbers))
     for (mesh, level), parts in {**levels, **lower}.items():
         rows = []
         for part, numbers in parts:
@@ -38,5 +38,5 @@ def bind(cloth, garment, lower):
                 if past.any() and any(cloth.role[n] == 'trim' for n in soft):triangle[past], weights[past], _ = g.nearest(part.points[past], corners)
             triangle, weights = triangle[part.of], weights[part.of]; offset = np.einsum('ikj,ik->ij', frame[triangle], part.rest-np.einsum('ij,ijk->ik', weights, corners[triangle]))
             rows.append((part.vertices, triangle, weights, offset))
-        columns = [np.concatenate(c) for c in zip(*rows)]; order = np.argsort(columns[0]); found[mesh, level] = [c[order] for c in columns]
+        columns = [np.concatenate(c) for c in zip(*rows)]; order = np.unique(columns[0], return_index=True)[1]; found[mesh, level] = [c[order] for c in columns]
     return [(mesh, level, *columns) for (mesh, level), columns in sorted(found.items())]

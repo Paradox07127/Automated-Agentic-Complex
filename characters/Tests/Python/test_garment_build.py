@@ -31,7 +31,7 @@ class Garments(unittest.TestCase):
         fx.write(self.root, {'body': ('skin', [skin or fx.body()]), **{f'cloth{k}': (names[k] if names else 'cloth', levels) for k, levels in enumerate(cloth)}}, twist, plain)
         if switches is not None:
             (self.root/'character.json').write_text(json.dumps({'id': 'someone', 'origin': {'kind': 'model'}}), encoding='utf-8')
-            table = {'settings': [{'id': name, 'default': 0, 'values': [{'value': 0}, {'value': 1}]} for name in sorted({k for *_, when in switches for k in when})],
+            table = {'settings': [{'id': name, 'default': 0, 'name': name, 'values': [{'value': 0}, {'value': 1}]} for name in sorted({k for *_, when in switches for k in when})],
                      'segments': [{'mesh': mesh, 'indices': f'source/{mesh}_1_i.u16', 'first': 3*first, 'count': 3*count, 'visible_when': when} for mesh, first, count, when in switches]}
             (self.root/'interaction').mkdir(); (self.root/'interaction/mod-settings.json').write_text(json.dumps({'appearances': {'default': table}}), encoding='utf-8')
         before = self.contents()
@@ -96,11 +96,45 @@ class Garments(unittest.TestCase):
         for side, garment in enumerate(garments[k] for k in ('left_arm_1', 'right_arm_1')):
             vertices, _, away = self.bound(garment); self.assertEqual(vertices.tolist(), list(range(side*len(SLEEVE[0]), (side+1)*len(SLEEVE[0])))); self.assertLess(away.max(), 1e-6)
 
-    def test_what_the_other_state_draws_lies_under_a_switched_garment(self):
-        arm = fx.tube(.28, .36, .04, .01); gap = fx.body(lambda m:.3 < m[0] < .34); sleeve = ('cloth0', 0, len(SLEEVE[1]), {'sleeve': [0]})
-        for name, when, wanted in (('the arm is there', {'sleeve': [1]}, 'off'), ('another switch draws it', {'arm': [1]}, 'pull')):
+    def test_a_switched_sleeve_comes_off_whatever_is_under_it(self):
+        sleeve = ('cloth0', 0, len(SLEEVE[1]), {'sleeve': [0]}); garments = self.build([SLEEVE], skin=fx.body(lambda m:.3 < m[0] < .34), switches=[sleeve]); self.assertEqual(garments['left_arm_1']['mode'], 'off', self.notes)
+
+    def test_a_switch_that_changes_the_shape_takes_nothing_off(self):
+        """Both shapes of the sleeve are tied to one cloth, whichever is drawn."""
+        other = (SLEEVE[0]*[1, 1.1, 1.1], SLEEVE[1])
+        for name, more in (('the sleeve has a switch too', {'sleeve': [0]}), ('the shape alone', {})):
             with self.subTest(name):
-                garments = self.build([SLEEVE], [arm], skin=gap, switches=[sleeve, ('cloth1', 0, len(arm[1]), when)]); self.assertEqual(garments['left_arm_1']['mode'], wanted, self.notes)
+                garments = self.build([SLEEVE], [other], switches=[(f'cloth{k}', 0, len(SLEEVE[1]), {'shape': [k], **more}) for k in (0, 1)])
+                self.assertEqual([g['switch']['id'] for g in garments.values()], list(more), self.notes)
+                for garment in garments.values():
+                    self.assertEqual(sorted(p['mesh'] for p in garment['pieces']), ['cloth0', 'cloth1'])
+                    for piece in garment['pieces']:self.assertEqual(piece['vertices'][1], len(SLEEVE[0]))
+
+    def test_what_a_switch_puts_in_its_place_leaves_it_a_garment(self):
+        arm = fx.tube(.14, .5, .05, .01); garments = self.build([SLEEVE], [arm], switches=[(f'cloth{k}', 0, len(mesh[1]), {'sleeve': [k]}) for k, mesh in enumerate((SLEEVE, arm))])
+        self.assertEqual([(g['mode'], g['switch'], [p['mesh'] for p in g['pieces']]) for g in garments.values()], [('off', {'id': 'sleeve', 'worn': 0}, ['cloth0'])], self.notes)
+
+    def test_cloth_that_cannot_be_made_leaves_the_other_garments(self):
+        from agentic_complex_build.garments import cloth as cloths
+        def sew(pieces, up, made=cloths.sew):
+            if pieces[0].points[:, 0].mean() > 0:raise cloths.Loose('a part of the garment hangs from nothing')
+            return made(pieces, up)
+        with unittest.mock.patch.object(cloths, 'sew', sew):self.assertEqual(list(self.build([SLEEVES])), ['right_arm_1'])
+        self.assertIn('left_arm_1: no data, a part of the garment hangs from nothing', self.notes)
+
+    def test_a_switch_for_all_she_wears_is_none_of_a_sleeve(self):
+        vest = fx.tube(-.1, .13, .055); garments = self.build([fx.joined(SLEEVES, vest)], switches=[('cloth0', 0, len(SLEEVES[1]), {'sleeves': [0], 'all': [0]}), ('cloth0', len(SLEEVES[1]), len(vest[1]), {'vest': [0], 'all': [0]})])
+        self.assertEqual([g['switch']['id'] for g in garments.values()], ['sleeves', 'sleeves'], self.notes)
+
+    def test_a_switched_band_of_pieces_comes_off_as_one_that_keeps_its_shape(self):
+        points, faces = fx.tube(.3, .34, .044, around=32); middle = points[faces].mean(1); pieces = []
+        for side in (1, -1):used, mine = np.unique(faces[middle[:, 1]*side > .006], return_inverse=True); pieces.append((points[used], mine.reshape(-1, 3)))
+        band = fx.joined(*pieces); wound = fx.joined(*((points+[x, 0, 0], faces) for x in (-.15, 0, .15) for points, faces in pieces))
+        with self.subTest('no switch'):self.assertEqual(self.build([band]), {})
+        with self.subTest('wound along the arm'):self.assertEqual(self.build([wound], switches=[('cloth0', 0, len(wound[1]), {'band': [0]})]), {})
+        garment, = self.build([band], switches=[('cloth0', 0, len(band[1]), {'band': [0]})]).values()
+        self.assertEqual((garment['mode'], garment['material'], garment['switch']['id']), ('off', 'sole', 'band'), self.notes); self.assertGreater(garment['limbs'][0]['rings'][1], 0)
+        vertices, _, away = self.bound(garment); self.assertEqual(len(vertices), len(band[0])); self.assertLess(away.max(), 1e-6)
 
     def test_what_lies_under_a_sleeve_waits_for_the_sleeve_and_not_for_its_coat(self):
         whole = coat(lambda sleeve:fx.both((sleeve[0]*[1, 1.5, 1.5], sleeve[1]))); trunk = len(whole[1])-len(fx.both(fx.tube(0, .5, .055))[1]); glove = fx.tube(.34, .52, .045)

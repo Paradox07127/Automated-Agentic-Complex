@@ -43,7 +43,7 @@ class Package:
         self.bones = {slot: path for path, slot in slots.items()}; self.loaded = {}
         switches = self.root/'interaction/mod-settings.json'; table = json.loads(switches.read_bytes())['appearances'].get(appearance) if switches.is_file() else None
         table = table or {'settings': [], 'segments': []}
-        self.values = {s['id']: [v['value'] for v in s['values']] for s in table['settings']}; self.state = {s['id']: s['default'] for s in table['settings']}
+        self.values = {s['id']: [v['value'] for v in s['values']] for s in table['settings']}; self.state = {s['id']: s['default'] for s in table['settings']}; self.titles = {s['id']: s.get('name', '') for s in table['settings']}
         self.conditions, self.segments = [{}], {}
         for s in table['segments']:
             if s['visible_when'] not in self.conditions:self.conditions.append(s['visible_when'])

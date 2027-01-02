@@ -5,6 +5,10 @@ from . import geometry as g, remesh, sheets
 from .parts import LIMITS, goes_round
 
 
+class Loose(ValueError):
+    """A sheet of a garment has no edge near enough to another one to be sewn to it."""
+
+
 class Piece:
     """One sheet of particles: points, faces, the part it comes from, around, the limb that
     passes through it or None, joints and weights in the palette of the frame mesh."""
@@ -51,8 +55,21 @@ def sheet_pieces(package, garment, number, around):
         yield Piece(new, mesh, number, around, skinning(package, garment, part, new))
 
 
+def band(package, garment):
+    """A tube round the limb that runs through the middle of what a band is made of."""
+    limb, = garment.limbs; points = np.concatenate([g.spread(p.points, p.faces, .005) for p in garment.parts if p.share(limb.slots).mean() > .5]); along, angle, radius = limb.place(points)
+    rows = max(3, round(np.ptp(along)/LIMITS['spacing'])+1); around = max(8, round(2*np.pi*np.median(radius)/LIMITS['spacing'])); turn = np.arange(around)*2*np.pi/around
+    far = np.abs((angle[None]-turn[:, None]+np.pi) % (2*np.pi)-np.pi); near = [np.median(radius[one < max(one.min()+1e-6, np.pi/around)]) for one in far]
+    k = min(np.searchsorted(limb.starts, np.median(along), 'right')-1, len(limb.axes)-1); at = np.linspace(along.min(), along.max(), rows)-limb.starts[k]
+    tube = np.array([limb.joints[k]+limb.axes[k]*t+r*(np.cos(a)*limb.sides[k]+np.sin(a)*limb.ups[k]) for t in at for r, a in zip(near, turn)])
+    faces = np.array([f for i in range(rows-1) for j in range(around) for a, b in [(i*around+j, i*around+(j+1) % around)] for f in ((a, b, a+around), (b, b+around, a+around))])
+    return Piece(tube, faces, 0, limb, skinning(package, garment, garment.parts[0], tube))
+
+
 def make(package, garment):
     """The Cloth of a garment."""
+    if garment.band:
+        cloth = sew([band(package, garment)], package.up); cloth.role = dict.fromkeys(range(len(garment.parts)), 'trim'); cloth.rings, cloth.limbs = rings(garment, cloth, LIMITS['band']); return cloth
     parts, role, pieces = garment.parts, {}, []
     off = lambda points:np.min([g.nearest(points, p.points[p.faces])[2] for p in pieces], 0)
     for number, part in sorted(enumerate(parts), key=lambda one:(one[0] != 0, -one[1].area)):
@@ -105,15 +122,15 @@ def bridge(points, faces, added):
     for k in np.argsort(far, axis=None):
         (p, q), (r, s) = a[k//len(b)], b[k % len(b)]; new = np.array([[p, q, r], [q, s, r]])
         if len({p, q, r, s}) == 4 and g.thinness(points, new).min() > LIMITS['thinnest']:return new
-    raise ValueError('a part of the garment hangs from nothing')
+    raise Loose('a part of the garment hangs from nothing')
 
 
-def rings(garment, cloth):
+def rings(garment, cloth, shortest=LIMITS['shortest']):
     """([(particle, ring, angle, metres from the root of the limb)] of the particles that go round a limb, limb by limb
     and ring by ring, [(limb, its first ring, how many)])."""
     step, found, limbs = LIMITS['spacing'], [], []
     for limb in garment.limbs:
-        begin = len(found); spans = [(np.unique(faces), goes_round(limb, cloth.points, faces)) for faces in (cloth.faces[cloth.layer == k] for k in range(len(cloth.pieces)))]
+        begin = len(found); spans = [(np.unique(faces), goes_round(limb, cloth.points, faces, shortest=shortest)) for faces in (cloth.faces[cloth.layer == k] for k in range(len(cloth.pieces)))]
         spans = [(limb.place(cloth.points[used]), used, span) for used, span in spans if span]
         for start in np.arange(min((span[0] for *_, span in spans), default=0), max((span[1] for *_, span in spans), default=0), step):
             best = None

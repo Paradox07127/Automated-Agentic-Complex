@@ -7,8 +7,8 @@ from .parts import RULES
 
 
 def material(package, garment):
-    """What the name of the material says, else woven. A shoe is stiff whatever it is made of."""
-    if garment.parts[0].word == 'shoe':return 'sole'
+    """What the name of the material says, else woven. A shoe and a band are stiff whatever they are made of."""
+    if garment.band or garment.parts[0].word == 'shoe':return 'sole'
     name = garment.parts[0].name or package.materials[garment.parts[0].mesh]
     return next((m for m, pattern in RULES['materialNames'].items() if re.search(pattern, name, re.I)), 'woven')
 
@@ -27,12 +27,16 @@ def build(root, appearance, confirmed_adult=False, out=None, names=None):
     if imported and not any(part.skin and part.share(parts.HEAD).mean() < .5 for part in scene):garments = []; notes.append(f'{character}: nothing in the model is known for skin')
     look.judge(package, garments, base, scene)
     for garment in garments:garment.id = f'{garment.limbs[0].name}_{1+sum(o.limbs[0] is garment.limbs[0] for o in garments[:garments.index(garment)])}'
-    lowers = {garment.id: parts.lower_parts(package, garment) if garment.mode else 'it covers bare skin of the trunk' for garment in garments}; left_out = {k for k, lower in lowers.items() if isinstance(lower, str)}
+    lowers = {garment.id: parts.lower_parts(package, garment) if garment.mode else 'it covers bare skin of the trunk' for garment in garments}; made = {}
+    for garment in garments:
+        if isinstance(lowers[garment.id], str):continue
+        try:made[garment.id] = cloths.make(package, garment)
+        except cloths.Loose as error:lowers[garment.id] = str(error)
     for garment in garments:
         lower = lowers[garment.id]
-        if garment.id in left_out:notes.append(f'{garment.id}: no data, {lower}');continue
-        if any(o.id in left_out for o in garment.over):garment.mode = 'pull'  # what lies over it cannot come off
-        cloth = cloths.make(package, garment); arrays, pieces = write.records(cloth, garment.mode, embedding.bind(cloth, garment, lower))
+        if garment.id not in made:notes.append(f'{garment.id}: no data, {lower}');continue
+        if any(o.id not in made for o in garment.over):garment.mode = 'pull'  # what lies over it cannot come off
+        cloth = made[garment.id]; arrays, pieces = write.records(cloth, garment.mode, embedding.bind(cloth, garment, lower))
         limbs = [{'bones': [package.bones[slot].rpartition('/')[2] for slot in limb.slots], 'rings': [first, count]} for limb, first, count in cloth.limbs]
         entries.append({'id': garment.id, 'mode': garment.mode, 'material': material(package, garment), 'first': [o.id for o in garment.over],
                         'frame': garment.frame, 'limbs': limbs, **arrays, 'pieces': pieces,

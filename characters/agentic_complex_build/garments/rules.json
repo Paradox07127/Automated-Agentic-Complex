@@ -12,7 +12,7 @@
   "limits": {
     "touch": 0.015,
     "seam": 0.005, "sewn": 0.3, "sheet": 0.01,
-    "reach": 0.12, "trunk": 0.25, "shortest": 0.06, "stray": 0.1,
+    "reach": 0.12, "trunk": 0.25, "shortest": 0.06, "band": 0.02, "stray": 0.1,
     "covers": 0.1, "hole": 8, "bare": 20, "inside": 0.06,
     "spacing": 0.025, "thinnest": 0.1667,
     "wall": 0.012, "trim": 0.003, "clothLength": 0.12
