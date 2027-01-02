@@ -292,14 +292,19 @@ describe('a question of hers', () => {
     expect([opened, keyed, released].map((f) => f.mock.calls.length)).toEqual([0, 2, 2]);
   });
 
-  it('gets the keyboard for its field beside the open input too, which another app may have taken', async () => {
+  it('and the open input beside it each get the keyboard at a press on their field, which another window may have taken', async () => {
     const h = mount();
     const keyed = vi.spyOn(h.bridge.window, 'takeKey');
     await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
+    const input = screen.getByRole('dialog', { name: '快速输入' });
     await h.push.cards();
     await h.push.event('stack', stack);
-    await act(async () => void fireEvent.mouseDown(within(question()!).getByRole('textbox')));
-    expect(keyed).toHaveBeenCalledTimes(1);
+    for (const box of [question()!, input]) {
+      keyed.mockClear();
+      await act(async () => void fireEvent.mouseDown(within(box).getByRole('textbox')));
+      // With an id it would open another input.
+      expect(keyed.mock.calls).toEqual([[]]);
+    }
   });
 
   it('keeps its place and its words when an approval comes, and its words when a drop takes its place', async () => {

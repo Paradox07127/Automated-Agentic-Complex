@@ -67,7 +67,7 @@ it('快速输入 warms the engine only once the desktop reports her shown, AI �
   let hear: (p: object) => void = none;
   vi.spyOn(window.agenticComplex!.desktop, 'onPresence').mockImplementation((on) => ((hear = on as typeof hear)({ pilot: 'AstrBot', answering: 'AstrBot' }), none));
   const input = (on: boolean | null, hidden = false) => (
-    <BubbleInput open={{ id: 'reply' }} inWindow={false} attachment={null} onDrop={none} onClose={none} onEnd={none} onSent={none}
+    <BubbleInput open={{ id: 'reply' }} inWindow={false} attachment={null} onDrop={none} onWrite={none} onClose={none} onEnd={none} onSent={none}
       state={on === null ? null : { hidden, character: null, pips: { voice: 'off' }, plugins: on ? ['light_ai'] : [] }} />
   );
   const { rerender } = render(input(null));

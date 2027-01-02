@@ -16,6 +16,8 @@ interface BubbleInputProps {
   state: (Pick<DesktopState, 'plugins' | 'character' | 'hidden'> & { pips: Pick<DesktopState['pips'], 'voice'> }) | null;
   attachment: Attachment | null;
   onDrop: () => void;
+  /** A press on the field: once another window of the app had the keyboard, a click alone does not bring it back to the panel. */
+  onWrite: () => void;
   /** Esc or the box's own ✕. */
   onClose: () => void;
   /** 停止 while she says something. */
@@ -28,7 +30,7 @@ interface BubbleInputProps {
 
 /** 快速输入, alone or in the talk window's input row; each open starts from its prefill or the draft esc kept, and only its first line
  *  answers what 回复 quoted. */
-export function BubbleInput({ open, inWindow, state, attachment, onDrop, onClose, stop, onEnd, onSent }: BubbleInputProps) {
+export function BubbleInput({ open, inWindow, state, attachment, onDrop, onWrite, onClose, stop, onEnd, onSent }: BubbleInputProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const [still] = useState(() => pageQuery().get('still') === '1');
   const [sent, setSent] = useState({ id: '', count: 0 });
@@ -41,7 +43,7 @@ export function BubbleInput({ open, inWindow, state, attachment, onDrop, onClose
   }, [sheAnswers, open.id, rounds]);
   const first = rounds === 0;
   return (
-    <div className={styles.input} data-slot="input">
+    <div className={styles.input} data-slot="input" onMouseDown={(e) => e.target instanceof HTMLTextAreaElement && onWrite()}>
       <QuickInput
         key={`${open.id}.${rounds}`}
         role={state?.character?.name ?? t('common:nav.operator')}

@@ -722,7 +722,7 @@ export function BubbleRoot() {
         onClose={windowed || typing || (said && say.onClose) ? closeTalk : null}
         onFiles={takeFiles}
         input={input.open && (
-          <BubbleInput open={input.open} inWindow={windowed} state={state} attachment={input.attachment} onDrop={input.drop} onClose={closeInput} stop={saysNow && stop && <StopAct onStop={stop} />} onEnd={() => {
+          <BubbleInput open={input.open} inWindow={windowed} state={state} attachment={input.attachment} onDrop={input.drop} onWrite={input.lend} onClose={closeInput} stop={saysNow && stop && <StopAct onStop={stop} />} onEnd={() => {
             stop?.();
             input.close();
             putRows(herRows);
