@@ -137,6 +137,38 @@ class SeatedCoverTest(WindowSceneCase):
         self.answer("ended", at=5.5, kind="give_way_stand")
         self.assertEqual([sent(t) for t in (8.4, 8.6)], [640, None], "no walk came within 3 s of standing")
 
+    def test_a_covered_manual_window_perch_sends_covered_while_a_c1_window_sit_cancels(self):
+        attached = {**scene([COVER]), "her": "attached", "attached_visible": 0.0}
+        self.assertEqual(self.post(0.0, attached)["why"], "full_cover_wait")
+        reply = self.post(0.35, attached)
+        self.assertEqual(reply["why"], "seat_covered")
+        self.assertEqual((reply["covered"] or {}).get("window_id"), 640)
+        # Stays sent while still attached so Electron does not clear covered before the renderer stands her down.
+        self.assertEqual((self.post(0.4, attached)["covered"] or {}).get("window_id"), 640)
+        # Once detached onto the floor, covered clears.
+        self.assertIsNone(self.post(0.5, scene([COVER]))["covered"])
+
+        # Two front windows splitting her body still pick a front covering window rather than a larger rear seated window.
+        self.setUp()
+        left_cover = window(641, 100, 350, 100, 300, order=0)
+        right_cover = window(642, 200, 350, 100, 300, order=1)
+        seated_win = window(500, 100, 350, 200, 200, order=2)
+        split = {**scene([left_cover, right_cover, seated_win]), "her": "attached", "attached_visible": 0.0}
+        self.post(0.0, split)
+        self.assertEqual((self.post(0.35, split)["covered"] or {}).get("window_id"), 641)
+
+        # With an active C1 window sit, end_window_seat cancels the behavior without sending covered.
+        self.setUp()
+        self.sp.active["sit-1"] = {
+            "behavior": {"behavior_id": "sit-1", "type": "sit", "target": {"kind": "window", "window_id": 500}, "trace_id": "t"},
+            "spec": {"type": "sit", "target": {"kind": "window", "window_id": 500}},
+        }
+        self.sp.records["sit-1"] = self.sp.active["sit-1"]
+        self.post(0.0, attached)
+        reply = self.post(0.35, attached)
+        self.assertEqual((reply["why"], reply["covered"]), ("seat_covered", None))
+        self.assertNotIn("sit-1", self.sp.active)
+
 
 class PartialCoverTest(WindowSceneCase):
     def test_a_refusal_or_timeout_only_settles_the_position_requested(self):

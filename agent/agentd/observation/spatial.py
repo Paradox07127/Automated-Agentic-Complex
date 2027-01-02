@@ -234,6 +234,10 @@ class Spatial:
         with self._lock:
             self.director.window_rim(target, self.clock())
 
+    @staticmethod
+    def _is_window_sit(record):
+        return record["behavior"]["type"] == "sit" and (record["behavior"]["target"] or {}).get("kind") == "window"
+
     def window_context(self):
         with self._lock:
             seen, switches = self._seen or {}, self.switches
@@ -241,6 +245,7 @@ class Spatial:
                 or any(seen.get(k) for k in ("typing", "fullscreen", "speaking", "voicing", "user_speaking"))
             return {"typing": bool(seen.get("typing")), "stay": switches["stay_in_place"],
                     "bust": switches.get("bust_framing", False), "seated": self._sit() is not None,
+                    "window_sit": any(not r.get("exiting") and self._is_window_sit(r) for r in self.active.values()),
                     "push": switches.get("window_push", False), "walking": self.body_state.holder == "walk",
                     "gives_way": self.body_state.holder == "give_way", "free": self.body_state.holder is None,
                     "lean": switches["lean_on_edges"] and not self.held(), "startles": not busy and not self.held()}
@@ -250,8 +255,7 @@ class Spatial:
             self.lane.write("window.decided", self.trace_id(), None, attrs)
 
     def end_window_seat(self):
-        self._cancel_each(lambda r: r["behavior"]["type"] == "sit"
-                          and (r["behavior"]["target"] or {}).get("kind") == "window", SEAT_COVERED, "end_window_seat")
+        self._cancel_each(self._is_window_sit, SEAT_COVERED, "end_window_seat")
 
     def _cancel_each(self, which, reason, source):
         with self._lock:

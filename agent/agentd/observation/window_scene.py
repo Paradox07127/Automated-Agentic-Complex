@@ -133,7 +133,7 @@ class WindowScene:
 
     def _reset_play(self):
         self._clear_play()
-        self._seat_since, self._seat_ended = None, False
+        self._seat_since, self._seat_ended = None, None
 
     def _clear_play(self):
         self._partial, self._partial_since, self._partial_sent = False, None, None
@@ -305,8 +305,8 @@ class WindowScene:
             self._reset_play()
             return _rest(), None, False
         if scene["her"] == "attached":
-            return self._seated(scene, now)
-        self._seat_since, self._seat_ended = None, False
+            return self._seated(scene, ctx, now)
+        self._seat_since, self._seat_ended = None, None
         # A walk out from under a window goes on by that window's rules; on any other she is judged where it ends.
         if ctx["gives_way"] and (self._giving is None or self._giving != self._sent):
             ctx = {**ctx, "walking": True}
@@ -366,21 +366,45 @@ class WindowScene:
         reply["recheck_s"] = round(max(min(recheck), 0.01), 3) if recheck else None
         return reply
 
-    def _seated(self, scene, now):
+    @staticmethod
+    def _seat_cover(scene):
+        body = scene["body"]
+        over = [(w, r["w"] * r["h"]) for w in scene["windows"] if (r := _intersection(w["frame"], body))]
+        if over:
+            area = body["w"] * body["h"]
+            solid = [w for w, a in over if a >= PARTIAL_LEAVE * area]
+            return _covered(min(solid or [w for w, _ in over], key=lambda w: w["order"]))
+        front = scene["front"]
+        if front is not None and _intersection(front["frame"], body):
+            return _covered(front)
+        return None
+
+    def _seated(self, scene, ctx, now):
         self._clear_play()
         visible = scene["attached_visible"]
         if visible is None or visible >= FULL_CLEAR:
-            self._seat_since, self._seat_ended = None, False
+            self._seat_since, self._seat_ended = None, None
         elif visible < FULL_VISIBLE and self._seat_since is None:
             self._seat_since = now
-        if self._seat_since is None or self._seat_ended:
+        if self._seat_since is None:
+            return _rest(), None, False
+        if self._seat_ended is not None:
+            if self._seat_ended == "cover":
+                reply = _rest("seat_covered")
+                reply["covered"] = self._seat_cover(scene)
+                return reply, None, False
             return _rest(), None, False
         if now - self._seat_since < FULL_DWELL:
             reply = _rest("full_cover_wait")
             reply["recheck_s"] = FULL_RECHECK
             return reply, None, False
-        self._seat_ended = True
-        return _rest("seat_covered"), None, True
+        reply = _rest("seat_covered")
+        if ctx["window_sit"]:
+            self._seat_ended = "cancel"
+            return reply, None, True
+        self._seat_ended = "cover"
+        reply["covered"] = self._seat_cover(scene)
+        return reply, None, True
 
     def _depth(self, scene, ctx, now, reply):
         """The window she stands behind, or in front of every window when self._behind is False; None for none."""
