@@ -65,13 +65,22 @@ it('opens what waits: a folded approval in her bubble, else a question, a sessio
   expect(action).toHaveBeenCalledOnce();
 });
 
-it('a session that waits opens on its page when its terminal cannot come forward', async () => {
+it('a session that waits opens on its page with a notice when its terminal cannot come forward, and stays behind an activated app', async () => {
   const h = mount();
-  vi.spyOn(h.bridge.open, 'jumpToSession').mockRejectedValue(new Error('no terminal'));
+  const notice = vi.spyOn(h.bridge.desktop, 'notice');
+  const jump = vi.spyOn(h.bridge.open, 'jumpToSession').mockRejectedValueOnce({ code: 'failed', detail: 'Claude Desktop 未运行' });
   await h.push.state(state({ waiting: 1 }));
   await h.push.presence({ sessions: [{ id: 'claude:a', status: 'needs_you', own_app: false, updated_at: 1 }] });
   await press('待处理 1 项');
+  expect(notice).toHaveBeenLastCalledWith('操作失败：Claude Desktop 未运行');
   expect(h.openMain.mock.lastCall![0]).toMatch(/^\/tasks\?tab=sessions&sel=claude%3Aa/);
+
+  h.openMain.mockClear();
+  notice.mockClear();
+  jump.mockResolvedValueOnce('Claude Desktop 中未找到该会话，已切换到 Claude Desktop');
+  await press('待处理 1 项');
+  expect(notice).toHaveBeenLastCalledWith('Claude Desktop 中未找到该会话，已切换到 Claude Desktop');
+  expect(h.openMain).not.toHaveBeenCalled();
 });
 
 it.each([

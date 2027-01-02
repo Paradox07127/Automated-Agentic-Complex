@@ -265,7 +265,8 @@ export interface AgenticComplexBridge {
     /** `shown`: a file that is no document, or that nothing opens, was shown in its folder instead. */
     artifact(path: string): Promise<'opened' | 'shown'>;
     revealInFinder(path: string): Promise<void>;
-    jumpToSession(id: string): Promise<void>;
+    /** Resolves to a notice when the app came forward without selecting the session, else null/void. */
+    jumpToSession(id: string): Promise<string | null | void>;
     /** Runs a shell command in a new terminal window. */
     runInTerminal(command: string): Promise<void>;
   };

@@ -9,7 +9,7 @@ import { sessionsRoute } from '../../common/stack-cards.ts';
 import { localPath, terminalLaunch } from '../platform/index.ts';
 import { appleScriptError } from '../platform/jump.ts';
 import type { PageOps, OpsContext } from './context.ts';
-import { jump, JUMPED, systemCommands } from './jump.ts';
+import { jump, systemCommands } from './jump.ts';
 
 // What opens in a viewer or an editor on both systems; opening a script would run it on Windows.
 const DOCUMENTS = new Set([
@@ -66,9 +66,9 @@ export function openOps(ctx: OpsContext): PageOps {
       }
       const plan = jumpPlan(session);
       if (!plan) throw new BridgeFailure('failed', i18n.t('appMain:open.noJump'));
-      const text = await jump(ctx, plan);
-      if (text !== JUMPED) throw new BridgeFailure('failed', text);
-      return null;
+      const outcome = await jump(ctx, plan);
+      if (outcome.kind === 'failed') throw new BridgeFailure('failed', outcome.text);
+      return outcome.kind === 'activated' ? outcome.text : null;
     },
     'open.runInTerminal': async ([command]) => {
       // Bidi and line-separator marks would make the confirmation show another command than the one run.

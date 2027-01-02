@@ -66,9 +66,9 @@ function sayFailed(e: unknown, own?: Readonly<Record<string, string>>) {
 export const jumpTo = (s: Pick<Session, 'id' | 'agent' | 'title'>) =>
   getBridge()
     .open.jumpToSession(s.id)
-    .then(() => {
+    .then((note) => {
       void post('/desktop/sessions/seen', { session_id: s.id }).catch(sayFailed);
-      toast(i18next.t('tasks:actions.jumped', { agent: s.agent, title: s.title }));
+      toast(note || i18next.t('tasks:actions.jumped', { agent: s.agent, title: s.title }));
     }, sayFailed);
 
 /** Why agentd did not pass a word on (`/work/:id/send`), where the page can say more than the shared sentence. */

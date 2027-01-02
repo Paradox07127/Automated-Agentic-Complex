@@ -1,5 +1,5 @@
 // Carries out a JumpPlan through the platform helper (`apps.running`, `apps.activate`, `console.focus`) and Claude Desktop's
-// route; the answer is the jump's text, `JUMPED` on success.
+// route; `activated` means the app came forward without selecting the session.
 import { execFile } from 'node:child_process';
 import { accessSync, constants } from 'node:fs';
 import { glob, readFile } from 'node:fs/promises';
@@ -15,7 +15,10 @@ import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mt
 import type { OpsContext } from './context.ts';
 import type { HelperOp } from '../../common/ops.generated.ts';
 
-export const JUMPED = 'jumped';
+export type JumpOutcome =
+  | { kind: 'jumped' }
+  | { kind: 'activated'; text: string }
+  | { kind: 'failed'; text: string };
 const DESKTOP_BUNDLE = 'com.anthropic.claudefordesktop';
 
 /** Unless it exits 0, the first line of stderr or the exit reason. */
@@ -97,26 +100,28 @@ async function desktopLocalId(cliSessionId: string, root: string): Promise<strin
 
 /** The helper's `console.focus`: the window of the console `pid` runs in (Windows Terminal's with its tab selected, a console
  *  window's), else of its nearest ancestor with one (an IDE). */
-async function focusConsole(ctx: OpsContext, pid: number): Promise<string> {
+async function focusConsole(ctx: OpsContext, pid: number): Promise<JumpOutcome> {
   const r = await helperReply(ctx, 'console.focus', { pid }, ['process_gone']);
-  if (!r.ok) return i18n.t('appMain:jump.processGone');
-  if (r.result.window === null) return i18n.t('appMain:jump.noApp', { pid });
-  if (!r.result.activated) return i18n.t('appMain:jump.foregroundRefused');
-  return r.result.window === 'terminal' && r.result.tab_selected === false ? i18n.t('appMain:jump.tabNotSelected') : JUMPED;
+  if (!r.ok) return { kind: 'failed', text: i18n.t('appMain:jump.processGone') };
+  if (r.result.window === null) return { kind: 'failed', text: i18n.t('appMain:jump.noApp', { pid }) };
+  if (!r.result.activated) return { kind: 'failed', text: i18n.t('appMain:jump.foregroundRefused') };
+  return r.result.window === 'terminal' && r.result.tab_selected === false
+    ? { kind: 'activated', text: i18n.t('appMain:jump.tabNotSelected') }
+    : { kind: 'jumped' };
 }
 
 /** The macOS app of `bundleId`. */
-const activateApp = async (ctx: OpsContext, bundleId: string, name = bundleId): Promise<string> =>
-  (await activate(ctx, { app_id: bundleId })) ? JUMPED : i18n.t('appMain:jump.notRunning', { name });
+const activateApp = async (ctx: OpsContext, bundleId: string, name = bundleId): Promise<JumpOutcome> =>
+  (await activate(ctx, { app_id: bundleId })) ? { kind: 'jumped' } : { kind: 'failed', text: i18n.t('appMain:jump.notRunning', { name }) };
 
-async function activateDesktop(ctx: OpsContext): Promise<string> {
+async function activateDesktop(ctx: OpsContext): Promise<JumpOutcome> {
   if (ctx.platform !== 'windows') return activateApp(ctx, DESKTOP_BUNDLE, 'Claude Desktop');
   const activated = await activateWindowsDesktop(ctx);
-  if (activated === 'refused') return i18n.t('appMain:jump.foregroundRefused');
-  return activated === 'activated' ? JUMPED : i18n.t('appMain:jump.notRunning', { name: 'Claude Desktop' });
+  if (activated === 'refused') return { kind: 'failed', text: i18n.t('appMain:jump.foregroundRefused') };
+  return activated === 'activated' ? { kind: 'jumped' } : { kind: 'failed', text: i18n.t('appMain:jump.notRunning', { name: 'Claude Desktop' }) };
 }
 
-export async function jump(ctx: OpsContext, plan: JumpPlan): Promise<string> {
+export async function jump(ctx: OpsContext, plan: JumpPlan): Promise<JumpOutcome> {
   switch (plan.kind) {
     case 'desktop': {
       const localId = await desktopLocalId(plan.cliSessionId, desktopSessionsDir(ctx.platform));
@@ -124,18 +129,18 @@ export async function jump(ctx: OpsContext, plan: JumpPlan): Promise<string> {
         try {
           // Undocumented Desktop route found in its app bundle; a later Desktop version may drop it.
           await ctx.shell.openExternal(`claude://code/continue?session=${localId}`);
-          return JUMPED;
+          return { kind: 'jumped' };
         } catch (e) {
           ctx.log(`jump to a Claude Desktop session: ${errorText(e)}`);
         }
       }
-      const text = await activateDesktop(ctx);
-      return text === JUMPED ? i18n.t('appMain:jump.desktopActivated') : text;
+      const outcome = await activateDesktop(ctx);
+      return outcome.kind === 'jumped' ? { kind: 'activated', text: i18n.t('appMain:jump.desktopActivated') } : outcome;
     }
     case 'activateBundle':
       return activateApp(ctx, plan.bundleId);
     case 'activatePid':
       if (ctx.platform === 'windows') return focusConsole(ctx, plan.pid);
-      return (await activate(ctx, { pid: plan.pid, ancestors: true })) ? JUMPED : i18n.t('appMain:jump.noApp', { pid: plan.pid });
+      return (await activate(ctx, { pid: plan.pid, ancestors: true })) ? { kind: 'jumped' } : { kind: 'failed', text: i18n.t('appMain:jump.noApp', { pid: plan.pid }) };
   }
 }

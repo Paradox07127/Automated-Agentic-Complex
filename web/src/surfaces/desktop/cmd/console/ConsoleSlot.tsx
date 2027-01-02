@@ -169,7 +169,10 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
       const tool = AGENT_NAME[id.split(':')[0]!] ?? id;
       return waitRow(id, s?.title ?? tool, s ? `${t(s.state === 'awaiting_input' ? 'common:status.awaitingAnswer' : 'common:status.awaitingApproval')} · ${s.agent}` : t('common:status.pending'), () => {
         setNote(null);
-        void bridge.open.jumpToSession(id).then(close, (e: unknown) => setNote({ message: t('chip.actionFailed', { reason: reasonOrOff(e) }) }));
+        void bridge.open.jumpToSession(id).then((note) => {
+          if (note) bridge.desktop.notice(note);
+          close();
+        }, (e: unknown) => setNote({ message: t('chip.actionFailed', { reason: reasonOrOff(e) }) }));
       });
     }),
   ];

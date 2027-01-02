@@ -190,7 +190,13 @@ export function ChipRoot() {
   const openWaiting = () => {
     const session = uncarded(presence, cards)[0];
     if (asking < asks.length) void bridge.desktop.action('openStack').catch(failNotice);
-    else if (session && count(presence, 'questions') === 0) void bridge.open.jumpToSession(session.id).catch(() => bridge.window.openMain(navRoute(sessionTarget(session.id))));
+    else if (session && count(presence, 'questions') === 0) void bridge.open.jumpToSession(session.id).then(
+      (note) => { if (note) bridge.desktop.notice(note); },
+      (e) => {
+        failNotice(e);
+        bridge.window.openMain(navRoute(sessionTarget(session.id)));
+      },
+    );
     else openWork('pending');
   };
   const primary = (m: PrimaryMark): Item => {

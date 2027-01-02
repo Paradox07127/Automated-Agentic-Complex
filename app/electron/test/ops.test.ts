@@ -500,6 +500,20 @@ test('a jump to a terminal session only brings the terminal to the front', async
   }
 });
 
+test('open.jumpToSession returns a notice when Claude Desktop or Windows Terminal came forward without selecting the session, and fails when it could not', async (t) => {
+  const desktopOrigin = { kind: 'desktop', entrypoint: 'claude-desktop', bundle_id: null, pid: null };
+  assert.equal(await jumpTo(t, desktopOrigin, {
+    helper: { request: async () => ({ ok: true, result: { activated: true } }) } as unknown as OpsContext['helper'],
+  }), 'Claude Desktop 中未找到该会话，已切换到 Claude Desktop');
+  assert.equal(await jumpTo(t, desktopOrigin, {
+    helper: { request: async () => ({ ok: true, result: { activated: false } }) } as unknown as OpsContext['helper'],
+  }), 'failed');
+  assert.equal(await jumpTo(t, { kind: 'terminal', entrypoint: null, bundle_id: null, pid: 123 }, {
+    platform: 'windows',
+    helper: { request: async () => ({ ok: true, result: { window: 'terminal', activated: true, tab_selected: false } }) } as unknown as OpsContext['helper'],
+  }), '已切换至终端窗口，但未能定位到会话所在的标签页');
+});
+
 test('computerUse.stop stops the control', async (t) => {
   let stopped = 0;
   await caller(opsContext(scratch(t), { computerUse: { computerUse: { granted: [], active: true }, stopControl: async () => { stopped += 1; },
