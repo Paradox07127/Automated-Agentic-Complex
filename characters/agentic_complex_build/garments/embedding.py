@@ -1,25 +1,41 @@
 """Ties the vertices that are drawn to the triangles of the cloth."""
 import numpy as np
 from . import geometry as g
+from .parts import LIMITS
+
+
+def anchors(cloth, garment, corners):
+    """{number of a hard part: (triangle, weights)}: where it is nearest to the cloth, and for one that does not lie on
+    the cloth the same as the hard part it touches, so that a chain moves as one."""
+    hard = [n for n, role in cloth.role.items() if role == 'hard']; parts = garment.parts; own, away = {}, {}
+    for n in hard:k, w, d = g.nearest(parts[n].points, corners); own[n], away[n] = (k[d.argmin()], w[d.argmin()]), d.min()
+    def gap(a, b):return min((g.nearest(x.points, near)[2].min() for x, y in ((a, b), (b, a)) if len(near := x.near(y))), default=np.inf)
+    hangs = {n: (np.inf, None) for n in hard if away[n] > LIMITS['touch']}; new = [n for n in hard if n not in hangs]; found = {n: own[n] for n in new}
+    while hangs:
+        for n in hangs:hangs[n] = min([hangs[n], *((gap(parts[n], parts[m]), m) for m in new)], key=lambda one:one[0])
+        one = min(hangs, key=lambda n:(hangs[n][0], away[n])); touches, by = hangs.pop(one)
+        found[one] = found[by] if touches < LIMITS['touch'] else own[one]; new = [one]
+    return found
 
 
 def bind(cloth, garment, lower):
     """[(mesh, level, vertex numbers, triangle, weights of its corners, offset in the triangle's frame)]."""
-    corners = cloth.points[cloth.faces]; frame = g.frames(corners); anchors = {}; found = {}
-    def home(number):
-        return np.isin(cloth.layer, [k for k, part in enumerate(cloth.pieces) if part == number or cloth.role[number] != 'cloth'])
+    corners = cloth.points[cloth.faces]; frame = g.frames(corners); fixed = anchors(cloth, garment, corners); found = {}
+    part_of = np.array(cloth.pieces)[cloth.layer]; on = {n: n for n, role in cloth.role.items() if role == 'cloth'}
+    for n, role in cloth.role.items():
+        if role == 'trim':on[n] = np.bincount(part_of[g.nearest(garment.parts[n].points, corners)[0]]).argmax()
     levels = {(p.mesh, p.level): [] for p in garment.parts}
     for number, part in enumerate(garment.parts):levels[part.mesh, part.level].append((part, [number]))
     for (mesh, level), parts in {**levels, **lower}.items():
         rows = []
         for part, numbers in parts:
-            number = numbers[0]
-            if cloth.role[number] == 'hard':
-                if number not in anchors:
-                    faces = np.flatnonzero(home(number)); k, w, d = g.nearest(garment.parts[number].points, corners[faces]); anchors[number] = faces[k[d.argmin()]], w[d.argmin()]
-                k, w = anchors[number]; triangle, weights = np.full(len(part.points), k), np.tile(w, (len(part.points), 1))
+            if cloth.role[numbers[0]] == 'hard':
+                k, w = fixed[numbers[0]]; triangle, weights = np.full(len(part.points), k), np.tile(w, (len(part.points), 1))
             else:
-                faces = np.flatnonzero(np.any([home(n) for n in numbers if cloth.role[n] != 'hard'], 0)); triangle, weights, _ = g.nearest(part.points, corners[faces]); triangle = faces[triangle]
+                soft = [n for n in numbers if cloth.role[n] != 'hard']; faces = np.flatnonzero(np.isin(part_of, [on[n] for n in soft])); triangle, weights, away = g.nearest(part.points, corners[faces]); triangle = faces[triangle]
+                # A trim that goes on over a seam follows the next sheet there.
+                past = away > LIMITS['touch']
+                if past.any() and any(cloth.role[n] == 'trim' for n in soft):triangle[past], weights[past], _ = g.nearest(part.points[past], corners)
             triangle, weights = triangle[part.of], weights[part.of]; offset = np.einsum('ikj,ik->ij', frame[triangle], part.rest-np.einsum('ij,ijk->ik', weights, corners[triangle]))
             rows.append((part.vertices, triangle, weights, offset))
         columns = [np.concatenate(c) for c in zip(*rows)]; order = np.argsort(columns[0]); found[mesh, level] = [c[order] for c in columns]

@@ -22,6 +22,13 @@ def tube(start, end, radius, step=.02, around=16, cap=False):
     return points, np.array(faces)
 
 
+def flat(xs, ys, z, step=.01):
+    """A sheet over two stretches, its height a function of the place."""
+    x, y = (np.linspace(*side, round((side[1]-side[0])/step)+1) for side in (xs, ys)); a, b = (k.ravel() for k in np.meshgrid(x, y, indexing='ij')); n = len(y)
+    corner = np.array([i*n+j for i in range(len(x)-1) for j in range(n-1)]); faces = np.concatenate([np.stack([corner, corner+n, corner+1], 1), np.stack([corner+1, corner+n, corner+n+1], 1)])
+    return np.stack([a, b, np.broadcast_to(z(a, b), a.shape)], 1), faces
+
+
 def upright(mesh, x=0):
     """A tube along x turned to stand at x, its start at the height of 0 and the rest below."""
     points, faces = mesh; return np.stack([points[:, 2]+x, points[:, 1], -points[:, 0]], 1), faces

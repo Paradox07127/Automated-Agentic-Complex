@@ -13,6 +13,7 @@ import garment_fixtures as fx  # noqa: E402
 import package_format  # noqa: E402
 
 SLEEVE = fx.tube(.13, .5, .055); SLEEVES = fx.both(SLEEVE); DRESS = fx.upright(fx.tube(-.1, .6, .11, cap=True))
+PANEL = fx.upright(fx.flat((.0585, .25), (-.05, .05), lambda x, y:0*x), .4)  # hangs from the sleeve at x .4
 
 
 def coat():
@@ -111,6 +112,19 @@ class Garments(unittest.TestCase):
     def test_what_hangs_on_a_sleeve_comes_off_with_it(self):
         chain = [fx.box([.3, 0, z], [.03, .03, .1]) for z in (-.11, -.215)]; garment = self.build([fx.joined(SLEEVE, *chain)])['left_arm_1']
         vertices, _, away = self.bound(garment); self.assertEqual(len(vertices), len(SLEEVE[0])+16); self.assertLess(away.max(), 1e-6)
+
+    def corners_of(self, garment, mine):
+        """Where the triangles that carry the vertices mine lie: n x 3 corners x 3."""
+        vertices, binds, away = self.bound(garment); self.assertLess(away.max(), 1e-6)
+        return self.array('particles', garment['particles'])['rest'][self.array('triangles', garment['triangles'])['particles'][binds['triangle'][np.isin(vertices, mine)]]]
+
+    def test_a_band_on_a_sleeve_stays_on_it_where_a_panel_hangs_nearer(self):
+        band = fx.flat((.3, .49), (-.01, .01), lambda x, y:-.0575); garment = self.build([fx.joined(SLEEVE, PANEL, band)])['left_arm_1']; base = len(SLEEVE[0])+len(PANEL[0])
+        self.assertGreater(self.corners_of(garment, range(base, base+len(band[0])))[:, :, 2].min(), -.06)
+
+    def test_a_chain_moves_as_one_where_a_panel_hangs_beside_it(self):
+        chain = [fx.box([.31, 0, z], [.02, .02, .1]) for z in (-.11, -.215)]; garment = self.build([fx.joined(SLEEVE, PANEL, *chain)])['left_arm_1']; base = len(SLEEVE[0])+len(PANEL[0])
+        self.assertEqual(len(np.unique(self.corners_of(garment, range(base, base+16)).reshape(16, -1), axis=0)), 1)
 
     def test_what_is_worn_on_the_next_bone_stays(self):
         bracelet = [fx.box([x, 0, .06], [.02, .02, .01]) for x in (.362, .39)]; garment = self.build([fx.joined(fx.tube(.13, .34, .055), *bracelet)])['left_arm_1']
