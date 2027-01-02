@@ -61,6 +61,28 @@ class StoreTest(unittest.TestCase):
         self.assertFalse((self.root / "pkg" / ids[0]).exists())
         self.assertTrue((self.root / "pkg" / ids[1] / "keys.bin").exists())
 
+    def test_a_motion_just_made_stays_while_all_others_wait_to_play(self):
+        now = [100.0]
+        self.store = TriedStore(self.root, clock=lambda: now[0])
+        ids = seed(self.store, "waves", LIBRARY_LOOSE)
+        for motion_id in ids:
+            self.store.offered(motion_id)
+        now[0] += 60  # one the user asked for waits that long for her to be free
+        [new] = seed(self.store, "bows")
+        self.assertEqual({row["id"] for row in self.index()}, {*ids, new})
+
+    def test_a_row_that_names_a_folder_outside_the_library_deletes_nothing_there(self):
+        other = self.root / "other"
+        other.mkdir(parents=True)
+        seed(self.store, "waves", LIBRARY_LOOSE + 1)
+        rows = self.index()
+        rows.append({**rows[0], "id": "../other", "created": 0})
+        self.write_index(rows)
+        self.assertEqual(self.store.rows(PACKAGE), [])
+        with self.assertRaises(OSError):
+            self.store.delete(PACKAGE, "../other")
+        self.assertTrue(other.is_dir())
+
     def test_an_index_it_cannot_read_is_never_written_over(self):
         kept_id = seed(self.store, "waves")[0]
         rows = self.index()

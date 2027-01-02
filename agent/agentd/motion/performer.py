@@ -7,6 +7,7 @@ import logging
 import math
 from pathlib import Path
 import random
+import re
 import secrets
 import shutil
 import subprocess
@@ -45,7 +46,9 @@ TRIES = 3
 # deg per frame: 1800°/s at 30 fps, faster than any bone turns in the game's own clips; a motion past it twitches
 MAX_SKIN_STEP_DEG = 60.0
 PRIORITY = 1
-HOST_WAIT = 6.0  # s an offered library row's files stay: the host waits up to 5 s for them before it plays
+# s an offered library row's files stay: an offer she was asked for lasts its length and ONE_SHOT_WAIT and may wait 60 s more for her
+# to be free, then the host waits up to 5 s for the files
+HOST_WAIT = catalog.MAX_LENGTH + ONE_SHOT_WAIT + 65.0
 FAVOURITE_SHARE = 0.5
 RECEIPT_WAIT = 1.0  # s the user's play of a library motion waits for the renderer's first receipt of it
 TRY_BUDGET = 30.0  # s for a try's generate: the motion service's own timeout
@@ -730,6 +733,7 @@ class Performer:
 
         def fit():
             with self._fit_lock:
+                self._still_asked(ended)
                 self._fit(self.package())
 
         def warm():
@@ -743,7 +747,7 @@ class Performer:
                 step()
             except Exception as error:
                 if self._active(ended):
-                    LOG.warning("motion prewarm failed: %s", _reason(error, repr(error)))
+                    LOG.info("motion prewarm failed: %s", _reason(error, "prewarm_failed"))
             self._leave()
         for step in (fit, warm):
             threading.Thread(target=run, args=(step,), name="motion-prewarm", daemon=True).start()
@@ -1097,7 +1101,9 @@ class TriedStore:
             return []
         except ValueError as error:
             raise OSError(f"motion library index unreadable: {folder}") from error
-        if not isinstance(rows, list) or any(not isinstance(row, dict) or not ROW_KEYS <= row.keys() for row in rows):
+        # An id names the folder that is deleted or moved with its row.
+        if not isinstance(rows, list) or any(not isinstance(row, dict) or not ROW_KEYS <= row.keys()
+                                             or not re.fullmatch(r"gm-\w+", str(row["id"])) for row in rows):
             raise OSError(f"motion library index unreadable: {folder}")
         return rows
 
@@ -1135,7 +1141,7 @@ class TriedStore:
             return set()
         now, tabled = self.clock(), {*self.tabled(folder.name), *self._adding}
         loose = sorted((row for row in index if not row["kept"] and row["id"] not in tabled), key=lambda row: row["created"])
-        old = [row for row in loose if now - self._offered.get(row["id"], -math.inf) > HOST_WAIT]
+        old = [row for row in loose[:-1] if now - self._offered.get(row["id"], -math.inf) > HOST_WAIT]
         return {row["id"] for row in old[:max(0, len(loose) - LIBRARY_LOOSE)]}
 
     @contextmanager
@@ -1369,8 +1375,7 @@ def _side(value):
 
 
 def _norm_deg(deg):
-    d = ((deg + 180) % 360) - 180
-    return 180.0 if d == -180.0 and deg > 0 else d
+    return ((deg + 180) % 360) - 180
 
 
 def build(kind, seconds, geometry, to_soma):
@@ -1382,7 +1387,7 @@ def build(kind, seconds, geometry, to_soma):
                 {"root": [_root(0), _root(0.8 * T, yaw=yaw), _root(T, yaw=yaw)]})
     x, z = geometry["to"]
     _, _, end_z = end = to_soma([x, 0, z])
-    end_yaw = math.radians(_norm_deg(to_soma(geometry["end_yaw"])))
+    end_yaw = math.radians(to_soma(geometry["end_yaw"]))
     side = _side(end[0])
     if math.hypot(x, z) <= SIDESTEP_MAX:
         return (f"a person side-steps to the {side} and stops", {"root": [_root(0), _root(T, end[0], end_z, end_yaw)]})

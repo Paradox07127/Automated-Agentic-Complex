@@ -196,6 +196,15 @@ class PerformerTest(MotionCase):
         self.assertEqual([(kind, trace_id, attrs["reason"]) for kind, trace_id, attrs in self.traced[-3:]],
                          [("motion.fallback", trace_id, "stage") for trace_id in ("trace-1", "trace-2", "trace-3")])
 
+    def test_a_warm_up_she_hides_from_reads_no_body(self):
+        performer, read = self.performer(), []
+        performer._retarget = lambda package, cache_dir: read.append(package) or FakeRetarget(package, cache_dir)
+        with performer._fit_lock:
+            performer.prewarm("generated")
+            performer.show(False)
+        self.assertTrue(wait_for(lambda: not any(t.name == "motion-prewarm" for t in threading.enumerate())))
+        self.assertEqual(read, [])
+
     def handed_off(self):
         """(a performer whose service shares a small graphics card with her voice, the set that is not empty while she
         speaks)."""
