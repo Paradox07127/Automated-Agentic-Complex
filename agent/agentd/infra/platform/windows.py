@@ -17,6 +17,7 @@ import errno
 import functools
 import hashlib
 import ipaddress
+import logging
 import math
 import msvcrt
 import os
@@ -25,6 +26,7 @@ import secrets
 import socket
 import stat
 import subprocess
+import sys
 import threading
 import time
 import warnings
@@ -290,8 +292,8 @@ def release_group(proc):
 
 
 def start_group(command, **options):
-    group = new_group_options()
-    proc = subprocess.Popen(command, **options, creationflags=group["creationflags"] | CREATE_SUSPENDED)
+    # CREATE_NEW_PROCESS_GROUP disables Ctrl+C. The job already owns the tree.
+    proc = subprocess.Popen(command, **options, creationflags=subprocess.CREATE_NO_WINDOW | CREATE_SUSPENDED)
     try:
         track_group(proc)
         if status := _ntdll.NtResumeProcess(int(proc._handle)):
@@ -303,8 +305,43 @@ def start_group(command, **options):
     return proc
 
 
+# Ctrl+C goes to the entire console. Only the sender leaves its console and joins the child's.
+_CTRL_C = """import os, signal, sys, win32api, win32console
+win32console.FreeConsole()
+win32console.AttachConsole(int(sys.argv[1]))
+win32api.SetConsoleCtrlHandler(None, True)
+job = set(map(int, sys.argv[2:]))
+if set(win32console.GetConsoleProcessList()) - {os.getpid()} - job:
+    sys.exit(1)
+win32api.GenerateConsoleCtrlEvent(signal.CTRL_C_EVENT, 0)
+"""
+
+
 def end_group(proc, grace):
-    signal_group(proc)
+    import win32job
+
+    def members():
+        with _jobs_lock:
+            job = _jobs.get(proc)
+            if job is None:  # the watcher released it
+                return ()
+            return win32job.QueryInformationJobObject(job, win32job.JobObjectBasicProcessIdList)
+
+    deadline = time.monotonic() + grace
+    pids = members()
+    if proc.pid in pids:
+        try:
+            subprocess.run([sys.executable, "-I", "-B", "-c", _CTRL_C, str(proc.pid), *map(str, pids)],
+                           creationflags=subprocess.CREATE_NO_WINDOW, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           timeout=deadline - time.monotonic(), check=True)
+        except (OSError, subprocess.SubprocessError) as error:
+            logging.getLogger(__name__).debug("Could not send Ctrl+C to %s: %s", proc.pid, error)
+    while members():
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            signal_group(proc, force=True)
+            return
+        time.sleep(min(0.05, remaining))
 
 
 class _PipeServer(windows_events.PipeServer):

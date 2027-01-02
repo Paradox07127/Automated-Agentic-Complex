@@ -14,8 +14,8 @@ import warnings
 AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
 from support import link_dir, program, wait_for  # noqa: E402
-from infra.platform import (cli_command, lock_file, make_private_dir, new_group_options, release_group,
-                            shell_quote, signal_group, start_menu_app_ids, track_group, unlock_file)
+from infra.platform import (cli_command, end_group, lock_file, make_private_dir, new_group_options, release_group,
+                            shell_quote, signal_group, start_group, start_menu_app_ids, track_group, unlock_file)
 
 # Holds an exclusive lock on argv[1] until killed; writes argv[2] once it holds it.
 HOLDER = ("import sys,time;sys.path.insert(0,{agentd!r});from infra.platform import lock_file;"
@@ -39,6 +39,46 @@ def free(path):
 
 
 class GroupTests(unittest.TestCase):
+    def test_end_group_allows_a_summary_then_forces_a_child_that_ignores_the_signal(self):
+        if sys.platform == "win32":
+            import win32api
+            # Clear the inherited ignore flag before launch so the child's creation flags still matter.
+            win32api.SetConsoleCtrlHandler(None, False)
+        child = """import signal, sys, time
+from pathlib import Path
+
+def finish(*_):
+    Path("summary").write_text("stopped", encoding="utf-8")
+    sys.exit(0)
+
+stop = signal.SIGINT if sys.platform == "win32" else signal.SIGTERM
+signal.signal(stop, finish if sys.argv[1] == "handle" else signal.SIG_IGN)
+Path("ready").touch()
+while True:
+    time.sleep(0.05)
+"""
+        for action, grace in (("handle", 3), ("ignore", 0.5)):
+            with self.subTest(action), tempfile.TemporaryDirectory() as tmp:
+                proc = start_group([sys.executable, "-I", "-c", child, action], cwd=tmp, stdin=subprocess.DEVNULL)
+                try:
+                    self.assertTrue(wait_for((Path(tmp) / "ready").exists, timeout=10))
+                    start = time.monotonic()
+                    end_group(proc, grace)
+                    elapsed = time.monotonic() - start
+                    code = proc.wait(timeout=5)
+                    if action == "handle":
+                        self.assertEqual((Path(tmp) / "summary").read_text(encoding="utf-8"), "stopped")
+                        self.assertEqual(code, 0)
+                        self.assertLess(elapsed, grace)
+                    else:
+                        self.assertGreaterEqual(elapsed, grace)
+                        self.assertNotEqual(code, 0)
+                finally:
+                    if proc.poll() is None:
+                        proc.kill()
+                        proc.wait()
+                    release_group(proc)
+
     def test_killing_the_group_ends_a_grandchild(self):
         with tempfile.TemporaryDirectory() as tmp:
             lock, ready = Path(tmp) / ".lock", Path(tmp) / "ready"
