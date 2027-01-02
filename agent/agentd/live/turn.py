@@ -68,7 +68,7 @@ WHY = {
 }
 UNDRAWN = ("unplaced", "full")  # why a mark is not there; what comes after it is carried out all the same
 SEARCH_OFF = {"search_disabled": "Web search is switched off", "search_unavailable": "The search service cannot be used now",
-              "search_failed": "The search did not go through", "search_empty": "The search found nothing"}
+              "search_failed": "The search did not go through"}
 _MESSAGES = {
     "response_timeout": ("这次回复超时了，我已停下。你可以继续提问。", "I stopped after the reply timed out. You can ask again.", "応答が遅れたため停止しました。もう一度質問できます。"),
     "response_incomplete": ("这次回复没说完就被截断了。请换个更简短的说法再问一次。", "This reply was cut off before it finished. Please ask again more briefly.", "返答が途中で切れました。もっと短く言い直してください。"),
