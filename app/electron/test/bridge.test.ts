@@ -23,6 +23,10 @@ test('only the main frame of our own pages reaches an op, and only an op of its 
   assert.deepEqual(ran, []);
 });
 
+test('the setup window, which plays sounds on the chosen speaker, may ask for the speakers', async () => {
+  assert.deepEqual(await handle('onboarding', page, { op: 'settings.speakers', args: [] }, new Map([['settings.speakers', () => []]])), { ok: true, value: [] });
+});
+
 test('a failed op leaves one record, without its arguments or the detail, which may hold private text; a failed preview one with it', async () => {
   const recorded: unknown[] = [];
   const handlers = new Map<string, Handler>([['app.info', () => { throw new Error('boom /Users/someone/secret'); }],

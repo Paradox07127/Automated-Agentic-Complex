@@ -24,7 +24,7 @@
     "settings.previewDestructive": {"on": ["main"]},
     "settings.validateHotkey": {"on": ["main", "onboarding"]},
     "settings.microphones": {"on": ["main"]},
-    "settings.speakers": {"on": ["main", "stack"]},
+    "settings.speakers": {"on": ["main", "stack", "onboarding"]},
     "settings.recordHotkey": {"on": ["main", "onboarding"]},
     "settings.wipeLocalData": {"on": ["main"]},
     "settings.onChange": {"on": ["main", "stack", "onboarding"], "kind": "watch"},
