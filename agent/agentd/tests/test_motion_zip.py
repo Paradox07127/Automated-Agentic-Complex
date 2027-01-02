@@ -62,6 +62,18 @@ class ZipImportTests(unittest.TestCase):
         info = Gbk("x"); info.extra = struct.pack("<HH", 0x7075, len(told)) + told
         self.assertEqual([file.name for file in zip_import.extract(self.archive([(info, b"data")]), self.dest)], [name])
 
+    def test_what_macos_adds_is_left_out_at_any_depth(self):
+        found = zip_import.extract(self.archive(["__MACOSX/a.vmd", "Dance/__MACOSX/a.vmd", "Dance/._a.vmd", "Dance/a.vmd"]), self.dest)
+        self.assertEqual([file.relative_to(self.dest).as_posix() for file in found], ["Dance/a.vmd"])
+
+    def test_a_zip_it_may_not_open_is_told_apart_from_a_damaged_one(self):
+        path = self.archive(["a.vmd"])
+        with mock.patch.object(zip_import, "open_zip", side_effect=PermissionError(13, "denied")), self.assertRaises(zip_import.Failure) as caught:
+            zip_import.extract(path, self.dest)
+        self.assertEqual(caught.exception.reason, "file_access_denied")
+        path.write_bytes(path.read_bytes()[10:])  # its directory now points before the file's start
+        self.refused(path)
+
     def test_such_names_in_a_damaged_directory_are_a_damaged_zip(self):
         path = zip_said_utf8(self.root / "motion.zip", {"踊り.vmd": b"a", "b.vmd": b"b"}); data = bytearray(path.read_bytes())
         data[data.rindex(b"PK\x01\x02")] = 0; path.write_bytes(data)

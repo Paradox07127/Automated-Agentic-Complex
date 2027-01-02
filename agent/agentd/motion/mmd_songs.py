@@ -110,7 +110,7 @@ def scan(paths, unpack, read, look):
             try: files = extract(path, inside)
             except Failure as error:
                 if paths == [path]: raise
-                ignored.append(dict(name=path.name, reason=error.reason))
+                ignored.append(dict(name=path.name, reason=error.reason if error.reason in ("zip_locked", "disk_full") else "bad_zip"))
                 return
             fill(folder.folders.setdefault(path.name, Folder(path.stem)), inside, files)
             return

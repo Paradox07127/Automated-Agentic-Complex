@@ -9,7 +9,7 @@ import unicodedata
 import zipfile
 import zlib
 
-from character_library import PackageError, extract_zip, need_space, open_zip
+from character_library import PackageError, extract_zip, need_space, open_zip, package_failure
 from motion import lyrics
 
 MAX_ZIP_BYTES = 512 * 1024 ** 2
@@ -46,8 +46,7 @@ def fail(reason, detail): raise Failure(reason, detail)
 
 
 def skipped(name):
-    parts = name.split("/")
-    return parts[0] == "__MACOSX" or any(part.startswith(".") for part in parts)
+    return any(part.startswith(".") or part == "__MACOSX" for part in name.split("/"))
 
 
 def extract(zip_path: Path, dest: Path) -> list[Path]:
@@ -64,7 +63,9 @@ def extract(zip_path: Path, dest: Path) -> list[Path]:
     except PackageError as error:
         reason = str(error).split(":")[0]
         fail({"encrypted_archive_member": "zip_locked", "disk_full": "disk_full"}.get(reason, "bad_zip"), error)
-    except (zipfile.BadZipFile, zlib.error, EOFError, OSError) as error: fail("bad_zip", error)
+    except (zipfile.BadZipFile, zlib.error, EOFError, OSError) as error:
+        code = package_failure(error)[0]
+        fail(code if code in ("disk_full", "file_in_use", "file_access_denied") else "bad_zip", error)
 
 
 def walk(folder: Path) -> list[Path]:
