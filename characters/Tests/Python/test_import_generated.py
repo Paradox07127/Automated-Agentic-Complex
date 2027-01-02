@@ -163,6 +163,10 @@ class GeneratedImportTests(unittest.TestCase):
         low,high=truth[:,:3].min(0),truth[:,:3].max(0)
         self.assertTrue(np.all((t[:,j]>=low-1e-6)&(t[:,j]<=high+1e-6)),t[:,j])
         self.assertLessEqual(rotation_angles(q[:,j],rest_q).max(),rotation_angles(truth[:,3:7],rest_q).max()+1e-4)
+        # At a turn the clips pass through it is near their pose there, not the mean of them all.
+        q,t=secondary_fit.apply(model,self.doc,*self.forearm_pose(np.array([[.3,.3,0]]*3)))
+        np.testing.assert_allclose(t[:,j,0]-self.doc['nodes'][j]['position'][0],.05*.3,atol=.003)
+        np.testing.assert_allclose(rotation_angles(q[:,j],rest_q),np.degrees(.3),atol=3)
     def testAHelperThatNoBodyBoneCarriesIsLeftOutOfTheFit(self):
         data=self.secondary_data();n='Bip001_SkirtTwist';hips=humanoid_map(self.doc)['bones']['hips']
         data['rig']=dict(data['rig'],nodes=data['rig']['nodes']+[dict(data['rig']['nodes'][-1],index=len(data['rig']['nodes']),path=hips+'/'+n,

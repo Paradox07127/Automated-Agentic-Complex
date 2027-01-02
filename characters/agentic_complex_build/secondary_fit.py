@@ -7,6 +7,7 @@ get the mean relaxed hand pose. A skirt or coat follows the lean of the trunk bo
 interpolated between her samples, and comes no nearer to a thigh than in her clips; the cloth solver moves it on from there.
 Quaternions are Unity xyzw."""
 from concurrent.futures import ThreadPoolExecutor
+import itertools
 import json
 import os
 from pathlib import Path
@@ -37,8 +38,9 @@ FOLDS = 5
 BANDWIDTH = 0.2  # radians: the narrowest kernel; a query farther from every sample widens it
 MAX_SAMPLES = 4000  # kept training rows per driver set
 MAX_HELD_OUT = 1000  # held-out rows that pick a bone's driver set
-FRAME_BLOCK = 256  # frames apply blends at once: the kernel holds (frames, samples, bones) arrays
+FRAME_BLOCK = 128  # frames apply blends at once: the kernel holds (frames, samples) arrays
 BLOCKS_AT_ONCE = 8
+DRIVERS_AT_ONCE = 4
 MIN_VARIANCE = 1e-8
 CLOTH = 'interaction', 'actor-cloth.json'
 KEYED = 1.0  # degrees off rest: a clip that turns no bone of a team farther leaves its cloth to the game's cloth layers
@@ -227,10 +229,18 @@ def weights(x, query, low, high):
     box [low, high], each clamped query's squared distance to its nearest sample); the bandwidth is BANDWIDTH or, wider,
     that distance."""
     query = np.clip(query, low, high)
-    d2 = np.maximum((query*query).sum(1)[:, None]+(x*x).sum(1)[None]-2*query@x.T, 0)
-    near = d2.min(1, keepdims=True)
-    w = np.exp(-(d2-near)/(2*np.maximum(BANDWIDTH**2, near)))
-    return w/w.sum(1, keepdims=True), near[:, 0]
+    # In place: Windows takes longer to hand out arrays of this size than NumPy to fill them.
+    w = query@x.T
+    w *= -2
+    w += (query*query).sum(1)[:, None]
+    w += (x*x).sum(1)
+    np.maximum(w, 0, out=w)
+    near = w.min(1, keepdims=True)
+    w -= near
+    w /= -2*np.maximum(BANDWIDTH**2, near)
+    np.exp(w, out=w)
+    w /= w.sum(1, keepdims=True)
+    return w, near[:, 0]
 
 
 def _blend(w, t, r):
@@ -238,7 +248,8 @@ def _blend(w, t, r):
     # Each sample on the hemisphere of the query's heaviest one: turns near a half turn otherwise cancel.
     ref, out = r[w.argmax(1)], np.empty((len(w),)+r.shape[1:])
     for b in range(r.shape[1]):
-        out[:, b] = (w*np.where(ref[:, b]@r[:, b].T < 0, -1., 1.))@r[:, b]
+        side = ref[:, b]@r[:, b].T
+        out[:, b] = np.copysign(w, side, out=side)@r[:, b]
     return (w@t.reshape(len(t), -1)).reshape(len(w), -1, 3), out/np.linalg.norm(out, axis=-1, keepdims=True)
 
 
@@ -391,8 +402,7 @@ def fit_data(data):
     # Whole clips go to one fold.
     fold = (np.random.default_rng(0).permutation(clips) % FOLDS)[groups]
     train, test = _spaced(np.flatnonzero(fold != 0), MAX_SAMPLES), _spaced(np.flatnonzero(fold == 0), MAX_HELD_OUT)
-    score = {}
-    for driver in dict.fromkeys(d for c in choices.values() if len(c) > 1 for d in c):
+    def scores(driver):
         users = [n for n, c in choices.items() if len(c) > 1 and driver in c]
         k = [column[n] for n in users]
         x = inputs(driver, train)
@@ -400,8 +410,9 @@ def fit_data(data):
                       _turn(pose[train][:, k], rest[k]))
         outputs = lambda p: np.concatenate([p[..., :3], as_rotvec(_turn(p, rest[k]))], -1)
         got, spread = np.concatenate([t, as_rotvec(r)], -1), outputs(pose[:, k]).var(0)
-        for n, e in zip(users, (((got-outputs(pose[test][:, k]))**2).mean(0)/np.maximum(spread, MIN_VARIANCE)).sum(-1)):
-            score[n, driver] = e
+        return zip([(n, driver) for n in users], (((got-outputs(pose[test][:, k]))**2).mean(0)/np.maximum(spread, MIN_VARIANCE)).sum(-1))
+    with ThreadPoolExecutor(DRIVERS_AT_ONCE) as pool:
+        score = dict(itertools.chain.from_iterable(pool.map(scores, dict.fromkeys(d for c in choices.values() if len(c) > 1 for d in c))))
     chosen = {n: min(c, key=lambda d: score.get((n, d), 0.)) for n, c in choices.items()}
     rows = _spaced(np.arange(len(pose)), MAX_SAMPLES)
     sets = []
@@ -439,7 +450,7 @@ def apply(model, rig_doc, q, t, progress=lambda fraction: None):
         # The other candidate's extra distance outside on the kernel's scale, widened as the nearer one lies outside.
         nearer = np.take_along_axis(outside, first[..., None], 2)[..., 0]
         penalty = (outside.max(-1)-nearer)/(2*np.maximum(BANDWIDTH**2, nearer))
-        x, samples_t, samples_r = (np.asarray(group[name], float) for name in ('x', 't', 'r'))
+        x, samples_t, samples_r, least, most = (np.asarray(group[name], np.float32) for name in ('x', 't', 'r', 'low', 'high'))
         position, turn = np.zeros((len(q), len(group['bones']), 3)), np.zeros((len(q), len(group['bones']), 4))
 
         def kernel(frames, swap):
@@ -447,7 +458,7 @@ def apply(model, rig_doc, q, t, progress=lambda fraction: None):
             query's squared distance to its nearest sample."""
             pick = first[frames] ^ swap
             query = np.take_along_axis(candidate[frames], pick[..., None, None], 2)[:, :, 0].reshape(len(frames), -1)
-            return *weights(x, query, low, high), penalty[frames][:, swap].sum(1)
+            return *weights(x, query.astype(np.float32), least, most), penalty[frames][:, swap].sum(1)
         def fill(s):
             block = np.arange(s, min(s+FRAME_BLOCK, len(q)))
             w, near, _ = kernel(block, np.zeros(len(group['drivers']), bool))
@@ -467,14 +478,14 @@ def apply(model, rig_doc, q, t, progress=lambda fraction: None):
                 rows = np.flatnonzero(np.all(ambiguous[:, swap], 1))
                 mixed.append((rows,)+kernel(block[rows], swap))
             if mixed:
-                least = near.copy()
+                nearest = near.copy()
                 for rows, _, d, _ in mixed:
-                    np.minimum.at(least, rows, d)
-                scale = 2*np.maximum(BANDWIDTH**2, least)
-                share = np.exp(-(near-least)/scale)
+                    np.minimum.at(nearest, rows, d)
+                scale = 2*np.maximum(BANDWIDTH**2, nearest)
+                share = np.exp(-(near-nearest)/scale)
                 w = w*share[:, None]
                 for rows, wc, d, p in mixed:
-                    m = np.exp(-p-(d-least[rows])/scale[rows])
+                    m = np.exp(-p-(d-nearest[rows])/scale[rows])
                     w[rows] += m[:, None]*wc
                     share[rows] += m
                 w /= share[:, None]

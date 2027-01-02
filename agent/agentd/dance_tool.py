@@ -50,6 +50,7 @@ PLACED = dict(bgm=dict(offset_s=None), vocal=dict(offset_s=None, volume=1), lyri
 FIELDS = {"id", "title", "duration_s", "created_at", "removed_at", *INPUTS, "bgm", "foot_lock", "has_face", "project"}
 BAKE_STAGES = (("read", .05), ("sample", .1), ("retarget", .1), ("follow", .35), ("write", .3), ("music", .05), ("stage", .05))
 BAKE = 9  # add 1 here and in dances.ts when a dance bakes to something else, and every song is made again when it is next played
+PACKED_PICTURES = (b"\x89PNG", b"\xff\xd8")  # deflating a PNG or JPEG again saves nothing
 READERS = 4  # files read, checked and packed at the same time
 STALE_S = 3600  # a folder a bake left that long ago is of one that was killed
 BINS_S = 20  # slices of the lanes in a second
@@ -154,7 +155,8 @@ def packed_stage(path, model, scratch):
         stage = content_module("import_stage"); files, _ = stage.opened(path, model)
         with zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as archive:
             for name, data in stage.own_files(files, model, left_out):
-                sha.update(name.encode() + b"\0" + hashlib.sha256(data).digest()); archive.writestr(name, data)
+                sha.update(name.encode() + b"\0" + hashlib.sha256(data).digest())
+                archive.writestr(name, data, zipfile.ZIP_STORED if data.startswith(PACKED_PICTURES) else None)
     except ValueError as error: fail("bad_stage", error)
     return partial.replace(scratch / (sha.hexdigest()[:24] + ".zip")), left_out
 
@@ -377,17 +379,19 @@ def baked(library, package, action, limit, keeping=(), progress=lambda stage, fr
         try:
             files = {key: unpacked(library, entry, key, scratch) for key in FILES}
             progress("read", 1)
-            try: dance = vmd.bake_dance(package, made, action, files["source"], files["morph"], files["camera"], entry["foot_lock"], progress, fits=folder_of(library) / "fits")
-            except KeyError as error: fail("missing_bones", "%s's rig cannot take MMD motion: %r" % (package.id, error))
-            except ValueError as error: source_failure(error)
             music, stage = song / "music.wav", song / "stage.acstage"
             made_music, made_stage = Path(temporary) / music.name, Path(temporary) / stage.name
-            if files["bgm"] and not music.is_file():
-                progress("music", 0)
-                make_music(entry, files, made_music, dance["length"])
-            if entry["stage"] and not stage.is_file():
-                progress("stage", 0)
-                make_stage(library, entry, made_stage, scratch)
+            with ThreadPoolExecutor(1) as beside:
+                staging = beside.submit(make_stage, library, entry, made_stage, scratch) if entry["stage"] and not stage.is_file() else None
+                try: dance = vmd.bake_dance(package, made, action, files["source"], files["morph"], files["camera"], entry["foot_lock"], progress, fits=folder_of(library) / "fits")
+                except KeyError as error: fail("missing_bones", "%s's rig cannot take MMD motion: %r" % (package.id, error))
+                except ValueError as error: source_failure(error)
+                if files["bgm"] and not music.is_file():
+                    progress("music", 0)
+                    make_music(entry, files, made_music, dance["length"])
+                if staging:
+                    progress("stage", 0)
+                    staging.result()
         except Failure as error:
             with locked(library):
                 now = live(load(library), action)

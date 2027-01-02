@@ -60,18 +60,23 @@ def look(files, member):
 
 
 def own_files(files, member, left_out):
-    """(name, bytes) of each file the stage `member` is made of, one read at a time, named from the folder that holds them all. The pictures it
+    """(name, bytes) of each file the stage `member` is made of, a few read at a time, named from the folder that holds them all. The pictures it
     will go without are added to `left_out`, as `stage` names them."""
     file, _, shown = read(files, member); held, missing = pictures(files, member, file, shown); names = [member, *held]; left_out += ['missing_texture:'+n for n in missing]
     paths = ['/'+n.replace('\\', '/') for n in names]; top = posixpath.commonpath([posixpath.dirname(p) for p in paths])
-    for name, path in zip(names, paths):
-        try:
-            data = files.file(name)
-            if name in held:images.decode(data, held[name])
-        except ValueError:
-            if name not in held:raise
-            left_out.append('image_format:'+held[name]); continue
-        yield posixpath.relpath(path, top), data
+    for first in range(0, len(names), PICTURES_AT_ONCE):
+        taken = []
+        for name in names[first:first+PICTURES_AT_ONCE]:
+            try:data = files.file(name); taken.append((data, images.workers().submit(images.decoder(data, held[name])[1]) if name in held else None))
+            except ValueError:
+                if name not in held:raise
+                taken.append((None, None))
+        for name, path, (data, picture) in zip(names[first:], paths[first:], taken):
+            try:
+                if picture:picture.result()
+            except ValueError:data = None
+            if data is None:left_out.append('image_format:'+held[name])
+            else:yield posixpath.relpath(path, top), data
 
 
 def stage(files, member):
@@ -81,11 +86,13 @@ def stage(files, member):
     vertices = np.hstack([file.positions[used], file.uvs[used]]).astype('<f4')
     entries = {'vertices.bin': vertices.tobytes(), 'indices.bin': local.astype('<u4').tobytes()}
     starts = np.cumsum([0]+[parts[i].size for i in shown]).tolist(); packed, textures, materials = [], [], {}
-    # A stage may hold more pictures than fit in memory together: each is read, compressed and let go.
+    # A stage may hold more pictures than fit in memory together: a few are read, compressed and let go.
     with ThreadPoolExecutor(PICTURES_AT_ONCE) as pool:
-        for texture in dict.fromkeys(file.materials[i][4] for i in shown):
+        order = list(dict.fromkeys(file.materials[i][4] for i in shown))
+        for at, texture in enumerate(order):
+            if at % PICTURES_AT_ONCE == 0:
+                near = order[at:at+PICTURES_AT_ONCE]; decoded, errors = pmx.pictures(SimpleNamespace(materials=[m for m in file.materials if m[4] in near], textures=file.textures), files, member)
             if len(packed) >= PICTURES_AT_ONCE:packed[-PICTURES_AT_ONCE].result()
-            decoded, errors = pmx.pictures(SimpleNamespace(materials=[m for m in file.materials if m[4] == texture], textures=file.textures), files, member)
             number = None
             for i, start in zip(shown, starts):
                 if file.materials[i][4] != texture:continue

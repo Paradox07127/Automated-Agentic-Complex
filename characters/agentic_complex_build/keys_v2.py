@@ -200,11 +200,11 @@ def curve_table(efkey002, wrap, nodes=None):
     need(len(wrap) == 2, 'invalid EFKEY002 curve_wrap')
     count = HEADER.unpack_from(efkey002)[5]
     need(count <= (len(efkey002) - HEADER.size) // ENTRY.size, 'truncated EFKEY002 curve table')
+    table = np.frombuffer(efkey002, ENTRY_DTYPE, count, HEADER.size)
+    need(np.all((table['attribute'] < len(ATTRIBUTES)) & (table['component'] < np.where(table['attribute'] == 1, 4, 3))), 'invalid EFKEY002 channel')
+    if nodes is not None: table = table[np.isin(table['node'], list(nodes))]
     curves, offset = [], 8
-    for index in range(count):
-        node, attribute, component, _, n, _ = ENTRY.unpack_from(efkey002, HEADER.size + ENTRY.size * index)
-        need(attribute < len(ATTRIBUTES) and component < (4 if attribute == 1 else 3), 'invalid EFKEY002 channel')
-        if nodes is not None and node not in nodes: continue
+    for node, attribute, component, n in zip(*(table[key].tolist() for key in ('node', 'attribute', 'component', 'count'))):
         curves.append(dict(node=node, attribute=ATTRIBUTES[attribute], component=component,
                            offset=offset, count=n, stride=28, pre_wrap=wrap[0], post_wrap=wrap[1]))
         offset += 28*n

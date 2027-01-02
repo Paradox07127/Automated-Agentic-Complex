@@ -16,7 +16,7 @@ sys.path[:0] = [str(ROOT/'characters'), str(ROOT/'characters/packaging'), str(RO
 import container
 from agentic_complex_build import import_stage
 from agentic_complex_build.model_import import images
-from stage_fixtures import write_stage
+from stage_fixtures import WHITE, pmx, png, quad, write_stage
 
 
 class ImportStage(unittest.TestCase):
@@ -67,6 +67,19 @@ class ImportStage(unittest.TestCase):
         files, [model] = import_stage.opened(self.folder/'all.zip'); left_out = []; self.assertEqual(import_stage.look(files, model)[2], ['floor.png', 'tex/wall.png', 'tex/hedge.png'])
         self.assertEqual([n for n, _ in import_stage.own_files(files, model, left_out)], ['stage.pmx', 'floor.png', 'tex/wall.png']); self.assertEqual(left_out, ['image_format:tex\\hedge.png'])
         entries, told = import_stage.stage(files, model); self.assertEqual((told, sum(n.startswith('textures/') for n in entries)), (['image_format:tex\\hedge.png'], 2))
+
+    def test_each_of_many_pictures_stays_on_its_own_surface(self):
+        """More than are read together, a broken one among them: each surface in one colour of its own."""
+        colours = [(20*k, 255-20*k, 90, 255) for k in range(11)]; (self.folder/'many').mkdir()
+        for k, colour in enumerate(colours):(self.folder/'many'/('%d.png' % k)).write_bytes(png(np.full((8, 8, 4), colour, np.uint8)))
+        (self.folder/'many/6.png').write_bytes(b'no picture')
+        (self.folder/'many/stage.pmx').write_bytes(pmx([('m%d' % k, [quad((-60, k, -40), (120, 0, 0), (0, 0, 100))], *WHITE, k, False) for k in range(11)], ['%d.png' % k for k in range(11)]))
+        files, [model] = import_stage.opened(self.folder/'many'); left_out = []
+        with zipfile.ZipFile(self.folder/'many.zip', 'w') as z:
+            for name, held in import_stage.own_files(files, model, left_out):z.writestr(name, held)
+        self.assertEqual(left_out, ['image_format:6.png']); entries, _ = import_stage.write(self.folder/'many.zip', self.folder/'many.acstage'); document = json.loads(entries['stage.json'])
+        seen = [None if (t := m['texture']) is None else tuple(entries[document['textures'][t]['file']][:4]) for m in document['materials']]
+        self.assertEqual(seen, [None if k == 6 else colour for k, colour in enumerate(colours)])
 
     def test_a_vertex_without_a_bone_and_a_colour_that_is_none_do_not_spoil_a_stage(self):
         path = self.folder/'stage.pmx'; data = bytearray(path.read_bytes()); at = 17

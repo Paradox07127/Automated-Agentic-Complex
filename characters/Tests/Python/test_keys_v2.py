@@ -60,6 +60,7 @@ class PackedKeysTests(unittest.TestCase):
         smooth = keys_v2.MAGIC1 + keys.tobytes(); written = keys_v2.encode(smooth, document)
         self.assertEqual((keys_v2.decode(written), len(written)), (smooth, 40 + 3*16 + 80*10 + 40*4))
         self.assertEqual(keys_v2.decode(written, {1}), keys_v2.MAGIC1 + keys[40:80].tobytes())
+        self.assertEqual([(c['node'], c['offset'], c['count']) for c in keys_v2.curve_table(written, (1, 1), {1})], [(1, 8, 40)])
 
 
 if __name__ == '__main__':
