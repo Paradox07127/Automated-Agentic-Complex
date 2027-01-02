@@ -26,6 +26,9 @@ type Reply = { ok: true; result: Record<string, unknown> } | HelperFailure;
 
 /** The same op this many times in a row without an answer in time: the helper is stuck. */
 const STUCK_TIMEOUTS = 3;
+/** The helper runs the requests of each of these one after the other (main.cpp `in_order`, Ops.swift `queue`), so a request's
+ *  time starts when the one before it is over: the wait behind a slow app is not the helper's silence. */
+const QUEUED: ReadonlySet<HelperOp> = new Set<HelperOp>(['workspace.watch', 'presence.watch', 'input.watch', 'input.actions', 'ax.watch']);
 
 export interface ConnectionOptions {
   write: (line: string) => void;
@@ -44,7 +47,7 @@ export class HelperConnection {
   private readonly options: ConnectionOptions;
   private lastId = 0;
   private lastInput = 0;
-  private readonly pending = new Map<number, { op: HelperOp; resolve: (r: Reply) => void; timer: ReturnType<typeof setTimeout> }>();
+  private readonly pending = new Map<number, { op: HelperOp; resolve: (r: Reply) => void; timer?: ReturnType<typeof setTimeout> }>();
   /** The names of ignored events already logged. */
   private readonly ignored = new Set<unknown>();
   private readonly timeouts = new Map<string, number>();
@@ -68,15 +71,27 @@ export class HelperConnection {
     }
     // answer() lets through only a result that fits op's.
     return new Promise<Reply>((resolve) => {
-      const timer = setTimeout(() => this.timedOut(id), spec.ops[op].timeout_ms * (op === 'hello' ? 1 : this.options.timeScale ?? 1));
       const cancel = () => void this.request('cancel', { target: id });
       signal?.addEventListener('abort', cancel, { once: true });
-      this.pending.set(id, { op, timer, resolve: (r) => {
+      const waits = QUEUED.has(op) && [...this.pending.values()].some((p) => p.op === op);
+      this.pending.set(id, { op, resolve: (r) => {
         signal?.removeEventListener('abort', cancel);
         resolve(r);
       } });
+      if (!waits) this.startTimer(id, op);
       this.options.write(line);
     }) as Promise<HelperAnswer<K>>;
+  }
+
+  private startTimer(id: number, op: HelperOp): void {
+    this.pending.get(id)!.timer = setTimeout(() => this.timedOut(id), spec.ops[op].timeout_ms * (op === 'hello' ? 1 : this.options.timeScale ?? 1));
+  }
+
+  /** Takes a request that is over out of `pending`, and starts the time of the one that waited behind it. */
+  private over(id: number, { op }: { op: HelperOp }): void {
+    this.pending.delete(id);
+    const next = QUEUED.has(op) && [...this.pending].find(([, p]) => p.op === op);
+    if (next && next[1].timer === undefined) this.startTimer(next[0], op);
   }
 
   /** stdout bytes as they come. */
@@ -130,7 +145,7 @@ export class HelperConnection {
       reply = { ok: false, error: message.error as unknown as HelperError };
     } else reply = localError('protocol_error', `the ${p.op} answer has no result or error`);
     clearTimeout(p.timer);
-    this.pending.delete(id);
+    this.over(id, p);
     this.timeouts.delete(p.op);
     p.resolve(reply);
     // `retryable`: another program was in the way.
@@ -140,7 +155,7 @@ export class HelperConnection {
   private timedOut(id: number): void {
     const p = this.pending.get(id);
     if (!p) return;
-    this.pending.delete(id);
+    this.over(id, p);
     p.resolve(localError('helper_timeout', `${p.op} had no answer in time`));
     const count = (this.timeouts.get(p.op) ?? 0) + 1;
     this.timeouts.set(p.op, count);

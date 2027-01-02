@@ -65,3 +65,22 @@ test('a failure of the helper itself is told with its op; a refusal or what anot
   assert.match(faults[1]!, /^screens\.list: the screens\.list result does not fit/);
   assert.equal(faults.length, 2);
 });
+
+test('a helper that answers a queue of watches one slow one after the other is not stuck; one that answers none is', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const ask = async (answers: boolean) => {
+    const broken: string[] = [], queue: number[] = [];
+    const connection = new HelperConnection({ onBroken: (reason) => broken.push(reason), write: (line) => {
+      const { id, op } = JSON.parse(line) as { id: number; op: string };
+      if (op === 'ax.watch') queue.push(id);
+    } });
+    const replies = [0, 1, 2, 3].map(() => connection.request('ax.watch', { pid: 1, notifications: [] }));
+    for (let i = 0; i < (answers ? 4 : 8); i += 1) {
+      t.mock.timers.tick(1_900);
+      if (answers) connection.feed(Buffer.from(`${JSON.stringify({ v: 1, id: queue.shift(), ok: true, result: { watching: true, pid: 1 } })}\n`));
+    }
+    return { broken, ok: (await Promise.all(replies)).map((r) => r.ok) };
+  };
+  assert.deepEqual(await ask(true), { broken: [], ok: [true, true, true, true] });
+  assert.deepEqual(await ask(false), { broken: ['ax.watch timed out 3 times in a row'], ok: [false, false, false, false] });
+});
