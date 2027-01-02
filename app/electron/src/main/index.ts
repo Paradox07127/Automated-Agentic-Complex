@@ -485,6 +485,7 @@ const hostLink = new HostLink({
   onBodyState: forwarding.onBodyState, onBodyAction: forwarding.onBodyAction,
   onActionPlayed: (m) => { if (!programDances?.owns(m.play_id)) forwarding.onActionPlayed(m); },
   onUserPlay: forwarding.onUserPlay, onMotionRequest: forwarding.onMotionRequest, onReaction: forwarding.onReaction, onDragBegin: forwarding.onDragBegin,
+  onGarments: forwarding.onGarments,
   ...reports.options,
   onClick: (e) => interaction.click(e),
   onRightDrag: (e) => interaction.rightDrag(e),
@@ -623,6 +624,7 @@ const supervisor = new AgentdSupervisor({
       downloadNeeded();
       void observation.load().then(() => menus.refreshIcon());
       reports.agentdReady();
+      forwarding.agentdReady();
       // One picked while agentd was starting did not reach it.
       void agentdClient.json('POST', '/settings/changed', { ui_language: uiLanguageNow() }).catch((e: unknown) => log(`display language not sent: ${errorText(e)}`));
       if (hotkeysReading !== null) syncHotkeys();
@@ -882,6 +884,7 @@ avatarChanged();
 switcher.onUserSwitch = (id) => void titleOverlay.open(id);
 switcher.onChange = (view) => {
   reports.agentdCharacter(view.agentd);
+  forwarding.agentdCharacter(view.agentd);
   avatarChanged();
   runtime.set({ character: view, ...(!view.switching && genderOf(view.current)) });
   titleOverlay.view(view);

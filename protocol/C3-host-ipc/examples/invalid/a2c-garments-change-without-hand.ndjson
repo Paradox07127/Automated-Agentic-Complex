@@ -1,0 +1,1 @@
+{"v":1,"type":"garments","character":"birch","appearance":"mod_1a2b3c4d","changes":[{"what":"off","garment":{"id":"left_leg_1","switch":"shoes","limbs":["left_leg"]}}],"held":null,"off":[{"garment":{"id":"left_leg_1","switch":"shoes","limbs":["left_leg"]},"floor":false}]}

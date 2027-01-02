@@ -1,0 +1,128 @@
+{
+  "type": "object",
+  "description": "How the garments that a hand can take stand, once for each change and once after each hello. Nothing while she is hidden or touch_settings has garment_pull off, nor for a look without such garments.",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "garments"
+    },
+    "character": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 256
+    },
+    "appearance": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
+    },
+    "changes": {
+      "type": "array",
+      "description": "What happened since the last one; empty when only the hand or the floor took or left a garment that is off, and at another look.",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "properties": {
+          "what": {
+            "enum": [
+              "pulled",
+              "off",
+              "on"
+            ]
+          },
+          "by": {
+            "enum": [
+              "hand",
+              "settings"
+            ]
+          },
+          "garment": {
+            "$ref": "../garment.json"
+          }
+        },
+        "required": [
+          "what",
+          "by",
+          "garment"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "held": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The id of the garment in the user's hand, on her or off.",
+      "minLength": 1,
+      "maxBytes": 64
+    },
+    "off": {
+      "type": "array",
+      "description": "All that is off her now.",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "properties": {
+          "garment": {
+            "$ref": "../garment.json"
+          },
+          "floor": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "garment",
+          "floor"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "character",
+    "appearance",
+    "changes",
+    "held",
+    "off"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "v": 1,
+      "type": "garments",
+      "character": "birch",
+      "appearance": "mod_1a2b3c4d",
+      "changes": [
+        {
+          "what": "off",
+          "by": "hand",
+          "garment": {
+            "id": "left_leg_1",
+            "switch": "shoes",
+            "limbs": [
+              "left_leg"
+            ]
+          }
+        }
+      ],
+      "held": "left_leg_1",
+      "off": [
+        {
+          "garment": {
+            "id": "left_leg_1",
+            "switch": "shoes",
+            "limbs": [
+              "left_leg"
+            ]
+          },
+          "floor": false
+        }
+      ]
+    }
+  ]
+}

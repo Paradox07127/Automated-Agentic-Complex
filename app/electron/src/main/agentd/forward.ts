@@ -1,4 +1,4 @@
-// What the renderer link hands agentd: her receipts, states, actions, motion requests, reactions and drags as posts.
+// What the renderer link hands agentd: her receipts, states, actions, motion requests, reactions, drags and garments as posts.
 import type { Body, BodyAction, BodyState, ReactionTrigger } from '../../common/c3.ts';
 import type { A2c } from '../../common/c3.generated.ts';
 
@@ -47,6 +47,14 @@ export function agentdForwarding(o: ForwardPorts) {
         ? post('/interaction/record', { kind, ...more }, 204, `record forward kind=${kind}`) : undefined;
     });
   };
+  // How her clothes are, with nothing that happened to them: agentd keeps it in memory alone.
+  let garments: Body<A2c['garments']> | null = null;
+  let confirmed: string | null = null;
+  /** agentd hears it only of the character it runs as. */
+  const tellGarments = (m: Body<A2c['garments']>) => void inOrder(() => {
+    const { shown, agentd } = o.characters();
+    return o.agentdRunning() && m.character === shown && m.character === agentd ? post('/interaction/garments', m, 204, 'garments forward') : undefined;
+  });
   return {
     onBehaviorReceipt: (m: Body<A2c['behavior_receipt']>) =>
       queued('/behavior/receipts', m, 200, `behavior receipt forward behavior_id=${m.behavior_id}`),
@@ -63,6 +71,8 @@ export function agentdForwarding(o: ForwardPorts) {
     linkLost: () => {
       latest = null;
       link += 1;
+      if (garments) tellGarments({ ...garments, changes: [], held: null, off: [] });
+      garments = null;
       ofLink('/behavior/body_state', null, 'body_state forward of a lost link');
     },
     onBodyAction: (m: BodyAction) => ofLink('/behavior/body_action', m, `body_action forward kind=${m.kind} phase=${m.phase}`),
@@ -77,6 +87,17 @@ export function agentdForwarding(o: ForwardPorts) {
     onReaction: record,
     onSpray: (kind: 'splash' | 'spraying', seconds: number) => record(kind, { seconds }),
     onDragBegin: () => record('drag'),
+    onGarments: (m: Body<A2c['garments']>) => {
+      garments = { ...m, changes: [] };
+      tellGarments(m);
+    },
+    agentdReady: () => { confirmed = null; },
+    /** agentd runs as `id` from now on: it hears how the garments her renderer told of before then are. */
+    agentdCharacter: (id: string | null) => {
+      if (id === confirmed) return;
+      confirmed = id;
+      if (garments?.character === id) tellGarments(garments);
+    },
     stop: () => {
       stopped = true;
     },

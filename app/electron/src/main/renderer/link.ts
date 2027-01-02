@@ -216,6 +216,7 @@ export interface LinkOptions {
   /** A drag of hers ended at `at`, in global points; `excludedPids` are her renderer's and this shell's. */
   onDragRelease?(at: { x: number; y: number }, excludedPids: readonly number[]): void;
   onReaction?(trigger: ReactionTrigger): void;
+  onGarments?(m: Body<A2c['garments']>): void;
   onPoseState?(s: PoseState): void;
   onCameraGesture?(g: CameraGesture): void;
   /** Each one after its `down`. */
@@ -687,6 +688,9 @@ export class HostLink {
         break;
       case 'drop': o.onDrop?.({ items: m.items, x: m.x, y: m.y, truncated: m.truncated === true }); break;
       case 'reaction': if (m.phase === 'began') o.onReaction?.(m.trigger); break;
+      case 'garments':
+        if (m.character === this.currentCharacter) o.onGarments?.({ ...body(m), appearance: this.shownPackage === m.character ? m.appearance : this.shownPackage ?? m.appearance });
+        break;
       case 'pose_state':
         o.log(`pose_state character=${m.character} id=${m.id} locked=${m.locked}`);
         o.onPoseState?.({ character: m.character, id: m.id });

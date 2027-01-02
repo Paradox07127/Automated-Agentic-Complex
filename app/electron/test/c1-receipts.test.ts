@@ -15,13 +15,13 @@ const characters = () => ({ shown: 'aster', agentd: 'aster' });
 
 async function linked(run: (a: FakeAvatar, posted: [string, unknown][]) => Promise<void>): Promise<void> {
   const posted: [string, unknown][] = [];
-  const { stop, onBehaviorReceipt, onBodyState, onBodyAction, onActionPlayed } = agentdForwarding({ characters, agentdRunning: () => true, log: () => {}, post: async (path, body) => {
+  const { stop, onBehaviorReceipt, onBodyState, onBodyAction, onActionPlayed, onGarments } = agentdForwarding({ characters, agentdRunning: () => true, log: () => {}, post: async (path, body) => {
     posted.push([path, body]);
     return { status: path === '/behavior/receipts' ? 200 : 204, body: null };
   } });
   const dir = mkdtempSync(join(tmpdir(), 'c1-r-'));
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
-    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, onBehaviorReceipt, onBodyState, onBodyAction, onActionPlayed });
+    fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, onBehaviorReceipt, onBodyState, onBodyAction, onActionPlayed, onGarments });
   await link.start();
   link.rendererStarted();
   const a = new FakeAvatar(link);
@@ -116,6 +116,46 @@ test('a touch still waiting when another character takes her place counts for ne
   now.agentd = null;
   assert.equal((await counted(touch, () => {})).length, 3, 'agentd has not said who it runs as');
   f.stop();
+});
+
+test('what is off her reaches agentd as her renderer told it, and nothing of another character does', async () => {
+  const got: unknown[] = [], now = { shown: 'aster', agentd: 'aster' as string | null };
+  let running = true;
+  const f = agentdForwarding({ characters: () => ({ ...now }), agentdRunning: () => running, log: () => {}, post: async (path, body) => {
+    got.push([path, body]);
+    return { status: 204, body: null };
+  } });
+  const shoe = { id: 'left_leg_1', switch: 'shoes', limbs: ['left_leg' as const] };
+  const off = { character: 'aster', appearance: 'mod_a', changes: [{ what: 'off' as const, by: 'hand' as const, garment: shoe }], held: null, off: [{ garment: shoe, floor: true }] };
+  const taken = async () => { await settle(); return got.splice(0); };
+  f.agentdCharacter('aster');
+  f.onGarments(off);
+  assert.deepEqual(await taken(), [['/interaction/garments', off]]);
+  f.onGarments({ ...off, character: 'si' });
+  assert.deepEqual(await taken(), [], 'neither shown nor the one agentd runs as');
+  now.shown = 'si';
+  f.onGarments({ ...off, character: 'si' });
+  assert.deepEqual(await taken(), [], 'agentd is on its way to her');
+  f.agentdCharacter(now.agentd = 'si');
+  f.agentdCharacter('si');
+  assert.deepEqual(await taken(), [['/interaction/garments', { ...off, character: 'si', changes: [] }]], 'once, and how it came to be is over');
+  running = false;
+  f.agentdReady();
+  running = true;
+  f.agentdCharacter('si');
+  assert.equal((await taken()).length, 1, 'agentd started again');
+  f.linkLost();
+  assert.deepEqual(await taken(), [['/interaction/garments', { ...off, character: 'si', changes: [], off: [] }], ['/behavior/body_state', null]], 'her renderer is gone');
+  f.stop();
+});
+
+test('a garments line of the character on screen reaches its route unchanged', async () => {
+  await linked(async (a, posted) => {
+    const line = { appearance: 'default', changes: [], held: null, off: [] };
+    for (const character of ['birch', 'aster']) a.send({ type: 'garments', character, ...line });
+    assert.ok(await until(2, () => posted.length > 0));
+    assert.deepEqual(posted, [['/interaction/garments', { character: 'aster', ...line }]]);
+  });
 });
 
 test('how a play of the user went on reaches agentd by its action and phase', async () => {

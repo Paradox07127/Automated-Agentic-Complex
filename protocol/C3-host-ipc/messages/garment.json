@@ -1,0 +1,37 @@
+{
+  "type": "object",
+  "description": "A garment of her look: its id in the package, the setting that draws it, null for none, and the limbs that go through it.",
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxBytes": 64
+    },
+    "switch": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[a-z][a-z0-9_]{0,31}$",
+      "maxBytes": 32
+    },
+    "limbs": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "enum": [
+          "left_arm",
+          "right_arm",
+          "left_leg",
+          "right_leg"
+        ]
+      }
+    }
+  },
+  "required": [
+    "id",
+    "switch",
+    "limbs"
+  ],
+  "additionalProperties": false
+}
