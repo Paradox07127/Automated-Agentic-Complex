@@ -1613,6 +1613,7 @@ function opsContext(surface: Surface): OpsContext {
     unregisteredHotkeys: () => unregisteredHotkeys(hotkeys, pushToTalk?.failedHotkey ?? null),
     hotkeyRefusalCodes: (): Record<string, string> => (pushToTalk?.failedCode ? { voice_hotkey: pushToTalk.failedCode } : {}),
     recordHotkey: surface !== 'stack' ? (rule, page) => {
+      if (rule === null) { hotkeyRecorder.cancel(); return Promise.resolve(null); }
       const sender = page && pageContents.get(page);
       const win = sender && !sender.isDestroyed() ? BrowserWindow.fromWebContents(sender) : null;
       return hotkeyRecorder.record(rule, win ?? mainWindow.window);

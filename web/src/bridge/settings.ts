@@ -74,7 +74,8 @@ export interface SettingsOps {
   /** The audio inputs and outputs now, read without opening one; rejects while the platform helper does not answer. */
   microphones(): Promise<AudioDevice[]>;
   speakers(): Promise<AudioDevice[]>;
-  recordHotkey(id: SettingId): Promise<string | null>;
+  /** Records the next hot key for `id`, or cancels an active recording when `id` is null. */
+  recordHotkey(id: SettingId | null): Promise<string | null>;
   wipeLocalData(): Promise<void>;
   /** Pushes the ids whose saved value the native side changed outside the settings pages; read them again. */
   onChange(cb: (c: SettingsChange) => void): Unsubscribe;

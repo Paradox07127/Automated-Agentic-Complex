@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SETTINGS } from '../../../../../protocol/settings/settings.generated.mts';
 import type enKeys from '../../../../../protocol/i18n/en/settingsGroups.json';
@@ -19,6 +19,7 @@ import styles from '../groups.module.css';
 
 /** Each section's hot keys, in the settings table's order. */
 const rowsOf = (section: string) => SETTINGS.filter((s) => s.kind === 'hotkey' && (s.page === `keys/${section}`));
+const ALL_HOTKEYS = SETTINGS.filter((s) => s.kind === 'hotkey').map((s) => s.id);
 /** The plug-ins' own keys are on 功能, after 点按语音输入's place in the table. */
 const GLOBAL = SETTINGS.filter((s) => s.kind === 'hotkey' && !s.scope).map((s) => s.id);
 const WINDOW = rowsOf('inWindow').map((s) => s.id), DANCE = rowsOf('dance').map((s) => s.id);
@@ -44,6 +45,15 @@ export function useHotkeyRecorder() {
   const { model } = useSettings();
   const bridge = getBridge();
   const [recording, setRecording] = useState<string | null>(null);
+  const gone = useRef(false), busy = useRef(false);
+  // The native recorder outlives the page: a key pressed later would still be saved.
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      if (busy.current) void bridge.settings.recordHotkey(null);
+    };
+  }, [bridge]);
 
   const check = async (id: string, combo: string): Promise<HotkeyCheck | null> => {
     try {
@@ -61,19 +71,22 @@ export function useHotkeyRecorder() {
   };
   const use = async (id: string, label: string, combo: string) => {
     const r = await check(id, combo);
-    if (!r) return;
+    if (!r || gone.current) return;
     if (!r.ok) return model.notify({ message: t('keys.taken', { combo: hotkeyText(combo), other: r.conflictWith, label }), severity: 'warning' });
     model.set(id, combo);
   };
   const record = async (id: string, label: string) => {
+    busy.current = true;
     setRecording(id);
     try {
       const combo = await bridge.settings.recordHotkey(id);
+      if (gone.current) return;
       if (!combo) return model.notify({ message: t('keys.noKey', { label }) });
       await use(id, label, combo);
     } catch {
       model.notify({ message: t('keys.cantRecord', { label }), severity: 'danger' });
     } finally {
+      busy.current = false;
       setRecording(null);
     }
   };
@@ -92,6 +105,11 @@ export function HotkeyRow({ id, rec }: { id: string; rec: HotkeyRecorder }) {
   const combo = typeof saved === 'string' ? saved : first || '—';
   const status = native?.statuses[id];
   const clash = combo === INPUT_SWITCH;
+  const fixFree = !ALL_HOTKEYS.some((other) => {
+    if (other === id) return false;
+    const v = model.value(other);
+    return (typeof v === 'string' ? v : String(native?.rows[other]?.default ?? '')) === INPUT_SWITCH_FIX;
+  });
   // "" is no hot key: the shell registers nothing for it.
   const unset = combo === '';
   // Only the shell's status names the refused key (a refused key reads as none); it marks one refused for want of Input Monitoring.
@@ -110,7 +128,7 @@ export function HotkeyRow({ id, rec }: { id: string; rec: HotkeyRecorder }) {
       control={
         <>
           <KeyCell keys={unset ? undefined : capsOf(hotkeyText(combo))} warn={clash} recording={recording === id} />
-          {clash && (
+          {clash && fixFree && (
             <Btn size={key} {...held} onClick={() => void use(id, label, INPUT_SWITCH_FIX)}>
               {t('keys.useFix', { combo: hotkeyText(INPUT_SWITCH_FIX) })}
             </Btn>
@@ -209,7 +227,7 @@ export function KeysGroup() {
       </Fold>
 
       <div className={styles.keysFoot}>
-        <Btn variant="secondary" size="sm" disabled={ro || !changed} disabledReason={ro ? t('keys.readOnly') : i18next.t('character:voice.allDefault')} onClick={() => void model.save(defaults, t('settings:groups.keys.label'))}>{t('keys.resetAll')}</Btn>
+        <Btn variant="secondary" size="sm" disabled={ro || rec.recording !== null || !changed} disabledReason={rec.recording ? t('keys.recording') : ro ? t('keys.readOnly') : i18next.t('character:voice.allDefault')} onClick={() => void model.save(defaults, t('settings:groups.keys.label'))}>{t('keys.resetAll')}</Btn>
       </div>
     </>
   );

@@ -234,6 +234,10 @@ test('a recorded hot key is saved and read back under the name the recorder gave
     const { saved: shown } = await call('settings.read') as { saved: Record<string, unknown> };
     assert.deepEqual([configOf(dir).voice_hotkey, shown.hk_ptt], [name, name]);
   }
+  const seen: unknown[] = [];
+  const dir = scratch(t), call = caller(opsContext(dir, { recordHotkey: async (rule) => (seen.push(rule), null) }));
+  assert.equal(await call('settings.recordHotkey', null), null);
+  assert.deepEqual(seen, [null]);
 });
 
 test('each saved switch reaches the running agentd and renderer, or the save says it was not applied', async (t) => {

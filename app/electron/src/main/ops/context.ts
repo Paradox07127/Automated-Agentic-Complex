@@ -191,6 +191,6 @@ export interface OpsContext {
   unregisteredHotkeys(): Record<string, string>;
   /** The helper's error code for a refused hot key, by config.json key. */
   hotkeyRefusalCodes(): Record<string, string>;
-  /** Records the next hot key pressed in the calling window (true allows right Option alone). */
-  recordHotkey?: ((rule: HotkeyRule, page?: PageSession) => Promise<string | null>) | null;
+  /** Records the next hot key pressed in the calling window, or cancels an active recording when `rule` is null. */
+  recordHotkey?: ((rule: HotkeyRule | null, page?: PageSession) => Promise<string | null>) | null;
 }

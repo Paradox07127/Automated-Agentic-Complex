@@ -260,11 +260,11 @@ export function settingsOps(ctx: OpsContext, tells = true): PageOps {
     },
     'settings.microphones': () => audioDevices(ctx, 'mic.devices'),
     'settings.speakers': () => audioDevices(ctx, 'audio.outputs'),
-    /** The config.json name of the next hot key pressed, or null; not saved. */
+    /** The config.json name of the next hot key pressed, or null; `null` cancels an active recording. */
     'settings.recordHotkey': async ([id], page) => {
-      if (typeof id !== 'string' || !isHotkeyRow(id)) throw new BridgeFailure('unknown_setting', String(id));
+      if (id !== null && (typeof id !== 'string' || !isHotkeyRow(id))) throw new BridgeFailure('unknown_setting', String(id));
       if (!ctx.recordHotkey) throw new BridgeFailure('not_implemented', 'settings.recordHotkey');
-      return ctx.recordHotkey(ruleOf(rowById(id)!), page);
+      return ctx.recordHotkey(id === null ? null : ruleOf(rowById(id)!), page);
     },
     /** Stops agentd, has its `--reset-local-data` delete, clears the local files and starts agentd again; the settings page's
      *  confirm card is the only ask. */

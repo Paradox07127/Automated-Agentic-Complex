@@ -355,6 +355,41 @@ describe('hot keys', () => {
     expect(screen.getByText(said, { exact: false })).toBeTruthy();
     expect(save).not.toHaveBeenCalled();
   });
+
+  it('offers the input-switch quick fix only when no other shortcut already holds it', async () => {
+    d.native.saved.hk_hide = 'control+space';
+    const { unmount } = render(<Harness d={d}><KeysGroup /></Harness>);
+    const hideRow = () => within(document.querySelector<HTMLElement>('[data-row="hk_hide"]')!);
+    expect(hideRow().queryByRole('button', { name: /改用/ })).toBeNull();
+    unmount();
+
+    d.native.saved.hk_quick = 'control+option+k';
+    const save = vi.spyOn(window.agenticComplex!.settings, 'save');
+    render(<Harness d={d}><KeysGroup /></Harness>);
+    await click(hideRow().getByRole('button', { name: /改用/ }));
+    expect(save).toHaveBeenCalledWith({ hk_hide: 'control+option+space' });
+  });
+
+  it('locks Reset All while recording, cancels the native recorder on unmount, and ignores late completions', async () => {
+    let finish!: (combo: string | null) => void;
+    const { settings } = window.agenticComplex!;
+    const recordSpy = vi.spyOn(settings, 'recordHotkey').mockImplementation((id) =>
+      id === null ? Promise.resolve(null) : new Promise((resolve) => { finish = resolve; }),
+    );
+    const check = vi.spyOn(settings, 'validateHotkey');
+    const save = vi.spyOn(settings, 'save');
+    d.native.saved.hk_hide = 'control+option+j';
+    const { unmount } = render(<Harness d={d}><KeysGroup /></Harness>);
+    const reset = screen.getByRole('button', { name: '快捷键全部恢复默认' });
+    expect(isDisabled(reset)).toBe(false);
+    await click(within(document.querySelector<HTMLElement>('[data-row="hk_hide"]')!).getByRole('button', { name: '更改' }));
+    expect([isDisabled(reset), whyOff(reset)]).toEqual([true, '正在录制快捷键']);
+    unmount();
+    expect(recordSpy).toHaveBeenCalledWith(null);
+    await act(async () => { finish('control+option+k'); });
+    expect(check).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+  });
 });
 
 it('creates a scope from two picked folders and revokes by scope_id', async () => {
