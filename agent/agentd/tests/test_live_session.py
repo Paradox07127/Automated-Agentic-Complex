@@ -176,14 +176,14 @@ class WorkTest(unittest.TestCase):
         c.over()
         self.assertEqual(len(c.talk.asked), 3)
 
-    def test_replies_cut_off_three_times_in_a_row_end_the_request_though_their_steps_went_out(self):
+    def test_a_cut_reply_does_not_count_as_stalled_when_a_step_went_out(self):
         def cut(text, cancelled):
-            yield '["click",10,10]\n'
+            yield '["scroll",10,10,300]\n'
             raise ProviderError("response_incomplete")
-        self.c.say("做", *[cut] * 5)
+        self.c.say("往下翻到结尾", cut, cut, cut, DONE)
         self.c.over()
-        self.assertEqual(len(self.c.talk.asked), 3)
-        self.assertIn("截断", "".join(self.c.lines))
+        self.assertEqual(self.kinds(), ["scroll"] * 3)
+        self.assertEqual("".join(self.c.lines), "好了")
 
     def test_a_system_prompt_that_takes_no_input_from_her_is_named_to_the_user(self):
         c = self.c

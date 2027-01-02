@@ -296,7 +296,9 @@ class Turn:
                         self.journal.step("round", "ok" if reason == "completed" else "failed", reason=reason, steps=len(self._steps),
                                           first_ms=round((first - self._asked) * 1000), reply_ms=round((last - self._asked) * 1000))
                 refused = [why for _, why in self._steps if why]
-                misses = misses + 1 if self._unusable or refused and len(refused) == len(self._steps) and not self._drew else 0
+                # A stream can break after complete commands have already taken effect.
+                progressed = self._drew or len(refused) < len(self._steps)
+                misses = 0 if progressed or not (self._unusable or refused) else misses + 1
                 if misses == MISSES:
                     raise Refused(refused[-1] if refused and refused[-1] in _MESSAGES | _SAME else self._unusable or "missed")
         except Refused as refused:
