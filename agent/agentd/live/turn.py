@@ -219,6 +219,11 @@ class Turn:
         """A draft refers to the whole picture."""
         return self.epoch is not None and self.live.view_epoch != self.epoch or bool(self._moved())
 
+    def _count_target_changed(self):
+        """Also called for every new frame while counting. Check only the cell under the ring."""
+        x, y = self._counted.args[:2]
+        return self.live.view_epoch != self.epoch or self.live.motion.get((x // 32, y // 32), (0, 0))[0] > self.frame["seq"]
+
     def _locate(self, command):
         """Keep changes predating this batch, even for a button pressed after typing. A scroll or a click
         can change the page itself. A hover leaves the target in play, especially during a countdown."""
@@ -231,7 +236,7 @@ class Turn:
         cells = self._moved_before
         if cells is None or self._counted:
             current = self._moved()
-            if self._counted and (self.live.view_epoch != self.epoch or moved(self._counted, current) or moved(command, current)):
+            if self._counted and (self._count_target_changed() or moved(command, current)):
                 raise Refused("target_changed", False)
             if cells is None:
                 if self.live.view_epoch != self.epoch:
@@ -832,16 +837,19 @@ class Turn:
             self._acting(message("hold", self.owner._language(), act))
             self._counted = command
             self.live.reactor.hold(self.frame, x, y, HOLD)
-            self.owner._frames.wait_for(self._broken, HOLD)
+            self.owner._frames.wait_for(lambda: self._broken() or self._count_target_changed(), HOLD)
             self._wait_for_words(countdown=True)
             broken = self._broken()
-            self.journal.step("hold", ran_out=not broken)
+            moved = not broken and self._count_target_changed()
+            self.journal.step("hold", ran_out=not broken and not moved)
             if self.current():
                 self.live.reactor.unmark(("action", "hold"))
                 self._stage("think")
                 self._notice()
             if broken:
                 raise Refused("interrupted")
+            if moved:
+                raise Refused("target_changed", False)
             self._steps.append((self._named(command), None))
 
     def _search(self, query):

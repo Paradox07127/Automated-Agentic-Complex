@@ -462,19 +462,31 @@ class WorkTest(unittest.TestCase):
         self.assertIn('Not carried out: click "付款", as the window there moved or changed while you counted down.', c.talk.asked[1])
         self.assertNotIn("The user stopped you", "".join(c.talk.asked))
 
-    def test_relocate_the_control_that_moved_inside_the_window_during_a_countdown(self):
-        for action in ('["click",100,50,"存草稿"]', '["key","return"]'):
-            with self.subTest(action=action), patch("live.turn.HOLD", .1):
-                c = self.c = Collaboration(self)
-                c.say("只存稿，先倒数", '["hold",100,50,"存草稿"]\n' + action + '\n',
-                      '["hold",380,50,"存草稿"]\n["click",380,50,"存草稿"]\n', DONE)
-                until(self.held)
-                c.frame("swapped", changed=34, changed_rows=[[17, 0, 17]] * 2)
-                c.over()
-                self.assertEqual([(s["kind"], s.get("x")) for s in c.desktop.inputs], [("move", 200), ("move", 760), ("click", 760)])
-                self.assertEqual(c.desktop.counted, [False, False, True])
-                self.assertIn("count down again", c.talk.asked[1])
-                self.assertNotIn("The user stopped you", c.talk.asked[1])
+    def test_relocate_a_moving_target_without_waiting_out_the_old_countdown(self):
+        c = self.c
+        c.say("只存稿，先倒数", '["hold",100,50,"存草稿"]\n["click",100,50,"存草稿"]\n', DONE)
+        until(self.held)
+        c.frame("swapped", changed=34, changed_rows=[[17, 0, 17]] * 2)
+        until(lambda: not c.turn, 1)
+        self.assertEqual(self.kinds(), ["move"])
+        self.assertEqual(c.talk.pictures[1], "swapped")
+        self.assertIn("count down again", c.talk.asked[1])
+        self.assertNotIn("The user stopped you", c.talk.asked[1])
+
+    def test_a_swap_after_the_countdown_still_stops_a_late_return_key(self):
+        c = self.c
+
+        def reply(text, cancelled):
+            yield '["hold",100,50,"存草稿"]\n'
+            until(lambda: any(a["stage"] == "hold" for _, a in c.trace))
+            c.frame("swapped", changed=34, changed_rows=[[17, 0, 17]] * 2)
+            yield '["key","return"]\n'
+
+        with patch("live.turn.HOLD", .05):
+            c.say("只存稿，先倒数", reply, '["hold",380,50,"存草稿"]\n["click",380,50,"存草稿"]\n', DONE)
+            c.over()
+        self.assertEqual([(s["kind"], s.get("x")) for s in c.desktop.inputs], [("move", 200), ("move", 760), ("click", 760)])
+        self.assertEqual(c.desktop.counted, [False, False, True])
 
     def test_a_step_that_never_went_out_makes_no_picture_old(self):
         c = self.c
