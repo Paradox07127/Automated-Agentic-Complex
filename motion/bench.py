@@ -28,14 +28,20 @@ TURN90 = [{'t': 0/30, 'x': 0, 'z': 0, 'yaw': 0}, {'t': 59/30, 'x': 0, 'z': 0, 'y
 START = [{'t': 0, 'x': 0, 'z': 0, 'yaw': 0}]  # gen_text.py's only constraint
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args): return None  # the next address would get the token too
+
+
 class Client:
+    opener = urllib.request.build_opener(NoRedirect)
+
     def __init__(self, url, token):
         self.url, self.token = url.rstrip('/'), token
 
     def request(self, path, body=None, timeout=60):
         req = urllib.request.Request(self.url+path, data=None if body is None else json.dumps(body).encode(),
                                      headers={'Authorization': f'Bearer {self.token}', 'Content-Type': 'application/json'})
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with self.opener.open(req, timeout=timeout) as r:
             return r.headers, r.read()
 
     def wait_ready(self, seconds):
@@ -43,8 +49,8 @@ class Client:
         while True:
             try:
                 return json.loads(self.request('/v1/health', timeout=5)[1])
-            except (urllib.error.URLError, ConnectionError, TimeoutError):
-                if time.monotonic() > deadline: raise
+            except (urllib.error.URLError, ConnectionError, TimeoutError) as error:
+                if time.monotonic() > deadline or getattr(error, 'code', 503) < 500: raise
                 time.sleep(2)
 
     def generate(self, **body):
