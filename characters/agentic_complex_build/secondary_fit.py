@@ -38,7 +38,7 @@ BANDWIDTH = 0.2  # radians: the narrowest kernel; a query farther from every sam
 MAX_SAMPLES = 4000  # kept training rows per driver set
 MAX_HELD_OUT = 1000  # held-out rows that pick a bone's driver set
 FRAME_BLOCK = 256  # frames apply blends at once: the kernel holds (frames, samples, bones) arrays
-BLOCKS_AT_ONCE = 4
+BLOCKS_AT_ONCE = 8
 MIN_VARIANCE = 1e-8
 CLOTH = 'interaction', 'actor-cloth.json'
 KEYED = 1.0  # degrees off rest: a clip that turns no bone of a team farther leaves its cloth to the game's cloth layers
@@ -417,14 +417,15 @@ def fit_data(data):
     return dict(envelope=envelope, groups=sets, cloth=fit_cloth(data), fingers=dict(default=fingers))
 
 
-def apply(model, rig_doc, q, t):
+def apply(model, rig_doc, q, t, progress=lambda fraction: None):
     """Unity local q (F, N, 4), t (F, N, 3) with body bones set: returns new q, t with corrective and twist bones and
     hanging cloth interpolated from the body and fingers in the default hand pose."""
     q, t = np.array(q, float), np.array(t, float)
     names = node_names(rig_doc)
     index = {n: i for i, n in enumerate(names)}
     q0 = np.array([n['rotation'] for n in rig_doc['nodes']], float)
-    for group in model['groups']:
+    for done, group in enumerate(model['groups']):
+        progress(done/len(model['groups']))
         low, high = np.asarray(group['low'], float), np.asarray(group['high'], float)
         # Each driver's rotation has two rotation vectors near the samples: the principal one and the one a whole turn away.
         principal = np.stack([as_rotvec(qmul(qconj(q0[index[d]]), q[:, index[d]])) for d in group['drivers']], 1)
@@ -549,14 +550,14 @@ class Live:
         q[self.bones] = qmul(self.q0[self.bones], turn/np.linalg.norm(turn, axis=-1, keepdims=True))
 
 
-def follow(model, rig_doc, q, t, own):
+def follow(model, rig_doc, q, t, own, progress=lambda fraction: None):
     """apply for a pose with fingers and the twist bones `own` of its own, which stay."""
     groups = [g for g in model['groups'] if not own.issuperset(g['bones'])]
     moved = [n for g in groups for n in g['bones'] if n not in own]
     moved += [n for team in model['cloth'] for n in (*team['tops'], *team['bones'])]
     if not moved:
         return q, t
-    got_q, got_t = apply(dict(model, groups=groups), rig_doc, q, t)
+    got_q, got_t = apply(dict(model, groups=groups), rig_doc, q, t, progress)
     index = [node_names(rig_doc).index(n) for n in moved]
     q, t = q.copy(), t.copy()
     q[:, index], t[:, index] = got_q[:, index], got_t[:, index]

@@ -1,6 +1,8 @@
 """A VMD baked onto a character's native rig, and an imported motion's clips written into her overlay stage."""
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path, PurePosixPath
 import contextlib
+import itertools
 import math
 import os
 import struct
@@ -183,26 +185,28 @@ def _s3_pchip_quat_derivatives(q_track, sample_rate):
 
 # How far a pose between the kept keys may be from the baked one: radians, metres.
 KEY_TURN, KEY_MOVE = math.radians(.05), 5e-5
+TRACKS_AT_ONCE = 4
 
 
 def kept_keys(values, slopes, sample_rate, tolerance):
     """The frames whose keys give the Hermite curve through values (F,C) with slopes (F,C) per second back within tolerance (the
     length of the difference) at each quarter of a frame: spans of 64 frames, halved where they stray."""
     import numpy as np
-    last = len(values)-1; keep = np.unique(np.r_[0:last:64, last]); when = np.arange(4*last+1)/4
-    def curve(keep):
-        at = np.clip(np.searchsorted(keep, when, 'right')-1, 0, len(keep)-2)
-        a, b = keep[at], keep[at+1]; h = (b-a)[:, None]/sample_rate; x = ((when-a)/(b-a))[:, None]
+    last = len(values)-1; kept = [np.unique(np.r_[0:last:64, last])]; a, b = kept[0][:-1], kept[0][1:]
+    def curve(a, b, when):
+        h = (b-a)[:, None]/sample_rate; x = ((when-a)/(b-a))[:, None]
         return (2*x**3-3*x**2+1)*values[a]+(x**3-2*x**2+x)*h*slopes[a]+(3*x**2-2*x**3)*values[b]+(x**3-x**2)*h*slopes[b]
-    whole = curve(np.arange(last+1))
-    while True:
-        stray = np.maximum.reduceat(np.linalg.norm(curve(keep)-whole, axis=1), 4*keep[:-1]) > tolerance
-        middles = ((keep[:-1]+keep[1:])//2)[stray & (np.diff(keep) > 1)]
-        if not len(middles): return keep
-        keep = np.union1d(keep, middles)
+    quarter = np.arange(4*last); whole = curve(quarter//4, quarter//4+1, quarter/4)
+    # Only the halves of a span that strayed can stray.
+    while len(a):
+        count = 4*(b-a); first = np.cumsum(count)-count; span = np.repeat(np.arange(len(a)), count); at = np.arange(len(span))-first[span]+4*a[span]
+        stray = np.maximum.reduceat(np.linalg.norm(curve(a[span], b[span], at/4)-whole[at], axis=1), first) > tolerance
+        a, b = (ends[stray & (b-a > 1)] for ends in (a, b)); middle = (a+b)//2; kept.append(middle)
+        a, b = np.r_[a, middle], np.r_[middle, b]
+    return np.sort(np.concatenate(kept))
 
 
-def encode_clip(rig_doc, name, q, t, sample_rate, provenance, tangent_mode='linear'):
+def encode_clip(rig_doc, name, q, t, sample_rate, provenance, tangent_mode='linear', progress=lambda fraction: None):
     """q is made sign-continuous and normalised in place; 'pchip' emits C1 monotone Hermite tangents on the keys kept_keys picks,
     in EFKEY002, 'linear' secants on every frame, in EFKEY001."""
     import numpy as np
@@ -215,15 +219,17 @@ def encode_clip(rig_doc, name, q, t, sample_rate, provenance, tangent_mode='line
     from .mmd.morph import pchip_slopes
     times = np.arange(frames)/sample_rate
     keys = bytearray(b'EFKEY001'); curves = []
-    for i, node in enumerate(rig_doc['nodes']):
-        for attribute, data in [('position', t[:, i]), ('rotation', q[:, i])]:
-            if np.max(np.abs(data - np.asarray(node[attribute]))) < 1e-7: continue
-            at = slice(None)
-            if tangent_mode == 'pchip':
-                turns = attribute == 'rotation'
-                slopes = _s3_pchip_quat_derivatives(data, sample_rate) if turns else np.stack([pchip_slopes(times, v) for v in data.T], 1)
-                # A unit quaternion's difference is half the angle.
-                at = kept_keys(data, slopes, sample_rate, KEY_TURN/2 if turns else KEY_MOVE)
+    tracks = [(i, attribute, data) for i, node in enumerate(rig_doc['nodes']) for attribute, data in [('position', t[:, i]), ('rotation', q[:, i])]
+              if not np.max(np.abs(data - np.asarray(node[attribute]))) < 1e-7]
+    def eased(track):
+        _, attribute, data = track; turns = attribute == 'rotation'
+        slopes = _s3_pchip_quat_derivatives(data, sample_rate) if turns else np.stack([pchip_slopes(times, v) for v in data.T], 1)
+        # A unit quaternion's difference is half the angle.
+        return slopes, kept_keys(data, slopes, sample_rate, KEY_TURN/2 if turns else KEY_MOVE)
+    with ThreadPoolExecutor(TRACKS_AT_ONCE) as pool:
+        picked = pool.map(eased, tracks) if tangent_mode == 'pchip' else itertools.repeat((None, slice(None)))
+        for done, ((i, attribute, data), (slopes, at)) in enumerate(zip(tracks, picked)):
+            progress(done/len(tracks))
             for component in range(data.shape[1]):
                 values = data[:, component]
                 ts, vs = (times[:1], values[:1]) if np.max(np.abs(values-values[0])) < 1e-8 else (times[at], values[at])
@@ -512,7 +518,7 @@ def taken_names(package):
 def bake_dance(package, folder, action, body, morph=None, camera=None, foot_ik=True, progress=None, *, fits):
     """Writes into folder what the renderers play of the VMD dance action on package's rig, but its music (hc_dance.h): body.json,
     body.keys, face.json and camera.json. Returns its dance.json, `report` for the dance page beside what they read; progress(stage,
-    fraction) is told sample, retarget and write. foot_ik: False leaves the legs as their own bones have them, True goes by the file's IK
+    fraction) is told sample, retarget, follow and write. foot_ik: False leaves the legs as their own bones have them, True goes by the file's IK
     switches and holds a foot where it stands. fits: the folder secondary_fit keeps its models in."""
     import numpy as np
     from .mmd.io import Vmd, last_frame
@@ -540,11 +546,11 @@ def bake_dance(package, folder, action, body, morph=None, camera=None, foot_ik=T
     try: follows=secondary_fit.load(package,fits)
     except ValueError as error:
         if str(error)!='too_few_clips': raise  # she has too few clips to learn from, and dances with these bones at rest
-    else: q,t=secondary_fit.follow(follows,rig_doc,q,t,own)
+    else: q,t=secondary_fit.follow(follows,rig_doc,q,t,own,lambda fraction:progress('follow',fraction))
     progress('write', 0)
     provenance=dict(source_model='authored-standard-control-reference-v1',source_start_seconds=0.0,foot_ik=foot_ik,
                     rig_package=rig_package,coordinate_boundary='MMD mirrorZ -> calibrated RH -> Unity mirrorX')
-    metadata,keys=encode_clip(rig_doc,clip,q,t,FPS,provenance,tangent_mode='pchip')
+    metadata,keys=encode_clip(rig_doc,clip,q,t,FPS,provenance,tangent_mode='pchip',progress=lambda fraction:progress('write',fraction))
     folder=Path(folder)
     write_json(folder/'body.json',dict(metadata,keys=dict(file='body.keys'))); (folder/'body.keys').write_bytes(container.compressed_keys(keys))
     report=dict(face=None,cuts=None)

@@ -227,12 +227,16 @@ class VmdImportTests(unittest.TestCase):
     def testADancesHelperBonesFollowHerBodyInWhatIsWritten(self):
         from unittest import mock
         from agentic_complex_build import secondary_fit
-        package=self.package();path=self.root/'follow.vmd';write_vmd(Vmd(bones=self.bones()),path);seen=[]
-        def follow(model,doc,q,t,own):seen.extend(own);q=q.copy();q[:,4]=self.turned((1,0,0),40);return q,t
-        with mock.patch.multiple(secondary_fit,load=lambda *_:{},follow=follow),mock.patch.object(VmdToNative,'twist_nodes',[4]):folder,_=self.baked(package,path)
+        package=self.package();path=self.root/'follow.vmd';write_vmd(Vmd(bones=self.bones()),path);seen=[];told=[]
+        sys.path.insert(0,str(CHARACTERS.parent/'agent/agentd'))
+        from dance_tool import BAKE_STAGES
+        def follow(model,doc,q,t,own,progress):progress(0);seen.extend(own);q=q.copy();q[:,4]=self.turned((1,0,0),40);return q,t
+        with mock.patch.multiple(secondary_fit,load=lambda *_:{},follow=follow),mock.patch.object(VmdToNative,'twist_nodes',[4]):folder,_=self.baked(package,path,progress=lambda stage,_:told.append(stage))
         clip=json.loads((folder/'body.json').read_text(encoding='utf-8'));rest=np.zeros((5,10));rest[:,6]=1;clip_nodes=[n['path'] for n in authored_rig()['nodes']]
         self.assertGreater(np.dot(secondary_fit.sample_clip(folder,clip,rest,np.zeros(1),[4])[0,0,3:7],self.turned((1,0,0),40)),.99999)
         self.assertEqual(seen,[clip_nodes[4]])
+        # A step the tool has no share for ends the bake.
+        self.assertLessEqual({'follow','write'},set(told)&dict(BAKE_STAGES).keys());self.assertLessEqual(set(told),dict(BAKE_STAGES).keys())
     def testARigWithoutThumbTipsDances(self):
         doc=authored_rig();nodes=[n for n in doc['nodes'] if not n['path'].endswith('_Finger0Nub')];at={n['index']:i for i,n in enumerate(nodes)}
         doc['nodes']=[dict(n,index=i,gltf_node_index=i,parent=at.get(n['parent'],-1)) for i,n in enumerate(nodes)]

@@ -1,5 +1,6 @@
 """An MMD stage (a PMX model and its pictures) as the one file the renderers draw behind a dance (player_dance_stage.h), at rest."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import posixpath
@@ -15,6 +16,8 @@ from .model_import.parts import linear, srgb
 SCHEMA = 'endfield-dance-stage/v1'
 # The least width and depth, in the file's units of 8 cm, of a model with room to dance in: a chair or a microphone is smaller.
 ROOM = 50
+# The most pictures in memory together; the mips of one take about 400 MB to make.
+PICTURES_AT_ONCE = 4
 
 
 def levels(pixels):
@@ -77,20 +80,23 @@ def stage(files, member):
     used, local = np.unique(np.concatenate([parts[i] for i in shown]), return_inverse=True)
     vertices = np.hstack([file.positions[used], file.uvs[used]]).astype('<f4')
     entries = {'vertices.bin': vertices.tobytes(), 'indices.bin': local.astype('<u4').tobytes()}
-    starts = np.cumsum([0]+[parts[i].size for i in shown]).tolist(); textures, materials = [], {}
+    starts = np.cumsum([0]+[parts[i].size for i in shown]).tolist(); packed, textures, materials = [], [], {}
     # A stage may hold more pictures than fit in memory together: each is read, compressed and let go.
-    for texture in dict.fromkeys(file.materials[i][4] for i in shown):
-        decoded, errors = pmx.pictures(SimpleNamespace(materials=[m for m in file.materials if m[4] == texture], textures=file.textures), files, member)
-        number = None
-        for i, start in zip(shown, starts):
-            if file.materials[i][4] != texture:continue
-            m = pmx.material(file, i, decoded, errors, left_out)
-            if m.color is not None and number is None:
-                data, form = images.stored(levels(m.color), color=True); number = len(textures); name = 'textures/%d.bin' % number; entries[name] = data
-                textures.append(dict(file=name, format='bc7' if form['rd_format_name'].startswith('BC7') else 'rgba8', width=form['width'], height=form['height'], mips=form['mip_count']))
-            alpha = m.alpha if m.alpha == 'blend' or m.color is None else pmx.seen_through(m, file.uvs, parts[i])
-            materials[i] = dict(first=start, count=parts[i].size, tint=[float(v) for v in np.where(np.isfinite(m.factor), m.factor, 1)], cutoff=pmx.CUTOFF if alpha == 'mask' else 0, texture=number,
-                                blend=alpha == 'blend', two_sided=m.two_sided)
+    with ThreadPoolExecutor(PICTURES_AT_ONCE) as pool:
+        for texture in dict.fromkeys(file.materials[i][4] for i in shown):
+            if len(packed) >= PICTURES_AT_ONCE:packed[-PICTURES_AT_ONCE].result()
+            decoded, errors = pmx.pictures(SimpleNamespace(materials=[m for m in file.materials if m[4] == texture], textures=file.textures), files, member)
+            number = None
+            for i, start in zip(shown, starts):
+                if file.materials[i][4] != texture:continue
+                m = pmx.material(file, i, decoded, errors, left_out)
+                if m.color is not None and number is None:number = len(packed); packed.append(pool.submit(lambda pixels: images.stored(levels(pixels), color=True), m.color))
+                alpha = m.alpha if m.alpha == 'blend' or m.color is None else pmx.seen_through(m, file.uvs, parts[i])
+                materials[i] = dict(first=start, count=parts[i].size, tint=[float(v) for v in np.where(np.isfinite(m.factor), m.factor, 1)], cutoff=pmx.CUTOFF if alpha == 'mask' else 0, texture=number,
+                                    blend=alpha == 'blend', two_sided=m.two_sided)
+        for number, done in enumerate(packed):
+            data, form = done.result(); name = 'textures/%d.bin' % number; entries[name] = data
+            textures.append(dict(file=name, format='bc7' if form['rd_format_name'].startswith('BC7') else 'rgba8', width=form['width'], height=form['height'], mips=form['mip_count']))
     entries['stage.json'] = json.dumps(dict(schema=SCHEMA, name=file.name, materials=[materials[i] for i in shown], textures=textures), ensure_ascii=False).encode()
     return entries, left_out
 

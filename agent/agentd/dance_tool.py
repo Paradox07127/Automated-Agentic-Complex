@@ -48,7 +48,7 @@ KEPT = (*FILES, "stage", "lyrics")
 # What a file just chosen has of what `media` changes.
 PLACED = dict(bgm=dict(offset_s=None), vocal=dict(offset_s=None, volume=1), lyrics=dict(offset_s=None, shown=True))
 FIELDS = {"id", "title", "duration_s", "created_at", "removed_at", *INPUTS, "bgm", "foot_lock", "has_face", "project"}
-BAKE_STAGES = (("read", .05), ("sample", .05), ("retarget", .55), ("write", .2), ("music", .1), ("stage", .05))
+BAKE_STAGES = (("read", .05), ("sample", .1), ("retarget", .1), ("follow", .35), ("write", .3), ("music", .05), ("stage", .05))
 BAKE = 9  # add 1 here and in dances.ts when a dance bakes to something else, and every song is made again when it is next played
 READERS = 4  # files read, checked and packed at the same time
 STALE_S = 3600  # a folder a bake left that long ago is of one that was killed
