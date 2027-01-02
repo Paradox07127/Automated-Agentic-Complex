@@ -37,7 +37,9 @@ class RitualsTest(unittest.TestCase):
         return Rituals(self.db, clock=lambda: self.now, memory=self.memory, character=lambda: character).due()
 
     def test_a_birthday_is_wished_from_five_and_good_morning_ends_at_half_past_five(self):
-        self.memory.add(BIRTHDAY, "confirmed_by_user", kind="birthday")
+        birthday = self.memory.add("10/22", "asserted_by_user", kind="birthday")
+        self.assertEqual(self.due(), ["morning"])
+        self.memory.correct(birthday, BIRTHDAY)
         for hour, minute, due in ((4, 59, []), (5, 0, ["birthday", "morning"]), (17, 29, ["birthday", "morning"]),
                                   (17, 30, ["birthday"])):
             with self.subTest(hour=hour, minute=minute):

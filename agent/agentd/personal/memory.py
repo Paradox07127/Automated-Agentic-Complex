@@ -521,7 +521,9 @@ class Memory:
             version, kind, source, owner = row
             if expected_version is not None and version != expected_version:
                 raise VersionConflict(version)
-            self._correct(fact_id, version, kind, text, "confirmed_by_user" if source in OBSERVED else source, owner, by="user")
+            if kind == "birthday" or source in OBSERVED:
+                source = "confirmed_by_user"
+            self._correct(fact_id, version, kind, text, source, owner, by="user")
             self.revision += 1
         return version + 1
 
