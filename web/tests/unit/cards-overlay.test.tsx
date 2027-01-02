@@ -483,4 +483,17 @@ describe('CardsRoot', () => {
     for (const name of ['红桃 7', '确认选择', '放弃']) await press(name);
     expect(posted().map(([, body]) => body)).toEqual([{ action: 'pick', choice: 1 }, { action: 'pick', choice: null }]);
   });
+
+  it('keeps turn phase and hides opponent-wait status while a pending choice awaits the user in a group match', async () => {
+    await mount(game({
+      phase: 'play',
+      legal_actions: [],
+      sides: { user: side, character: side, guest1: side },
+      pending: { kind: 'peek', offer: [card(2), card(3), card(4)] },
+    }));
+    const root = document.querySelector('[data-surface-root="cards"]')!;
+    expect(root.getAttribute('data-phase')).toBe('turn');
+    expect(root.getAttribute('data-status')).toBe('turn');
+    expect(screen.queryByText('等待其他玩家行动')).toBeNull();
+  });
 });

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useSyncExternalStore, type RefObject } from 'react';
 import type { CardFaces, CardParallax, CardRainbow, CardStyle } from '../../../bridge';
+import { fxCalm } from '../../../ui/fx/motion';
 import { glProgram, srgbLinear } from '../gl';
 import type { WireCard } from './api';
 
@@ -208,6 +209,12 @@ function tick(ms: number) {
   if (flowing.size > 0) frame = requestAnimationFrame(tick);
 }
 
+const watchCalm = (changed: () => void) => {
+  const mo = new MutationObserver(changed);
+  for (const el of [document.documentElement, document.body]) mo.observe(el, { attributes: true, attributeFilter: ['data-reduce-motion'] });
+  return () => mo.disconnect();
+};
+
 /** Whether the cards inside hold their picture: under a dialog each new one would have the whole table blurred again. */
 export const CardsStill = createContext(false);
 
@@ -218,7 +225,8 @@ export function useCardLayers(ref: RefObject<HTMLCanvasElement | null>, faces: C
   const rankColor = card ? faces.rankColor[card.suit] : faces.rankColor.spades;
   const face = card !== undefined;
   const lost = useSyncExternalStore(watchLosses, () => losses);
-  const still = useContext(CardsStill);
+  const calm = useSyncExternalStore(watchCalm, fxCalm);
+  const still = useContext(CardsStill) || calm;
   useEffect(() => {
     const { rainbow } = look, parallax = look.parallax?.[face ? 'front' : 'back'];
     if (!rainbow && !parallax) return;
@@ -231,13 +239,13 @@ export function useCardLayers(ref: RefObject<HTMLCanvasElement | null>, faces: C
       const dpr = window.devicePixelRatio || 1;
       canvas.width = Math.round(e!.contentRect.width * dpr);
       canvas.height = Math.round(e!.contentRect.height * dpr);
-      paint(performance.now() / 1000);
+      paint(calm ? 0 : performance.now() / 1000);
     });
     sized.observe(canvas);
     void r.load(spec).then((t) => {
       if (!alive) return;
       tex = t;
-      if (still || (!rainbow?.flow && !parallax?.loop)) return paint(performance.now() / 1000);
+      if (still || (!rainbow?.flow && !parallax?.loop)) return paint(calm ? 0 : performance.now() / 1000);
       flowing.add(paint);
       if (!frame) frame = requestAnimationFrame(tick);
     }, () => {});
@@ -250,5 +258,5 @@ export function useCardLayers(ref: RefObject<HTMLCanvasElement | null>, faces: C
         frame = 0;
       }
     };
-  }, [ref, look, face, suit, rank, rankColor, lost, still]);
+  }, [ref, look, face, suit, rank, rankColor, lost, still, calm]);
 }

@@ -93,7 +93,7 @@ function statusOf({ sides: { user }, winner, round_winner }: WireGame, phase: Ph
 export function tableView(game: WireGame | null, before: WireGame | null = null): TableView {
   const legal = game?.legal_actions ?? [];
   const revealing = game?.reveal_left_s != null;
-  const phase: Phase = !game ? 'none' : game.phase !== 'play' ? PHASE[game.phase] : revealing || legal.includes('stand') ? 'turn' : 'wait';
+  const phase: Phase = !game ? 'none' : game.phase !== 'play' ? PHASE[game.phase] : revealing || game.pending != null || legal.includes('stand') ? 'turn' : 'wait';
   const key = (k: Key | undefined): KeyView | null => (k ? { key: k, enabled: k === 'start' || k === 'again' || legal.includes(k) } : null);
   return {
     phase,

@@ -148,7 +148,7 @@ function Status({ v, turn, failure, missing }: { v: TableView; turn: number; fai
   const { t } = useTranslation('play');
   const playing = v.phase === 'turn' || v.phase === 'wait';
   const says = failure ?? (v.sides?.guest1
-    ? v.phase === 'wait' ? t(v.sides.user.hp ? 'group.wait' : 'group.watch') : null
+    ? v.phase === 'wait' && !v.pending ? t(v.sides.user.hp ? 'group.wait' : 'group.watch') : null
     : v.phase !== 'turn' && !v.pending ? t(`status.${v.status}`, { n: v.loss }) : null);
   return <div className={s.status} role="status" data-status={v.status} data-tone={failure ? 'warn' : undefined}>
     {!failure && v.phase !== 'none' && <span className={s.round}><b>{t('round', { round: v.round })}</b>{playing && <span>{t('turn', { n: turn })}</span>}</span>}

@@ -103,7 +103,7 @@ export function FinalResult({ title, sub, place, label, result, children, player
         {children}
       </section>
       <div className={styles.keys}>
-        {onRanking && <button type="button" className={`${styles.ranking} ${panel.dark}`} onClick={onRanking}>{t('final.ranking')}</button>}
+        {onRanking && <span className={panel.dark}><button type="button" className={styles.ranking} onClick={onRanking}>{t('final.ranking')}</button></span>}
         {([['lobby', onLobby, 'icon_settlement_5'], ['again', onAgain, 'bg_multiplayer_54']] as const).map(([key, press, icon]) => (
           <span key={key} className={`${styles[key]} ${key === 'lobby' ? panel.dark : ''}`}>
             <GameKey label={t(`final.${key}`)} busy={busy} off={busy ? t('reason.busy') : null} onPress={press}>
@@ -136,7 +136,7 @@ function Ranking({ sides, places, faces, seats, onClose }: {
       </header>
       <ol>
         {sides.map((s, i) => (
-          <li key={s!.who} data-mine={s!.who === 'user' || undefined} style={{ animationDelay: `${i * 0.1}s` }}>
+          <li key={s!.who} style={{ animationDelay: `${i * 0.1}s` }}>
             <b className={styles.place}>{t('final.place', { n: places[s!.who] ?? 1 })}</b>
             {s!.who === 'user' && <img className={styles.corner} src={hud('icon_settlement_6')} alt="" draggable={false} />}
             <h3>{t('final.relics')}</h3>
