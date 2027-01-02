@@ -21,8 +21,9 @@ PAIRS = ("sock", "shoe", "glove", "sleeve")
 NAMED = (*PAIRS, "coat")
 SIDES = {frozenset({"left_arm"}): "left arm", frozenset({"right_arm"}): "right arm", frozenset({"left_arm", "right_arm"}): "arms",
          frozenset({"left_leg"}): "left leg", frozenset({"right_leg"}): "right leg", frozenset({"left_leg", "right_leg"}): "legs"}
-TOLD = "Of what you wear, this is off right now: {}. The rest is on. You answer by this when the user asks what you wear or speaks of it; " \
-       "otherwise it goes without saying."
+# an engine's session keeps what earlier messages were told
+TOLD = "As of this message, this is off of what you wear: {}. The rest is on, and a message without such a line finds all of it on. You answer by this " \
+       "when the user asks what you wear or speaks of it; otherwise it goes without saying."
 
 
 @lru_cache(maxsize=1)

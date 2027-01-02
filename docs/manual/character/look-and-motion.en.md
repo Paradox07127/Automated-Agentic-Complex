@@ -69,6 +69,8 @@ On your own model, a garment you can interact with and its switch are the same t
 
 Hold a garment and drag it outward to change it. Return it to its place to restore it.
 
+She notices what changes: it shows on her face, now and then she says something about it, and in a chat she can tell you what she is wearing. Turning off "Outfit Interaction" stops this.
+
 - **Which ones**: under "Mod Switches", click the hand button in a garment's row. Lit means you can interact with it.
 - **Restore the outfit**: right-click her to open the [Quick Wheel](../her/wheel.en.md), go to "Motions" and choose "Restore Outfit", or click "Restore Outfit" at the bottom of "Mod Switches". Garments you turned off with their switch stay off. An outfit with nothing to interact with has no such button.
 - **Turn the feature off**: turn off "Outfit Interaction" in [Features](app:features/plugins.garment_pull). Dragging then only moves the cloth, garments without a switch return to their place, and the others show as their switch says.

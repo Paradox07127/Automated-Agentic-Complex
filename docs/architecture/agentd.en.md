@@ -357,6 +357,15 @@ Apart from the good morning and the birthday wish, all she wants to say on her o
 - **What a model is told**: the material of a turn that answers the user (`text`, `voice`) has one line with each event and how long ago it was, after `EgressPolicy`. Lines of her own do not have it, and without events nothing is added. No model is called for it, and none of it enters long-term memory or `trace_events`.
 - Nothing is taken while she is hidden. Clearing the memory clears it.
 
+## What she wears
+
+She knows when the user takes a garment off her with the mouse or puts it back. The renderer sends C3 `garments` once when one begins to be pulled, comes off or is back on, with what the hand holds, what is off and what lies on the floor; the shell posts it to `POST /interaction/garments`, for the character agentd runs as alone, and posts how things stand once more after agentd restarts. `Outfit` in `character/outfit.py` keeps it in memory only: it is no count of touches and enters neither the brief nor long-term memory. While she is hidden or Outfit Interaction is off, nothing counts.
+
+- **Mood and face**: the first pull after 5 minutes or more without one is `tug`, and she looks surprised; 5 pulls in 2 minutes, or 30 seconds of pulling in all, are one `tug_annoyed`, and no other before the next such 5 minutes; a garment the user puts back on her is `dressed`. None makes a sound. A switch, Restore Outfit, a change of look and what she changes with her own tool only bring up to date what she wears.
+- **A line, seldom**: 8 seconds after the hand is still she says one in a third of the cases, at most one in 10 minutes. She says none at do not disturb, in a call, in full screen, dancing, at the card table, in a collaboration or while she talks or works, and makes up for none later.
+- **What a model hears them called**: the kind, by `garmentNames` of `garments/rules.json` from the name of the switch (shoe, sock, glove, sleeve, coat), and the side; of any other, only the arm or the leg it is on. The author's name is not passed on.
+- **In a talk**: the material of a turn that answers the user has one line with what is off and what of it lies on the floor, and nothing while all is on. `off` of `avatar_outfits_list` has the same, with `put_on`, the switch values that put it back on; `null` for one without a switch, or half of a pair, which only the user can put back.
+
 ## What she is doing right now
 
 Card games and dailies run in threads of their own, not through her model. `told()` in `character/doing.py` reads how they stand at the moment the user speaks to her and writes it as material, marked as holding for this message only, because an engine's session keeps the material of earlier turns. While she does nothing of the kind, nothing is added.

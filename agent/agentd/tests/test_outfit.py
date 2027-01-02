@@ -235,11 +235,11 @@ class OutfitTalkTest(IntegrationFixture):
 
     def test_she_is_told_what_is_off_while_it_is(self):
         self.enterContext(patch("character.outfit.kinds", lambda *_: KINDS))
-        self.assertNotIn("is off right now", self.asked())
+        self.assertNotIn("off of what you wear", self.asked())
         self.post(("off", COAT), floor=[COAT])
-        self.assertIn("is off right now: your coat (on the floor). The rest is on.", self.asked())
+        self.assertIn("this is off of what you wear: your coat (on the floor). The rest is on", self.asked())
         self.post(("on", COAT))
-        self.assertNotIn("is off right now", self.asked())
+        self.assertNotIn("off of what you wear", self.asked())
 
     def test_the_tool_lists_what_is_off_and_how_it_goes_back_on(self):
         def listed(values):
