@@ -54,8 +54,8 @@ export function ApiAccount({ svc, disabled, relay }: { svc: ModelProvider; disab
             provider={svc}
             disabled={disabled || (relay && !models)}
             address={moved ? typed.trim() : undefined}
-            onSaved={(r) => {
-              setTyped(null);
+            onSaved={(r, removed) => {
+              if (!removed) setTyped(null);
               qc.setQueryData(['settings', 'models'], r);
             }}
           />

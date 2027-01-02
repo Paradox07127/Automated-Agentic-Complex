@@ -197,6 +197,8 @@ export function LiveScreen() {
   const needsKey = !payer || editing;
   const missing = t(byKey ? 'liveScreen.keyMissing' : 'liveScreen.needKey');
   const offReason = agentdOff ? t('shared.agentdOff') : !enabled ? t('liveScreen.off') : needsKey ? missing : t('shared.cantOperate');
+  /** Who is paid, and where the picture goes, is not known, or may be another by now. */
+  const unsure = credential.isFetching || (payer === 'claude_key' && !models);
   const status = agentdOff ? t('shared.agentdOff') : !enabled ? t('liveScreen.off') : credential.isError ? failure(credential.error).text
     : credential.isPending || (payer === 'claude_key' && !models) ? t('liveScreen.reading') : needsKey && !active ? missing
     : error === 'paused' ? t('liveScreen.paused')
@@ -227,8 +229,8 @@ export function LiveScreen() {
       <SetRow id="liveOpenMic" keepDesc indent title={labelOf('liveOpenMic')} desc={t('liveScreen.openMicDesc')} info={t('liveScreen.openMicTip')} disabled={!enabled} disabledReason={offReason}
         control={c.toggle('liveOpenMic')} />
       <SRow data-keep-description id="live-session" indent title={t('liveScreen.session')} desc={status} descTone={error ? 'bad' : active ? 'ok' : undefined}
-        control={<Btn disabled={phase === 'stopping' || (!active && (ro || needsKey || writing || testing))}
-          disabledReason={status} onClick={() => void change()}>
+        control={<Btn disabled={phase === 'stopping' || (!active && (ro || needsKey || writing || testing || unsure))}
+          disabledReason={unsure && !active ? t('liveScreen.reading') : status} onClick={() => void change()}>
           {active ? t('liveScreen.stop') : t('liveScreen.start')}
         </Btn>} />
     </>

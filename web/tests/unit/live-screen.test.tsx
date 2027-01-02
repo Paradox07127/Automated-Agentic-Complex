@@ -7,7 +7,9 @@ import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { LiveScreen } from '../../src/pages/settings/groups/LiveScreen';
 import { isDisabled, whyOff } from './dom';
 import { MODELS } from '../../src/mock/fixtures/modelSettings';
+import { WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
+import { runtimeView } from '../../src/pages/settings/ctx';
 import { pluginsOn, pluginsReset } from './plugins';
 import { SettingsHost } from './settingsHarness';
 
@@ -105,6 +107,11 @@ it('says that Claude on an API key is billed by use, and names the missing key',
   await screen.findByText(/发给 Anthropic.*按用量计费/);
   await screen.findByText('自动（Claude Sonnet）');
   expect(screen.queryByText('OpenAI API Key')).toBeNull();
+  // Another account may be picked by now: no start until it is read who is paid.
+  expect(isDisabled(button('开始协作'))).toBe(false);
+  request.mockImplementation(() => new Promise(() => {}));
+  rerender(<SettingsHost native={native} models={MODELS} runtime={runtimeView({ ...WIRE_RUNTIME })}><LiveScreen /></SettingsHost>);
+  await waitFor(() => expect(isDisabled(button('开始协作'))).toBe(true));
   unmount();
   signedIn({ payer: null, model: null }, [{ account: 'claude', models: [], error: 'key_missing' }, ACCOUNTS[2]!]);
   await drawPicked('');

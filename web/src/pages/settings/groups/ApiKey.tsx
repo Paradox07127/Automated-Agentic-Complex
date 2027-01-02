@@ -27,7 +27,7 @@ export const keyNote = (models: WireModelSettings | null, provider: ModelProvide
   models?.backends[provider]?.user_key ? i18next.t('settingsGroups:apiKey.fromPi') : models?.backends[provider]?.has_key ? i18next.t('settingsGroups:apiKey.stored') : keyElsewhere(models, provider) ? i18next.t('settings:model.keyElsewhere') : i18next.t('settingsGroups:apiKey.notSaved');
 
 /** `address`: a new API address typed beside the key, saved with it. */
-export function ApiKeyControl({ provider, label = 'API Key', disabled, pending, address, onSaved }: { provider: ModelProvider; label?: string; disabled?: boolean; pending?: boolean; address?: string; onSaved?: (r: WireModelSettings) => void }) {
+export function ApiKeyControl({ provider, label = 'API Key', disabled, pending, address, onSaved }: { provider: ModelProvider; label?: string; disabled?: boolean; pending?: boolean; address?: string; onSaved?: (r: WireModelSettings, removed: boolean) => void }) {
   const { t } = useTranslation(['settingsGroups', 'settings', 'common']);
   const { ro, agentdOff, models, reload } = useSettings();
   const saved = models?.backends[provider]?.has_key === true && !models.backends[provider].user_key;
@@ -39,9 +39,9 @@ export function ApiKeyControl({ provider, label = 'API Key', disabled, pending, 
     <KeyEditor label={label} name={(provider === 'pi_catalog' && catalogProvider) || (SVC.find((o) => o.value === provider)?.label ?? provider)}
       saved={saved} elsewhere={keyElsewhere(models, provider)} locked={ro || pending === true} disabled={disabled} offReason={offReason} removeNote={t('apiKey.removeNote')} beside={address === undefined ? undefined : labelOf('apiBase')}
       update={async (key) => {
-        const r = await saveModels({ ...slot, ...(address !== undefined && { base_url: address }), ...(key === '' ? { clear_key: true } : key !== null && { api_key: key }) });
+        const r = await saveModels({ ...slot, ...(address !== undefined && key !== '' && { base_url: address }), ...(key === '' ? { clear_key: true } : key !== null && { api_key: key }) });
         keySaved();
-        onSaved?.(r);
+        onSaved?.(r, key === '');
         reload('models');
         return keyElsewhere(r, provider) && !keyElsewhere(models, provider) ? { message: t('settings:model.keyElsewhere'), severity: 'warning' } : undefined;
       }} />

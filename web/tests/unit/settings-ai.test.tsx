@@ -14,6 +14,7 @@ import { PiSections } from '../../src/pages/settings/groups/Model';
 import type { SettingsModel } from '../../src/pages/settings/model';
 import type { Native } from '../../src/pages/settings/native';
 import type { WireModelSettings } from '../../src/pages/settings/wire';
+import { isDisabled } from './dom';
 import { pluginsOn, pluginsReset } from './plugins';
 import { SettingsHost } from './settingsHarness';
 
@@ -144,6 +145,29 @@ it('puts Claude Code on the Anthropic key, which leaves the setup of its own on'
   models = { ...models, backends: { ...models.backends, anthropic: { ...models.backends.anthropic, base_url: 'https://relay.example' } } };
   draw(<KernelGroup />, { ...wire, auth_source: 'api_key' });
   expect(inRow('acctAddress').getByDisplayValue('https://relay.example')).toBeTruthy();
+  cleanup();
+  // 移除 takes out the key alone: an address typed beside it stays typed and unsaved.
+  models = { ...models, key_elsewhere: ['anthropic'], backends: { ...models.backends, anthropic: { ...models.backends.anthropic, has_key: false } } };
+  draw(<KernelGroup />, { ...wire, auth_source: 'api_key' });
+  type('acctAddress', 'API 地址', 'https://draft.example');
+  await click(inRow('apikey').getByRole('button', { name: '移除' }));
+  await click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '移除' }));
+  expect(writes.at(-1)).toEqual(['POST', '/model/settings', { provider: 'anthropic', clear_key: true }]);
+  expect(inRow('acctAddress').getByDisplayValue('https://draft.example')).toBeTruthy();
+});
+
+it('takes no way to pay while it switches to another engine', async () => {
+  const { agentd } = window.agenticComplex!;
+  const real = agentd.request.bind(agentd);
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  vi.spyOn(agentd, 'request').mockImplementation(async (method, path, body) => (method === 'PUT' && path === '/character/runtime' && (await held), real(method, path, body)));
+  draw(<KernelGroup />, WIRE_RUNTIME);
+  const key = () => screen.getByRole('radio', { name: 'OpenAI API' });
+  expect(isDisabled(key())).toBe(false);
+  await click(await screen.findByRole('radio', { name: /^Pi/ }));
+  expect(isDisabled(key())).toBe(true);
+  await act(async () => release());
 });
 
 describe('another engine', () => {

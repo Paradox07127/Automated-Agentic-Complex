@@ -44,12 +44,14 @@ export function KernelGroup() {
   // agentd lists with the saved kernel's settings, so a change of them reads the lists again.
   const models = useKernelModels(on && runtime ? [mainKey, String(model.value('background') ?? '')] : [], [w?.backend, w?.acp_agent, w?.auth_source, w?.executable].join('\n'));
   const background = <BackgroundRow agents={acp.list ?? []} models={models} />;
+  /** The engine being switched to, by its key. */
+  const [held, setHeld] = useState<string | null>(null);
   const sections = runtime && (
     <>
       {!on && <div className={band.fold}>{t('kernel.offHint')}</div>}
       <OffReadOnly off={!on}>
-        <EnginePick acp={acp} />
-        {pi ? <PiSections background={background} /> : <OtherSections acp={acp} background={background} mainKey={mainKey} models={models} />}
+        <EnginePick acp={acp} held={held} setHeld={setHeld} />
+        {pi ? <PiSections background={background} /> : <OtherSections switching={held !== null} acp={acp} background={background} mainKey={mainKey} models={models} />}
         <CapsSection />
         <RunSection />
       </OffReadOnly>
@@ -84,14 +86,13 @@ interface Engine {
   off: boolean;
 }
 
-function EnginePick({ acp }: { acp: AcpState }) {
+function EnginePick({ acp, held, setHeld }: { acp: AcpState; held: string | null; setHeld: (key: string | null) => void }) {
   const { t } = useTranslation('settingsGroups');
   const { model, ro, runtime, agentdOff, runtimeChecking, models } = useSettings();
   const k = useKernelActions();
   const rt = runtime!;
   // Pi's account, picked or not.
   const piStop = models && piAccount(models, model.vals);
-  const [held, setHeld] = useState<string | null>(null);
   /** A program not installed, whose install command shows. */
   const [wanted, setWanted] = useState<string | null>(null);
   const keyOf = (id: string, agent: unknown) => (id === 'acp' ? `acp:${String(agent ?? '')}` : id);
@@ -244,7 +245,7 @@ function EngineNote({ wanted }: { wanted: string | null }) {
   );
 }
 
-function OtherSections({ acp, background, mainKey, models: kernelModels }: { acp: AcpState; background: ReactNode; mainKey: string; models: KernelModels }) {
+function OtherSections({ switching, acp, background, mainKey, models: kernelModels }: { switching: boolean; acp: AcpState; background: ReactNode; mainKey: string; models: KernelModels }) {
   const { t } = useTranslation('settingsGroups');
   const { model, ro, agentdOff, runtime, models } = useSettings();
   const c = useControls();
@@ -269,7 +270,7 @@ function OtherSections({ acp, background, mainKey, models: kernelModels }: { acp
   const ownProvider = !using && !app && runtime!.wire.selected_runtime?.auth_method === 'own_provider';
   const plan = using || app?.signed_in || ['chatgpt', 'claude.ai'].includes(runtime!.wire.selected_runtime?.auth_method ?? '');
   const status = ownProvider ? t('engine.pay.ownProvider', { name }) : [signedIn != null && (signedIn ? t('shared.signedIn') : breakLabel(2)), using ? using.email : app?.email, signedIn && plan && t('engine.pay.plan')].filter(Boolean).join(' │ ');
-  const dot = (value: string, title: string) => <RadioDot checked={(value === 'api_key') === keyed} label={title} disabled={ro} onSelect={() => void model.set('acct', value)} />;
+  const dot = (value: string, title: string) => <RadioDot checked={(value === 'api_key') === keyed} label={title} disabled={ro || switching} onSelect={() => void model.set('acct', value)} />;
   // A sign-in made in the app and Codex with an API key run in a profile of the app's.
   const way = using ?? runtime!.wire;
   const ownSetupOff = runtime!.selected === selected && (way.auth_source === 'product_login' || (way.backend === 'codex' && way.auth_source === 'api_key'));
