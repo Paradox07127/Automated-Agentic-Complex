@@ -462,6 +462,34 @@ class OwnWalkTest(SpatialCase):
         self.assertEqual([m["behaviors"] for m in self.registry.intents_since(self.seen) if m.get("event") == "snapshot"
                           and m["behaviors"]], [])
 
+    def test_a_walk_or_motion_while_she_sits_where_she_cannot_rise_is_refused_as_posture_also_while_silent(self):
+        self.connect("demo", {"short_walk@stage": True, "perform": True})
+        self.spatial.body_report({**BODY, "rev": 2, "holder": "window_seat"})
+        for name, act in (("walk", self.move()), ("motion", perform(self.generation))):
+            with self.subTest(name):
+                self.assertEqual(self.spatial.offer({**act, "asked": True}), (False, "posture"))
+                self.assertEqual(self.spatial.offer_outside(act, lambda *phase: None), (False, "posture"))
+        self.flush()
+        self.assertEqual(self.sent, [])
+        # On a leavable routine window seat while silent, an outside walk leaves the seat first and walks once she stands.
+        self.setUp()
+        self.connect("demo", {"short_walk@stage": True, "sit@window": True})
+        self.do("window_top")
+        [seat] = [m["behavior_id"] for m in self.sent if m["type"] == "sit"]
+        del self.unity[seat]
+        self.spatial.body_report({**BODY, "rev": 2, "holder": "window_seat"})
+        told = []
+        move = self.move()
+        self.assertEqual(self.spatial.offer_outside(move, lambda *phase: told.append(phase)), (True, None))
+        self.flush()
+        self.assertEqual([c[1] for c in self.cancels() if c[0] == seat], ["expired"])
+        self.assertEqual([m for m in self.sent if m["type"] == "short_walk"], [])
+        self.receipt(seat, "cancelled")
+        self.spatial.body_report({**BODY, "rev": 3, "holder": None})
+        self.step()
+        self.assertEqual([m["behavior_id"] for m in self.sent if m["type"] == "short_walk"], [move["behavior_id"]])
+        self.assertEqual(told[-1][:2], (move["behavior_id"], "running"))
+
 
 class ServerCase(unittest.TestCase):
     def setUp(self):

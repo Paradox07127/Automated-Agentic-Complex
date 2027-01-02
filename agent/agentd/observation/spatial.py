@@ -42,7 +42,6 @@ OUTCOMES = {"completed": "done", "cancelled": "interrupted", "rejected": "reject
 SEAT_COVERED = "covered"
 BODY = ("full_body", "contact")
 TASK = ("session", "agent", "decision")
-SPOKEN = ("speech", "agent")
 HELD = ("sit", "short_walk")
 IN_PLACE = ("face", "idle", "think", "listen", "accompany")
 BLOCKING = ("offstage",)
@@ -654,7 +653,7 @@ class Spatial:
             if spec.get("chosen") and spec["layer"] == "base" and not spec.get("loop") and not (follows and "within" not in spec) \
                     and (self.asked_acting() or any(d[0].get("asked") for d in self._deferred)):
                 return False, "speech"
-            if speaking and source in SPOKEN and body and not follows and self.holds_posture():
+            if (source == "agent" or speaking and source == "speech") and body and not follows and self.holds_posture():
                 return False, "posture"
             if self._contended(spec, lapsed) or self.busy_on(kind, target, _key(spec)):
                 return False, "busy"
@@ -724,8 +723,7 @@ class Spatial:
                     return True, None
             self._flush_deferred(s, now)
             refused = self.admit(spec, s)[1]
-            if (refused == "busy" and (spec.get("asked") or not self._deferred)
-                    or refused == "posture" and spec.get("asked")) and self._held_off(spec):
+            if refused == "busy" and (spec.get("asked") or not self._deferred) and self._held_off(spec):
                 self._defer(spec, now)
                 return True, None
             return self._send(spec, s, now)[:2]
