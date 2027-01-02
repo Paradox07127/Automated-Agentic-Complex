@@ -260,6 +260,19 @@ class Spatial:
                 if not record.get("exiting") and which(record):
                     self.cancel(record, reason, source)
 
+    def _expire(self, now):
+        for record in list(self.active.values()):
+            if record["behavior"]["expires_at_ms"] <= now * 1000 and not record.get("exiting"):
+                if record["behavior"]["type"] == "sit" and record["behavior"]["target"] is None \
+                        and record["phase"] is not None:
+                    record["exiting"], record["exiting_at"] = True, now
+                else:
+                    self._end(record, "expired")
+                    if record["behavior"]["type"] == "perform" and record["phase"] is None:
+                        self._unheard += 1
+            elif record.get("exiting") and now - record["exiting_at"] >= EXIT_WAIT:
+                self._end(record, "expired")
+
     def poll(self):
         s = self.observe()
         # The director reads the registry and stores outside the lock.
@@ -268,20 +281,11 @@ class Spatial:
             self._seen, now = s, self.clock()
             if self.chooser is not None and s["voicing"] != self._voice:
                 self.motion({"kind": "voice", "on": s["voicing"]})
-            for record in list(self.active.values()):
-                if record["behavior"]["expires_at_ms"] <= now * 1000 and not record.get("exiting"):
-                    if record["behavior"]["type"] == "sit" and record["behavior"]["target"] is None \
-                            and record["phase"] is not None:
-                        record["exiting"], record["exiting_at"] = True, now
-                    else:
-                        self._end(record, "expired")
-                        if record["behavior"]["type"] == "perform" and record["phase"] is None:
-                            self._unheard += 1
-                            if self._unheard == UNHEARD:
-                                LOG.warning("the renderer answered none of the last %d motions; the snapshot goes out again", UNHEARD)
-                                self.publish("snapshot", self._snapshot(self._reactions))
-                elif record.get("exiting") and now - record["exiting_at"] >= EXIT_WAIT:
-                    self._end(record, "expired")
+            unheard = self._unheard
+            self._expire(now)
+            if unheard < UNHEARD <= self._unheard:
+                LOG.warning("the renderer answered none of the last %d motions; the snapshot goes out again", UNHEARD)
+                self.publish("snapshot", self._snapshot(self._reactions))
             self.director.note_focus(s, now)
             if self.dancing():
                 return
@@ -431,6 +435,7 @@ class Spatial:
                 self.capabilities = dict(capabilities)
                 for record in [r for r in self.active.values() if not self.capable(r["behavior"]["type"], r["behavior"]["target"])]:
                     self.cancel(record, "switch_off", "set_capabilities")
+            self._expire(self.clock())
             if any(r["phase"] is None for r in self.active.values()):  # the renderer skips one it has and begins one it lost as it loaded
                 self.publish("snapshot", self._snapshot())
             if self.chooser is not None:

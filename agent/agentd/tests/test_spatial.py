@@ -454,6 +454,11 @@ class OwnWalkTest(SpatialCase):
         with mock.patch.object(self, "flush"):  # nothing reaches the renderer yet
             self.spatial.offer(self.move())
             self.spatial.set_capabilities("demo", {"short_walk@stage": False})
+            self.connect("demo", {"short_walk@stage": True})
+            move = {**self.move(), "behavior_id": "b-mv-2"}
+            self.assertEqual(self.spatial.offer(move), (True, None))
+            self.now = move["expires_at_ms"] / 1000
+            self.spatial.set_capabilities("demo", {"short_walk@stage": True})
         self.assertEqual([m["behaviors"] for m in self.registry.intents_since(self.seen) if m.get("event") == "snapshot"
                           and m["behaviors"]], [])
 
