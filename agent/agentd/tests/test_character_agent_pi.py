@@ -5,6 +5,7 @@ import functools
 import importlib.util
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import logging
 import os
 from pathlib import Path
 import re
@@ -31,6 +32,7 @@ from character_agent.services.interactions import InteractionService, QuestionTu
 from character_agent.services.knowledge import KnowledgeService
 from character_agent.services.settings import RuntimeSettings
 from character_agent.services.store import RunStore
+from daemon.error_record import ErrorLog, record_unhandled
 from infra.secrets import MemorySecrets
 from infra.store import open_store
 from models.model_backends import ModelSettings
@@ -196,6 +198,47 @@ class PiRunnerTests(unittest.TestCase):
         # The same question again, this time with the current turn outside the compacted range.
         earlier = list(session.stream(prompt, system_prompt='Mira'))[-1]
         self.assertNotIn('current screen', earlier['text'])
+
+    def faults(self, script, ask=lambda session: list(session.stream('My secret.', system_prompt='Mira'))):
+        """What the error record has after ask, of a session of script: the cause, the class and the places of each error."""
+        lines, log = [], logging.getLogger()
+        handlers = log.handlers[:]
+        record_unhandled(ErrorLog(lines.append))
+        try:
+            ask(self.session(script))
+        except (HarnessError, ValueError):
+            pass  # the script could not do it
+        finally:
+            join_reapers()
+            log.handlers[:] = handlers
+        self.assertNotIn('secret', ''.join(lines))
+        return [(r['code'], r['cause'], *((e['type'], e['at']) for e in r['errors'])) for r in map(json.loads, lines)]
+
+    def test_an_error_of_the_script_itself_is_recorded_with_its_class_and_places(self):
+        broken = 'hook("context_with_system", { messages: "secret" })'
+        # Pi goes on after a hook that threw; the last one ends the process.
+        for script in (broken + ';', f'try {{ {broken}; }} catch {{}} end("stop");', f'setTimeout(() => {broken}); await new Promise(() => {{}});'):
+            with self.subTest(script=script):
+                [(code, cause, (kind, places))] = self.faults(script)
+                self.assertEqual((code, cause, kind), ('internal_error', 'internal', 'TypeError'))
+                source = RUNNER.read_text(encoding='utf-8').splitlines()
+                name, line, _ = places[0].rsplit(':', 2)
+                self.assertEqual(name, 'character_agent/harness/pi_runner.mjs')
+                self.assertIn('messages', source[int(line) - 1])
+
+    def test_a_model_list_the_script_fails_at_still_answers_and_is_recorded(self):
+        def ask(session):
+            (self.root / 'state/workspace').mkdir(parents=True)
+            with self.assertRaisesRegex(ValueError, '^pi_runner_error$'):  # the scripted Pi has no providers to list
+                pi_transport.list_models(shutil.which('node'), str(self.root), self.root / 'state', 'fixture')
+        [(_, _, (kind, places))] = self.faults('', ask)
+        self.assertEqual((kind, bool(places)), ('TypeError', True))
+
+    def test_an_error_of_the_model_or_the_network_is_not_the_scripts(self):
+        for script in ('end("error");', 'throw new Error("529 secret overloaded");', 'throw new TypeError("fetch failed", { cause: new Error("ECONNREFUSED") });',
+                       'new URL("secret");'):
+            with self.subTest(script=script):
+                self.assertEqual(self.faults(script), [])
 
     def test_a_shorter_successful_retry_replaces_the_failed_item(self):
         session = self.session('delta("Okay. I will check."); end("error"); delta("Okay."); end("stop");')

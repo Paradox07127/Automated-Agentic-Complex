@@ -7,7 +7,7 @@ import { join } from 'node:path';
 export function agentdSources(repo) {
   const root = join(repo, 'agent/agentd');
   const files = readdirSync(root, { recursive: true }).map((path) => path.replaceAll('\\', '/'))
-    .filter((path) => path.endsWith('.py') && !/(^|\/)tests\//.test(path)).sort();
+    .filter((path) => /\.(py|mjs)$/.test(path) && !/(^|\/)tests\//.test(path)).sort();
   const classes = files.flatMap((path) => [...readFileSync(join(root, path), 'utf8').matchAll(/^class (\w+)\(([^)]*)\)/gm)]
     .map(([, name, bases]) => ({ path, name, bases: bases.split(',').map((base) => base.trim().split('.').at(-1)) })));
   // Python's and its libraries' exceptions end in Error or Exception; agentd's are the classes that come from one, through any number of others.

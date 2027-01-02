@@ -46,6 +46,26 @@ function emit(type, fields = {}) {
   process.stdout.write(frame + "\n");
 }
 function fail(code) { emit("error", { code }); }
+Error.stackTraceLimit = 32;  // from deep in Pi up to this script
+// Tells agentd of an error the program made, by its class and its places in this script; its message can quote the user.
+// fetch's TypeError has the network's error as its cause, and an address of the user's can be no URL.
+function tellFault(error) {
+  let first = error;
+  while (first?.cause instanceof Error) first = first.cause;
+  const kind = [TypeError, ReferenceError, RangeError].find(kind => first instanceof kind);
+  if (!kind || first.code === "ERR_INVALID_URL") return;
+  const places = String(first.stack).split(import.meta.url).slice(1)
+    .flatMap(rest => { const at = /^:(\d+):(\d+)/.exec(rest); return at ? [[Number(at[1]), Number(at[2])]] : []; });
+  if (places.length) emit("fault", { error: kind.name, places });
+}
+// Pi goes on after a hook that threw.
+const watched = hook => event => {
+  try {
+    const out = hook(event);
+    out?.catch?.(tellFault);
+    return out;
+  } catch (error) { tellFault(error); throw error; }
+};
 function endPending() {
   for (const entry of pending.values()) entry.reject(new Error("run_cancelled"));
   pending.clear();
@@ -433,7 +453,7 @@ async function init(message) {
     : { names: [], shell: { bash: null, powershell: null }, unavailable: {} };
   const inline = (name, handlers) => ({ path: `<inline:${name}>`, resolvedPath: `<inline:${name}>`,
     sourceInfo: sdk.createSyntheticSourceInfo(`<inline:${name}>`, { source: "local" }),
-    handlers: new Map(handlers), tools: new Map(), messageRenderers: new Map(),
+    handlers: new Map(handlers.map(([name, hooks]) => [name, hooks.map(watched)])), tools: new Map(), messageRenderers: new Map(),
     entryRenderers: new Map(), commands: new Map(), flags: new Map(), shortcuts: new Map() });
   const own = [...(config.native_tools ? [inline("agentic-complex-approval", [["tool_call", [event => approve(event, cwd)]]])] : []),
     inline("agentic-complex-request", [["context_with_system", [modelRequest]], ["session_before_compact", [compactRequest]],
@@ -648,6 +668,7 @@ async function query(message) {
       cost_usd: priced ? run.cost : null,
       ...(success ? {} : { stop_reason: stop, error_message: String(run.last?.errorMessage || "").slice(0, 2000) }) });
   } catch (error) {
+    tellFault(error);
     endText(run);
     emit("result", { run_id: run.id, session_id: session?.sessionId, success: false, ...unread(run),
       subtype: run.cancelled ? "cancelled" : run.limit || "model_error", text: "", usage: usage(run),
@@ -708,6 +729,7 @@ process.stdin.on("data", data => {
     chunks = []; size = 0; start = boundary + 1;
     if (raw.length > MAX_FRAME) return void shutdown(2);
     chain = chain.then(() => command(JSON.parse(raw.toString("utf8")))).catch(error => {
+      tellFault(error);
       const safe = new Set(["pi_node_version_mismatch", "pi_model_unavailable", "pi_models_unreadable"]);
       fail(safe.has(error.message) ? error.message : "pi_runner_error");
     });
@@ -720,7 +742,7 @@ process.stdin.on("error", () => void shutdown(2));
 process.stdout.on("error", () => void shutdown(2));
 process.on("SIGTERM", () => void shutdown());
 process.on("SIGINT", () => void shutdown());
-process.on("uncaughtException", () => { fail("pi_runner_error"); void shutdown(2); });
-process.on("unhandledRejection", () => { fail("pi_runner_error"); void shutdown(2); });
+process.on("uncaughtException", error => { tellFault(error); fail("pi_runner_error"); void shutdown(2); });
+process.on("unhandledRejection", error => { tellFault(error); fail("pi_runner_error"); void shutdown(2); });
 // For agentd's tests; a module importing these statically runs before the runner reads any stdin.
 export { windowsNameAlias, isSecretPath, redactGrepResult };

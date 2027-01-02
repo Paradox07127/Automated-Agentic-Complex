@@ -19,6 +19,8 @@ const report = (line: Record<string, unknown>, count = 1) => reportOf({ build: B
 const lines = (who: string): Record<string, unknown>[] => [
   { t: '2027-01-05T10:00:00Z', component: 'agentd', code: 'internal_error', message: `GET /state: KeyError: '${who}'`, detail: `/Users/${who}/x.py:1`, req: 'GET /state',
     turn_id: who, trace_id: who, cause: 'internal', errors: [{ type: 'KeyError', at: ['daemon/line.py:120:9'], text: who }], errno: 'ENOENT', count: 3 },
+  { component: 'agentd', code: 'internal_error', message: who, cause: 'internal',
+    errors: [{ type: 'TypeError', at: ['character_agent/harness/pi_runner.mjs:306:26', `${who}.mjs:1:1`] }] },
   { component: 'agentd', code: 'store_copy_failed', message: who, cause: 'file_locked', errno: 'SQLITE_BUSY',
     errors: [{ type: `${who}.Error`, at: [`/Users/${who}/a.py:1:2`, `${who}.py:3:4`, 'infra/store_copy.py:70:13'] }] },
   { component: 'agentd', code: 'engine_failed', message: who, req: 'engine gsv.cpp', stage: 'crash_loop', cause: 'crashed', exit: -11,
@@ -38,6 +40,10 @@ test('the words of two users make the same report, byte for byte', () => {
   assert.ok(one!.every((text) => text !== 'null' && isReport(JSON.parse(text))));
 });
 
+test('an error of the built-in engine\'s script is reported with its place', () => {
+  assert.deepEqual(report(lines('jane')[1]!)!.errors, [{ type: 'TypeError', at: ['character_agent/harness/pi_runner.mjs:306:26', 'outside'] }]);
+});
+
 test('no value of a line reaches the report unless a table has it', () => {
   const POISON = 'Secret-plan';
   for (const line of lines('jane')) {
@@ -51,7 +57,7 @@ test('no value of a line reaches the report unless a table has it', () => {
 });
 
 test('a failed model tells its version, what it ran on and how full the memory was; a file of the user is `custom`', () => {
-  const [, , imported, own] = lines('jane').map((line) => report(line));
+  const [, , , imported, own] = lines('jane').map((line) => report(line));
   assert.deepEqual([imported!.engine, imported!.up, own!.engine], [{ version: '1.1.0', model: 'custom', device: 'gpu' }, '10-60', { version: '1.2', model: 'ardy', device: 'mps' }]);
   assert.deepEqual([own!.memory, own!.machine, own!.woke], [{ free: '0-5', app: '25-50', held: '25-50', rising: true }, ON.machine, true]);
   assert.deepEqual(own!.errors[0]!.at, ['services/motion/server.py:220:0', 'outside']);
@@ -70,7 +76,7 @@ test('the parts of a machine are named by their models and versions only', () =>
 });
 
 test('the receiver takes no field or value outside a machine, a reading and an engine', () => {
-  const good = report(lines('jane')[3]!)!;
+  const good = report(lines('jane')[4]!)!;
   assert.ok(isReport(good));
   for (const bad of [{ machine: { ...ON.machine, serial: 'C02' } }, { machine: { cpu: 'jane' } }, { machine: { ram: 36.4 } }, { memory: { free: '4' } }, { engine: { model: 'a b' } },
     { engine: { device: 'jane' } }, { up: 'long' }, { woke: false }, { engine: 'ardy' }]) assert.ok(!isReport({ ...good, ...bad }), JSON.stringify(bad));

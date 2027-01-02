@@ -9,6 +9,7 @@ import subprocess
 import threading
 import time
 
+from infra.fault import PLACES, fault
 from infra.platform import new_group_options, release_group, signal_group, track_group
 from infra.secrets import ModelError
 from infra.urls import is_loopback
@@ -24,6 +25,16 @@ NO_RETRY = dict(FAILURE_TEXT)["model_tools_unsupported"]
 NO_RETRY_LOCAL = ("econnrefused", "connection refused")
 
 
+def told_fault(frame):
+    """Whether frame tells an error of the runner itself, which goes to the error record."""
+    if frame["type"] != "fault":
+        return False
+    at = [f"character_agent/harness/{RUNNER.name}:{line}:{column}" for line, column in frame["places"][:PLACES]]
+    logging.getLogger(__name__).warning("Pi runner: %s", frame["error"],
+                                        extra=fault(cause="internal", errors=[{"type": frame["error"], "at": at}]))
+    return True
+
+
 def list_models(node, runtime_dir, state_dir, provider, models_path=None):
     """models_path: the user's models.json that provider's models come from; None for Pi's own catalog.
     usual in the answer: the {api, base_url} most of the models are called with."""
@@ -35,8 +46,15 @@ def list_models(node, runtime_dir, state_dir, provider, models_path=None):
     except OSError as error:
         raise ValueError("pi_runtime_unavailable") from error
     lines = queue.Queue()
-    threading.Thread(target=lambda: lines.put(proc.stdout.readline()), name="pi-catalog-reader",
-                     daemon=True).start()
+
+    def read():
+        line = b""
+        try:
+            while (line := proc.stdout.readline()) and told_fault(json.loads(line)):
+                pass
+        finally:
+            lines.put(line)
+    threading.Thread(target=read, name="pi-catalog-reader", daemon=True).start()
     try:
         # stdin stays open until the answer: the runner exits when it closes.
         proc.stdin.write((json.dumps({"v": 1, "type": "list_models", "runtime_dir": runtime_dir,
@@ -184,6 +202,8 @@ class ManagedPiSession(ManagedRunnerSession):
         self.mcp_unavailable = []
 
     def _receive(self, link, events, message):
+        if message and told_fault(message):
+            return
         # Pi's servers start behind the ready event, so this can come between two runs.
         if message and message["type"] == "mcp_unavailable":
             self.mcp_unavailable[:] = message["names"]

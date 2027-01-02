@@ -274,7 +274,7 @@ TTS（`tts_api` GPT-SoVITS 接口、`tts_openai` OpenAI 兼容接口、`tts_bree
 - 降噪：同一连接上的 `rejected type=… why=…` 每种每分钟至多一行，跳过的条数记在下一行的 `(+N more)`。`desk: <面板> frame` 每个面板每分钟至多一行（最新的位置），角色页预览的帧率行每次加载第一条之后每分钟至多一行。
 - 系统或用户结束的进程不记：退出方式在 `protocol/errors/faults.json` 的 `outside_exits` 里，或者 Windows 发出结束会话的询问、或有进程以 `session_exits` 里的方式退出后 2 分钟内，又没有留下自己的错误（报错堆栈、`error:` 行或崩溃）。supervisor 的日志里仍有 `exit child=` 一行。
 - 画面程序和系统助手出错后继续运行时，在自己的日志里写一行 `fault <部分> <Unix 秒>: <错误>`。外壳（`src/main/child-faults.ts`）在每次发错误报告之前和退出时读出新的行，记成 `part_failed`。只写程序自己的错，角色包内容和用户文件的问题写普通日志。
-- 外壳接住错误后继续运行的地方调用 `log.ts` 的 `slip(error)`：程序自己的错（`TypeError`、`ReferenceError`、`RangeError`）记成 `shell_exception`，网络、文件和拒绝不记。
+- 外壳接住错误后继续运行的地方调用 `log.ts` 的 `slip(error)`：程序自己的错（`TypeError`、`ReferenceError`、`RangeError`）记成 `shell_exception`，网络、文件和拒绝不记。内置引擎 Pi 的运行脚本（`pi_runner.mjs`）按同样的规则用 `fault` 帧告诉 agentd 错误的类型和它在脚本里的位置，agentd 记成 `internal_error`；模型返回的错误不算。
 - 「复制诊断信息」只给结构化摘要：版本、构建、平台、各子进程状态码、`error.jsonl` 和 `agentd-error.jsonl` 里每个错误码的次数和最近一次时间、崩溃转储的文件名；不含日志原文和错误 detail。
 - 错误报告（`src/main/reports.ts`）：启动 1 分钟后和之后每小时，把两份错误记录里新出现的错误做成报告发出去，每处错误每天一次、每天最多 10 份。报告由 `src/common/report.ts` 逐个值重新生成：值要在编进这个构建的表里，或是范围内的数字，记录里的文字一律不用。进程退出、切换角色、画面和本地模型的错误另带电脑配置、内存和模型版本：`src/main/machine-log.ts` 在渲染器运行、角色没隐藏、开关开着时每 10 秒读一次内存占用，留 70 分钟，退出时存进 `logs/memory.json`；报告用出错的进程最后一次、60 秒以内的读数，写成档位；进程刚启动就出错、没有读数时，只写整机的。首次告知还没显示过、开关关着、读不出设置或从源码运行时不发。状态和最近 30 天发出的报告在 `logs/reports.json`；打开开关时这个文件写不进去，就把打开的时间记在 `config.json`（`error_reports_from`）。接收端在 `tools/report-server/`。
 - 崩溃转储（`src/main/crash.ts`）：Electron 的 crashReporter 把主进程、页面、GPU 和 utility 进程的转储写到 `logs/crashes`，不上传，只留最新 3 份；「删除所有本地数据」也删它们。
