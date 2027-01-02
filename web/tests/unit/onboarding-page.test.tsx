@@ -608,4 +608,14 @@ describe('首次设置', () => {
     act(() => push('failed'));
     expect((await screen.findAllByText('后台服务尚未完成重启')).length).toBeGreaterThan(0);
   });
+
+  it('shows the local kernel error on 完成 instead of 未配置账号', async () => {
+    open({
+      'GET /character/runtime': () => ({ status: 200, body: { ...runtime('pi'), backend: 'codex', ready: false, error: 'runtime_discovery_pending' } }),
+      'GET /character/local-kernels': () => ({ status: 200, body: { kernels: [{ backend: 'codex', acp_agent: null, name: 'Codex', version: null, state: 'ready' }] } }),
+    });
+    await toStep(4);
+    await screen.findByText('正在检测本地 AI 引擎…');
+    expect(screen.queryByText('未配置账号')).toBeNull();
+  });
 });

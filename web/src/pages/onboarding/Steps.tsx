@@ -5,6 +5,7 @@ import { tKey } from '../../i18n';
 import { hotkeyText } from '../../bridge/platformText';
 import { gameClips } from '../../design/gameClips.generated';
 import type { VisualStateKey } from '../../domain/states';
+import { runtimeKind } from '../../domain/runtimeError';
 import { voiceLamp, voiceSource } from '../../domain/voiceState';
 import { ImportRun } from '../../features/character/ImportRun';
 import { useImportState } from '../../features/character/useImportState';
@@ -394,6 +395,7 @@ export function StepDone({ o, g, v, missing, goto }: { o: Onboarding; g: GuideSe
       : pi && g.ctx.models === null ? ['waiting', t('chat.accountReading')]
       : g.blocker === 'test_failed' ? ['broken', blockerText('test_failed')]
       : g.blocker === 'missing_model' ? (g.modelsFailed ? ['broken', t('chat.modelsFailed', { reason: g.modelsFailed })] : ['waiting', blockerText('missing_model')])
+      : !pi && g.kernelError ? [runtimeKind(g.ctx.runtime?.wire.error ?? null) === 'wait' ? 'waiting' : 'broken', g.kernelError]
       : ['waiting', t('done.noAccount')];
   const muted = model.value('mute') === true;
   const ptt = model.value('hk_ptt');
