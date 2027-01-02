@@ -152,6 +152,20 @@ test('nothing typed is recorded while the sample is locked or asleep; a password
   assert.deepEqual(t.records().map((r) => [r.kind, r.text, r.value_len]), [['text_input', null, null]]);
 });
 
+test('an empty accessibility title cannot override the excluded window seen around an edit', async () => {
+  const t = setup({ policy: { ...ON, allowText: false }, blacklist: parseBlacklist({ titles: ['Payroll'] }) });
+  const payroll = attentionSample();
+  payroll.front!.title = 'Payroll';
+  await t.start(payroll);
+  t.notify('focus', area({ window_title: 'Payroll' }));
+  t.notify('value', area({ window_title: '', value_length: 4, value: 'wage' }));
+  t.notify('selection', area({ window_title: '', selected_text: 'wage' }));
+  t.notify('title', null, { window: { title: '', doc: null } });
+  t.notify('focus', area({ window_title: '' }));
+  await t.run(6000);
+  assert.deepEqual(t.records().map(r => [r.kind, r.text]), []);
+});
+
 test('what was typed goes with the page it was typed on, and not at all when that is not clear', async () => {
   const chrome = { app: 'Google Chrome', bundleId: 'com.google.Chrome', pid: 702, windowId: 640 };
   const page = (title: string, urlHost: string) => attentionSample({ front: { ...chrome, title, urlHost } });
@@ -184,8 +198,8 @@ test('what was typed goes with the page it was typed on, and not at all when tha
     const t = setup({ policy: { ...ON, allowText: false }, blacklist: parseBlacklist({ domains: ['vault.example.com'], titles: ['Payroll'] }),
       helper: { 'attention.sample': frontOf({ pid: 702, name: 'Google Chrome', app_id: 'com.google.Chrome' }) } });
     await t.start(on);
-    const field = (over = {}) => area({ window_title: title, doc: null, ...over });
-    t.notify('focus', field({ window_title: was }));
+    const field = (over = {}) => area({ element_key: 'editor', window_title: title, doc: null, ...over });
+    t.notify('focus', field({ window_title: was, label: was === title ? 'Body' : `${was} field` }));
     await t.run(200);
     t.notify('value', field({ value_length: 4, value: 'milk' }));
     t.notify('selection', field({ selected_text: 'milk' }));
@@ -193,7 +207,8 @@ test('what was typed goes with the page it was typed on, and not at all when tha
     t.show(then);
     await t.run(8000);
     for (const kind of ['text_input', 'selection']) {
-      assert.deepEqual(t.records().filter((r) => r.kind === kind).map((r) => [r.url_host, r.window_title]), hosts.map((h) => [h, title]), `${name}: ${kind}`);
+      assert.deepEqual(t.records().filter((r) => r.kind === kind).map((r) => [r.url_host, r.window_title, r.target?.title]),
+        hosts.map((h) => [h, title, 'Body']), `${name}: ${kind}`);
     }
   }
 });

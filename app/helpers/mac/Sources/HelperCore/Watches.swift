@@ -379,6 +379,12 @@ enum ActionWatch {
         return data
     }
 
+    /// A non-activating panel can take the key, and focus can move before the queued read.
+    static func keyTarget(_ event: CGEvent) -> Int32? {
+        let pid = event.getIntegerValueField(.eventTargetUnixProcessID)
+        return pid > 0 ? Int32(exactly: pid) : nil
+    }
+
     /// Main thread; the tap's callback runs there too.
     static func watch(_ params: [String: Any]) throws(Outcome) -> Outcome {
         let enabled = flag(params, "enabled")
@@ -388,7 +394,7 @@ enum ActionWatch {
             tap.stop()
             return .success(["watching": false])
         }
-        try tap.start(.cgSessionEventTap, types, tapped)
+        try tap.start(.cgAnnotatedSessionEventTap, types, tapped)
         started = state.start()
         reads.async { lastClick = nil }
         return .success(["watching": true])
@@ -403,10 +409,9 @@ enum ActionWatch {
             let code = event.getIntegerValueField(.keyboardEventKeycode)
             guard event.getIntegerValueField(.keyboardEventAutorepeat) == 0 else { return Unmanaged.passUnretained(event) }
             guard let action = keyAction(flags: event.flags, keyCode: code, character: { plainCharacter(code) }),
-                  let front = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return Unmanaged.passUnretained(event) }
+                  let pid = keyTarget(event) else { return Unmanaged.passUnretained(event) }
             reads.async {
                 guard state.live(generation) else { return }
-                let pid = InputWatch.focusedApp() ?? front
                 let focused = AX.skipped(pid) ? nil : AXReader(pid: pid, limit: AX.probe).focus()
                 state.send("input.action", actionData(kind: action.kind, pid: pid, target: focused.flatMap { target($0, pid: pid) },
                                                       keys: action.keys), generation)

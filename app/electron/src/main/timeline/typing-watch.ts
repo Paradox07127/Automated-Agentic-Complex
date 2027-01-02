@@ -40,7 +40,7 @@ export class TypingWatch {
   private workspaceWatched = false;
   /** agentd's screen intake is on; while it is not nothing is watched. */
   private on = false;
-  private focused: FocusedField | null = null;
+  private focusedKey: string | null = null;
   /** Bumped by each attach, stop and intake pause, so an older attach's answers are dropped. */
   private generation = 0;
   private loggedFailure: string | null = null;
@@ -167,19 +167,18 @@ export class TypingWatch {
   }
 
   private windowChanged(target: Front, title: string | null, doc: string | null, now: number): void {
-    if (this.focused) this.focused = { ...this.focused, windowTitle: title, doc };
-    this.coalescer.place({ pid: target.pid, app: target.name, bundleId: target.app_id, windowTitle: title, doc }, now);
+    this.coalescer.place({ pid: target.pid, app: target.name, bundleId: target.app_id, windowTitle: title || null, doc }, now);
   }
 
   private focusChanged(element: FocusedField | null, now: number): void {
     if (!element) return;
-    this.focused = { ...element, value: null, selectedText: null };
-    this.coalescer.focus(element, now);
+    this.focusedKey = element.key;
+    this.coalescer.focus({ ...element, windowTitle: element.windowTitle || null }, now);
   }
 
   private detach(): void {
     this.target = null;
-    this.focused = null;
+    this.focusedKey = null;
   }
 
   private async unwatch(): Promise<void> {
@@ -195,10 +194,6 @@ export class TypingWatch {
     if (!target || data.pid !== target.pid || this.away || this.watched === null) return;
     const now = this.seconds();
     const element = decodeElement(data.element, target.pid, target.name, target.app_id);
-    const source = str(data.source_key);
-    const focused = this.focused;
-    const fromFocused = focused !== null && element !== null
-      && (source === null ? element.key === focused.key : source === focused.key && element.key === source);
     switch (data.notification) {
       case 'focus':
         this.focusChanged(element, now);
@@ -212,15 +207,14 @@ export class TypingWatch {
         return;
       case 'value':
       case 'selection': {
-        if (!fromFocused || !focused || !element) return;
+        const source = str(data.source_key);
+        if (!element || element.key !== this.focusedKey || (source !== null && source !== element.key)) return;
         const policy = this.ports.policy(), typed = this.watched && policy.allowTypedText;
-        // The window's title can change before its own notification.
-        const { windowTitle, doc } = element;
+        const windowTitle = element.windowTitle || null;
         if (data.notification === 'selection') {
-          this.coalescer.selectionChanged({ ...focused, windowTitle, doc, selectedText: typed ? element.selectedText : null }, now, policy.senseCounts);
+          this.coalescer.selectionChanged({ ...element, windowTitle, value: null, selectedText: typed ? element.selectedText : null }, now, policy.senseCounts);
         } else {
-          this.focused = { ...focused, windowTitle, doc, valueLength: element.valueLength, value: typed ? element.value : null };
-          this.coalescer.valueChanged(this.focused, now, policy.senseCounts);
+          this.coalescer.valueChanged({ ...element, windowTitle, selectedText: null, value: typed ? element.value : null }, now, policy.senseCounts);
         }
       }
     }

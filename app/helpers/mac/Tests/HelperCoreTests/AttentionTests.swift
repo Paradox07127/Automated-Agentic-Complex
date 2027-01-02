@@ -173,6 +173,18 @@ final class AttentionTests: XCTestCase {
                        .init(kind: "shortcut", keys: "alt+f8"))
     }
 
+    func testKeyActionKeepsItsRecipientWhenFocusMoves() throws {
+        let hide = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 4, keyDown: true))
+        hide.flags = .maskCommand
+        hide.setIntegerValueField(.eventTargetUnixProcessID, value: 501)
+        XCTAssertEqual(ActionWatch.keyTarget(hide), 501, "Command-H belongs to the app it hid")
+        let submit = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 36, keyDown: true))
+        submit.setIntegerValueField(.eventTargetUnixProcessID, value: 800)
+        XCTAssertEqual(ActionWatch.keyTarget(submit), 800, "Return went to a non-activating panel")
+        hide.setIntegerValueField(.eventTargetUnixProcessID, value: 0)
+        XCTAssertNil(ActionWatch.keyTarget(hide))
+    }
+
     /// Option held while a key is typed is typing, not speaking, also when the key came just before a poll that saw the
     /// press or the release.
     func testAKeyTypedWhileTheTalkKeyIsHeldIsTyping() {
