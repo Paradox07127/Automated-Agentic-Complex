@@ -347,6 +347,20 @@ test('a shared window that is blacklisted, or blacklisted during the read, gives
   } finally { await h.host.stop(); }
 });
 
+test('a shared window blacklisted while its picture is cut a last time gives neither the picture nor its text', async () => {
+  let cuts = 0;
+  const h = await setup({ plugins: { read: true, act: true, images: false }, sharedCrop: async () => {
+    if (++cuts < 3) return 'shared-crop-pixels';
+    h.state.blacklist = parseBlacklist({ titles: ['notes.txt'] });
+    return null;
+  } });
+  try {
+    const r = await h.ask('desktop_observe', { ...TARGET, include_text: true, include_image: true });
+    assert.deepEqual([cuts, r.error?.code], [3, 'blacklisted']);
+    assert.ok(!JSON.stringify(r).includes('a@b.com'));
+  } finally { await h.host.stop(); }
+});
+
 test('a shared window moved or resized during the read is target_changed: its crop may show another window', async () => {
   const shared = sharing();
   const h = await setup({ plugins: { read: true, act: true, images: false }, sharedCrop: shared.crop });

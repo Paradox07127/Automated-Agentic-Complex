@@ -626,8 +626,11 @@ export class ControlHost {
     }
     const current = await this.current(target, signal);
     if (crop && !sameFrame(current, target)) throw new ControlError('target_changed', 'targetChangedGeometry');
-    // Nothing is awaited after this: a share stopped until here gives no picture, screen reading turned off nothing at all.
-    if (crop && !await this.ports.sharedCrop?.(target)) crop = null;
+    // A picture that goes out is followed by no more waiting: a share stopped until here gives none, screen reading turned off nothing at all.
+    if (crop && !await this.ports.sharedCrop?.(target)) {
+      crop = null;
+      await this.current(target, signal); // the share may have let go of it because it is excluded now
+    }
     throwIfAborted(signal);
     this.allowed('read', run);
     const shown = pictured();
