@@ -5,12 +5,14 @@ from pathlib import Path
 import struct
 import sys
 import tempfile
+import tracemalloc
 import unittest
 from unittest import mock
 import zipfile
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from character_library import open_zip
 from motion import zip_import
 from support import link_file, zip_said_utf8
 
@@ -42,6 +44,22 @@ class ZipImportTests(unittest.TestCase):
         path = zip_said_utf8(self.root / "motion.zip", {"踊り/モーション.vmd": b"a", "readme.txt": b"b"})
         found = zip_import.extract(path, self.dest)
         self.assertEqual({file.relative_to(self.dest).as_posix(): file.read_bytes() for file in found}, {"踊り/モーション.vmd": b"a", "readme.txt": b"b"})
+
+    def test_japanese_names_marked_as_utf8_in_zip64(self):
+        with mock.patch.object(zipfile, "ZIP64_LIMIT", 32):
+            path = zip_said_utf8(self.root / "motion.zip", {"a.txt": bytes(64), "踊り.vmd": b"b"})
+        found = zip_import.extract(path, self.dest)
+        self.assertEqual((found[1].name, found[1].read_bytes()), ("踊り.vmd", b"b"))
+
+    def test_repairing_a_name_does_not_load_the_payload_into_memory(self):
+        size = 2 ** 21
+        path = zip_said_utf8(self.root / "motion.zip", {"踊り.vmd": bytes(size)})
+        tracemalloc.start()
+        try:
+            with open_zip(path) as archive:
+                self.assertEqual(archive.infolist()[0].file_size, size)
+                self.assertLess(tracemalloc.get_traced_memory()[1], size)
+        finally: tracemalloc.stop()
 
     def test_a_backslash_byte_within_a_japanese_letter_is_no_folder(self):
         names = ["ソロ/表情.vmd", "予定.vmd"]

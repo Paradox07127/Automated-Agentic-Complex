@@ -192,23 +192,42 @@ def relative(value):
     return value
 
 
+class _ZipHeaders(io.BufferedReader):
+    """Clear bit 11 in zipfile's directory and local header reads, leaving the payload on disk."""
+
+    def __init__(self, stream, directory):
+        super().__init__(stream)
+        self.directory, self.headers = directory, set()
+
+    def read(self, size=-1):
+        start = self.tell()
+        data = super().read(size)
+        if start == self.directory:
+            data = bytearray(data)
+            at = 0
+            while at + 46 <= len(data):
+                data[at + 9] &= ~8
+                at += 46 + sum(struct.unpack_from("<3H", data, at + 28))
+        elif start in self.headers and len(data) == zipfile.sizeFileHeader:
+            data = bytearray(data)
+            data[7] &= ~8
+        return data
+
+
+class _ImportZip(zipfile.ZipFile):
+    def _RealGetContents(self):
+        try: return super()._RealGetContents()
+        except UnicodeDecodeError:
+            self.fp = _ZipHeaders(self.fp, self.start_dir)
+            self.filelist.clear(); self.NameToInfo.clear()
+            self.filename = None  # model_import.source tries mixed UTF-8 and legacy names on a repaired ZIP.
+        super()._RealGetContents()
+        self.fp.headers = {item.header_offset for item in self.filelist}
+
+
 def open_zip(source: Path) -> zipfile.ZipFile:
-    """The ZIP at source to read. The names of one that marks them as UTF-8 while they are not lose the mark: some Japanese archivers write cp932 so."""
-    try: return zipfile.ZipFile(source)
-    except UnicodeDecodeError: data = io.BytesIO(Path(source).read_bytes())
-    with data.getbuffer() as view:
-        try:
-            end = bytes(view[-65557:]).rindex(b"PK\5\6") + max(len(view) - 65557, 0)
-            count, size, offset = struct.unpack_from("<10xHLL", view, end)
-            at = end - size; ahead = at - offset
-            for _ in range(count):
-                if view[at:at + 4] != b"PK\1\2": raise zipfile.BadZipFile("Bad magic number for central directory")
-                *lengths, header = struct.unpack_from("<28x3H8xL", view, at)
-                # Bit 11 of the flags, here and in the file's own header.
-                view[at + 9] &= ~8; view[ahead + header + 7] &= ~8
-                at += 46 + sum(lengths)
-        except (ValueError, IndexError, struct.error) as error: raise zipfile.BadZipFile(str(error)) from error
-    return zipfile.ZipFile(data)
+    """Read even the ZIPs some Japanese archivers write with cp932 names marked as UTF-8."""
+    return _ImportZip(source)
 
 
 def extract_zip(source: Path, stage: Path, *, decode_cp932: bool = False, skip=None, extracted=None) -> list[Path]:
