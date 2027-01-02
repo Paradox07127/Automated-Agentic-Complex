@@ -264,7 +264,7 @@ class TurnErrorTest(test_trace_server.TraceServerCase):
         self.server.mouth.stream = timed_out
         said = self.line("你好")
         turn = self.only_turn()
-        [settled] = self.of(self.events(turn["trace_id"]), "turn.settled")
+        [settled] = self.of(self.events(turn["trace_id"], with_text=True), "turn.settled")
         self.assertEqual((settled["status"], settled["attrs"]["error_code"], settled["attrs"]["error_message"]),
                          ("failed", "timeout", "TimeoutError"))
         self.assertEqual(turn["error_code"], "timeout")

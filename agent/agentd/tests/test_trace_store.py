@@ -142,19 +142,52 @@ class TraceStoreTest(unittest.TestCase):
         self.assertEqual([attrs["count"] for _, _, attrs in self.trace.attrs(["trace.dropped"], 0)], [1])
 
     def test_a_turn_read_drops_text_and_heads_unless_asked(self):
-        self.input()
+        trace_id = self.input()
+        self.trace.emit("turn.settled", trace_id, turn_id="t1", status="failed",
+                        attrs={"state": "failed", "error_code": "unavailable", "error_message": "private detail"})
         nested = {"text": {"len": 3, "head": "秘密的"}, "inner": [{"len": 2, "head": "密码"}]}
         self.trace.emit("approval.opened", new_trace_id(), attrs={"request_id": "r1", "detail": nested})
         self.trace.flush()
-        ids = [i for i, in self.trace.db.execute("SELECT trace_id FROM trace_events ORDER BY id")]
+        ids = list(dict.fromkeys(i for i, in self.trace.db.execute("SELECT trace_id FROM trace_events ORDER BY id")))
         read = lambda with_text: [e for i in ids for e in self.trace.turn(i, with_text)["events"]]  # noqa: E731
         plain = json.dumps(read(False), ensure_ascii=False)
         self.assertNotIn('"head"', plain)
         self.assertNotIn('"text": {"text"', plain)
         self.assertNotIn("你看", plain)
+        self.assertNotIn("error_message", plain)
+        self.assertNotIn("private detail", plain)
         exported = read(False)
         self.assertEqual(exported[0]["attrs"]["text"], {"len": 12})
-        self.assertEqual(exported[1]["attrs"]["detail"], {"text": {"len": 3}, "inner": [{"len": 2}]})
+        self.assertEqual(exported[1]["attrs"], {"state": "failed", "error_code": "unavailable"})
+        self.assertEqual(exported[2]["attrs"]["detail"], {"text": {"len": 3}, "inner": [{"len": 2}]})
         full = read(True)
         self.assertEqual(full[0]["attrs"]["text"]["head"], "你看我这段代码哪")
         self.assertEqual(full[0]["text"], {"text": "你看我这段代码哪里有问题"})
+        self.assertEqual(full[1]["attrs"]["error_message"], "private detail")
+
+    def test_non_terminal_observation_failure_or_cancel_does_not_override_completed_turn(self):
+        for status in ("cancelled", "failed"):
+            trace_id = self.input()
+            self.trace.emit("observation.settled", trace_id, turn_id="t1", status=status, attrs={"state": status})
+            self.trace.emit("model.finished", trace_id, turn_id="t1", status="ok")
+            self.trace.emit("line.parsed", trace_id, turn_id="t1", status="ok", texts={"text": "好的"})
+            self.trace.emit("speech.requested", trace_id, turn_id="t1", attrs={"speech_id": "s1"})
+            self.trace.emit("playback.ended", trace_id, turn_id="t1", producer="tts", attrs={"speech_id": "s1"})
+            self.trace.emit("turn.settled", trace_id, turn_id="t1", attrs={"state": "completed"})
+            self.assertEqual(self.trace.turns(trace_id=[trace_id])[0]["result"], "completed", status)
+
+    def test_scripted_turn_without_model_classifies_by_playback_completion(self):
+        def emit_scripted(speech=False, ended=False):
+            trace_id = new_trace_id()
+            self.trace.emit("input.received", trace_id, turn_id="t1", attrs={"source": "pet"}, texts={"text": ""})
+            self.trace.emit("line.parsed", trace_id, turn_id="t1", status="ok", texts={"text": "别戳我"})
+            if speech:
+                self.trace.emit("speech.requested", trace_id, turn_id="t1", attrs={"speech_id": "s1"})
+            if ended:
+                self.trace.emit("playback.ended", trace_id, turn_id="t1", producer="tts", attrs={"speech_id": "s1"})
+            self.trace.emit("turn.settled", trace_id, turn_id="t1", attrs={"state": "completed"})
+            return self.trace.turns(trace_id=[trace_id])[0]["result"]
+
+        self.assertEqual(emit_scripted(), "text_generated")
+        self.assertEqual(emit_scripted(speech=True, ended=True), "completed")
+        self.assertEqual(emit_scripted(speech=True, ended=False), "unknown")

@@ -267,6 +267,7 @@ class TraceStore:
             event = _event(row)
             if not with_text:
                 event["attrs"] = _heads(event["attrs"], lambda length: {"len": length})
+                event["attrs"].pop("error_message", None)
             elif row[-1] is not None:
                 event["text"] = json.loads(row[-1])
             events.append(event)
@@ -318,19 +319,23 @@ class TraceStore:
 
     @staticmethod
     def _result(events):
+        terminal = ("model.finished", "turn.settled", "speech.", "playback.")
         if any(e["status"] == "blocked" and e["kind"].startswith(("gate.", "egress.")) for e in events):
             return "blocked"
         if any(e["kind"].startswith("cancel.") or
                (e["kind"] == "playback.interrupted" and e["attrs"].get("reason") != "connection_lost") or
-               (e["status"] == "cancelled" and not (e["kind"] == "playback.interrupted" and
-                                                     e["attrs"].get("reason") == "connection_lost"))
+               (e["status"] == "cancelled" and e["kind"].startswith(terminal) and
+                not (e["kind"] == "playback.interrupted" and e["attrs"].get("reason") == "connection_lost"))
                for e in events):
             return "interrupted"
-        if any(e["status"] == "failed" or e["kind"] == "turn.settled" and e["attrs"].get("outcome") == "failed"
+        if any((e["status"] == "failed" and e["kind"].startswith(terminal)) or
+               (e["kind"] == "turn.settled" and e["attrs"].get("outcome") == "failed")
                for e in events):
             return "failed"
-        if (any(e["kind"] == "model.finished" and e["status"] == "ok" for e in events) and
-                any(e["kind"] == "line.parsed" and e["status"] == "ok" for e in events)):
+        completed_turn = any(e["kind"] == "turn.settled" and e["status"] == "ok" and
+                             e["attrs"].get("state") == "completed" for e in events)
+        if (any(e["kind"] == "line.parsed" and e["status"] == "ok" for e in events) and
+                (any(e["kind"] == "model.finished" and e["status"] == "ok" for e in events) or completed_turn)):
             speech = [e for e in events if e["kind"] == "speech.requested"]
             playback = [e for e in events if e["kind"].startswith("playback.")]
             observed_speech = [e for e in events if e["kind"].startswith(("speech.", "playback."))]
@@ -344,9 +349,8 @@ class TraceStore:
                     all(e["status"] == "ok" for e in observed_speech)):
                 return "completed"
             return "unknown"
-        if any(e["kind"] == "turn.settled" and e["attrs"]["state"] == "completed" for e in events) and \
-                any(e["kind"] == "input.received" and e["attrs"]["source"] == "background" for e in events):
+        if completed_turn and any(e["kind"] == "input.received" and e["attrs"]["source"] == "background" for e in events):
             return "completed"
-        if any(e["kind"].startswith(("model.finished", "turn.settled", "speech.", "playback.")) for e in events):
+        if any(e["kind"].startswith(terminal) for e in events):
             return "unknown"
         return "open"
