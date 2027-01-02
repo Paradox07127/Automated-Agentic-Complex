@@ -266,7 +266,7 @@ class JobRunner:
         setting = self.settings.snapshot()['reply_language']
         card = called(localized(card, self.controller.reply_language.current(setting)), s.memory.title())
         system = render_brief_persona(card) + '\n' + turn_context.rules(
-            config['backend'], self.engine.approval_in_force(config['backend'], config['approval_mode']))
+            config['backend'], self.engine.approval_in_force(config['backend'], config['approval_mode']), s.privacy_config)
         system += ('\nBackground job: the user handed you this work and reads your result directly, so write one that stands on its own, '
                    'without speech, intent or motion markers.\nLook before you ask. Before your first tool call tell the user in one or two sentences what you will '
                    'make and the guess that would change it most if wrong; leave this out when nothing was guessed. Then go on at once. Ask only when '

@@ -25,7 +25,7 @@ class RulesTest(unittest.TestCase):
         for engine, asks in (('claude', ()), ('codex', ('ask', 'auto')), ('pi', ('auto',)), ('acp_agent', ('auto',))):
             for mode in ('ask', 'auto', 'all'):
                 with self.subTest(engine, mode=mode):
-                    told = rules(engine, mode)
+                    told = rules(engine, mode, None)
                     self.assertEqual(('ask them, but for desktop_act' in told, 'do not ask' in told), (mode in asks, False))
 
 
@@ -46,6 +46,17 @@ class TurnContextTests(unittest.TestCase):
             return session
         self.c.engine.session_factory_override = factory
         self.index = 0
+
+    def test_changing_how_she_asks_replaces_the_cached_rules_without_losing_the_conversation(self):
+        settings = Path(self.fixture.tmp.name) / "preferences.json"
+        self.server.privacy_config = settings
+        self.said("之前的消息", "我记得。")
+        for n, enabled in enumerate((False, True, False)):
+            settings.write_text(json.dumps({"persona_questions": enabled}), encoding="utf-8")
+            self.prepare(f"消息{n}")
+            call = self.sessions[-1].calls[-1]
+            self.assertEqual("Skip extra confirmations" in call["system_prompt"], not enabled)
+            self.assertEqual(call["history"][-1][0]["content"], "之前的消息")
 
     def test_stickers_that_cannot_be_read_leave_the_reply_as_it_is(self):
         for broken in (MagicMock(side_effect=ValueError('missing_or_escaping_file')), MagicMock(return_value=[{'name': 'wave'}])):

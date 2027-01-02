@@ -331,6 +331,8 @@
     }
   },
   "act": {
+    "personaQuestions": "Let the character ask extra questions in their own style.",
+    "personaInfo": "Turning this off keeps the character’s voice, essential questions, confirmations you request and approval cards.",
     "desktopReview": "Ask a second model to check the action and your request.",
     "reviewInfo": "Applies to computer actions in chat. When off, the acting model makes the call and may misunderstand. Sending, paying, deleting or granting access that it identifies as unrequested still needs approval. A second check sends relevant instructions and window text to the background model and adds time and usage.",
     "approval": {

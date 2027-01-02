@@ -102,7 +102,7 @@ const RAW: (string | Raw)[] = [
   'n_done', 'n_appr', 'n_err', 'n_brief', 'n_remind', 'sysnotify',
   ['approvalMode', 'kernel', 'act'],
   ['k_ask', 'kernel', 'act'],
-  'webAccess',
+  'personaQuestions', 'webAccess',
   ['plugins.computer_use', 'features', 'act', 'plugins:computer_use'],
   'desktopReview', 'actMarks',
   ['plugins.screen_live', 'features', 'act', 'plugins:screen_live'],
@@ -226,7 +226,7 @@ const DELETES = new Set([...SETTINGS.filter((s) => s.revoke).map((s) => s.id), '
 
 /** Rows a plug-in owns: the `<group>.<row>` entries of its `web.settings` in protocol/plugins/plugins.json (a dotless entry names a group), and those of other groups that work for it alone. */
 const ROW_PLUGIN: Readonly<Record<string, PluginId>> = {
-  ...Object.fromEntries(['acpAgent', 'acct', 'kernelLogin', 'mainModel', 'mainEffort', 'background', 'backgroundModel'].map((id) => [id, 'light_ai' as const])),
+  ...Object.fromEntries(['acpAgent', 'acct', 'kernelLogin', 'personaQuestions', 'mainModel', 'mainEffort', 'background', 'backgroundModel'].map((id) => [id, 'light_ai' as const])),
   ...Object.fromEntries(SETTINGS.filter((s) => s.page === 'keys/dance' || s.id.startsWith('hk_song_')).map((s) => [s.id, 'dance' as const])),
   'beh.danceBar': 'dance', cardSounds: 'card_game', cardMusic: 'card_game', cardVolume: 'card_game', waterVolume: 'water_play', voiceOwnSounds: 'voice',
   ...Object.fromEntries(PLUGINS.flatMap((p) => (p.web.settings as readonly string[]).flatMap((s) => (s.includes('.') ? [[s.slice(s.indexOf('.') + 1), p.id]] : [])))),

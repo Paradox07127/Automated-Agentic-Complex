@@ -1309,7 +1309,7 @@ class CharacterAgentController:
 
     def _rules(self, runtime, snapshot):
         backend = runtime.config['backend']
-        return turn_context.rules(backend, self.engine.approval_in_force(backend, snapshot['approval_mode']))
+        return turn_context.rules(backend, self.engine.approval_in_force(backend, snapshot['approval_mode']), self.server.privacy_config)
 
     def _turn_tools(self, runtime, line_id, text, source, trace, snapshot, current, *, native, side=False, scope_id=None,
                     resume_run_id=None, read_url=None):

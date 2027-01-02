@@ -162,6 +162,8 @@ export function AgentActSection() {
         />
       </RowSource>
       <RowSource of="native">
+        <SetRow id="personaQuestions" title={labelOf('personaQuestions')} desc={t('act.personaQuestions')}
+          info={t('act.personaInfo')} control={c.toggle('personaQuestions')} />
         <WebAccessRow />
       </RowSource>
       <RowSource of="agentd">

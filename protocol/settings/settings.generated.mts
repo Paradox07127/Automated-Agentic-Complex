@@ -844,6 +844,14 @@ const TABLE = [
     "restart": "none"
   },
   {
+    "key": "persona_questions",
+    "id": "personaQuestions",
+    "page": "kernel/act",
+    "kind": "toggle",
+    "default": false,
+    "restart": "none"
+  },
+  {
     "key": "live_provider",
     "id": "liveModel",
     "page": "features/act",
