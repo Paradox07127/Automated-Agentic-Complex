@@ -7,9 +7,10 @@ from api.handler import Handler
 from api.stack import ServerSources, notify as stack_notify
 from sessions.approvals import ApprovalBroker
 from brain import characters
+from brain.persona import called, localized, render_brief_persona
 from daemon.announce import AnnounceMixin
 from daemon.character_switch import CharacterSwitchMixin
-from character.binding import given_names
+from character.binding import bound, effective
 from daemon.constants import SPEECH_TRACES
 from daemon.context import ContextMixin
 from daemon.diagnostics import DiagnosticsMixin
@@ -112,6 +113,12 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         chat = ChatModel(self.character_agent.engine, None if payer == "chat" else payer, model)
         return payer, chat.name, "", chat
 
+    def _live_persona(self):
+        if not self.character:
+            return ""
+        card, _ = bound(self.characters.load_card(self.character), effective(self))
+        return render_brief_persona(called(localized(card, self.reply_language_fixed()), self.memory.title()))
+
     def _live_sessions(self):
         from live.provider import preferences
         from live.session import LiveSessions
@@ -121,7 +128,7 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
                             preferences=lambda: preferences(self.privacy_config),
                             appearance=lambda: saved_value(self.privacy_config, "live_appearance"),
                             controller=lambda: self.character_agent, wake_voice=lambda: self.voice.wake(),
-                            character=lambda: (given_names(self).get(self.character) or self.characters.load_card(self.character)["name"]) if self.character else "",
+                            persona=self._live_persona,
                             language=lambda: self.word_language(), reply_language=lambda: self.reply_language_fixed(),
                             voice=lambda: self.speech if self.speech is not None and self.voice.voiced()
                             and not self._text_only("text") else None)

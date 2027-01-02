@@ -115,7 +115,7 @@ KINDS = {  # in the order of their rules in the prompt
     "felt": Kind(lambda *given: FELT_RULE if given[-1] else "", _felt),
     "emotion": Kind(lambda *_: EMOTION_RULE, lambda name: name if name in EMOTIONS else None, "unknown"),
     "motion": Kind(_motion_rule, _motions, limit=200 * MOTION_PARTS),
-    "point": Kind(lambda *_: POINT_RULE, lambda element: element[1:] if _ELEMENT.match(element) else None),
+    "point": Kind(lambda *_: "", lambda element: element[1:] if _ELEMENT.match(element) else None),
     "sticker": Kind(_sticker_rule, lambda name: name if _STICKER.match(name) else None),
 }
 _NAMES = "|".join(KINDS)

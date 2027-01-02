@@ -1,11 +1,15 @@
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
 import support  # noqa: F401  (builds the dev library's package files)
 
 from brain.characters import Repository
+from brain.lorebook import Lorebook
 from brain.markers import CHAT, FELT, MarkerStream, sticker_in, unfelt, unmarked
 from brain.parser import parse_command as parse
-from brain.persona import catchphrases_in, render_persona
+from brain.persona import called, catchphrases_in, render_persona, render_work_voice
 from character.mood import EVENTS
 from brain.request_bounds import about_screen, forbids_live
 
@@ -175,3 +179,34 @@ class PersonaTest(unittest.TestCase):
         card["catchphrases"].extend({"phrase": phrase, "when": "greeting"} for phrase in ("But", "Hey.", "Mm!"))
         self.assertEqual(catchphrases_in(card, ["Press the button.", "They are ready.", "Here is a summary."]), [])
         self.assertEqual(catchphrases_in(card, ["说好的呀", "HEY! Mm, but why?"]), ["好的", "But", "Hey.", "Mm!"])
+
+    def test_work_voice_stays_out_of_the_system_prompt(self):
+        """A work line in the system prompt would change it between turns and end the warm session."""
+        card = Repository().load_card("aster")
+        card["do_dont"].append({"do": "WORK_DO", "dont": "WORK_DONT", "scene": "work"})
+        card["examples"].extend({"user": f"step {n}", "reply": f"WORK_REPLY_{n}", "scene": "work"} for n in range(6))
+        plain, work = render_persona(card), render_work_voice(card)
+        self.assertNotIn("WORK_", plain)
+        for said in ("WORK_DO", "WORK_DONT", "WORK_REPLY_0", "WORK_REPLY_5"):
+            self.assertIn(said, work)
+
+    def test_called_replaces_user_title_placeholder_without_banning_playful_nicknames(self):
+        card = Repository().load_card("aster")
+        card["identity"] = "陪在 {user_title} 旁边。"
+        card["examples"].append({"user": "Hi", "reply": "{user_title}，来了。"})
+        renamed = called(card, "阿杰")
+        rendered = render_persona(renamed)
+        self.assertIn("陪在 阿杰 旁边。", rendered)
+        self.assertIn("阿杰，来了。", rendered)
+        self.assertNotIn("only as \"阿杰\"", renamed["post_history_instructions"])
+        self.assertIn("playful nickname", renamed["post_history_instructions"])
+
+    def test_a_follow_up_keeps_the_lore_of_the_message_before_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            file = Path(tmp) / "lore.json"
+            file.write_text(json.dumps({"budget_tokens": 500, "entries": [
+                {"id": "hotpot", "keys": ["hotpot"], "tier": "official", "text": "She likes it."}]}), encoding="utf-8")
+            lore = Lorebook(file)
+            self.assertEqual(lore.select("and then?"), [])
+            self.assertEqual([e["reason"] for e in lore.select("and then?", "was the hotpot good?")], ["earlier:key:hotpot"])
+            self.assertEqual(len(lore.select("hotpot again", "hotpot")), 1)

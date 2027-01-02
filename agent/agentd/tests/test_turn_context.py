@@ -394,6 +394,22 @@ class TurnContextTests(unittest.TestCase):
         system = self.sessions[-1].calls[0]['system_prompt']
         for words in ('Aster-EN', 'Keep it dry.', '(laugh)'): self.assertIn(words, system)
 
+    def test_work_that_begins_is_voiced_once_and_neither_it_nor_where_the_words_came_from_ends_the_session(self):
+        card = self.server.characters.load_card(self.server.character)
+        card = {**card, 'examples': [*card['examples'], {'user': 'run it', 'reply': 'WORK_REPLY', 'scene': 'work'}]}
+        def told(text, working, surface='chat'):
+            with patch('character_agent.turn_context.her_work', lambda *_: (['- scan'] if working else [], False, [])):
+                self.prepare(text, surface=surface)
+            return 'WORK_REPLY' in self.sessions[-1].calls[-1]['prompt']
+        with patch.object(self.server.characters, 'load_card', lambda _: card), \
+                patch('character_agent.turn_context._stickers', lambda _: [{'name': 'wave', 'means': 'hello'}]):
+            self.assertEqual([told('你好', False), told('扫描一下', True), told('到哪了', True, 'quick_input')], [False, True, False])
+            self.assertEqual([len(session.calls) for session in self.sessions], [3])
+            self.assertNotIn('WORK_REPLY', self.sessions[-1].calls[0]['system_prompt'])
+            self.sessions[-1].running = False
+            self.assertFalse(told('继续', True))
+        self.assertIn('WORK_REPLY', self.sessions[-1].calls[-1]['system_prompt'])
+
     def test_another_window_or_a_new_preference_keeps_the_cached_prompt_and_a_forgotten_one_leaves_it(self):
         def turn(index):
             with patch.object(self.server, 'recent_screen', lambda: f'窗口{index}'):

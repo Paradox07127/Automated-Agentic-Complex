@@ -137,7 +137,8 @@ class BindingRoutesTest(BindingCase):
                     hers = persona.localized(bound(self.server.characters.load_card("aster"), effective(self.server))[0], language)
                     self.assertIn("You are 小甲,", persona.render_persona(hers))
                     self.assertRegex(hers["post_history_instructions"], "小甲.*示例甲.*Sample A")
-            self.assertEqual(self.server.live._character(), "小甲")
+            with mock.patch.object(self.server, "reply_language_fixed", lambda: None):
+                self.assertIn("You are 小甲,", self.server.live._persona())
         self.assertEqual(listed(), {**packaged, "aster": ("小甲", "")})
         with mock.patch.object(self.server.history, "window", return_value=[]) as window:
             self.server.window()

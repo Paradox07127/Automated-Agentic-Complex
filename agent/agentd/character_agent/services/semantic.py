@@ -13,6 +13,7 @@ from character.binding import bound, effective
 from character_agent.harness.registry import HARNESSES
 from character_agent.harness.transport import HarnessError, picture
 from character_agent.services.knowledge import DEFINITIONS
+from brain.persona import addressed
 from character_agent.services.settings import session_part
 from infra.errors_generated import ERRORS
 from infra.platform import USER_MACHINE
@@ -41,13 +42,15 @@ def room(limit, reply):
 def thought_persona(card):
     tone = "\n".join(f"- {rule}" for rule in card["tone_rules"])
     phrases = "\n".join(f"- {c['phrase']}: {c['when']}" for c in card["catchphrases"])
-    rules = "\n".join(f"- Do: {p['do']}\n  Don't: {p['dont']}" for p in card.get("do_dont", ()))
+    rules = "\n".join(f"- Do: {p['do']}\n  Don't: {p['dont']}" for p in card.get("do_dont", ()) if "scene" not in p)
     unknown = card.get("knowledge", {}).get("does_not_know")
+    everyday_examples = [e for e in card["examples"] if "scene" not in e][:THOUGHT_EXAMPLES]
     examples = "\n".join(f"<example>\n{card.get('user_title', 'User')}: {e['user']}\n{card['name']}: "
-                         f"{MARKER.sub('', e['reply']).strip()}\n</example>" for e in card["examples"][:THOUGHT_EXAMPLES])
+                         f"{MARKER.sub('', e['reply']).strip()}\n</example>" for e in everyday_examples)
     style = card.get("post_history_instructions")
-    return (f"You are {card['name']}, the desktop character on {USER_MACHINE}" + (f"; you call the user {card['user_title']}" if 'user_title' in card else "") + ".\n"
+    sheet = (f"You are {card['name']}, the desktop character on {USER_MACHINE}" + (f"; you call the user {card['user_title']}" if 'user_title' in card else "") + ".\n"
             f"<identity>\n{card['identity']}\n</identity>\n<personality>\n{card['personality']}\n</personality>\n"
+            + (f"<appearance>\n{card['appearance']}\n</appearance>\n" if "appearance" in card else "") +
             f"<tone_rules>\n{tone}\n</tone_rules>\n<catchphrases>\n{phrases}\n</catchphrases>\n"
             + (f"<do_dont>\n{rules}\n</do_dont>\n" if rules else "")
             + (f"<does_not_know>\n{unknown}\n</does_not_know>\n" if unknown else "")
@@ -56,6 +59,7 @@ def thought_persona(card):
             + "A catchphrase comes up only now and then, in the situation it names. <do_dont> gives the direction, not the "
             "words; what <does_not_know> names you don't know. The examples show your voice, tone and reactions only; never "
             "repeat one.")
+    return addressed(sheet, card)
 
 
 def failure_code(event, fallback):

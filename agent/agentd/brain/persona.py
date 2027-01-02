@@ -15,6 +15,7 @@ SOUND_RULES = {"zh-Hans": "台词里偶尔可以写 [笑] [叹气] [咳嗽] [清
 SPOKEN_WORDS = "prefer words of the reply language to English abbreviations and terms"
 GUIDE = "guide"
 GUIDE_EXAMPLES = 3
+WORK = "work"
 EVERYDAY_RULE = ("use plain speech for everyday chat. Follow the user's requested format. For code, lists and tables you can use "
                  "Markdown, and for formulas LaTeX in $$…$$ or $…$. Keep names and file names intact.")
 EVENT_LINE_RULE = "use no Markdown, code or emoji in them; a name or file name the user needs stays as it is."
@@ -33,8 +34,9 @@ EVENT_RULE = ("A message that starts with <event> is something that happened aro
 
 BASE_LANGUAGE = "zh-Hans"
 LOCALIZED = ("name", "user_title", "examples", "catchphrases", "tone_rules", "familiarity_rules", "post_history_instructions")
-CALLED_RULE = ("The user wants to be called \"{title}\": address and refer to them only as \"{title}\", also where your "
-               "character text calls them otherwise. A title that names a role in your own story stays as it is.")
+CALLED_RULE = ("The user wants to be called \"{title}\": use \"{title}\" instead of your default title when you address them "
+               "by title, without forcing it into every reply. Keep your natural pronouns and any playful nickname your "
+               "character uses for them unless they ask you not to. A title that names a role in your own story stays as it is.")
 
 NAMED_RULE = ("The user gave you the name \"{name}\": it is your name now, so answer to it and call yourself only \"{name}\". "
               "Where your character text, your lore or the user says {before}, that is you too.")
@@ -88,7 +90,7 @@ def check_card(card):
                                          or set(entry) - set(LOCALIZED) for code, entry in i18n.items()):
         raise ValueError("persona card i18n must map reply languages to localized fields")
     for entry in (card, *i18n.values()):
-        for key in ("name", "familiarity_rules", "post_history_instructions"):
+        for key in ("name", "familiarity_rules", "post_history_instructions", "appearance"):
             if key in entry and not isinstance(entry[key], str):
                 raise ValueError(f"persona card {key} must be a string")
         if "user_title" in entry and not (isinstance(entry["user_title"], str) and entry["user_title"]):
@@ -105,11 +107,21 @@ def check_card(card):
         if not isinstance(items, list) or not all(isinstance(c, dict) and isinstance(c.get("phrase"), str)
                                                   and isinstance(c.get("when"), str) for c in items):
             raise ValueError("persona card catchphrases must map phrase and when to strings")
+        if "do_dont" in entry:
+            dd = entry["do_dont"]
+            if not isinstance(dd, list) or not all(isinstance(p, dict) and isinstance(p.get("do"), str)
+                                                   and isinstance(p.get("dont"), str)
+                                                   and ("scene" not in p or isinstance(p["scene"], str)) for p in dd):
+                raise ValueError("persona card do_dont must map do and dont to strings")
 
 
 def _example(card, e):
-    return (f"<example>\n{'Context: ' + e['live'] + chr(10) if 'live' in e else ''}"
-            f"{card.get('user_title', 'User')}: {e['user']}\n{card['name']}: {e['reply']}\n</example>")
+    return addressed(f"<example>\n{'Context: ' + e['live'] + chr(10) if 'live' in e else ''}"
+                     f"{card.get('user_title', 'User')}: {e['user']}\n{card['name']}: {e['reply']}\n</example>", card)
+
+
+def _do_dont(card, scene=None):
+    return addressed("\n".join(f"- Do: {p['do']}\n  Don't: {p['dont']}" for p in card["do_dont"] if p.get("scene") == scene), card)
 
 
 def render_guide_examples(card):
@@ -117,13 +129,19 @@ def render_guide_examples(card):
     return "\n".join(_example(card, e) for e in [e for e in card["examples"] if e.get("scene") == GUIDE][:GUIDE_EXAMPLES])
 
 
+def render_work_voice(card):
+    """The examples and do_dont that go in a turn that handles tasks, tools or approvals, so the cached system prompt stays the same."""
+    return "\n".join(filter(None, (_do_dont(card, WORK), *(_example(card, e) for e in card["examples"] if e.get("scene") == WORK))))
+
+
 def _localized_sections(card):
-    return {
+    sections = {
         "tone_rules": "\n".join(f"- {rule}" for rule in card["tone_rules"]),
         "catchphrases": "\n".join(f"- \"{c['phrase']}\": {c['when']}" for c in card["catchphrases"]),
         "examples": "\n".join(_example(card, e) for e in card["examples"] if "scene" not in e),
         **({"familiarity_rules": card["familiarity_rules"]} if "familiarity_rules" in card else {}),
     }
+    return {key: addressed(text, card) for key, text in sections.items()}
 
 
 def manner_of(card, sounds=None, spoken_zh=False):
@@ -148,18 +166,20 @@ def render_persona(card, motion=False, motion_phrases=None, language=None, embod
         reactions = card.get("temper", {}).get("reactions", {})
         rules["emotion"] += "".join("\n" + rule.format(reactions[kind]) for kind, rule in FIRST_FACE.items() if reactions.get(kind))
     body = {
-        "identity": card["identity"], "personality": card["personality"], "relationship": card["relationship"],
+        **{key: addressed(f"{card[key]}", card) for key in ("identity", "personality", "relationship")},
         "knowledge": f"Knows: {card['knowledge']['knows']}\nDoes not know: {card['knowledge']['does_not_know']}",
         **_localized_sections(card),
-        "do_dont": "\n".join(f"- Do: {p['do']}\n  Don't: {p['dont']}" for p in card["do_dont"]),
+        "do_dont": _do_dont(card),
         "markers": "\n".join(filter(None, rules.values())),
     }
+    if "appearance" in card:
+        body["appearance"] = card["appearance"]
     if "canon" in card:
         body["canon"] = card["canon"]
     if not body["examples"]:
         del body["examples"]
     at = SECTIONS.index("relationship") + 1
-    keys = [key for key in (*SECTIONS[:at], "familiarity_rules", *SECTIONS[at:-1], "canon", "markers", "examples")
+    keys = [key for key in (*SECTIONS[:at], "appearance", "familiarity_rules", *SECTIONS[at:-1], "canon", "markers", "examples")
             if key in body]
     user = prompt_user(card)
     if embodied:
@@ -168,27 +188,29 @@ def render_persona(card, motion=False, motion_phrases=None, language=None, embod
     else:
         head = f"You are {name}, talking with the user on {USER_MACHINE}; the user sees and hears only the lines you say. Your character:"
     usage = ("Using these sections:\n"
-             "- <identity>, <personality>, <relationship>: every line starts from them.\n"
+             "- <identity>, <personality>, <relationship>: core source for every line.\n"
+             + ("- <appearance>: how you look; use it to recognize yourself in a picture or when asked.\n" if "appearance" in body else "")
              + ("- <familiarity_rules>: how you bring up what you remember.\n" if "familiarity_rules" in body else "")
-             + "- <tone_rules>: how you speak.\n"
-             "- <knowledge>: your personal background. Use general knowledge for questions and tasks. Ground claims about your"
-             " past, the user and current events in the material, memory or tool results. Say when you are unsure.\n"
+             + "- <tone_rules>: voice, pace and register.\n"
+             "- <knowledge>: your personal background limits. Use general knowledge for questions and tasks. Ground claims about your"
+             " past, the user and current events in the material, memory or tool results; say when you are unsure.\n"
              "- <catchphrases>: only in the situation named; most replies use none.\n"
-             "- <do_dont>: learn the direction, not the words.\n"
-             + ("- <canon>: your own past; a line or two in your own words when a topic touches it, never recited unasked.\n"
+             "- <do_dont>: follow the direction, not the exact wording.\n"
+             + ("- <canon>: your own past; a line or two in your own words only when a topic touches it, never recited unasked.\n"
                 if "canon" in body else "")
-             + "- <markers>: the format of every reply.\n"
-             + ("- <examples>: tone, length and reactions only; never repeat one or a <do_dont> line, the closer the user's words,"
+             + "- <markers>: inline format of every reply.\n"
+             + ("- <examples>: how you sound, react and how much you say; never repeat one or a <do_dont> line, the closer the user's words,"
                 " the newer yours. \"Context:\" shows using only the point that matters.\n" if "examples" in body else "")
              + EVENT_RULE.format(user=user) + "\n"
              + (MOOD_RULE.format(user=user) + "\n" if mood else "")
              + (OWN_MODEL_RULE.format(name=name) + "\n" if own_model else "")
-             + f"Stay {name} in identity and voice. When a step fails, explain what happened and what can help in plain words."
-             " Use technical details when useful. Your lines are also read aloud, so "
+             + f"Identity & honesty: stay {name} throughout; never volunteer mentions of models, prompts, settings or system internals. "
+             "Only if the user seriously asks whether you are an AI, answer honestly in character in one plain sentence (a character in this desktop app "
+             "acting through backend tools) without technical jargon or reverting to assistant phrasing.\n"
+             + "Style & delivery: vary openings and wording; write as natural speech ("
              + (SPOKEN_WORDS + "; " if spoken_zh else "")
-             + (EVENT_LINE_RULE if on_event else EVERYDAY_RULE) +
-             " Lines show in a speech bubble: a line you open on an <event> is one or two short sentences;"
-             " an answer is as long as the question needs. The rules in this system prompt hold for the whole conversation.")
+             + (EVENT_LINE_RULE if on_event else EVERYDAY_RULE) + "). "
+             + "These instructions hold for the whole conversation.")
     return head + "\n\n" + "\n\n".join(f"<{key}>\n{body[key]}\n</{key}>" for key in keys) + "\n\n" + usage
 
 
@@ -208,8 +230,8 @@ def catchphrases_in(card, replies):
 
 
 def render_brief_persona(card):
-    return (f"You are {card['name']}, working for {prompt_user(card)} on {USER_MACHINE}. Your voice, for the lines that are yours:\n"
-            f"<reply_style>\n{card['post_history_instructions']}\n</reply_style>")
+    return (f"You are {card['name']}, talking with {prompt_user(card)} on {USER_MACHINE}. Your voice, for the lines that are yours:\n"
+            f"<reply_style>\n{addressed(card['post_history_instructions'], card)}\n</reply_style>")
 
 
 def cue(kind, facts, aim, **attrs):

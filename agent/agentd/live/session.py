@@ -97,10 +97,10 @@ class _Live:
 class LiveSessions:
     """voice() -> the relay to voice a reply on, None to show it only. reply_language() -> the language code the replies keep to, None to
     follow the user's. feels(line_id, clause as relay.clause_ref, intent, emotion): what her face and body show from now on with that clause,
-    with words that are only shown where it is None."""
+    with words that are only shown where it is None. persona() -> who answers, for the prompt; "" without a character."""
 
     def __init__(self, guide, publish, paused, serves, language, voice, clock=clock,
-                 character=lambda: "", controller=lambda: None, wake_voice=lambda: None,
+                 persona=lambda: "", controller=lambda: None, wake_voice=lambda: None,
                  appearance=lambda: "game", preferences=Preferences, trace=None, user_turn=lambda active: None,
                  egress=EgressPolicy, speech_cancelled=lambda speech_id, reason: None, reply_language=lambda: None,
                  feels=lambda line_id, clause, intent, emotion: None):
@@ -111,7 +111,7 @@ class LiveSessions:
         self.trace = trace
         self._appearance, self._preferences = appearance, preferences
         self._wake_voice = wake_voice
-        self._character = character
+        self._persona = persona
         self._controller = controller
         self._opening = None
         self._guide, self._publish, self._paused = guide, publish, paused
@@ -222,11 +222,10 @@ class LiveSessions:
             prompt = PROMPT.format(language=SUPPORTED.get(self._reply_language(), "the user's language"),
                                    scope="their screen"
                                    if scope == "display" else "one window: the rest of its display is black")
-            character = self._character()
-            if character:
-                prompt += f" You are the user's desktop companion {character}."
+            if persona := self._persona():
+                prompt += " " + persona
+            controller = self._controller()
             try:
-                controller = self._controller()
                 config = Config(prompt, key, Timings(controller.server.usage if controller and not chat else None, name),
                                 self._appearance() == "page", self._preferences(), chat)
                 session = open_session(name, config)
