@@ -149,6 +149,50 @@ class WorkTest(unittest.TestCase):
         c.over()
         self.assertEqual(len(c.desktop.inputs), 2)
 
+    def test_the_button_moved_after_the_model_saw_the_second_page(self):
+        c = self.c
+
+        def old_position(text, cancelled):
+            c.frame("submit on the left", changed=34, changed_rows=[[0, 0, 0], [17, 0, 17], [17, 0, 17]])
+            c.frame("caret", changed=0, changed_rows=[[1, 0, 1]])
+            yield '["click",40,48,"save draft"]\n["key","return"]\n'
+
+        c.say("只存为草稿", '["click",10,10]\n', old_position, '["click",340,48,"save draft"]\n', DONE)
+        until(lambda: c.desktop.inputs)
+        c.frame("save on the left")
+        until(lambda: len(c.desktop.inputs) >= 2)
+        c.over()
+        self.assertEqual([s.get("x") for s in c.desktop.inputs], [20, 680])
+        self.assertEqual(c.talk.pictures[2], "caret")
+
+    def test_motion_elsewhere_and_a_moving_cursor_leave_the_step_alone(self):
+        c = self.c
+
+        def reply(text, cancelled):
+            # A video shares the target's rows, but is entirely to its right.
+            c.frame(changed=48, changed_rows=[[12, 12, 24]] * 8)
+            c.frame(changed=6, changed_rows=[[0, 0, 0]] * 6 + [[3, 0, 4]] * 2)
+            yield '["click",80,210]\n'
+        c.say("点下面的按钮", reply, DONE)
+        c.over()
+        self.assertEqual(self.kinds(), ["click"])
+        self.assertEqual(len(c.talk.asked), 2)
+
+    def test_a_reordered_list_between_draft_and_submit_uses_the_new_rows_and_pointer(self):
+        c = self.c
+        c.input("draft_begin", draft_id="d")
+        c.talk.replies.append('["click",10,10]\n')
+        c.input("draft_words", draft_id="d", text="点这个", activity={"pointer": {"x": 20, "y": 20}})
+        until(lambda: c.turn and c.turn._heard)
+        c.frame("sorted", changed=14, changed_rows=[[7, 0, 15], [0, 0, 0], [0, 0, 0], [7, 0, 15]])
+        c.input("draft_ready", draft_id="d")
+        c.say("点这个。", '["click",10,110]\n', DONE, draft_id="d", activity={"pointer": {"x": 20, "y": 220}})
+        until(lambda: c.desktop.inputs)
+        c.over()
+        self.assertEqual([step["y"] for step in c.desktop.inputs], [220])
+        self.assertIn("pointer at (10, 110)", c.talk.asked[1])
+        self.assertEqual(c.talk.pictures[1], "sorted")
+
     def test_a_refused_step_is_told_with_its_reason_and_what_came_after_it_is_dropped(self):
         c = self.c
         c.desktop.refuse["click"] = "elevated_window"

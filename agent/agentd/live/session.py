@@ -16,7 +16,7 @@ from live.journal import Journal
 from live.metrics import Timings
 from live.provider import Config, Preferences, Ended, FATAL, OPENAI_SIDE, ProviderError, ReplyEnd, open_session
 from live.reactor import Reactor
-from live.turn import Turn, message
+from live.turn import QUIET, Turn, message
 
 LOG = logging.getLogger(__name__)
 IDLE_SECONDS = 60
@@ -45,6 +45,7 @@ class _Live:
         self.display = None  # the bounds of the display the model chose as the large view; None: the pointer's
         self.view = None  # the newest picture and where it is from
         self.view_epoch = 0  # counts the windows and pages that came to the front
+        self.motion = {}  # (column, row) of the picture -> (first sequence in this movement, last time it moved)
         self.high_water = -1
         self.answer = self.request_id = None
         self.requests = {}  # IDs in submission order. A late delivery must not become a fresh turn.
@@ -66,7 +67,20 @@ class _Live:
 
     def drop_view(self):
         self.view = None
+        self.motion.clear()
         self.view_epoch += 1
+
+    def moved(self, seq, rows):
+        """Notice the start of movement, not every frame of a playing video. A cursor can touch two squares on
+        the same row both where it was and where it went. A single line of text can change without moving a row."""
+        wide = [(y, left, right) for y, (count, left, right) in enumerate(rows) if count > 4]
+        if len(wide) < 2:
+            return
+        now = time.monotonic()
+        for y, left, right in wide:
+            for x in range(left, right):
+                first, last = self.motion.get((x, y), (seq, now))
+                self.motion[x, y] = (seq if now - last >= QUIET else first, now)
 
     def drop_draft(self):
         self.drafts += 1
@@ -310,7 +324,7 @@ class LiveSessions:
             return True
 
     def frame(self, seq, jpeg, width, height, window_id, captured_at, screens, views, changed, focus=None, pid=None, session_id=None,
-              capture_id=None, chosen=False):
+              capture_id=None, chosen=False, changed_rows=None):
         with self._lock:
             self.expire()  # the wait of _watch stands still while the computer sleeps
             live = self._live
@@ -331,9 +345,12 @@ class LiveSessions:
                          "screens": screens, "focus": focus, "views": views, "captured_at": captured_at,
                          "changed": changed}  # None: compared with no other
             if previous and (previous["pid"], previous["window_id"]) != (pid, window_id):
+                live.motion.clear()
                 live.view_epoch += 1
                 if live.notice and "transfer" in live.notice:
                     self._notice(live, "ready")
+            elif previous and changed_rows:
+                live.moved(seq, changed_rows)
             live.timings.count(turn=live.revision, frames_received=1)
             self._frames.notify_all()
             if not previous:
@@ -541,8 +558,8 @@ class LiveSessions:
                 if not stops(text):
                     spoken = live.draft_at if draft else None
                     if live.provisional():
-                        # Her steps are for the window she saw.
-                        if draft and text.rstrip(ENDING) == live.draft_words.rstrip(ENDING) and turn.epoch in (None, live.view_epoch):
+                        # The same words may now refer to a different row in the same window.
+                        if draft and text.rstrip(ENDING) == live.draft_words.rstrip(ENDING) and not turn.view_changed():
                             turn.journal.provisional = False
                             live.stopped = None
                             live.request_id = request

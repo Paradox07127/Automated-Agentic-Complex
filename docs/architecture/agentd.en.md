@@ -49,7 +49,9 @@ The conversation lives in the engine or at the provider, so each reply adds only
 
 Both sides set the size of a picture. In `/live/state` agentd gives the largest one that reaches the picked model as it is (`frame_side`, `frame_patches`, from `picture_limit` in `live/chat.py`). A larger one is made smaller on the way, and the clicks miss. Within this limit the shell takes the size that the text on the screen needs, see [the shell](shell.en.md).
 
-The bar sends the whole transcript so far as `draft_words` between `draft_begin` and `draft_ready` on `POST /live/input`. Once the words rest, agentd asks the model ahead and carries out none of it. When the final `text` agrees, the reply received so far is carried out; changed words discard it and ask anew. A stop recognized locally takes effect at once.
+When comparing consecutive pictures, the shell sends the number and column span of changed 32 × 32 pixel squares in each row of the large view (`changed_rows`). The daemon records the start of a substantial change across rows, counting continuous motion as one event. Before the first mouse or keyboard input of each reply, a new window or a change like this at the mouse target makes the model locate it again in the new picture. Later steps of that reply use the original coordinates. Row changes are an estimate and can miss a moving control.
+
+The bar sends the whole transcript so far as `draft_words` between `draft_begin` and `draft_ready` on `POST /live/input`. Once the words rest, agentd asks the model ahead without taking any steps. It uses that reply only if the final `text` agrees and the window and layout still match. Otherwise it asks again with the final words and latest picture. A stop recognized locally takes effect at once.
 
 Words said during the work void the steps not yet taken. They go to the model with the steps taken and the request they came into, and the model decides whether they are a question, a correction or another task. `live.step` events in `activity.sqlite` keep the time to the first word and the whole time of each reply, and the result of each step.
 

@@ -1510,6 +1510,21 @@ REQUEST_SCHEMAS = {'agent-artifact-revert-request.json': {'type': 'object',
                                                                        'view differ from the picture before; '
                                                                        'null when the two were not '
                                                                        'compared.'},
+                                            'changed_rows': {'type': 'array',
+                                                             'items': {'type': 'array',
+                                                                       'minItems': 3,
+                                                                       'maxItems': 3,
+                                                                       'items': {'type': 'integer',
+                                                                                 'minimum': 0,
+                                                                                 'maximum': 81}},
+                                                             'maxItems': 81,
+                                                             'description': 'Per 32-pixel row of the large '
+                                                                            'view, [count, first column, '
+                                                                            'exclusive end column] of '
+                                                                            'changed 32x32 squares, top '
+                                                                            'first, zero based. An unchanged '
+                                                                            'row is [0,0,0]. Absent without '
+                                                                            'a comparison.'},
                                             'screens': {'type': 'array',
                                                         'items': {'type': 'object',
                                                                   'properties': {'x': {'type': 'number'},

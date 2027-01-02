@@ -4,7 +4,7 @@
 import { ipcRenderer } from 'electron';
 import type { Rect } from '../common/attention.ts';
 import { VideoTrack } from './video.ts';
-import { coverFor, desktopLayout, extent, MEDIA_CHANGED, MEDIA_REPLY, MEDIA_REQUEST, noteCover, project, PUSHED_FEED, pushTo, withinView, type Cover, type MediaMessage, type MotionPicture, type MotionRequest, type Picture, type RenderRequest, type VideoPicture } from '../common/capture.ts';
+import { coverFor, desktopLayout, extent, MEDIA_CHANGED, MEDIA_REPLY, MEDIA_REQUEST, noteCover, project, PUSHED_FEED, pushTo, withinView, type ChangedRow, type Cover, type MediaMessage, type MotionPicture, type MotionRequest, type Picture, type RenderRequest, type VideoPicture } from '../common/capture.ts';
 
 /** A display's current picture: a Chromium track, or the last key frame the shell pushed (`PUSHED_FEED`). */
 interface Feed {
@@ -189,11 +189,12 @@ function canvas(key: string, w: number, h: number) {
   return surface;
 }
 
-/** Where the red, green and blue of a pixel together are over `level`: its left, top, width and height, and the squares of 8 by 8
- *  pixels that have such a pixel, all left of `until`; null: nowhere. */
-function marked({ data, width }: ImageData, level: number, until = width) {
+/** Bounds of the pixels left of `until` whose red, green and blue sum to more than `level`. With `rows`, count the
+ *  8 by 8 squares with such a pixel in each row of squares. */
+function marked({ data, width }: ImageData, level: number, until = width, rows?: ChangedRow[]) {
   let left = width, right = -1, top = -1, bottom = -1;
-  const squares = new Set<number>();
+  // Reading top to bottom, each column need only remember the last row counted in it (one-based).
+  const counted = rows && new Uint32Array(Math.ceil(until / 8));
   for (let i = 0; i < data.length; i += 4) {
     if (data[i] + data[i + 1] + data[i + 2] <= level) continue;
     const x = i / 4 % width;
@@ -202,9 +203,15 @@ function marked({ data, width }: ImageData, level: number, until = width) {
     if (top < 0) top = bottom;
     left = Math.min(left, x);
     right = Math.max(right, x);
-    squares.add((bottom >> 3) * width + (x >> 3));
+    if (rows && counted && counted[x >> 3] !== (bottom >> 3) + 1) {
+      const column = x >> 3, row = rows[bottom >> 3];
+      counted[column] = (bottom >> 3) + 1;
+      if (!row[0] || column < row[1]) row[1] = column;
+      row[2] = Math.max(row[2], column + 1);
+      row[0]++;
+    }
   }
-  return top < 0 ? null : { left, top, width: right - left + 1, height: bottom - top + 1, squares: squares.size };
+  return top < 0 ? null : { left, top, width: right - left + 1, height: bottom - top + 1 };
 }
 
 /** Left, top and height of the last lone thin bar that gave a new picture: a text caret may blink there. */
@@ -213,13 +220,12 @@ let caret: number[] = [];
 let turned = 0, away = false;
 /** Longer than half a blink of a text caret and the wait between two looks (`IDLE_MS` in frames.ts) together. */
 const BLINK_MS = 1500;
-/** The last desktop request, when it asked to watch the screen; the size of the change the shell was told of since, null: none; and whether
- *  a frame has come after that change. */
-let watched: RenderRequest | null = null, told: number | null = null, newer = false;
-/** `changed` of a picture (see Picture) for the one on `newest` after `sent`, both as large as the model gets them; null: nothing changed;
- *  'blink': only a text caret that goes on blinking at its place. Leaves their difference on `newest`. The graphics card compares:
- *  only a sixteenth of the pixels is read back. */
-function difference(newest: OffscreenCanvasRenderingContext2D, sent: OffscreenCanvas, large: Rect): number | 'blink' | null {
+type Change = { changed: number; changedRows: ChangedRow[]; blink?: boolean };
+/** The last desktop request that asked to watch the screen, the change announced to the shell, and whether a newer frame came. */
+let watched: RenderRequest | null = null, told: Change | null = null, newer = false;
+/** Compare `newest` with `sent` at model resolution. Returns null for no change and sets blink when just the caret blinked.
+ *  The graphics card leaves the difference on `newest`. Only a sixteenth of the pixels is read back. */
+function difference(newest: OffscreenCanvasRenderingContext2D, sent: OffscreenCanvas, large: Rect): Change | null {
   const { width, height } = sent, half = canvas('difference', Math.ceil(width / 2), Math.ceil(height / 2));
   newest.globalCompositeOperation = 'difference';
   newest.drawImage(sent, 0, 0);
@@ -235,18 +241,20 @@ function difference(newest: OffscreenCanvasRenderingContext2D, sent: OffscreenCa
     away = false;
     return null;
   }
-  const main = marked(pixels, 18, large.width / 4), squares = main && Math.min(main.width, main.height) >= 8 ? main.squares : 0;
-  if (change.width > 2) return squares;
+  const changedRows = Array.from({ length: Math.ceil(large.height / 32) }, (): ChangedRow => [0, 0, 0]);
+  const main = marked(pixels, 18, large.width / 4, changedRows);
+  const changed = main && Math.min(main.width, main.height) >= 8 ? changedRows.reduce((n, row) => n + row[0], 0) : 0;
+  if (change.width > 2) return { changed, changedRows };
   const bar = marked(newest.getImageData(change.left * 4, change.top * 4, change.width * 4, change.height * 4), 60);
-  if (!bar || bar.width > 3 || bar.height < 12) return squares;
+  if (!bar || bar.width > 3 || bar.height < 12) return { changed, changedRows };
   // An l or a caret on another line looks the same: only a bar at the last one's place that goes away again in time is a blink.
   const place = [change.left * 4 + bar.left, change.top * 4 + bar.top, bar.height];
   const now = performance.now(), blinks = now - turned < BLINK_MS && place.every((v, i) => Math.abs(v - caret[i]) < 2);
   if (!blinks || !away) turned = now;
   away = blinks;
-  if (blinks) return 'blink';
+  if (blinks) return { changed, changedRows, blink: true };
   caret = place;
-  return squares;
+  return { changed, changedRows };
 }
 
 /** Tells the shell once when the screen no longer is as the last desktop picture. */
@@ -254,8 +262,8 @@ function notice() {
   newer = true;
   if (!watched || told !== null || !watched.tiles.every(t => feeds.get(t.id)?.picture())) return;
   const { width, height, views, paint } = compose(watched);
-  const squares = difference(paint(canvas('newest', width, height)), canvas('desktop', width, height), views![0]);
-  told = squares === 'blink' ? null : squares;
+  const change = difference(paint(canvas('newest', width, height)), canvas('desktop', width, height), views![0]);
+  told = change?.blink ? null : change;
   newer = false;
   if (told !== null) ipcRenderer.send(MEDIA_CHANGED);
 }
@@ -328,24 +336,26 @@ function compose(request: RenderRequest) {
 function draw(request: RenderRequest): Picture | null {
   const { purpose } = request, { width, height, at, views, paint } = compose(request);
   const surface = canvas(purpose, width, height);
-  let changed: number | null | undefined;
+  let changed: number | null | undefined, changedRows: ChangedRow[] | undefined;
   if (purpose === 'desktop') {
     const compared = generation === request.generation && !request.force;
-    const found = !compared ? 0 : told !== null && !newer ? told : difference(paint(canvas('newest', width, height)), surface, views![0]);
+    const found = !compared ? undefined : told !== null && !newer ? told : difference(paint(canvas('newest', width, height)), surface, views![0]);
     // A caret at a new place, which the shell was told of with 0, is a blink to a second look. Any other change told of is gone by then.
-    const squares = found !== 'blink' ? found : told === 0 ? 0 : null;
+    const skip = found === null || found?.blink && told?.changed !== 0;
     watched = request.watch ? request : null;
     if (watched) for (const { id } of request.tiles) feeds.get(id)!.watch?.();
     // The bar it was told of was never sent: seen there again, it is no blink.
     if (found === null && told !== null) caret = [];
     told = null;
-    if (squares === null) return null;
-    changed = compared ? squares : null;
+    if (skip) return null;
+    changed = found?.changed ?? null;
+    changedRows = found?.changedRows;
     generation = request.generation;
     away = false;
   }
   paint(surface);
-  return { width, height, at, data: encode(surface, purpose === 'control' ? 'image/png' : 'image/jpeg', .84), views, changed };
+  return { width, height, at, data: encode(surface, purpose === 'control' ? 'image/png' : 'image/jpeg', .84), views, changed,
+    ...(changedRows && { changedRows }) };
 }
 
 let sent: MotionPicture | null = null;

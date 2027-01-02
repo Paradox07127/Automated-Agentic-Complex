@@ -56,7 +56,7 @@ WHY = {
     "elevated_window": "that window runs as administrator and takes no input from you. Tell the user",
     "secure_input": "a system prompt is open that takes input from the user alone. Tell them",
     "other_view": "that place is not in the large view. If it is in a small view, make that the large one first with display",
-    "view_changed": "another window came to the front after your picture was taken. Look at the new picture",
+    "view_changed": "another window came to the front or the layout changed after your picture was taken. Locate the target again in the new picture",
     "target_changed": "the window there moved or changed while you counted down. Look at the new picture, and count down again before you do it",
     "unseen": "the user does not want you to look at the screen, so you cannot work on it. Tell them",
     "background_off": "background tasks are switched off or have no model. They are on the Features page, under Tasks & Schedules. Tell the user",
@@ -204,6 +204,19 @@ class Turn:
 
     def current(self):
         return self.live.turn is self and not self._cancelled.is_set() and not self.live.done.is_set() and not self.owner._paused()
+
+    def view_changed(self, command=None):
+        """A draft refers to the whole picture. For a mouse step check the target and both ends of a drag."""
+        if self.epoch is not None and self.live.view_epoch != self.epoch:
+            return True
+        if not self.frame or self.live.view is self.frame:
+            return False
+        if command is None:
+            return any(first > self.frame["seq"] for first, _ in self.live.motion.values())
+        if command.op in ("key", "type"):
+            return False
+        points = (command.args[:2], command.args[2:4]) if command.op == "drag" else (command.args[:2],)
+        return any(self.live.motion.get((x // 32, y // 32), (0, 0))[0] > self.frame["seq"] for x, y in points)
 
     def _wake(self, reason=None):
         self._woken = self._woken or reason
@@ -600,8 +613,8 @@ class Turn:
                 if self._woken:
                     self._short(n)
                     raise Refused("interrupted", False)
-                # The shell watches the user's hands from the first input on; what they did before it only the picture shows.
-                if not self._sent and self.live.view_epoch != self.epoch:
+                # Each new picture starts a batch. The earlier steps of that batch can themselves change the view.
+                if self._sent == self._sent_then and self.view_changed(command):
                     raise Refused("view_changed", False)
                 if command.op == "drag":
                     self.live.reactor.drag(self.frame, *command.args[:4])

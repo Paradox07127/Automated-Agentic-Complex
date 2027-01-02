@@ -53,6 +53,9 @@ export interface MotionPicture {
   time: number;
 }
 
+/** Changed squares and their column span, zero-based and end-exclusive. An unchanged row is [0, 0, 0]. */
+export type ChangedRow = [count: number, firstColumn: number, pastLastColumn: number];
+
 export interface Picture {
   data: string;
   width: number;
@@ -63,6 +66,8 @@ export interface Picture {
   /** The squares of 32 by 32 pixels of the large view that differ from the desktop picture before: none for a strip thinner than one,
    *  as a line of text or a progress bar, and null when none was compared. */
   changed?: number | null;
+  /** Changed 32-pixel squares per row of the large view, including thin strips. Absent when not compared. */
+  changedRows?: ChangedRow[];
 }
 
 /** One Annex B H.264 key frame. */

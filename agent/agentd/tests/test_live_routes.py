@@ -34,7 +34,7 @@ def jpeg(width, height):
 def frame_body(seq, **changes):
     return {"capture_id": "inactive", "pid": 22, "seq": seq, "jpeg_base64": base64.b64encode(jpeg(640, 400)).decode(), "width": 640, "height": 400,
             "window_id": 7, "screens": [WINDOW], "views": [{"x": 0, "y": 0, "width": 640, "height": 400}], "focus": WINDOW, "captured_at": 1765800000.5,
-            "changed": 1000, **changes}
+            "changed": 30, "changed_rows": [[12, 0, 12], [18, 0, 18]] + [[0, 0, 0]] * 11, **changes}
 
 
 class LiveRoutesTest(unittest.TestCase):

@@ -165,6 +165,7 @@ test('a change that is gone again gives no picture, and one on another display d
   await push();
   const first = (await desktop(true))!, large = first.views![0].width / 4;
   assert.equal(first.changed, null, 'one that was compared with none');
+  assert.equal('changedRows' in first, false);
   media.told = 0;
   media.differs = true;
   await push();
@@ -192,10 +193,29 @@ test('a change that is gone again gives no picture, and one on another display d
   const bar = (_x: number, y: number) => y === 10;
   media.differs = (x, y) => x < large && bar(x, y);
   await push();
-  assert.equal((await desktop())!.changed, 0);
+  const line = (await desktop())!;
+  assert.equal(line.changed, 0);
+  const blank = [0, 0, 0];
+  assert.deepEqual(line.changedRows, [blank, [25, 0, 25], ...Array(11).fill(blank)], 'a thin line still changes the row it crosses');
   media.differs = (x, y) => x < large ? bar(x, y) : y > 40 && y < 60;
   await push();
-  assert.equal((await desktop())!.changed, 0);
+  const both = (await desktop())!;
+  assert.equal(both.changed, 0);
+  assert.deepEqual(both.changedRows, line.changedRows, 'a side display adds no changed squares');
+  media.differs = (x, y) => x >= 128 && x < 176 && y >= 8 && y < 24;
+  await push();
+  const hover = (await desktop())!;
+  assert.equal(hover.changed, 12);
+  assert.deepEqual(hover.changedRows, [blank, [6, 16, 22], [6, 16, 22], ...Array(10).fill(blank)],
+    'a hover at the right does not cover buttons on the left in the same rows');
+  media.differs = (x, y) => (x < 8 || x === 24) && (y < 10 || y >= 96);
+  await push();
+  const moved = (await desktop())!;
+  assert.equal(moved.changed, 6);
+  assert.deepEqual(moved.changedRows, [[2, 0, 4], [2, 0, 4], ...Array(10).fill(blank), [2, 0, 4]],
+    'each square counts once, even in the last partial row, and gaps do not count');
+  await push();
+  assert.equal('changedRows' in (await desktop(true))!, false, 'a forced read forgets the pending comparison');
   media.differs = false;
   media.pushed = { width: 100, height: 100 };
   await ask({ ids: [], fps: 1, sharing: null, motion: null });

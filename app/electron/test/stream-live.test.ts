@@ -595,8 +595,13 @@ test('the display the model chose is asked for by its bounds and its pictures ar
   stream.event('input.action', { kind: 'submit', pid: 702, target: null });
   assert.deepEqual(input('text'), {}, 'the old upload cannot restore the withdrawn view');
   assert.equal(options.chosen(), null);
-  await h.push(frame(640, 2));
+  const next = frame(640, 2);
+  next.picture.changed = 0;
+  next.picture.changedRows = [[1, 0, 1]];
+  await h.push(next);
   assert.deepEqual(h.frames.map(f => [f.screens, f.chosen]), [[[far, SCREEN], true], [[SCREEN], undefined]]);
+  assert.equal('changed_rows' in h.frames[0], false);
+  assert.deepEqual(h.frames[1].changed_rows, [[1, 0, 1]]);
   stream.agentd(false);
 });
 
