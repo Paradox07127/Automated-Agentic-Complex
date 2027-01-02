@@ -89,6 +89,15 @@ class UserNowTest(unittest.TestCase):
         self.assertEqual(active, [True, False, True, False, False])
         self.assertEqual(kept, [("presence", "present"), ("presence", "locked"), ("doing", "away"), ("absent", True)])
 
+    def test_a_refusal_the_trace_did_not_take_is_written_when_it_comes_again(self):
+        told, ids = [], iter((None, "e2", "e3", "e4"))
+        lane = MotionLane(lambda kind, trace_id, **fields: told.append((kind, fields["causation_id"])) or next(ids))
+        refused = {"behavior_type": "perform", "trigger_event": "idle", "reason": "busy"}
+        for _ in range(3):
+            lane.write("behavior.refused", "t", "e0", refused)
+        lane.write("input.received", "t2", None, {}, input=True)
+        self.assertEqual(told, [("behavior.refused", "e0")] * 2 + [("behavior.refused_repeats", "e2"), ("input.received", None)])
+
     def returns(self):
         return [e["data"] for e in self.events if e["name"] == "user.return"]
 

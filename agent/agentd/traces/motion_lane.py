@@ -25,7 +25,7 @@ class MotionLane:
                                   attrs=dict(zip(("behavior_type", "trigger_event", "reason"), key), count=count))
                 self._runs = {}
             event_id = self.emit(kind, trace_id, causation_id=causation_id, attrs=attrs)
-            if refused is not None:
+            if refused is not None and event_id is not None:
                 self._runs[refused] = [trace_id, event_id, 0]
             if input and event_id is not None:
                 self.newest = (trace_id, event_id)
