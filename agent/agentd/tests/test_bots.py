@@ -2,6 +2,7 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+import socket
 import sys
 import threading
 import time
@@ -543,12 +544,21 @@ class ChatApiTest(BotCase):
     def test_a_question_stopped_before_it_is_sent_stays_here_though_its_line_has_not_ended(self):
         self.drive(self.bot)
         pilot, tried = self.server.boarded, threading.Event()
-        fetch = pilot._fetch
-        with patch.object(pilot, "_past", lambda topic: self.server.cancel_turn("stop") and []), patch.object(pilot, "cut"), \
+        fetch, connect, sockets = pilot._fetch, socket.create_connection, []
+
+        def track(*args, **kwargs):
+            sock = connect(*args, **kwargs)
+            if sock.getpeername()[1] == self.chat.server_port:
+                sockets.append(sock)  # keep it alive so garbage collection cannot close it for the client
+            return sock
+
+        with patch.object(socket, "create_connection", track), \
+                patch.object(pilot, "_past", lambda topic: self.server.cancel_turn("stop") and []), patch.object(pilot, "cut"), \
                 patch.object(pilot, "_fetch", lambda *args: (fetch(*args), tried.set())):
             self.say("秘密")
             self.assertTrue(tried.wait(5))
         self.assertEqual(self.chat.asked, [])
+        self.assertTrue(all(sock.fileno() == -1 for sock in sockets))
 
     def test_a_stop_closes_the_request(self):
         self.chat.hangs = True

@@ -75,6 +75,8 @@ class ChatApi(Pilot):
             if event in ("connection.connect_tcp.complete", "connection.start_tls.complete"):
                 with self._lock:
                     if self._request is None or self._request[0] != turn or not self.wanted(turn):
+                        # The pool has not taken ownership yet. Raising here leaves the new stream open.
+                        info["return_value"].close()
                         raise httpx.ConnectError("stopped")
                     self._request = turn, info["return_value"]
         return trace
