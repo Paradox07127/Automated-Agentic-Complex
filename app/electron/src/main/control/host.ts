@@ -8,7 +8,7 @@ import { type BlacklistRules, type RawWindow, sampleKnown, windowTab } from '../
 import {
   ACTIONS, actParams, ASIDE_MS, chooseApp, type ComputerUseActivity, type ComputerUsePhase, type RunningApp,
   computerUseState, type ControlEnabled, ControlError, type ControlReadState, controlRefusal, type ControlRequest, type ControlResponse,
-  type ControlTarget, decodeApps, decodeRequest, defaultAction, displayText, DRIVER, errorResponse, helperFailure,
+  type ControlTarget, decodeApps, decodeRequest, defaultAction, displayText, errorResponse, helperFailure,
   lookalikes, observedElements, observedTree, okResponse, POINT_ACTIONS, sameFrame, sameRead, sameTarget,
   SETTLE_BUSY_MAX_MS, SETTLE_MAX_MS, AX_RETRY_MS, SETTLE_STEP_MS, showsBusy, targetJSON, USER_QUIET_MS,
 } from '../../common/computer-control.ts';
@@ -66,7 +66,7 @@ export interface ControlPorts {
 const EXECUTIONS = 4;
 /** How long an observation can be acted on. */
 const SNAPSHOT_MS = 60_000;
-/** Below agentd's 5 s wait for an act. */
+/** How long an act waits for the user to stop typing in this app's own windows; below `ACT_SEND_MS`. */
 const USER_TYPING_WAIT_MS = 2500;
 /** How long a direct step waits for the user to let go of a modifier, and a key or text for the collaboration bar to give the keyboard back. */
 const BAR_WAIT_MS = 1500, BAR_STEP_MS = 50;
@@ -76,7 +76,7 @@ const NO_WINDOW = 0;
 const MENU_LAYER = 101;
 /** macOS: kCGModalPanelWindowLevel, a system prompt's. Tooltips are in other layers than this and 0. */
 const PROMPT_LAYER = 8;
-/** Past this since the act came in, agentd's 5 s wait may have ended without it: it is not sent. */
+/** Past this since an act's checks began, what they found may no longer hold: it is not sent. */
 const ACT_SEND_MS = 4500;
 /** An `input.activity` from before her button went up can come this much after the answer to her input. */
 const LATE_DRAG_MS = 100;
@@ -174,8 +174,6 @@ export class ControlHost {
   private inputAsk = 0;
   /** The watch being turned on: whoever needs it meanwhile waits for the same answer. */
   private inputStarting: Promise<void> | null = null;
-  private names = new Map<number, string | null>();
-  private target: ControlTarget | null = null;
   private active = false;
   private shown: { phase: ComputerUsePhase; action: string } = { phase: 'ready', action: defaultAction() };
   private closed = false;
@@ -206,24 +204,23 @@ export class ControlHost {
       return;
     }
     this.helperGeneration += 1;
-    this.forget();
+    this.forget(new ControlError('native_error', 'nativeFailed'));
   }
 
   /** agentd started (true) or went (false). A new agentd has none of the old one's runs. */
   agentd(running: boolean): void {
     if (this.closed || running) return;
-    for (const run of this.runs.values()) this.cancel(run, new ControlError('stopped', 'actionStopped'));
-    this.forget();
+    this.forget(new ControlError('stopped', 'actionStopped'));
     this.runs.clear();
   }
 
-  /** The helper or agentd went: nothing read or begun with it goes on. */
-  private forget(): void {
+  /** The helper or agentd went: nothing read, begun or asked with it goes on. */
+  private forget(why: ControlError): void {
     // The supervisor would ask the next helper for the watch with no run left to give it up; a read there asks again.
     if (this.needsWatch()) void this.watchInput(false);
     this.pressed.clear();
-    this.writer = null;
     for (const run of this.runs.values()) {
+      this.cancel(run, why);
       run.watched = run.acted = false;
       run.windows.clear();
     }
@@ -455,7 +452,7 @@ export class ControlHost {
     const given = (kind: 'accessibility' | 'screenRecording') => grants.ok && ['granted', 'notApplicable'].includes(grants.result[kind] ?? '');
     const status: Record<string, unknown> = {
       enabled: on.act, reading: on.read, ax_trusted: given('accessibility'), screen_capture: given('screenRecording'), stopped: run.stopped,
-      input_monitor_ready: this.inputMonitorAvailable, driver: DRIVER, actions: [...ACTIONS],
+      input_monitor_ready: this.inputMonitorAvailable, actions: [...ACTIONS],
     };
     const target = asObject(params.target);
     if (on.read && target) status.windows = await this.statusTargets(target);
@@ -543,7 +540,6 @@ export class ControlHost {
     const w = candidates[0];
     const refusal = await this.refusal(app, w, secureInput, state, signal);
     if (refusal) throw refusal;
-    this.names.set(app.pid, app.name);
     return { target: { bundleId: app.appId, pid: app.pid, windowId: w.windowId, launchedAt: app.launchedAt, frame: w.bounds }, app };
   }
 
@@ -564,11 +560,10 @@ export class ControlHost {
   /** `allowed`, and for an act the user's input watched, so that the user's own input stops it. A run that may act asks
    *  for the watch at its first read: input before its first act counts against the snapshot it acts on. `watch`: a read
    *  that asks for the watch though its run may not act (agentd waiting for the user's own step). */
-  private async require(need: 'read' | 'act', run: Run, target: ControlTarget, watch = false): Promise<void> {
+  private async require(need: 'read' | 'act', run: Run, watch = false): Promise<void> {
     this.allowed(need, run);
-    this.target = target;
     if (need !== 'act') {
-      if ((watch || this.ports.enabled().act) && !run.watched) {
+      if (watch || this.ports.enabled().act) {
         run.watched = true;
         if (!this.inputMonitorAvailable) await this.watchInput(true);
       }
@@ -590,7 +585,7 @@ export class ControlHost {
         throw new ControlError('target_ambiguous', 'windowAmbiguous');
       }
     }
-    await this.require('read', run, target, params.watch_input === true);
+    await this.require('read', run, params.watch_input === true);
     const text = params.include_text === true, image = params.include_image === true;
     // The user's inputs counted before the read, so that one during it shows at the next.
     const inputs = this.inputMonitorAvailable ? this.inputRevision : null;
@@ -631,7 +626,6 @@ export class ControlHost {
     }
     const current = await this.current(target, signal);
     if (crop && !sameFrame(current, target)) throw new ControlError('target_changed', 'targetChangedGeometry');
-    await this.require('read', run, target);
     // Nothing is awaited after this: a share stopped until here gives no picture, screen reading turned off nothing at all.
     if (crop && !await this.ports.sharedCrop?.(target)) crop = null;
     throwIfAborted(signal);
@@ -664,14 +658,14 @@ export class ControlHost {
     const id = params.snapshot_id as string, look = this.observed.get(id);
     if (look === undefined) throw new ControlError('stale_snapshot', 'windowStale');
     const freshTarget = await this.current(look.target, signal);
-    await this.require('act', run, look.target);
+    await this.require('act', run);
     if (look.run !== run || !this.observed.has(id)) throw new ControlError('stale_snapshot', 'observationInvalid');
     if (this.ports.now() - look.at >= SNAPSHOT_MS) throw new ControlError('stale_snapshot', 'observationStale');
     return { id, ...look, freshTarget };
   }
 
   private async act(run: Run, params: Record<string, unknown>, signal: AbortSignal): Promise<Record<string, unknown>> {
-    const received = this.ports.now();
+    const began = this.ports.now();
     if (this.writer && this.writer !== run) throw new ControlError('desktop_busy', 'desktopBusy');
     if (run.intervened) {
       run.intervened = false;
@@ -710,14 +704,14 @@ export class ControlHost {
       this.ports.log(`computer control: user input pauses this act run=${run.id}`);
       throw new ControlError('user_paused', 'userTookInput');
     }
-    // The waits and reads above end here: nothing goes out after the switch went off, past agentd's wait, or into the bar.
+    // The waits and reads above end here: nothing goes out after the switch went off, on checks too old, or into the bar.
     try {
       this.allowed('act', run);
       if (!this.inputMonitorAvailable) throw new ControlError('input_monitor_unavailable', 'inputMonitor');
       throwIfAborted(signal);
       if (userTyping()) throw new ControlError('user_typing', 'userTookInput');
       // Too late without any input of the user: the code is the same for agentd, the text must not blame the user.
-      if (this.ports.now() - received > ACT_SEND_MS) throw new ControlError('user_typing', 'actTooLate');
+      if (this.ports.now() - began > ACT_SEND_MS) throw new ControlError('user_typing', 'actTooLate');
     } catch (e) {
       dropOwnRead();
       throw e;
@@ -732,10 +726,7 @@ export class ControlHost {
     try {
       this.actSent = true;
       run.typingSince = null;
-      const notifyInput = run.live ? this.ports.input : undefined;
-      notifyInput?.('sending');
       const r = await this.call('control.act', helperParams, stop).catch((e: unknown) => {
-        notifyInput?.('refused');
         // Only the helper's own refusal says nothing was done; after a timeout, an exit or an interruption the action may have run.
         if (e instanceof ControlError && ['native_error', 'stopped', 'user_paused'].includes(e.code)) this.dropObservations(mutated);
         if (e instanceof ControlError && PRESSES.includes(action) && BEFORE_PRESS.includes(e.helperCode ?? '')) this.actSent = false;
@@ -752,7 +743,6 @@ export class ControlHost {
         }
         throw e;
       });
-      notifyInput?.('sent');
       if (action === 'scroll') this.ports.scrolled?.(target.windowId);
       run.windows.add(target.windowId);
       this.dropObservations(mutated);
@@ -767,7 +757,11 @@ export class ControlHost {
       } catch (e) {
         // The action ran; the user's own input only cut the wait short, and its interruption drops the reads.
         if (e instanceof ControlError && e.code === 'user_paused') return { ...done, user_acted: true };
-        throw e;
+        if (!(e instanceof ControlError) || e.code === 'stopped') throw e;
+        // agentd gets none of the reads, so no later diff may start from one.
+        this.dropObservations(mutated);
+        this.publish(verified ? 'completed' : 'ready', said);
+        return { ...done, readback_error: e.code };
       }
     } finally {
       this.acting = null;
@@ -814,7 +808,6 @@ export class ControlHost {
     }
     const { x, y } = step;
     if (hold && x !== undefined && y !== undefined) run.counted = { at: { x, y }, window: under({ x, y }), front: normal[0]?.pid };
-    this.target = null;
     this.publish('executing', i18n.t('appMain:control.executing', { action: step.kind }));
     const acting = this.acting = { run, abort: new AbortController() };
     this.actSent = true;
@@ -956,16 +949,13 @@ export class ControlHost {
     else this.publish('ready', defaultAction());
   }
 
-  /** The state of now, with the window last worked on. */
+  /** The state of now. */
   private publish(phase: ComputerUsePhase, action: string): void {
     this.shown = { phase, action };
     if (this.closed) return;
-    const t = this.target, name = t && this.names.get(t.pid);
     this.active = this.working() || WORKING_PHASES.includes(phase);
     this.events.send(this.computerUse);
-    this.ports.onState({
-      phase, active: this.active, targetApp: name ? displayText(name, 48) : null, action: displayText(action, 180),
-    });
+    this.ports.onState({ phase, active: this.active, action: displayText(action, 180) });
   }
 
   private enqueue<T>(fn: () => T | Promise<T>): Promise<T> {

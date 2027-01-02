@@ -478,7 +478,7 @@ test('computer use turned off while a typed act waits for the user\'s typing: no
   } finally { await h.host.stop(); }
 });
 
-test('an act whose checks outlast agentd\'s wait for it is not sent', async () => {
+test('an act whose checks took too long is not sent', async () => {
   const h = await focusedIn();
   try {
     const id = await h.observe();
@@ -493,6 +493,22 @@ test('an act whose checks outlast agentd\'s wait for it is not sent', async () =
     assert.deepEqual([r.error?.code, r.error?.dispatched], ['user_typing', false], JSON.stringify(r));
     assert.equal(r.error?.message, '观察和确认窗口耗时过长，本次操作没有发送；请重新观察后再试');
     assert.equal(h.sent('control.act').length, 0);
+  } finally { await h.host.stop(); }
+});
+
+test('an act that waited its turn behind another run\'s slow request is still sent', async () => {
+  const h = await setup(), read = h.helper['control.observe'] as (p: Record<string, unknown>) => FakeAnswer;
+  try {
+    const id = await h.observe();
+    h.helper['control.observe'] = async (p) => {
+      h.helper['control.observe'] = read;
+      await h.advance(5000);
+      return read(p);
+    };
+    const slow = h.ask('desktop_observe', { pid: 800, window_id: 77 }, { session_id: 's2' });
+    const r = await h.ask('desktop_act', { snapshot_id: id, ...PRESS });
+    await slow;
+    assert.equal(r.result?.effect, 'unverifiable', JSON.stringify(r));
   } finally { await h.host.stop(); }
 });
 
@@ -625,7 +641,7 @@ test('a moved window is target_changed only for coordinate actions, not element 
   } finally { await h.host.stop(); }
 });
 
-test('a window that moves after a press is read at its new place, one that closes or is excluded gives no text', async () => {
+test('a window that moves after a press is read at its new place; one that closes or is excluded gives no text, and the press still counts', async () => {
   for (const turn of ['moved', 'closed', 'excluded'] as const) {
     const h = await setup();
     try {
@@ -640,8 +656,12 @@ test('a window that moves after a press is read at its new place, one that close
         const next = r.result?.snapshot_id;
         assert.equal((await h.ask('desktop_act', { snapshot_id: next, action: 'click', x: 10, y: 10 })).result?.effect, 'unverifiable');
       } else {
-        assert.equal(r.error?.code, turn === 'closed' ? 'target_changed' : 'blacklisted');
-        assert.ok(!('tree' in (r.result ?? {})));
+        assert.deepEqual([r.result?.effect, r.result?.readback_error], ['unverifiable', turn === 'closed' ? 'target_changed' : 'blacklisted'], JSON.stringify(r));
+        assert.ok(!('tree' in r.result!));
+        h.helper['windows.list'] = ok({ windows: WINDOWS });
+        h.state.blacklist = NO_RULES;
+        await h.observe();
+        assert.ok(!('previous' in h.sent('control.observe').at(-1)![1]), 'agentd never got the read before');
       }
     } finally { await h.host.stop(); }
   }
@@ -1136,6 +1156,16 @@ test('the user\'s own input between two acts: the next act is user_paused once, 
   } finally { await h.host.stop(); }
 });
 
+test('a refused input watch is asked for again at the next read, whose snapshot can then be acted on', async () => {
+  let refused = true;
+  const h = await setup({ helper: { 'input.watch': () => (refused ? err('permission_denied') : ok({ watching: true })) } });
+  try {
+    await h.observe();
+    refused = false;
+    assert.ok((await h.ask('desktop_act', { snapshot_id: await h.observe(), ...PRESS })).result);
+  } finally { await h.host.stop(); }
+});
+
 test('without the input monitor nothing is acted on; once input.watch works, an act needs a look read while it watched', async () => {
   let watchOk = false;
   const h = await setup({ helper: { 'input.watch': () => (watchOk ? ok({ watching: true }) : err('permission_denied')) } });
@@ -1222,6 +1252,21 @@ test('an answer for a helper that went never reaches the new helper\'s same conn
     release!();
     await served;
     assert.deepEqual(h.sent('control.respond'), []);
+  } finally { await h.host.stop(); }
+});
+
+test('an input that waited behind a slow read never reaches the helper that came after', async () => {
+  const held = Promise.withResolvers<FakeAnswer>();
+  const h = await setup({ helper: { 'control.observe': () => held.promise } });
+  try {
+    void h.ask('desktop_observe', TARGET);
+    void h.ask('desktop_input', { step: { kind: 'click', x: 10, y: 10 } }, { session_id: 's2' });
+    await settle(20);
+    h.host.helper(false);
+    h.host.helper(true);
+    held.resolve(err('helper_exited'));
+    await settle(60);
+    assert.deepEqual(h.sent('control.input'), []);
   } finally { await h.host.stop(); }
 });
 

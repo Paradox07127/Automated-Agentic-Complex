@@ -64,7 +64,6 @@ export interface ComputerUseActivity {
   phase: ComputerUsePhase;
   /** There is something to stop: a request at hand, or a task that acted and is not over, between its acts too. */
   active: boolean;
-  targetApp: string | null;
   action: string;
 }
 
@@ -122,7 +121,6 @@ export const AX_RETRY_MS = 2200;
 export const USER_QUIET_MS = 400;
 /** How long a collaboration waits after the user's own input, and how long they go on in a row until the work is theirs. */
 export const ASIDE_MS = { wait: 400, handover: 20_000 } as const;
-export const DRIVER = 'agentic-complex-native-ax-v1';
 
 /** The most a scroll moves, either way. */
 const SCROLL_MAX = 600;
