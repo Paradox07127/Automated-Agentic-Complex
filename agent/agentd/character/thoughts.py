@@ -35,7 +35,6 @@ AWAY = 600  # seconds away from which she welcomes the user back
 WELCOME_EVERY = 7200  # seconds between two welcomes that have no news of a coding session
 BEFORE_FRESH = 600  # seconds before leaving that before_away may have been last in effect
 STAY = 180  # seconds in one window after which she says a word about it, once
-MAX_CHARS = 120  # a thought over twice this is rejected; an English reply gets room(MAX_CHARS)
 OFFER_CHARS = 60
 RECENT = 5
 RECENT_FOR = 3600  # seconds her model hears of a line and does not repeat it
@@ -128,17 +127,17 @@ def _thread(fn):
 
 def parse(value, language=None):
     """The words of an answer, or None when she stays silent."""
-    parts = [value.get(key) for key in ("thought", "offer", "reply")]
-    if not all(part is None or isinstance(part, str) for part in parts):
+    thought = value.get("thought")
+    if thought is not None and not isinstance(thought, str):
         raise ValueError("invalid_thought")
-    thought, offer, reply = ((part or "").strip() for part in parts)
-    if not thought:
+    if not thought or not (thought := thought.strip()):
         return None
-    if offer and not reply or len(thought) > 2 * room(MAX_CHARS, language) \
-            or max(len(offer), len(reply)) > room(OFFER_CHARS, language):
-        raise ValueError("invalid_thought")
+    # The optional button needs both a short label and the words a click would send.
+    offer, reply = (part.strip() if isinstance(part, str) else "" for part in (value.get("offer"), value.get("reply")))
+    if not offer or not reply or max(len(offer), len(reply)) > room(OFFER_CHARS, language):
+        offer = reply = None
     emotion = next((name for name in EMOTIONS if name == value.get("emotion")), None)
-    return {"text": thought, "offer": offer or None, "reply": reply if offer else None, "emotion": emotion}
+    return {"text": thought, "offer": offer, "reply": reply, "emotion": emotion}
 
 
 def _similar(a, b):

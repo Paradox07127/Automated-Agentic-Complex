@@ -328,6 +328,12 @@ class ThoughtsTest(unittest.TestCase):
         self.tell("activity", 6)
         self.assertEqual(self.kinds(), ["activity", "started", "activity", "activity", "activity"])
 
+    def test_a_long_update_survives_an_unusable_follow_up_button(self):
+        text = "这些项目已经完成：" + "、".join(f"第{i}份月度报表" for i in range(36))
+        self.client.replies = [json.dumps({"thought": text, "offer": "检查一下吗？", "reply": None})]
+        self.tell()
+        self.assertEqual([(row["text"], row["offer"], row["reply"]) for row in self.thoughts()], [(text, None, None)])
+
     def test_a_line_the_user_wanted_less_of_is_forgotten_after_an_hour(self):
         self.client.replies = [REPLY] * 3
         self.tell(subject=1)
