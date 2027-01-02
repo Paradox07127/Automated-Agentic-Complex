@@ -214,7 +214,9 @@ class Collaboration:
 
     @property
     def turn(self):
-        return self.live._live and self.live._live.turn
+        # Finishing a turn clears it and publishes the final notice under this lock.
+        with self.live._lock:
+            return self.live._live and self.live._live.turn
 
     def notices(self):
         return [data["code"] for event, data in self.events if event == "live.notice"]

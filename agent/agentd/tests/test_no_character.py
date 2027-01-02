@@ -18,6 +18,7 @@ sys.path.insert(0, str(AGENTD))
 import character_tool
 from character_library import Library
 from test_character_library import fixture
+from test_startup_health import MAIN
 
 
 class NoCharacterTest(unittest.TestCase):
@@ -29,14 +30,14 @@ class NoCharacterTest(unittest.TestCase):
         character_tool.compose([], None, root / "library") if self.broken is None else self.library(root)
         state = root / "state"
         self.log = open(root / "agentd.log", "wb")
-        self.proc = subprocess.Popen([sys.executable, str(AGENTD / "server.py"), "--port", "0", "--state-dir", str(state),
+        self.proc = subprocess.Popen([sys.executable, "-I", "-c", MAIN, "--port", "0", "--state-dir", str(state),
                                       *(() if self.broken is None else ("--character", self.broken)), "--character-catalog", str(root / "library/current.json"),
                                       *support.saved_config(root, proactive_speech=False, voice_provider="gsv_cpp"), "--plugin-on", "screen_reading", "--plugin-on", "motion_generation",
                                       "--gsv-server", str(root / "gsv_server"), "--gsv-sidecar-python", sys.executable,
                                       "--gsv-sidecar-script", str(root / "text_sidecar.py")],
                                      # Windows agentd stops at its stdin's EOF: the shell gives it a pipe.
                                      stdin=subprocess.PIPE, stdout=self.log, stderr=subprocess.STDOUT, cwd=str(AGENTD),
-                                     env=support.home_env(root))
+                                     env=support.home_env(root, TEST_AGENTD=str(AGENTD)))
         self.addCleanup(self.stop)
         runtime = state / "ui-runtime.json"
         deadline = time.monotonic() + 30

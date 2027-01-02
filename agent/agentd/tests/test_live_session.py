@@ -373,16 +373,19 @@ class WorkTest(unittest.TestCase):
 
     def test_a_hold_nobody_interrupts_lets_the_next_steps_out_once_it_is_over(self):
         c, acts = self.c, []
-        c.guide.on_change(lambda place: acts.append(place and place.get("act")))
+
+        def changed(place):
+            if place and (act := place.get("act")):
+                acts.append((act, time.monotonic(), self.kinds(), self.held(), c.panel()))
+        c.guide.on_change(changed)
         with patch("live.turn.HOLD", .3):
             c.say("付款", '["hold",100,50,"付 76 元"]\n["click",100,50,"付款"]\n', DONE)
-            mark = until(self.held)
-            self.assertEqual((self.kinds(), mark["draw_ms"], mark["rect"]["x"] + mark["rect"]["width"] / 2), (["move"], 300, 200))
-            self.assertEqual((c.panel()["code"], c.panel()["hint"]), ("acting", "5 秒后付 76 元，动一下鼠标就取消"))
-            time.sleep(.1)
-            self.assertEqual((self.kinds(), "hover" in acts, "press" in acts), (["move"], True, False))  # her unit only hovers till then
             c.over()
-        self.assertIn("press", acts)
+        (hover, began, inputs, mark, panel), (press, ended, before_click, *_) = acts
+        self.assertEqual((hover, inputs, press, before_click), ("hover", ["move"], "press", ["move"]))
+        self.assertEqual((mark["draw_ms"], mark["rect"]["x"] + mark["rect"]["width"] / 2), (300, 200))
+        self.assertEqual((panel["code"], panel["hint"]), ("acting", "5 秒后付 76 元，动一下鼠标就取消"))
+        self.assertGreaterEqual(ended, began + mark["draw_ms"] / 1000)
         self.assertEqual((self.kinds(), c.desktop.holds, self.held()), (["move", "click"], [True, False], None))
         self.assertIn("All those steps were carried out.", c.talk.asked[1])
         self.assertNotIn("stopped you", "".join(c.talk.asked))

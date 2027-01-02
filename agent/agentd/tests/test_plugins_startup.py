@@ -226,9 +226,10 @@ def probe():
 
     if os.environ.get("TEST_TRACE_BUSY"):
         patch.object(TraceStore, "forget", side_effect=sqlite3.OperationalError("busy")).start()
+    # Discovery threads can reach this after main() returns.
+    DiscoveryService._local_candidates = candidates
     with patch.object(AgentdServer, "server_bind", bind), patch.object(AgentdServer, "server_activate"), \
             patch.object(AgentdServer, "serve_forever", serve), patch.object(AgentdServer, "shutdown"), \
-            patch.object(DiscoveryService, "_local_candidates", candidates), \
             patch.object(BreezeModels, "resume", lambda models: resumed.append("voice model")), \
             patch.object(SemanticService, "run", run):
         main()

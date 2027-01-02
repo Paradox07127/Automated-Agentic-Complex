@@ -153,7 +153,8 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
 
     def on_disk(self, *words):
         """The words a store's file or its -wal still holds."""
-        return [(word,path.name) for path in self.root.rglob('*.sqlite*') for word in words if word.encode() in path.read_bytes()]
+        return [(word,path.name) for pattern in ('*.sqlite','*.sqlite-wal') for path in self.root.rglob(pattern)
+                for word in words if word.encode() in path.read_bytes()]
 
     OLD_OBSERVED={'frames':['f-old'],'analyses':['a-old'],'episodes':['EPISODE old'],'index':['episode old'],
                   'reports':['REPORT old']}

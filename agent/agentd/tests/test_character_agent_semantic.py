@@ -117,6 +117,7 @@ class SemanticTests(unittest.TestCase):
                        'usage': {'input_tokens': 100, 'output_tokens': 10}, 'cost_usd': .15}
             return FakeSession(script)
         self.c.engine.session_factory_override = factory
+        self.enterContext(patch('character_agent.services.store.time')).time.return_value = time.time()
         for broken, state, error in ((False, 'cancelled', 'semantic_cancelled'), (True, 'failed', 'usage_meter_failed')):
             wanted.append(True)
             with self.subTest(error), self.assertRaisesRegex(ValueError, error), \
