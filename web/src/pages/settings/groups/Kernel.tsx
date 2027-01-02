@@ -308,7 +308,7 @@ function OtherSections({ switching, acp, background, mainKey, models: kernelMode
             />
             {keyed && (
               <div className={engine.own}>
-                {claude ? <ApiAccount svc="anthropic" relay /> : <SetRow id="apikey" title={labelOf('apikey')} desc={keyNote(models, keyProvider)} control={<ApiKeyControl key={keyProvider} provider={keyProvider} />} />}
+                {dsh ? <SetRow id="apikey" title={labelOf('apikey')} desc={keyNote(models, keyProvider)} control={<ApiKeyControl key={keyProvider} provider={keyProvider} />} /> : <ApiAccount key={keyProvider} svc={keyProvider} relay />}
               </div>
             )}
           </div>

@@ -397,6 +397,17 @@ it('pays for Codex with an API key once that is picked, and shows its field', as
   await click(screen.getByRole('radio', { name: 'OpenAI API' }));
   expect(writes).toEqual([['PUT', '/character/runtime', { auth_source: 'api_key' }]]);
   expect(inRow('apikey').getByLabelText('API Key', { selector: 'input' })).toBeTruthy();
+  expect(document.querySelector('[data-row="acctAddress"]')).toBeNull();
+});
+
+it('shows and saves a non-official OpenAI address for Codex on API key', async () => {
+  models = { ...models, backends: { ...models.backends, openai: { ...models.backends.openai, base_url: 'https://relay.example/v1' } } };
+  draw(<KernelGroup />, { ...WIRE_RUNTIME, auth_source: 'api_key' });
+  expect(inRow('acctAddress').getByDisplayValue('https://relay.example/v1')).toBeTruthy();
+  type('acctAddress', 'API 地址', 'https://api.openai.com/v1');
+  type('apikey', 'API Key', 'sk-0123456789');
+  await click(inRow('apikey').getByRole('button', { name: '保存' }));
+  expect(writes).toEqual([['POST', '/model/settings', { provider: 'openai', base_url: 'https://api.openai.com/v1', api_key: 'sk-0123456789' }]]);
 });
 
 it('tests the engine that is picked, not only Pi, and drops the answer once another way to pay is picked', async () => {

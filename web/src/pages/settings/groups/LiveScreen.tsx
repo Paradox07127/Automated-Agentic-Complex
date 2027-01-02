@@ -13,7 +13,7 @@ import { labelOf } from '../registry';
 import { thinkOptions } from '../fields';
 import { useControls } from '../controls';
 import { SavedMark, SetRow } from '../SetRow';
-import { anthropicRelay, KeyEditor } from './ApiKey';
+import { KeyEditor, providerRelay } from './ApiKey';
 
 const keyQuery = ['settings', 'live-key'] as const;
 const modelsQuery = ['settings', 'live-models'] as const;
@@ -217,7 +217,7 @@ export function LiveScreen() {
     : error === 'chat_unavailable' && account ? t('liveScreen.planFailed', { account })
     : error === 'chat_unavailable' && payer === 'claude_key' ? t('liveScreen.claudeKeyFailed')
     : error === 'missing_api_key' || error === 'chat_unavailable' ? missing
-    : error ? t(`liveScreen.${LIVE_WHY[error] ?? 'failed'}`) : phase === 'idle' ? t(scope === 'window' ? 'liveScreen.windowCost' : 'liveScreen.displayCost', { to: payer === 'claude_key' ? (anthropicRelay(models) ?? 'Anthropic') : payer === 'claude' ? 'Anthropic' : payer === 'chat' ? t('liveScreen.chatModel') : 'OpenAI', cost: account ? t('liveScreen.inPlan', { account }) : t('liveScreen.billed') })
+    : error ? t(`liveScreen.${LIVE_WHY[error] ?? 'failed'}`) : phase === 'idle' ? t(scope === 'window' ? 'liveScreen.windowCost' : 'liveScreen.displayCost', { to: payer === 'claude_key' ? (providerRelay(models, 'anthropic') ?? 'Anthropic') : payer === 'claude' ? 'Anthropic' : payer === 'chat' ? t('liveScreen.chatModel') : 'OpenAI', cost: account ? t('liveScreen.inPlan', { account }) : t('liveScreen.billed') })
     : t(`liveScreen.${phase}`);
   return (
     <>

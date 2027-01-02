@@ -17,11 +17,18 @@ import { keySaved } from './useModelTest';
 const keyElsewhere = (models: WireModelSettings | null, provider: ModelProvider) =>
   models?.key_elsewhere?.includes(provider) === true && !models.backends[provider]?.has_key;
 
-/** The host the Anthropic key was saved for, null for Anthropic's own. */
-export function anthropicRelay(models: WireModelSettings | null): string | null {
-  const url = models?.backends.anthropic?.base_url;
+const OFFICIAL_HOST: Partial<Record<ModelProvider, string>> = {
+  anthropic: 'api.anthropic.com',
+  openai: 'api.openai.com',
+};
+
+/** The host the provider's key was saved for, null for its own or one without a custom address. */
+export function providerRelay(models: WireModelSettings | null, provider: ModelProvider): string | null {
+  const own = OFFICIAL_HOST[provider];
+  if (!own) return null;
+  const url = models?.backends[provider]?.base_url;
   const host = url ? URL.parse(url)?.host : null;
-  return host && host !== 'api.anthropic.com' ? host : null;
+  return host && host !== own ? host : null;
 }
 
 export const keyNote = (models: WireModelSettings | null, provider: ModelProvider) =>

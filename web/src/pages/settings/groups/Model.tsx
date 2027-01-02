@@ -14,7 +14,7 @@ import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import type { ModelProvider, WireCatalog } from '../wire';
-import { anthropicRelay, ApiKeyControl, keyNote } from './ApiKey';
+import { ApiKeyControl, keyNote, providerRelay } from './ApiKey';
 import engine from './Engine.module.css';
 import { EngineLogo, hasLogo } from './EngineLogo';
 import { ChatgptRow } from './ModelChatgpt';
@@ -38,7 +38,7 @@ export function ApiAccount({ svc, disabled, relay }: { svc: ModelProvider; disab
   const moved = cleanedUrl !== null && cleanedUrl !== url;
   return (
     <>
-      {(relay ? anthropicRelay(models) !== null : svc === 'anthropic' || svc === 'openai') && (
+      {(relay ? providerRelay(models, svc) !== null : svc === 'anthropic' || svc === 'openai') && (
         <SetRow
           id={relay ? 'acctAddress' : 'apiBase'}
           title={labelOf('apiBase')}

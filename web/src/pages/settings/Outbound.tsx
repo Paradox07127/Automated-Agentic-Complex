@@ -10,7 +10,7 @@ import { liveKey, readAcpAgents } from './api';
 import { useSettings } from './ctx';
 import { KERNEL_LABEL, SVC } from './fields';
 import { labelOf, REGISTRY, rowShown } from './registry';
-import { anthropicRelay } from './groups/ApiKey';
+import { providerRelay } from './groups/ApiKey';
 import { Slab } from './Slab';
 import styles from './Outbound.module.css';
 
@@ -159,7 +159,7 @@ export function OutboundPlate() {
     mocap: t('common:status.on'),
     external: t('common:status.on'),
     handoff: t('common:status.on'),
-    collaboration: key?.payer === 'chat' ? kernelName : key?.payer === 'claude_key' ? models && (anthropicRelay(models) ?? 'Anthropic') : key?.payer === 'claude' ? 'Anthropic' : key?.payer ? 'OpenAI' : null,
+    collaboration: key?.payer === 'chat' ? kernelName : key?.payer === 'claude_key' ? models && (providerRelay(models, 'anthropic') ?? 'Anthropic') : key?.payer === 'claude' ? 'Anthropic' : key?.payer ? 'OpenAI' : null,
   };
 
   const mask = model.value('mask');
