@@ -1,6 +1,7 @@
 """Writes interaction/garments.json and interaction/garments.bin, little-endian arrays that start on 16 bytes."""
 import json
 import numpy as np
+from ..mod_settings import MAX_SETTINGS
 from . import geometry as g
 
 PARTICLE = np.dtype([('rest', '<f4', 3), ('area', '<f4'), ('joints', '<u4', 4), ('weights', '<f4', 4), ('fibre', '<f4', 2), ('flags', '<u4'), ('pad', '<u4')])
@@ -11,6 +12,7 @@ VERTEX = np.dtype('<u4')
 BIND = np.dtype([('triangle', '<u4'), ('bary', '<f4', 3), ('offset', '<f4', 3), ('pad', '<u4')])
 ARRAYS = {'particles': PARTICLE, 'triangles': TRIANGLE, 'bends': BEND, 'rings': RING, 'vertices': VERTEX, 'binds': BIND}
 HEM, KEEP = 1, 2
+PULL = 'pull'  # the category of the settings that say what can be pulled
 
 
 def rows(dtype, **columns):
@@ -61,6 +63,25 @@ def records(cloth, mode, binds):
               'rings': rows(RING, particle=particle, ring=ring, angle=angle, along=along)}
     return arrays, [{'mesh': mesh, 'level': level, 'vertices': vertices.astype(VERTEX), 'binds': rows(BIND, triangle=triangle, bary=weights, offset=offset)}
                     for mesh, level, vertices, triangle, weights, offset in binds]
+
+
+def offer(root, out, appearance, garments, titles):
+    """Gives each garment a setting in the table of the model's switches, by which the user lets it be pulled (0, as at first) or has it
+    stay: one for all that one switch draws, `of` that switch, one for each of the others, `place` the limb it is on. A model without a table gets none, and
+    what no longer fits into it can always be pulled."""
+    name = 'interaction/mod-settings.json'
+    if not (root/name).is_file():return
+    document = json.loads((root/name).read_bytes()); table = document['appearances'].get(appearance)
+    if table is None:return
+    rows = {s['id']: s for s in table['settings'] if s.get('category') != PULL}; own = len(rows)
+    for one in garments:
+        of = one.get('switch', {}).get('id'); key = f'pull_{of or one["id"]}'[:32]
+        if key not in rows:
+            if len(rows) == MAX_SETTINGS:continue
+            rows[key] = {'id': key, 'name': titles.get(of) or one['id'], **({'of': of} if of else {'place': one['id'].rpartition('_')[0]}), 'category': PULL, 'default': 0, 'values': [{'value': 0}, {'value': 1, 'hidden': True}]}
+        one['pull'] = key
+    if len(rows) == own and len(rows) == len(table['settings']):return
+    table['settings'] = list(rows.values()); (out/'interaction').mkdir(exist_ok=True); (out/name).write_text(json.dumps(document, ensure_ascii=False, indent=1)+'\n', encoding='utf-8')
 
 
 def stored(root):

@@ -5,6 +5,16 @@
   margin-top: var(--ef-sp-8);
 }
 
+.pull {
+  display: inline-flex;
+  flex: none;
+  transition: opacity var(--ef-dur-g-btn) var(--ef-ease-g-fade);
+}
+
+.pull:not([data-on], :has(:focus-visible)) {
+  opacity: 0.45;
+}
+
 /* The mod menu's picture of the setting, before its title. */
 .icon {
   order: -1;

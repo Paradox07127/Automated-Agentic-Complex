@@ -32,9 +32,23 @@
                     "accessory",
                     "hair",
                     "color",
-                    "other"
+                    "other",
+                    "pull"
                   ],
-                  "description": "Absent counts as other."
+                  "description": "Absent counts as other. pull: whether the user can take a garment off her with the mouse."
+                },
+                "of": {
+                  "type": "string",
+                  "description": "The setting that draws the garment of a pull setting; the page shows both in one row."
+                },
+                "place": {
+                  "enum": [
+                    "left_arm",
+                    "right_arm",
+                    "left_leg",
+                    "right_leg"
+                  ],
+                  "description": "Where the garment of a pull setting is that the model has no name for; its name is an id then."
                 },
                 "values": {
                   "type": "array",

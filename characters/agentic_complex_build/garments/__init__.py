@@ -15,8 +15,8 @@ def material(package, garment):
 
 def build(root, appearance, confirmed_adult=False, out=None, names=None):
     """Writes interaction/garments.json and .bin for one appearance of the unpacked character package root into the directory
-    out, root itself without one, and changes no other file. names: Package's. Returns lines that say what was found and what
-    was left out. Adults only: the characters rules.json lists, and an imported model where the user confirmed that it is one."""
+    out, root itself without one, and the user's settings for the garments into the table of the model's switches there; no
+    other file. names: Package's. Returns lines that say what was found and what was left out. Adults only: the characters rules.json lists, and an imported model where the user confirmed that it is one."""
     out = root if out is None else out; document = json.loads((root/'character.json').read_text(encoding='utf-8')); character = document['id']
     if imported := document.get('origin', {}).get('kind') == 'model':
         if not confirmed_adult:return [f'{character}: nobody confirmed that this model is of an adult']
@@ -43,6 +43,7 @@ def build(root, appearance, confirmed_adult=False, out=None, names=None):
                         **({'switch': dict(zip(('id', 'worn'), garment.switch))} if garment.switch else {})})
         entries[-1].update(ground.entry(package, garment, scene))
         notes.append(f'{garment.id}: {garment.mode}, {len(garment.parts)} parts, {len(cloth.points)} particles')
+    write.offer(root, out, appearance, entries, package.titles)
     write.write(out, {**write.stored(out), appearance: entries}, RULES['materials'])
     return notes
 

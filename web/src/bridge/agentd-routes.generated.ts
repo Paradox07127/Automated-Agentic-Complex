@@ -630,7 +630,9 @@ export interface CharacterModSettingsResponse {
     settings: Array<{
       id: string;
       name: string;
-      category?: 'clothing' | 'accessory' | 'hair' | 'color' | 'other';
+      category?: 'clothing' | 'accessory' | 'hair' | 'color' | 'other' | 'pull';
+      of?: string;
+      place?: 'left_arm' | 'right_arm' | 'left_leg' | 'right_leg';
       values: Array<{ value: number; name?: string; hidden?: boolean }>;
       default: number;
       icon?: string;

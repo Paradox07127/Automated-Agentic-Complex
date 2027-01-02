@@ -464,8 +464,17 @@
     "value": {
       "shown": "Shown",
       "hidden": "Hidden",
-      "option": "Option {{n}}"
-    }
+      "option": "Option {{n}}",
+      "pulls": "Can be pulled off",
+      "stays": "Stays on"
+    },
+    "place": {
+      "left_arm": "On the left arm",
+      "right_arm": "On the right arm",
+      "left_leg": "On the left leg",
+      "right_leg": "On the right leg"
+    },
+    "pull": "Drag With the Mouse"
   },
   "motionTable": {
     "noPlay": "Triggered by behavior │ Can’t be previewed alone",

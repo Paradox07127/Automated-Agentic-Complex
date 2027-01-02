@@ -14,7 +14,7 @@ from motion.editor import shown, with_drawn
 from motion_tool import content_module
 
 MOD_SCHEMA = "endfield-mod-settings/v1"
-MOD_FIELDS = ("id", "name", "category", "values", "default", "icon")
+MOD_FIELDS = ("id", "name", "of", "place", "category", "values", "default", "icon")
 
 
 def _packaged(action):

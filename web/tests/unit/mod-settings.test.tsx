@@ -90,12 +90,26 @@ describe('角色页 · 模组设置', () => {
     expect(document.getElementById(reset('发型').getAttribute('aria-describedby') ?? '')?.textContent).toBe('已是默认');
     fireEvent.click(reset('衣服'));
     await waitFor(() => expect(set).toHaveBeenCalledTimes(1));
-    expect(set).toHaveBeenCalledWith({ character: 'si', appearance: 'imported_field', values: { glow: 0, tint: 2, jacket: 0, bag: 0, ponytail: 0, gloves: 1 } });
+    expect(set).toHaveBeenCalledWith({ character: 'si', appearance: 'imported_field', values: expect.objectContaining({ glow: 0, tint: 2, jacket: 0, bag: 0, ponytail: 0, gloves: 1 }) });
     await waitFor(() => expect(toast).toHaveBeenCalledWith('「衣服」已恢复默认'));
     expect(showing('外套')).toBe(true);
     expect(showing('背包')).toBe(false);
     expect(isDisabled(reset('衣服'))).toBe(true);
     expect(isDisabled(reset('道具'))).toBe(false);
+  });
+
+  it('lets the user say beside each switch whether the garment can be pulled off, one without a switch by its place', async () => {
+    const set = vi.spyOn(bridge.avatar.modSettings, 'set');
+    const toast = vi.fn();
+    await wear('imported_field', toast);
+    const clothes = within(within(mods()).getByRole('region', { name: '衣服' }));
+    const lit = (name: string) => clothes.getByRole('button', { name: `${name} · 用鼠标拖拽` }).getAttribute('aria-pressed');
+    expect(clothes.getAllByRole('group').map((row) => row.textContent)).toHaveLength(4);
+    expect(['外套', '手套', '左手臂上的衣物', '左手臂上的衣物 2'].map(lit)).toEqual(['true', 'true', 'true', 'true']);
+    fireEvent.click(within(clothes.getByRole('group', { name: '外套' })).getByRole('button', { name: '外套 · 用鼠标拖拽' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('「外套」已调整为「不能拖」'));
+    expect(set.mock.calls[0]?.[0].values).toMatchObject({ pull_jacket: 1, pull_gloves: 0, jacket: 0 });
+    expect([lit('外套'), lit('手套'), showing('外套')]).toEqual(['false', 'true', true]);
   });
 
   it('marks the group whose setting is off its default', async () => {

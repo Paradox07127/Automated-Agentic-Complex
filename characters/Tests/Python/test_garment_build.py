@@ -36,7 +36,8 @@ class Garments(unittest.TestCase):
             (self.root/'interaction').mkdir(); (self.root/'interaction/mod-settings.json').write_text(json.dumps({'appearances': {'default': table}}), encoding='utf-8')
         before = self.contents()
         self.notes = '\n'.join(build(self.root, 'default', **({} if switches is None else {'confirmed_adult': confirmed}))); after = self.contents()
-        self.assertEqual({k: v for k, v in after.items() if 'garments' not in k}, before)
+        kept = {'interaction/mod-settings.json'}; self.assertEqual({k: v for k, v in after.items() if 'garments' not in k and k not in kept}, {k: v for k, v in before.items() if k not in kept})
+        self.settings = json.loads(after['interaction/mod-settings.json'])['appearances']['default']['settings'] if kept <= {*after} else None
         if 'interaction/garments.json' not in after:return {}
         document = json.loads(after['interaction/garments.json']); self.data = after[document['data']['file']]
         return {g['id']: g for g in document['appearances']['default']['garments']}
@@ -125,6 +126,17 @@ class Garments(unittest.TestCase):
             return made(pieces, up)
         with unittest.mock.patch.object(cloths, 'sew', sew):self.assertEqual(list(self.build([SLEEVES])), ['right_arm_1'])
         self.assertIn('left_arm_1: no data, a part of the garment hangs from nothing', self.notes)
+
+    def test_the_user_has_a_setting_for_each_garment_whether_it_can_be_pulled(self):
+        ring = fx.joined(SLEEVES, fx.upright(fx.tube(.65, .95, .07), .1)); garments = self.build([ring], switches=[('cloth0', 0, len(SLEEVES[1]), {'sleeves': [0]})])
+        self.assertEqual([(s['id'], s['name'], s.get('of'), s.get('place'), s['default'], s['values']) for s in self.settings if s.get('category') == 'pull'],
+                         [(key, name, of, place, 0, [{'value': 0}, {'value': 1, 'hidden': True}]) for key, name, of, place in (('pull_left_leg_1', 'left_leg_1', None, 'left_leg'), ('pull_sleeves', 'sleeves', 'sleeves', None))])
+        self.assertEqual({k: g['pull'] for k, g in garments.items()}, {'left_arm_1': 'pull_sleeves', 'right_arm_1': 'pull_sleeves', 'left_leg_1': 'pull_left_leg_1'}); made = self.contents()
+        build(self.root, 'default', confirmed_adult=True); self.assertEqual(self.contents(), made)
+
+    def test_a_table_that_is_full_gets_no_more_settings(self):
+        full = [('cloth0', k, 1, {f's{k}': [0]}) for k in range(63)]; garments = self.build([SLEEVES], switches=[*full, ('cloth0', 63, len(SLEEVES[1])-63, {'sleeves': [0]})])
+        self.assertEqual(len(self.settings), 64); self.assertTrue(all('pull' not in g for g in garments.values()))
 
     def test_a_switch_for_all_she_wears_is_none_of_a_sleeve(self):
         vest = fx.tube(-.1, .13, .055); garments = self.build([fx.joined(SLEEVES, vest)], switches=[('cloth0', 0, len(SLEEVES[1]), {'sleeves': [0], 'all': [0]}), ('cloth0', len(SLEEVES[1]), len(vest[1]), {'vest': [0], 'all': [0]})])

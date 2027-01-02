@@ -399,7 +399,7 @@ def write(base, model, character, name, card, out, version='1.0.0', had=(), lore
         tell('motions'); contacts = soles(fit, fit.carriers()); before = base_soles(read_json(work.root/'interaction/rig-profile.json'), fit)
         retold(work, character, fit, contacts, list(names.values()))
         if model.morphs:face.shapes(work, model, fit, {names[c]: v for c, v in vertices.items()}, MESH.T)
-        switches.write(work, dict(id='default'), settings, segments, switches.grounded(model, fit, chosen, conditions, raises)); rigid.write(work, model, fit) if model.rigid else cloth.write(work, model, fit); move_clips(work, fit, before, contacts)
+        switches.write(work, dict(id='default'), settings, segments, switches.grounded(model, fit, chosen, conditions, raises), garments); rigid.write(work, model, fit) if model.rigid else cloth.write(work, model, fit); move_clips(work, fit, before, contacts)
         body = clip_measure.Body(work.root); work.write(clip_measure.WALKS, clip_measure.stops(body, body.read(clip_measure.WALKS), anew=True))
         definition = defined(work, model, character, name, version, [c for c in base.capabilities if c.startswith(('motion.', 'render.', 'persona.'))], work.native_name, voice,
                              base=base.id, **(dict(worn_by=base.id) if worn else {}))

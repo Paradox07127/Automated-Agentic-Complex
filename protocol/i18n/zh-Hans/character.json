@@ -457,8 +457,17 @@
     "value": {
       "shown": "显示",
       "hidden": "隐藏",
-      "option": "选项 {{n}}"
-    }
+      "option": "选项 {{n}}",
+      "pulls": "能拖",
+      "stays": "不能拖"
+    },
+    "place": {
+      "left_arm": "左手臂上的衣物",
+      "right_arm": "右手臂上的衣物",
+      "left_leg": "左腿上的衣物",
+      "right_leg": "右腿上的衣物"
+    },
+    "pull": "用鼠标拖拽"
   },
   "motionTable": {
     "noPlay": "由行为触发 │ 不支持单独预览",

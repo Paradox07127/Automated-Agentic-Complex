@@ -168,7 +168,7 @@ export function LookPane(p: LookPaneProps) {
   const sub = (l: CharacterAppearance) =>
     l.kind === 'imported' && !l.ownModel && p.modsUnreadable
       ? t('look.unreadable')
-      : [unusable(l), l.desc, l === worn && p.mods ? t('look.switchCount', { count: p.mods.length }) : '', l.importedAt != null ? t('look.importedOn', { date: monthDay(l.importedAt) }) : '']
+      : [unusable(l), l.desc, l === worn && p.mods ? t('look.switchCount', { count: p.mods.filter((s) => !s.of).length }) : '', l.importedAt != null ? t('look.importedOn', { date: monthDay(l.importedAt) }) : '']
           .filter(Boolean)
           .join(' · ');
   const deleteKey = (l: Pick<CharacterAppearance, 'id' | 'name' | 'ownModel'>) => (
@@ -287,7 +287,7 @@ export function LookPane(p: LookPaneProps) {
       )}
       {p.tab === 'mod' && p.mods && (
         <>
-          {landed && landedOnMod && <Landed outfit={landed} switches={p.mods.length} onDismiss={p.onDismiss} />}
+          {landed && landedOnMod && <Landed outfit={landed} switches={p.mods.filter((s) => !s.of).length} onDismiss={p.onDismiss} />}
           <ModSettings character={p.character} appearance={p.lookId} settings={p.mods} ro={p.ro} toast={p.toast} />
         </>
       )}

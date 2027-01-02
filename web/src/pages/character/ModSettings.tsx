@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type ModSettingValues } from '../../bridge';
-import { Btn, Chips, ReadIssue, SecHead, SRow } from '../../ui';
+import { Btn, Chips, IconBtn, ReadIssue, SecHead, SRow } from '../../ui';
 import { FootBar } from '../../ui/game';
 import type { Toast } from '../../shell/feedback';
 import { settled } from '../../shell/toast';
@@ -32,8 +32,9 @@ interface Change {
   fail: (reason: string) => string;
 }
 
-const GROUPS: ReadonlyArray<NonNullable<ModSettingRow['category']>> = ['clothing', 'accessory', 'hair', 'color', 'other'];
-const groupOf = (s: ModSettingRow) => (GROUPS.some((c) => c === s.category) ? s.category : 'other');
+const GROUPS: ReadonlyArray<Exclude<NonNullable<ModSettingRow['category']>, 'pull'>> = ['clothing', 'accessory', 'hair', 'color', 'other'];
+/** What has no switch of its own is a garment that can only be pulled. */
+const groupOf = (s: ModSettingRow) => (s.category === 'pull' ? 'clothing' : GROUPS.some((c) => c === s.category) ? s.category : 'other');
 
 /** The two values of a part that is shown or hidden and that the mod does not name. */
 const onOff = (s: ModSettingRow) => {
@@ -91,6 +92,12 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
 
   if (stored.isPending) return null;
   const values: ModSettingValues = Object.assign({}, stored.data?.appearances[appearance], ...pending.filter((c) => c.character === character && c.appearance === appearance).map((c) => c.values));
+  /** What the model has no name for goes by its place, counted from the second one there. */
+  const nameOfRow = (s: ModSettingRow) => {
+    if (!s.place) return s.name;
+    const n = settings.filter((o) => o.place === s.place).indexOf(s);
+    return n > 0 ? `${t(`mods.place.${s.place}`)} ${n + 1}` : t(`mods.place.${s.place}`);
+  };
   const value = (s: ModSettingRow) => values[s.id] ?? s.default;
   const moved = (s: ModSettingRow) => value(s) !== s.default;
   const failedRead = stored.isError ? shellReason(stored.error) : null;
@@ -119,6 +126,32 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
     </Btn>
   );
 
+  /** Lit: the mouse can take the garment off her. */
+  const pull = (s: ModSettingRow) => {
+    const two = onOff(s)!;
+    const on = value(s) === two.on;
+    const said = (pulls: boolean) => t(pulls ? 'mods.value.pulls' : 'mods.value.stays');
+    return (
+      <span className={styles.pull} data-on={on || undefined}>
+        <IconBtn
+          icon="hand"
+          shape="disc"
+          label={`${nameOfRow(s)} · ${t('mods.pull')}`}
+          pressed={on}
+          disabled={off}
+          disabledReason={lockWhy ?? undefined}
+          onClick={() =>
+            void send({
+              values: { [s.id]: on ? two.off : two.on },
+              done: t('mods.done', { name: nameOfRow(s), value: said(!on) }),
+              fail: (reason) => t('mods.fail', { name: nameOfRow(s), reason, value: said(on) }),
+            })
+          }
+        />
+      </span>
+    );
+  };
+
   const control = (s: ModSettingRow) => {
     const two = onOff(s);
     const options = s.values.map((v) => ({
@@ -145,7 +178,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
     );
   };
 
-  const groups = GROUPS.map((category) => ({ category, title: t(`mods.group.${category}`), rows: settings.filter((s) => groupOf(s) === category) })).filter((g) => g.rows.length > 0);
+  const groups = GROUPS.map((category) => ({ category, title: t(`mods.group.${category}`), rows: settings.filter((s) => groupOf(settings.find((o) => o.id === s.of) ?? s) === category) })).filter((g) => g.rows.length > 0);
 
   return (
     <div className={pane.look} role="group" aria-label={t('mods.label')}>
@@ -154,7 +187,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
         <ReadIssue shell q={{ status: stored.status, error: stored.error, data: stored.data, dataUpdatedAt: stored.dataUpdatedAt }} what={t('reads.mods')} />
         <Chips
           label={t('mods.jump')}
-          options={groups.map((g) => ({ value: g.category, label: g.title, count: g.rows.length, changed: g.rows.some(moved) }))}
+          options={groups.map((g) => ({ value: g.category, label: g.title, count: g.rows.filter((s) => !s.of).length, changed: g.rows.some(moved) }))}
           value={at ?? groups[0]?.category ?? null}
           onPick={(c) => {
             setAt(c);
@@ -173,19 +206,25 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
           >
             <SecHead title={g.title} right={reset(g.title, g.rows)} />
             <div className={rowStyles.stack}>
-              {g.rows.map((s) => {
-                const note = adjusted?.find((a) => a.id === s.id);
+              {g.rows.filter((s) => !s.of).map((s) => {
+                const pulled = s.category === 'pull' ? s : settings.find((o) => o.of === s.id);
+                const note = adjusted?.find((a) => a.id === s.id || a.id === pulled?.id);
                 return (
                   <SRow
                     key={s.id}
                     id={`mod-${s.id}`}
-                    title={s.name}
+                    title={nameOfRow(s)}
                     tone="dark"
                     className={rowStyles.row}
                     marks={s.icon && <img className={styles.icon} src={s.icon} alt="" />}
                     desc={note && t(`mods.adjusted.${note.reason}`)}
                     descTone="attention"
-                    control={control(s)}
+                    control={
+                      <>
+                        {pulled && pull(pulled)}
+                        {pulled !== s && control(s)}
+                      </>
+                    }
                   />
                 );
               })}

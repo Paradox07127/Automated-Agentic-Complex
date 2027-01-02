@@ -4,6 +4,7 @@ import re
 import numpy as np
 
 from .. import import_outfit, mod_settings
+from ..garments import write as garment_files
 from .model import turned
 from .skeleton import SIDES
 
@@ -14,6 +15,7 @@ OFF = re.compile(r'脱掉|脫掉|脱下|脱|脫|隐藏|隱藏|摘下|摘掉|取�
 def read(model, had=()):
     """([the settings], material -> the condition it is drawn under, False for never, [(the id of one that raises her, how far its author does)]).
     had: the settings of the package this one replaces. What the user chose is kept by id, so a switch of the same name keeps its own."""
+    had = [s for s in had if s.get('category') != garment_files.PULL]  # those the garments bring again
     settings, conditions, raises = [], {}, []; order = [s['id'] for s in had]; taken, left = {*order}, [(s['name'], s['id']) for s in had]
     for s in model.switches:
         if not (s.shows or s.hides):continue
@@ -54,8 +56,8 @@ def grounded(model, fit, chosen, conditions, raises):
     return [(key, up if None in (first, low := lowest(key)) else first-low) for key, up in raises]
 
 
-def write(work, appearance, settings, segments, raises):
-    """raises: [(a setting's id, metres)], of which the first that is on counts."""
+def write(work, appearance, settings, segments, raises, garments=False):
+    """raises: [(a setting's id, metres)], of which the first that is on counts. garments: she gets settings for those, so a table even without a switch."""
     drawn = {k for s in segments for k in s['visible_when']}; settings = [s for s in settings if s['id'] in drawn]
     rows = [dict(metres=round(up, 5), when={key: [1]}) for key, up in raises if any(s['id'] == key for s in settings)]
-    if settings:import_outfit.write_settings(work, appearance, dict(settings=settings, segments=segments, textures=[], **(dict(raises=rows) if rows else {})))
+    if settings or garments:import_outfit.write_settings(work, appearance, dict(settings=settings, segments=segments, textures=[], **(dict(raises=rows) if rows else {})))
