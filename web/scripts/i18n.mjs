@@ -1,31 +1,33 @@
-// protocol/i18n: checks that every language has the same namespaces, keys (plural suffixes aside) and {{placeholders}}, no value is
-// empty or takes in a text ($t(namespace:key)) that is not there, zh-Hans errors.json holds the codes of the failure table, and no module under src writes Chinese or Japanese text of its own.
+// protocol/i18n: checks that every language has the same namespaces, keys and {{placeholders}}, each counted text in the plural forms of
+// its language, no value is empty or takes in a text ($t(namespace:key)) that is not there, zh-Hans errors.json holds the codes of the failure table, and no module under src writes Chinese or Japanese text of its own.
 import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseSync } from 'vite';
+import { UI_LANGUAGES as LANGUAGES } from '../../protocol/i18n/language.mts';
 
 const ROOT = fileURLToPath(new URL('../../protocol/i18n/', import.meta.url));
-const LANGUAGES = ['zh-Hans', 'en', 'ja'];
 const SOURCE = 'zh-Hans';
 const PLURAL = /_(zero|one|two|few|many|other)$/;
+/** Codes that end like a plural form. */
+const UNCOUNTED = new Set(['character.outfitWarning.eff_material_other', 'pilots.why.held_by_other']);
 
 const read = (lng, file) => JSON.parse(readFileSync(join(ROOT, lng, file), 'utf8'));
 const namespaces = (lng) => readdirSync(join(ROOT, lng)).filter((f) => f.endsWith('.json')).sort();
 
-/** `[dotted key, value]` of every string leaf. */
+/** `[dotted key, value]` of every leaf; one that is no string reads as empty. */
 function leaves(node, prefix = '') {
-  return Object.entries(node).flatMap(([k, v]) => (typeof v === 'string' ? [[prefix + k, v]] : leaves(v, `${prefix}${k}.`)));
+  return Object.entries(node).flatMap(([k, v]) => (v && typeof v === 'object' ? leaves(v, `${prefix}${k}.`) : [[prefix + k, typeof v === 'string' ? v : '']]));
 }
 
 // zh-Hans says 她 / 他 / 角色 of the current character through the default variable `ta` (web/src/i18n.ts, app/electron/src/common/i18n.ts);
 // en and ja write their pronoun out.
 const SOURCE_ONLY = new Set(['ta']);
-const placeholders = (s, lng) => [...new Set([...s.matchAll(/\{\{\s*([\w.]+)/g)].map((m) => m[1]))]
+const placeholders = (s, lng) => [...new Set([...s.matchAll(/\{\{\s*([\w.]+)\s*(?:,[^}]*)?\}\}/g)].map((m) => m[1]))]
   .filter((p) => lng !== SOURCE || !SOURCE_ONLY.has(p)).sort().join();
 
 /** Faults of `file`'s parsed tables by language (`tables[SOURCE]` and the others that have the file): empty values, plural forms
- *  that differ in placeholders, keys or placeholders another language does not share with SOURCE. */
+ *  that differ in placeholders or are not the ones the language has, keys or placeholders another language does not share with SOURCE. */
 function tableFaults(file, tables) {
   const faults = [];
   /** base key → placeholders, from each language's plural forms merged. */
@@ -40,9 +42,18 @@ function tableFaults(file, tables) {
     }
     return out;
   };
+  const langs = LANGUAGES.filter((l) => tables[l] !== undefined);
+  for (const lng of langs) {
+    const keys = leaves(tables[lng]).map(([key]) => key);
+    const categories = new Intl.PluralRules(lng).resolvedOptions().pluralCategories;
+    for (const base of new Set(keys.filter((key) => PLURAL.test(key) && !UNCOUNTED.has(key)).map((key) => key.replace(PLURAL, '')))) {
+      const lacks = categories.filter((c) => !keys.includes(`${base}_${c}`));
+      if (lacks.length) faults.push(`${lng}/${file} ${base} lacks the plural form ${lacks.join(', ')}`);
+    }
+  }
   const source = shape(SOURCE);
   for (const key of source.keys()) if (key.endsWith('Windows') && !source.has(key.slice(0, -7))) faults.push(`${file} ${key} has no ${key.slice(0, -7)} beside it`);
-  for (const lng of LANGUAGES.filter((l) => l !== SOURCE && tables[l] !== undefined)) {
+  for (const lng of langs.filter((l) => l !== SOURCE)) {
     const other = shape(lng);
     for (const [key, p] of source) {
       if (!other.has(key)) faults.push(`${lng}/${file} lacks ${key}`);
@@ -117,18 +128,16 @@ function main() {
   const faults = [];
   const dirs = readdirSync(ROOT, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
   if (dirs.join() !== [...LANGUAGES].sort().join()) faults.push(`languages ${dirs.join(', ')}; expected ${LANGUAGES.join(', ')}`);
-  const files = namespaces(SOURCE);
+  const tables = Object.fromEntries(LANGUAGES.map((l) => [l, Object.fromEntries(namespaces(l).map((f) => [f, read(l, f)]))]));
+  const files = Object.keys(tables[SOURCE]);
   for (const lng of LANGUAGES) {
-    const have = namespaces(lng);
-    for (const f of files.filter((f) => !have.includes(f))) faults.push(`${lng}/${f} missing`);
-    for (const f of have.filter((f) => !files.includes(f))) faults.push(`${lng}/${f} has no ${SOURCE} table`);
+    for (const f of files.filter((f) => !tables[lng][f])) faults.push(`${lng}/${f} missing`);
+    for (const f of Object.keys(tables[lng]).filter((f) => !tables[SOURCE][f])) faults.push(`${lng}/${f} has no ${SOURCE} table`);
+    faults.push(...referenceFaults(lng, tables[lng]));
   }
-  for (const lng of LANGUAGES) faults.push(...referenceFaults(lng, Object.fromEntries(namespaces(lng).map((f) => [f, read(lng, f)]))));
-  for (const file of files) {
-    faults.push(...tableFaults(file, Object.fromEntries(LANGUAGES.filter((l) => namespaces(l).includes(file)).map((l) => [l, read(l, file)]))));
-  }
+  for (const file of files) faults.push(...tableFaults(file, Object.fromEntries(LANGUAGES.map((l) => [l, tables[l][file]]))));
   const codes = JSON.parse(readFileSync(new URL('../../protocol/errors/errors.json', import.meta.url), 'utf8')).errors.map((e) => e.code);
-  const worded = files.includes('errors.json') ? Object.keys(read(SOURCE, 'errors.json')) : [];
+  const worded = Object.keys(tables[SOURCE]['errors.json'] ?? {});
   for (const code of codes.filter((c) => !worded.includes(c))) faults.push(`I18N FAIL errors ${code}: missing from ${SOURCE}/errors.json`);
   for (const code of worded.filter((c) => !codes.includes(c))) faults.push(`I18N FAIL errors ${code}: not in protocol/errors/errors.json`);
 
