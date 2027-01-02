@@ -437,6 +437,8 @@ class Guide:
             for place in self._places:
                 if annotation_id == f"g{place['n']}-box":
                     self._places.remove(place)
+                    if place["pointer"]:
+                        self._send()  # its pointer goes with it
                 elif annotation_id == f"g{place['n']}-pointer" and place["pointer"]:
                     place["pointer"] = False
                 else:

@@ -172,6 +172,13 @@ class GuideTurnTest(test_server.FeedServerCase):
         FakeTimer.made[-1].fn()  # six seconds after
         self.assertEqual(self.annotations()[-1], [])
 
+    def test_closing_a_box_takes_the_pointer_beside_it_off_the_screen(self):
+        with patch.object(self.server.spatial, "dancing", return_value=True):
+            self.look()
+        box = self.annotations()[-1][0]
+        self.assertTrue(self.server.guide.gone(box["id"], "closed"))
+        self.assertEqual(self.annotations()[-1], [])
+
     def test_an_answer_that_is_only_written_as_she_dances_still_frames_what_the_user_asked_about(self):
         with patch.object(self.server.spatial, "dancing", return_value=True):
             self.look()
