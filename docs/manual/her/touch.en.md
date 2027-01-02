@@ -18,7 +18,7 @@ When you click the Operator or pat her head, she moves and also says something.
 | Hold her hand and drag | Pulls her by the hand. Pull it tight and she steps toward you; pull too far and she is lifted up |
 | Hold her hair, a ribbon or the hem of her coat and drag | Tugs it. Let go and it springs back. Do it too often and she gets annoyed |
 | Right-click | Opens the [Quick Wheel](wheel.en.md) |
-| Rest the mouse on her | Buttons such as **Chat** appear beside her, unless they would cover the chat panel or a card there |
+| Rest the mouse on her | The pointer changes its shape, and again while you pat her head, pinch her cheek, drag her or turn the camera. Buttons such as **Chat** appear beside her, unless they would cover the chat panel or a card there |
 
 The exact motions and lines come from the Operator Pack. Some Operators have many reactions, some have few.
 

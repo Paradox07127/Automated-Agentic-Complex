@@ -553,7 +553,7 @@ const renderer = new RendererSupervisor({
   character: () => childCharacter(config),
   placement: (character) => placer.launchPlacement(character), link: hostLink,
   captureDir: CAPTURE_DIR, platform: shellPlatform(), previewRendezvous: () => macAddon?.rendezvous(), props: propsFile,
-  bustScenes: rendererArt('bust-window'), picture: rendererArt('picture'),
+  bustScenes: rendererArt('bust-window'), picture: rendererArt('picture'), cursors: rendererArt('cursor'),
   onStatus: (state) => {
     rendererState = state;
     if (state.kind === 'running') captures?.started();
