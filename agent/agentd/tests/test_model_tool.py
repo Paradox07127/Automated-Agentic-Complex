@@ -39,10 +39,10 @@ class ModelToolTests(unittest.TestCase):
         alone = mock.patch.object(model_tool.content_module("model_import.own_build"), "write", self.write_alone)
         alone.start(); self.addCleanup(alone.stop)
 
-    def write(self, base, model, character, name, card, out, version, had, lore, voice, worn, materials, tell):
+    def write(self, base, model, character, name, card, out, version, had, lore, voice, worn, materials, garments, tell):
         """build.write's package in miniature: motion_fixture's body with the card, lore, name, voice and origin it was given."""
         from test_vmd_import import authored_rig
-        self.materials = materials; self.rigid = model.rigid; self.had = had
+        self.materials = materials; self.garments = garments; self.rigid = model.rigid; self.had = had
         for stage in ("textures", "motions", "package"): tell(stage)
         with tempfile.TemporaryDirectory() as folder:
             tree = Path(folder) / "tree"; motion_fixture(tree, character, rig=authored_rig())
@@ -54,9 +54,9 @@ class ModelToolTests(unittest.TestCase):
             pack(tree, out)
         return dict(left_out=model.left_out)
 
-    def write_alone(self, model, character, name, card, out, version, had, tell):
+    def write_alone(self, model, character, name, card, out, version, had, garments, tell):
         """own_build.write's package in miniature."""
-        report = self.write(None, model, character, name, card, out, version, had, None, None, False, False, tell); self.alone = model.rigid; return report
+        report = self.write(None, model, character, name, card, out, version, had, None, None, False, False, garments, tell); self.alone = model.rigid; return report
 
     def base(self, cid="base", voice=False):
         """Install a character that can lend every kind of mesh."""
@@ -234,6 +234,16 @@ class ModelToolTests(unittest.TestCase):
             self.library.install(made["package"], model=made["model"])
             self.built("rebuild", "box", out="again.acchar"); self.assertIs(self.rigid, rigid)
             self.built("rebuild", "box", "--no-physics", out="off.acchar"); self.assertIsNone(self.rigid)
+
+    def test_a_rebuild_keeps_or_changes_whether_the_clothes_can_be_pulled_off(self):
+        # The kept choice is the user's word on an adult: no run may set it on its own, and one from before it has none.
+        self.installed(); self.assertIs(self.garments, False)
+        kept = self.library.import_index("box", "model"); record = read_json(kept); del record["garments"]; write_json(kept, record)
+        self.built("rebuild", "box", out="older.acchar"); self.assertIs(self.garments, False)
+        made = self.built("rebuild", "box", "--base=", "--garments", out="on.acchar"); self.assertIs(self.garments, True)
+        self.assertIs(read_json(Path(made["model"]) / "imports.json")["garments"], True); write_json(kept, dict(record, garments=True))
+        self.built("rebuild", "box", out="again.acchar"); self.assertIs(self.garments, True)
+        self.built("rebuild", "box", "--no-garments", out="off.acchar"); self.assertIs(self.garments, False)
 
     def test_an_inspection_tells_whose_materials_fit_the_model(self):
         self.base(); self.base("other")

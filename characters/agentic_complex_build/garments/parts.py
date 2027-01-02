@@ -7,17 +7,20 @@ from .package import move
 
 RULES = json.loads((Path(__file__).parent/'rules.json').read_text(encoding='utf-8'))
 LIMITS = RULES['limits']
+HEAD = ['head', 'neck', 'leftEye', 'rightEye', 'jaw']
 LIMBS = {side+'_'+name: [side+bone for bone in bones] for side in ('left', 'right') for name, bones in (
     ('arm', ('UpperArm', 'LowerArm', 'Hand', 'MiddleProximal', 'MiddleIntermediate', 'MiddleDistal')), ('leg', ('UpperLeg', 'LowerLeg', 'Foot', 'Toes')))}
 
 
 class Part:
     """Connected triangles of one mesh. faces name points; vertices are the numbers in the mesh, rest the place of each
-    and of its point, which is the same but rounded. when is the condition it is drawn under, {setting: the values}. group is the
-    number of the garment or sheet it belongs to, -1 for none."""
-    def __init__(self, mesh, level, points, faces, vertices, rest, of, slots, shares, skin, when):
+    and of its point, which is the same but rounded. when is the condition it is drawn under, {setting: the values}. name is its
+    material's by the model's author, word what that says it is, None for nothing. group is the number of the garment or sheet it
+    belongs to, -1 for none."""
+    def __init__(self, mesh, level, points, faces, vertices, rest, of, slots, shares, skin, when, name):
         self.mesh, self.level, self.points, self.faces, self.vertices, self.rest, self.of = mesh, level, points, faces, vertices, rest, of
         self.slots, self.shares, self.skin, self.when, self.group = slots, shares, skin, when, -1  # human bones, and the share of each in each vertex
+        self.name, self.word = name, word(name)
         self.low, self.high, self.area = points.min(0), points.max(0), g.normals(points, faces)[1].sum()
 
     def drawn(self, state):return all(state[setting] in values for setting, values in self.when.items())
@@ -39,19 +42,37 @@ class Part:
     def share(self, slots):return self.shares[:, np.isin(self.slots, slots)].sum(1)
 
 
+def word(name):
+    """What the author's name of a material says the cloth is, of the words in rules.json; None for nothing."""
+    return next((one for one, pattern in RULES['garmentNames'].items() if re.search(pattern, name, re.I)), None)
+
+
+def body(package, mesh):
+    """Whether a mesh is her skin. In a look of its own the mesh says so alone, for cloth may share the material of the skin."""
+    return re.search(RULES['skinNames'], mesh if package.plain else mesh+' '+package.materials.get(mesh, ''), re.I) is not None
+
+
+def bare(package, name):
+    """Whether the author named a material for skin that the import took for cloth, and not for both."""
+    return re.search(RULES['skinNames'], name, re.I) is not None and not any(name == other and body(package, mesh) for (mesh, _), other in package.names.items())
+
+
 def parts_of(package, mesh, level, matrix):
-    """The connected parts of one level of a mesh, moved by matrix, each with one condition. A face that is there again, turned
-    round to be seen from both sides, is one face as it comes first, but its vertices are all there."""
-    data = package.load(mesh, level); places, of = g.weld(data.points); faces = of[data.faces]
-    nodes, node = np.unique(data.when[:, None]*len(places)+faces, return_inverse=True); node = node.reshape(-1, 3); label = g.components(len(nodes), node)[node[:, 0]]
-    once = np.zeros(len(faces), bool); once[np.unique(np.column_stack([data.when, np.sort(faces, 1)]), axis=0, return_index=True)[1]] = True; slots, slot = np.unique(package.slots[mesh], return_inverse=True)
-    shares = np.zeros((len(data.points), len(slots))); skin = re.search(RULES['skinNames'], mesh+' '+package.materials[mesh], re.I) is not None
+    """The connected parts of one level of a mesh, moved by matrix, each with one condition, and cut where a material begins
+    whose name says what it is. A face that is there again, turned round to be seen from both sides, is one face as it comes
+    first, but its vertices are all there."""
+    data = package.load(mesh, level); places, of = g.weld(data.points); faces = of[data.faces]; names = package.authored; hers = np.array([bare(package, name) for name in names])
+    # A switch tells its cloth from the rest without a name.
+    kind = len(names)*data.when+np.where(data.when == 0, np.array([n if word(name) or hers[n] else 0 for n, name in enumerate(names)])[data.named], 0)
+    nodes, node = np.unique(kind[:, None]*len(places)+faces, return_inverse=True); node = node.reshape(-1, 3); label = g.components(len(nodes), node)[node[:, 0]]
+    once = np.zeros(len(faces), bool); once[np.unique(np.column_stack([kind, np.sort(faces, 1)]), axis=0, return_index=True)[1]] = True; slots, slot = np.unique(package.slots[mesh], return_inverse=True)
+    shares = np.zeros((len(data.points), len(slots))); skin = body(package, mesh)
     for k in range(4):np.add.at(shares, (np.arange(len(shares)), slot[data.joints[:, k]]), data.weights[:, k])
     places, exact = move(matrix, places), move(matrix, data.points); found = []
     for one in np.unique(label):
-        mine = label == one; vertices = np.unique(data.faces[mine]); used, local = np.unique(of[vertices], return_inverse=True)
-        found.append(Part(mesh, level, places[used], np.searchsorted(used, faces[mine & once]), vertices, exact[vertices], local.reshape(-1), slots, shares[vertices], skin,
-                          package.conditions[data.when[mine.argmax()]]))
+        mine = label == one; first = mine.argmax(); name = data.named[first]; vertices = np.unique(data.faces[mine]); used, local = np.unique(of[vertices], return_inverse=True)
+        found.append(Part(mesh, level, places[used], np.searchsorted(used, faces[mine & once]), vertices, exact[vertices], local.reshape(-1), slots, shares[vertices], bool(skin or hers[name]),
+                          package.conditions[data.when[first]], names[name]))
     return found
 
 
@@ -103,22 +124,29 @@ def find(package):
         matrix = package.into(mesh, base)
         if matrix is not None:scene += parts_of(package, mesh, 1, matrix)
     limbs = [Limb(package, name, base) for name in LIMBS if package.joint(LIMBS[name][1], base) is not None]
-    cloth = sorted((p for p in scene if not p.skin and not p.when and p.share(['head', 'neck', 'leftEye', 'rightEye', 'jaw']).mean() < .5), key=lambda p:-p.area)
+    cloth = sorted((p for p in scene if not p.skin and not p.when and p.word != 'underwear' and p.share(HEAD).mean() < .5), key=lambda p:-p.area)
     through = {id(p): [limb.name for limb in limbs if goes_round(limb, p.points, p.faces)] for p in cloth}
     sheets = [p for p in cloth if p.area > LIMITS['sheet'] or through[id(p)]]
     for number, sheet in enumerate(sheets):sheet.group = number
+    # Cloth whose name says what it is is a garment of its own. What no name tells joins it where no limb passes through that.
+    words, worn = [p.word for p in sheets], [bool(through[id(p)]) for p in sheets]
+    def fits(a, b):return words[a] == words[b] or words[a] is None and not worn[a] or words[b] is None and not worn[b]
+    def join(a, b):
+        for p in sheets:p.group = b if p.group == a else p.group
+        words[b], worn[b] = words[b] or words[a], worn[b] or worn[a]
     for a in sheets:
         edge = g.open_edges(a.faces); middle, length = a.points[edge].mean(1), np.linalg.norm(a.points[edge[:, 0]]-a.points[edge[:, 1]], axis=1)
         for b in sheets:
-            corners = a.near(b) if a.group != b.group and len(edge) else ()
-            if len(corners) and length[g.nearest(middle, corners)[2] < LIMITS['seam']].sum() > LIMITS['sewn']*length.sum():
-                old = a.group
-                for p in sheets:p.group = b.group if p.group == old else p.group
+            corners = a.near(b) if a.group != b.group and len(edge) and fits(a.group, b.group) else ()
+            if len(corners) and length[g.nearest(middle, corners)[2] < LIMITS['seam']].sum() > LIMITS['sewn']*length.sum():join(a.group, b.group)
+    for k, a in enumerate(sheets):
+        for b in sheets[:k] if a.word else ():
+            if a.name == b.name and a.group != b.group and (a.moves_with(b) or b.moves_with(a)) and a.touches(b):join(a.group, b.group)
     # A small part goes with the cloth it lies on most, straight or by way of other small parts.
     loose = [p for p in cloth if p.group < 0]; best = {id(p): (0, -1) for p in loose}; new = sheets
     while loose:
         for p in loose:
-            for q in (q for q in new if p.moves_with(q)):
+            for q in (q for q in new if p.moves_with(q) and (p.word is None or words[q.group] in (None, p.word))):
                 corners, back = p.near(q), q.near(p)
                 if not len(corners):continue
                 lies = (g.nearest(p.points, corners)[2] < LIMITS['touch']).mean()
@@ -127,10 +155,10 @@ def find(package):
         if not best[id(one)][0]:break
         one.group = best[id(one)][1]; new = [one]; loose = [p for p in loose if p is not one]
     # What hangs on a garment and moves with the same limb alone goes with it, straight or by way of more that hangs there.
-    groups = {n: [p for p in cloth if p.group == n] for n in range(len(sheets))}; worn = [n for n in groups if any(through[id(p)] for p in groups[n])]
-    for number in worn:
+    groups = {n: [p for p in cloth if p.group == n] for n in range(len(sheets))}; passed = [n for n in groups if any(through[id(p)] for p in groups[n])]
+    for number in passed:
         slots = [slot for limb in limbs if any(limb.name in through[id(p)] for p in groups[number]) for slot in limb.slots]; new = list(groups[number])
-        hanging = [n for n in groups if n not in worn and groups[n] and min(p.share(slots).mean() for p in groups[n]) > .9]
+        hanging = [n for n in groups if n not in passed and groups[n] and words[n] in (None, words[number]) and min(p.share(slots).mean() for p in groups[n]) > .9]
         while new:
             one = new.pop()
             for n in [n for n in hanging if any(p.moves_with(one) and len(c := x.near(y)) and g.nearest(x.points, c)[2].min() < LIMITS['touch'] for p in groups[n] for x, y in ((one, p), (p, one)))]:
@@ -138,13 +166,15 @@ def find(package):
                 for p in groups[n]:p.group = number
                 groups[n] = []
     groups = [[p for p in cloth if p.group == number] for number in range(len(sheets))]
-    return scene, base, [Garment(mine, through, limbs, base) for mine in groups if any(through[id(p)] for p in mine)]+switched(package, scene, limbs, base)
+    garments = [Garment(mine, through, limbs, base) for mine in groups if any(through[id(p)] for p in mine)]+switched(package, scene, limbs, base)
+    for garment in garments:garment.frame = package.frame(garment.parts, base)
+    return scene, base, garments
 
 
 def switched(package, scene, limbs, base):
     """The garments the model has a switch for: the cloth that is drawn with the switch one way alone and that a limb passes
     through. What touches and moves together is one garment, so the halves of a pair are two."""
-    found = []; cloth = [p for p in scene if not p.skin]; size = {setting: sum(setting in p.when for p in cloth) for setting in package.values}
+    found = []; cloth = [p for p in scene if not p.skin and p.word != 'underwear']; size = {setting: sum(setting in p.when for p in cloth) for setting in package.values}
     for setting, values in package.values.items():
         if len(values) != 2:continue
         for worn in sorted(values, key=lambda v:v != package.state[setting]):

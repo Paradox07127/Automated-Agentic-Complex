@@ -24,11 +24,11 @@ def coat(sleeves=fx.both):
 
 
 class Garments(unittest.TestCase):
-    def build(self, *cloth, skin=None, twist=None, switches=None, confirmed=True):
+    def build(self, *cloth, skin=None, twist=None, switches=None, confirmed=True, plain=False, names=()):
         """cloth: the levels of each mesh of cloth. switches makes it an imported model: [(mesh, first face, how many, {switch: the
-        states it is drawn in})], each switch 0 at first."""
-        folder = tempfile.TemporaryDirectory(); self.addCleanup(folder.cleanup); self.root = Path(folder.name); self.levels = cloth
-        fx.write(self.root, {'body': ('skin', [skin or fx.body()]), **{f'cloth{k}': ('cloth', levels) for k, levels in enumerate(cloth)}}, twist)
+        states it is drawn in})], each switch 0 at first. plain: garment_fixtures.write's; names: the materials of the cloth."""
+        folder = tempfile.TemporaryDirectory(); self.addCleanup(folder.cleanup); self.root = Path(folder.name); self.levels = [[(points@fx.PLAIN.T, faces) for points, faces in levels] for levels in cloth] if plain else cloth
+        fx.write(self.root, {'body': ('skin', [skin or fx.body()]), **{f'cloth{k}': (names[k] if names else 'cloth', levels) for k, levels in enumerate(cloth)}}, twist, plain)
         if switches is not None:
             (self.root/'character.json').write_text(json.dumps({'id': 'someone', 'origin': {'kind': 'model'}}), encoding='utf-8')
             table = {'settings': [{'id': name, 'default': 0, 'values': [{'value': 0}, {'value': 1}]} for name in sorted({k for *_, when in switches for k in when})],
@@ -115,11 +115,17 @@ class Garments(unittest.TestCase):
     def test_an_imported_model_nobody_confirmed_as_an_adult_gets_no_file(self):
         self.assertEqual(self.build([SLEEVES], switches=[], confirmed=False), {}); self.assertIn('nobody confirmed', self.notes)
 
-    def test_a_package_whose_bones_have_no_paths_is_left_out(self):
-        self.build([SLEEVES]); file = self.root/'animation/palette-contract.json'; document = json.loads(file.read_text(encoding='utf-8')); before = self.contents()
-        for mesh in document['meshes']:mesh['bones'] = [{k: v for k, v in bone.items() if k != 'path'} for bone in mesh['bones']]
-        file.write_text(json.dumps(document), encoding='utf-8'); notes = build(self.root, 'default')
-        self.assertIn('have no paths', notes[0]); self.assertEqual({k: v for k, v in self.contents().items() if 'palette' not in k}, {k: v for k, v in before.items() if 'palette' not in k})
+    def test_a_model_with_a_look_of_its_own_has_garments_too(self):
+        garments = self.build([fx.joined(SLEEVES, fx.both(PANEL))], switches=[], plain=True); self.assertEqual({k: g['mode'] for k, g in garments.items()}, {'left_arm_1': 'off', 'right_arm_1': 'off'}, self.notes)
+        for garment in garments.values():self.assertEqual(garment['limbs'][0]['bones'][1][-8:], 'LowerArm'); self.assertLess(self.bound(garment)[2].max(), 1e-6)
+
+    def test_a_shoe_its_author_named_comes_off_alone_where_it_is_sewn_to_trousers(self):
+        legs = [fx.both(fx.upright(fx.tube(*ends, .075), .1)) for ends in ((.55, 1.), (1., 1.3))]
+        for shoe, wanted in (('靴子', [['cloth0'], ['cloth1']]), ('part 2', [['cloth0', 'cloth1']])):
+            with self.subTest(shoe):
+                garments = self.build(*([leg] for leg in legs), switches=[], plain=True, names=('长裤', shoe)); left = {tuple(p['mesh'] for p in g['pieces']): g['mode'] for k, g in garments.items() if k.startswith('left')}
+                self.assertEqual(sorted(map(list, left)), wanted, self.notes); self.assertEqual(left.get(('cloth1',), 'off'), 'off')
+                self.assertEqual({g['material'] for k, g in garments.items() if [p['mesh'] for p in g['pieces']] == ['cloth1']}, {'sole'} if len(wanted) == 2 else set())
 
     def test_what_lies_under_a_garment_comes_off_after_it(self):
         garments = self.build([SLEEVES], [fx.both(fx.tube(.15, .52, .075))]); left = [g for k, g in garments.items() if k.startswith('left')]

@@ -19,7 +19,7 @@ import { pluginsReset } from './plugins';
 const MODEL: HeldModel = {
   format: 'vrm1', members: ['box.vrm'], member: 'box.vrm',
   info: { name: '方块', author: '示例作者', version: null, comment: null, license: {}, mayChange: true, thumbnail: null },
-  body: { bones: true, missing: [], expressions: 3, eyes: true, swings: false, physics: false }, leftOut: [], missingTextures: [], bytes: 1024,
+  body: { bones: true, missing: [], expressions: 3, eyes: true, swings: false, physics: false, garments: true }, leftOut: [], missingTextures: [], bytes: 1024,
   bases: [{ id: 'si', name: '祀', usable: false, reason: 'outdated', lacks: [], voice: true, materials: true }, { id: 'cedar', name: '陈千语', usable: true, reason: null, lacks: [], voice: false, materials: false },
     { id: 'birch', name: '佩丽卡', usable: true, reason: null, lacks: [], voice: true, materials: true }], base: 'cedar',
 };
@@ -125,6 +125,24 @@ it('starts a PMX that has physics of its own with them unless the user turns the
   await press(own());
   await press(key('导入'));
   expect(calls).toHaveBeenLastCalledWith({ step: 'start', task: 't1', index: 0, as: 'model', name: '方块', base: 'cedar', physics: false });
+});
+
+it('makes clothes come off only when the user says so, and keeps what a character made before has', async () => {
+  const start = { step: 'start', task: 't1', index: 0, as: 'model', name: '方块', base: 'cedar' };
+  const own = () => screen.getByRole('switch', { name: '衣服可以拖下来' });
+  const { calls } = await open(held());
+  expect(own().getAttribute('aria-checked')).toBe('false');
+  await press(own());
+  await press(key('导入'));
+  expect(calls).toHaveBeenLastCalledWith({ ...start, garments: true });
+  cleanup();
+  const again = await open(held({ model: { ...MODEL, garments: true } }));
+  await press(own());
+  await press(key('导入'));
+  expect(again.calls).toHaveBeenLastCalledWith({ ...start, garments: false });
+  cleanup();
+  await open(held({ model: { ...MODEL, body: { ...MODEL.body, garments: false } } }));
+  expect(own().getAttribute('aria-disabled')).toBe('true');
 });
 
 it('makes a character of her own of a model when no installed one can lend, and when the user takes the app\'s motions', async () => {

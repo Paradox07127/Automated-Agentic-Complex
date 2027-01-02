@@ -1,35 +1,42 @@
 """What the tool reads of an unpacked character package: meshes as drawn, their levels, bones by their place in a human."""
 import json
-from pathlib import Path
 import numpy as np
 
 
 class Mesh:
     """One level of a mesh: points, weights and joints of its vertices, faces of all its draws, the number of the condition
-    each face is drawn under. segments: {file of indices: [(first index, how many, number of a condition)]}."""
-    def __init__(self, root, entry, indices, segments):
-        channel = {a['source_channel']: a['file'] for a in entry['attributes']}
-        self.points = np.fromfile(root/channel[0], '<f4').reshape(-1, 3).astype(float)
-        self.weights = np.fromfile(root/channel[12], '<f4').reshape(-1, 4).astype(float)
-        self.joints = np.fromfile(root/channel[13], '<u4').reshape(-1, 4).astype(int)
-        blocks = {file: np.fromfile(root/file, f'<u{size}').reshape(-1, 3).astype(int) for file, size in indices}; whens = {file: np.zeros(len(faces), int) for file, faces in blocks.items()}
+    each face is drawn under and of its material's name. segments: {file of indices: [(first index, how many, number of a
+    condition)]}; named: {file of indices: number of a name}, 0 for the others."""
+    def __init__(self, root, entry, indices, segments, named):
+        channel = {a['source_channel']: a['file'] for a in entry['attributes']}; read = lambda file, kind, width:np.frombuffer((root/file).read_bytes(), kind).reshape(-1, width)
+        self.points, self.weights = read(channel[0], '<f4', 3).astype(float), read(channel[12], '<f4', 4).astype(float)
+        self.joints = read(channel[13], '<u4', 4).astype(int)
+        blocks = {file: read(file, f'<u{size}', 3).astype(int) for file, size in indices}; whens = {file: np.zeros(len(faces), int) for file, faces in blocks.items()}
         for file in blocks:
             for first, count, number in segments.get(file, ()):whens[file][first//3:(first+count)//3] = number
         self.faces, self.when = np.concatenate(list(blocks.values())), np.concatenate(list(whens.values()))
+        self.named = np.concatenate([np.full(len(faces), named.get(file, 0)) for file, faces in blocks.items()])
 
 
 class Package:
-    def __init__(self, root, appearance):
-        self.root = Path(root); read = lambda name:json.loads((self.root/name).read_bytes())
+    """root: a directory, or a path that reads as one. imported: it is made from a user's model; names: {(mesh, file of indices):
+    what the model's author named the material}, which a model with a look of its own has in its draws."""
+    def __init__(self, root, appearance, imported=False, names=None):
+        self.root, self.imported = root, imported; read = lambda name:json.loads((self.root/name).read_bytes())
         self.manifest = read('source/manifest.json')
+        # Such a model's palette names its bones by the rig's ids, and all its meshes lie in the axes of the rig, where y is up.
+        self.plain = (self.root/'plain/programs.json').is_file(); self.up = 1 if self.plain else 2
+        rig = {n['source_id']: n['path'].split('/', 1)[1] for n in read('actor/rig.json')['nodes']} if self.plain else {}
+        self.names = names or ({(d['mesh'], d['indices']['file']): d['material'] for d in self.manifest['draws']} if self.plain else {})
+        self.authored = ['', *dict.fromkeys(self.names.values())]
         slots = {path.split('/', 1)[1]: slot for slot, path in read('animation/humanoid.json')['bones'].items()}
         self.paths, self.slots, self.binds, self.materials = {}, {}, {}, {}
         drawn = {d['mesh'] for d in self.manifest['draws']}
         for mesh in read('animation/palette-contract.json')['meshes']:
             name = mesh['mesh']
             if name not in drawn or mesh.get('visible_with_clips') or appearance not in mesh.get('appearances', [appearance]):continue
-            if not all('path' in bone for bone in mesh['bones']):continue
-            self.paths[name] = paths = [bone['path'] for bone in mesh['bones']]
+            if not self.plain and not all('path' in bone for bone in mesh['bones']):continue
+            self.paths[name] = paths = [rig[bone['source_transform_id']] if self.plain else bone['path'] for bone in mesh['bones']]
             self.slots[name] = np.array([self.slot(path, slots) for path in paths])
             self.binds[name] = np.array([bone['bindpose_row_major'] for bone in mesh['bones']], float).reshape(-1, 4, 4)
             self.materials[name] = ' '.join(d['material'] for d in self.manifest['draws'] if d['mesh'] == name)
@@ -59,12 +66,14 @@ class Package:
             else:
                 entry = next(e for e in self.manifest['lower_meshes'] if e['mesh'] == mesh and e['level'] == level)
                 indices = [(i['file'], 2) for i in entry['indices']]
-            self.loaded[mesh, level] = Mesh(self.root, entry, indices, self.segments.get(mesh, {}))
+            named = {file: self.authored.index(self.names[mesh, file]) for file, _ in indices if (mesh, file) in self.names}
+            self.loaded[mesh, level] = Mesh(self.root, entry, indices, self.segments.get(mesh, {}), named)
         return self.loaded[mesh, level]
 
     def into(self, mesh, frame):
         """The matrix from the space of a mesh to the space of the mesh frame, by a bone both have or through meshes
         between them, None where nothing joins them."""
+        if self.plain:return np.eye(4)
         found, new = {frame: np.eye(4)}, [frame]
         for near in new:
             if near == mesh:return found[mesh]
@@ -74,6 +83,17 @@ class Package:
                 step = np.linalg.inv(self.binds[near][self.paths[near].index(bone)])@self.binds[other][self.paths[other].index(bone)]
                 found[other] = found[near]@step; new.append(other)
         return None
+
+    def frame(self, parts, base):
+        """The mesh whose bones the particles over these parts follow: base, or for an imported model, whose largest palette may
+        be that of its hair, the one in the same space that has the most of what moves the parts."""
+        if not self.imported:return base
+        held = {}
+        for part in parts:
+            data = self.load(part.mesh); share = np.bincount(data.joints[part.vertices].ravel(), data.weights[part.vertices].ravel(), len(self.paths[part.mesh]))
+            for path, weight in zip(self.paths[part.mesh], share):held[path] = held.get(path, 0)+weight
+        near = [mesh for mesh in self.paths if (matrix := self.into(mesh, base)) is not None and np.allclose(matrix, np.eye(4), atol=1e-4)]
+        return max([base, *near], key=lambda mesh:round(sum(held.get(path, 0) for path in set(self.paths[mesh])), 3))
 
     def joint(self, slot, frame):
         """The rest place of a human bone in the space of the mesh frame: its own, or where no mesh has it the middle of

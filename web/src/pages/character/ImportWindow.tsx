@@ -9,7 +9,7 @@ import i18next, { pronounOf } from '../../i18n';
 import { getBridge } from '../../bridge';
 import { getPlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
-import { Btn, CharacterArt, Field, focusNext, Fold, KV, Pill, Select, Switch } from '../../ui';
+import { Btn, CharacterArt, Field, focusNext, Fold, InfoTip, KV, Pill, Select, Switch } from '../../ui';
 import { GameSeg, LoadBar, PanelHead, Pop } from '../../ui/game';
 import { baseReason, formatText, importReason, leftOutGroups, licenseText, originText, type ImportFailure } from './importText';
 import { sizeText } from '../../domain/components';
@@ -23,8 +23,8 @@ export type Held = Pick<Extract<ImportInspection, { ok: true }>, 'task' | 'files
 export type Readable = Exclude<PackageCandidate, { error: string }>;
 
 /** What the user set for one file: `as` the kind it is imported as; for a model its name, whether it is a look
- *  of the character `base` or a new one with her motions and light (with the app's own when it is empty), what else of hers that one starts with, whether it takes her materials, whether it swings by its file's own physics, and whether they said they may use one whose author forbids changes; for a motion its music and, of a file with several, the ticked ones. */
-export interface FileChoice { as: HeldKind | null; name: string; look: boolean; base: string; persona: boolean; voice: boolean; materials: boolean; physics: boolean; mine: boolean; bgm: string | null; takes: number[] }
+ *  of the character `base` or a new one with her motions and light (with the app's own when it is empty), what else of hers that one starts with, whether it takes her materials, whether it swings by its file's own physics, whether her clothes can be pulled off, and whether they said they may use one whose author forbids changes; for a motion its music and, of a file with several, the ticked ones. */
+export interface FileChoice { as: HeldKind | null; name: string; look: boolean; base: string; persona: boolean; voice: boolean; materials: boolean; physics: boolean; garments: boolean; mine: boolean; bgm: string | null; takes: number[] }
 export interface Choices { replace: Record<number, boolean>; files: Record<number, FileChoice> }
 
 export interface ImportPlan {
@@ -47,6 +47,7 @@ export const firstChoice = (f: HeldFile, look = false): FileChoice => ({
   voice: false,
   materials: false,
   physics: f.model?.physics ?? true,
+  garments: f.model?.garments ?? false,
   mine: false,
   bgm: f.bgm ?? null,
   takes: f.takes?.map((x) => x.index) ?? [],
@@ -341,6 +342,15 @@ function ModelView({ file, model, choice, onChoice, onMember, reading, rebuild }
           <div className={styles.pick}>
             <span aria-hidden="true">{t('importer.physics')}</span>
             <Switch checked={choice.physics && body.physics} label={t('importer.physics')} disabled={!body.physics} disabledReason={t('importer.noPhysics')} onChange={(physics) => onChoice({ physics })} />
+          </div>
+        )}
+        {read && (
+          <div className={styles.pick}>
+            <span className={styles.said}>
+              <span aria-hidden="true">{t('features:character.modelImport.garments.title')}</span>
+              <InfoTip>{t('features:character.modelImport.garments.info')}</InfoTip>
+            </span>
+            <Switch checked={choice.garments && body.garments} label={t('features:character.modelImport.garments.title')} disabled={!body.garments} disabledReason={t('features:character.modelImport.garments.none')} onChange={(garments) => onChoice({ garments })} />
           </div>
         )}
       </div>

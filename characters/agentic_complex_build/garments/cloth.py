@@ -1,4 +1,5 @@
 """The cloth of a garment: one connected mesh of particles over its sheets."""
+import os.path
 import numpy as np
 from . import geometry as g, remesh, sheets
 from .parts import LIMITS, goes_round
@@ -24,12 +25,14 @@ def skinning(package, garment, part, points):
     np.add.at(table, (np.arange(len(points))[:, None, None], data.joints[vertex]), bary[:, :, None]*data.weights[vertex])
     human = {path: slot for slot, path in package.bones.items()}
     def home(path):
-        """The bone itself, else the nearest above it; of a human bone the palette lacks, one that hangs on it."""
-        while path not in paths:
-            hang = np.flatnonzero(package.slots[garment.frame] == human[path]) if path in human else ()
+        """The bone itself, else the nearest above it; of a human bone the palette lacks, one that hangs on it. Where none of
+        them is there, the one whose way from the root goes along with its longest."""
+        at = path
+        while at and at not in paths:
+            hang = np.flatnonzero(package.slots[garment.frame] == human[at]) if at in human else ()
             if len(hang):return min(hang, key=lambda k:paths[k].count('/'))
-            path = path.rpartition('/')[0]
-        return paths.index(path)
+            at = at.rpartition('/')[0]
+        return paths.index(at) if at else max(range(len(paths)), key=lambda k:len(os.path.commonprefix([path.split('/'), paths[k].split('/')])))
     full = np.zeros((len(points), len(paths)))
     for k in np.flatnonzero(table.any(0)):full[:, home(own[k])] += table[:, k]
     top = np.argsort(-full, 1, kind='stable')[:, :4]; weights = np.take_along_axis(full, top, 1)
@@ -60,13 +63,13 @@ def make(package, garment):
             if (away < LIMITS['trim' if around else 'wall']).mean() > .9:role[number] = 'trim';continue
             if away.min() > 2*LIMITS['touch']:role[number] = 'hard';continue
         role[number] = 'cloth'; pieces += sheet_pieces(package, garment, number, around)
-    cloth = sew(pieces); cloth.role = role; cloth.rings, cloth.limbs = rings(garment, cloth)
+    cloth = sew(pieces, package.up); cloth.role = role; cloth.rings, cloth.limbs = rings(garment, cloth)
     return cloth
 
 
-def sew(pieces):
+def sew(pieces, up):
     """One mesh of all pieces: each is sewn to the nearest one already in it, at the end a limb comes in
-    by, or at the top where no limb passes through."""
+    by, or at the top, along the axis up, where no limb passes through."""
     cloth = Cloth(); cloth.pieces, cloth.around = [p.part for p in pieces], [p.around for p in pieces]; first, left = pieces[0], list(range(1, len(pieces))); cloth.order = [0]
     points, faces, layer = first.points, first.faces, np.zeros(len(first.faces), int); skin = [first.joints, first.weights]
     while left:
@@ -74,7 +77,7 @@ def sew(pieces):
         away = g.nearest(piece.points, points[faces])[2]; close = np.flatnonzero(away < max(LIMITS['touch'], away.min()+.005))
         if piece.around:
             along = piece.around.place(piece.points)[0]; edge = np.unique(g.open_edges(piece.faces)); close = np.intersect1d(close, edge[along[edge] < along.mean()])
-        else:close = close[piece.points[close, 2] > piece.points[close, 2].max()-2*LIMITS['spacing']]
+        else:close = close[piece.points[close, up] > piece.points[close, up].max()-2*LIMITS['spacing']]
         base = len(points); joined = piece.points.copy(); same = {}
         length = np.linalg.norm(piece.points[close][:, None]-points[None], axis=2)
         for k in np.argsort(length, axis=None):

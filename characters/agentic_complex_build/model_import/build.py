@@ -11,6 +11,7 @@ import numpy as np
 
 from .. import clip_measure, eff_mod, import_outfit, keys_v2, outfit_compose, package_copy
 from ..common import need
+from ..garments import dress
 from . import chains, clips, cloth, cutout, face, kit, parts, rigid, shade, skeleton, switches
 from character_library import container, read_json
 import package_format
@@ -186,9 +187,10 @@ def add_meshes(work, model, fit, chosen, faces, conditions):
 
 def outline(work, model, drawn, fronts, segments):
     """Leave the back sides out of the outlines: theirs, at the depth of what they go round, would cover the front. What she wears that the
-    file gives no outline has none."""
+    file gives no outline has none. Returns (mesh, block of its fronts alone) -> the block that is of."""
     plain = {(name, block) for part, name, block in drawn if part.kind in ('cloth', 'cut', 'emit', 'glass') and not model.materials[part.material].outlined}
     outfit_compose.remove_draws(work.source, work.graph, lambda d: d.get('pass_name') == 'CharacterOutline' and (d['mesh'], d['indices']['file']) in plain)
+    made = {}
     for (_, name, block), n in zip(drawn, fronts):
         shorter = set()
         for d in work.source['draws']:
@@ -196,6 +198,8 @@ def outline(work, model, drawn, fronts, segments):
             d.update(indices=work.put(work.read_blob(d['indices'])[:3*n*d['index_component_bytes']], outfit_compose.entries(name)+'.fronts.idx%d' % (8*d['index_component_bytes'])), index_count=3*n)
             shorter.add(d['indices']['file'])
         segments += [dict(s, indices=file, count=3*n) for file in sorted(shorter) for s in segments if s['mesh'] == name and s['indices'] == block]
+        made.update({(name, file): block for file in shorter})
+    return made
 
 
 def soles(fit, carriers):
@@ -363,10 +367,11 @@ def report(model, scale, chosen, decisions):
                 pieces=[dict(mesh=model.meshes[d.mesh].name, reason=d.reason) for d in decisions])
 
 
-def write(base, model, character, name, card, out, version='1.0.0', had=(), lore=None, voice=None, worn=False, materials=False, tell=lambda stage: None):
+def write(base, model, character, name, card, out, version='1.0.0', had=(), lore=None, voice=None, worn=False, materials=False, garments=False, tell=lambda stage: None):
     """Write the package of `model` from the Package `base` to the file `out`; returns the report: what each piece was taken for, and why.
     had: switches.read()'s; lore: its lore file's content, None for none; voice: the voice component of `base` it speaks with; worn: it is a look of `base`, not a character of its own;
-    materials: its pieces take the materials of `base`'s that are painted with the same textures."""
+    materials: its pieces take the materials of `base`'s that are painted with the same textures; garments: her clothes can be pulled off, which
+    the user confirmed her an adult for."""
     tell('textures'); chains.grow(model); decisions = parts.decide(model)
     with tempfile.TemporaryDirectory(prefix='model-import-') as folder:
         work = Copy(package_copy.overlay_stage(base, Path(folder)/'stage')); entry = work.entry
@@ -379,7 +384,7 @@ def write(base, model, character, name, card, out, version='1.0.0', had=(), lore
         # The pictures and her face have nothing of each other's.
         with ThreadPoolExecutor(1) as beside:painting = beside.submit(kit.paint, model, told, shades, work.source if materials else None, work.read_blob); faces = face.fit(work, model, fit)
         painting.result(); offered(work); settings, conditions, raises = switches.read(model, had)
-        clones, drawn, fronts, segments, vertices = add_meshes(work, model, fit, chosen, faces, conditions); cutout.write(work, model, drawn); outline(work, model, drawn, fronts, segments)
+        clones, drawn, fronts, segments, vertices = add_meshes(work, model, fit, chosen, faces, conditions); cutout.write(work, model, drawn); outlined = outline(work, model, drawn, fronts, segments)
         items = {m['mesh'] for m in work.palette['meshes'] if item(m)}
         outfit_compose.remove_meshes(work.source, work.graph, work.palette, lambda mesh: mesh not in items and not mesh.startswith(('outfit:'+APPEARANCE+'/', 'desktop-weather-')))
         names = {c: 'S_actor_'+character+'_'+c.split('/', 1)[1].split('_', 3)[3] for c in clones}
@@ -405,5 +410,13 @@ def write(base, model, character, name, card, out, version='1.0.0', had=(), lore
                           ('character.json', definition), ('persona/card.json', card), ('persona/lore.json', lore or dict(budget_tokens=0, entries=[]))):
             work.write(path, doc)
         tell('package'); work.place(entry['vulkan_frame']['file']).write_bytes(vulkan_frame.rebuild(work.root, entry, work.put))
-        container.write(out, {n: p if (p := work.stage/n).is_file() else (work.root/n).read_bytes() for n in package_format.package_files(work.root)})
+        # The base's garments are of its own meshes.
+        sewn = package_format.GARMENTS, package_format.GARMENTS[:-4]+'bin'
+        for n in sewn:(work.stage/n).unlink(missing_ok=True)
+        if garments:
+            authored = {(name, block): model.materials[p.material].name for p, name, block in drawn}; authored.update({(name, file): authored[name, block] for (name, file), block in outlined.items()})
+            model.left_out += dress(work.root, work.stage, {(names[name], block): said for (name, block), said in authored.items()})
+        files = package_format.package_files(work.root)
+        if not (work.stage/sewn[0]).is_file():files -= {*sewn}
+        container.write(out, {n: p if (p := work.stage/n).is_file() else (work.root/n).read_bytes() for n in files})
     return report(model, fit.scale, chosen, decisions)

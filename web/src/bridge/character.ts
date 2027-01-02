@@ -166,9 +166,13 @@ export interface HeldModel {
     mayChange: boolean | null; thumbnail: string | null };
   body: { bones: boolean; missing: string[]; expressions: number; eyes: boolean; swings: boolean;
     /** The file has rigid bodies and joints of its own that can move her. */
-    physics: boolean };
+    physics: boolean;
+    /** Its clothes are told from its skin, so that they can be made to come off. */
+    garments: boolean };
   /** Of the kept source of an installed character: whether she swings by them now. */
   physics?: boolean;
+  /** Of the same: whether her clothes can be pulled off now. */
+  garments?: boolean;
   /** `<code>:<name>` of each part of the model the conversion does without. */
   leftOut: string[];
   missingTextures: string[];
@@ -225,9 +229,9 @@ export type CharacterOps = ImportStateOps & {
   /** Installs the packages `items` of an inspection, in turn, an installed one replaced only where `replace`; the import events
    *  title each `第 i/N 个：名字`. */
   import(request: { step: 'start'; task: string; items: { index: number; replace: boolean }[] }): Promise<PackageInstallResult>;
-  /** Makes a character of the model `index`, with the app's own motions and light or, unless it is empty, those of `base` and what of hers is in `copy`, or with `look` a look that `base` wears; with `materials` it takes hers, with `physics` its file's own rigid bodies swing it; outside the switch.
-   *  A rebuild keeps its name and what it is, but for `physics`. */
-  import(request: { step: 'start'; task: string; index: number; as: 'model'; name: string; base: string; look?: boolean; copy?: ('persona' | 'voice')[]; materials?: boolean; physics?: boolean }): Promise<ModelImportResult>;
+  /** Makes a character of the model `index`, with the app's own motions and light or, unless it is empty, those of `base` and what of hers is in `copy`, or with `look` a look that `base` wears; with `materials` it takes hers, with `physics` its file's own rigid bodies swing it, with `garments`, which says that the user confirms her an adult, her clothes can be pulled off; outside the switch.
+   *  A rebuild keeps its name and what it is, but for `physics` and `garments`. */
+  import(request: { step: 'start'; task: string; index: number; as: 'model'; name: string; base: string; look?: boolean; copy?: ('persona' | 'voice')[]; materials?: boolean; physics?: boolean; garments?: boolean }): Promise<ModelImportResult>;
   /** Asks for the music of the motion `index` and answers its name. */
   import(request: { step: 'music'; task: string; index: number }): Promise<{ ok: true; bgm: string } | Refused>;
   /** Adds the motion (of a file with several, those of `takes`), with its music when `music`, or the appearance to the current character; `character_changed` when she is not `character`. */

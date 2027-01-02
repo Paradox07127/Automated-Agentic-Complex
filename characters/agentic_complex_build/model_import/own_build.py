@@ -5,6 +5,7 @@ import tempfile
 import numpy as np
 
 from .. import keys_v2, motion_graph, pose_family
+from ..garments import dress
 from ..mmd.rig_math import HUMANOID_SCHEMA
 from ..motion_import.take import FPS
 from . import build, chains, cloth, face, kit, own_face, own_motion, parts, plain_look, rigid, switches
@@ -129,8 +130,8 @@ def voiced(work, character):
     return dict(character=character, language=language, model=dict(languages={language: dict(references=[dict(file=name, text=text)])}))
 
 
-def write(model, character, name, card, out, version='1.0.0', had=(), tell=lambda stage: None):
-    """Write the package of `model` to the file `out`; returns build.write's report."""
+def write(model, character, name, card, out, version='1.0.0', had=(), garments=False, tell=lambda stage: None):
+    """Write the package of `model` to the file `out`; returns build.write's report. garments: build.write's."""
     tell('textures'); chains.grow(model); decisions = parts.decide(model)
     with tempfile.TemporaryDirectory(prefix='model-import-') as folder:
         work = Work(Path(folder), character); rig = OwnRig(model); chosen, _ = kit.parts(model, decisions); settings, conditions, raises = switches.read(model, had); chosen = [p for p in chosen if conditions.get(p.material) is not False]
@@ -143,5 +144,6 @@ def write(model, character, name, card, out, version='1.0.0', had=(), tell=lambd
         tell('package'); entry.update(library=entry['library_ssaa1'], actor_archive=dict(file=ACTOR), presentation=dict(file=PACK), default_clip=STAND, vulkan_frame=dict(file=package_format.VULKAN[1]))
         for path, doc in ((PACK, work.pack), ('character.json', definition), ('persona/card.json', card), ('persona/lore.json', dict(budget_tokens=0, entries=[])), (BUNDLE, entry)):work.write(path, doc)
         work.place(package_format.VULKAN[1]).write_bytes(vulkan_frame.rebuild(work.root, entry, work.put, plain_look.spirv))
+        if garments:model.left_out += dress(work.root, work.root)
         container.write(out, {n: work.root/n for n in package_format.package_files(work.root)})
     return build.report(model, rig.scale, chosen, decisions)

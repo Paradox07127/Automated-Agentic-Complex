@@ -42,7 +42,7 @@ const VRM: HeldModel = {
   format: 'vrm1', members: ['clip.vrm'], member: 'clip.vrm',
   info: { name: 'Pink Claw-Clip Girl', author: 'Sample Studio', version: '3.0', comment: null, mayChange: true, thumbnail: picture('Pink', '#f3b6cb', '#a14f74'),
     license: { avatarPermission: 'everyone', modification: 'allowModificationRedistribution', creditNotation: 'unnecessary', licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' } },
-  body: { bones: true, missing: [], expressions: 18, eyes: true, swings: true, physics: true }, leftOut: [], missingTextures: [], bytes: 16791024, bases: BASES, base: 'voice_a',
+  body: { bones: true, missing: [], expressions: 18, eyes: true, swings: true, physics: true, garments: true }, leftOut: [], missingTextures: [], bytes: 16791024, bases: BASES, base: 'voice_a',
 };
 const DENIED = { ...VRM, info: { ...VRM.info, name: '大肥鱼', author: 'NeetFan', version: null, mayChange: false, thumbnail: null, license: { avatarPermission: 'onlyAuthor', modification: 'prohibited', creditNotation: 'required' } } };
 /** What 重新转换 reads back of a character made from the user's own model. */

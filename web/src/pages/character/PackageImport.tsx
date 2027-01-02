@@ -58,14 +58,17 @@ const importedDesk = async (id: string): Promise<Desk> => {
 };
 const openEngine = () => navigate({ page: 'settings', group: 'kernel' });
 
-const copied = (c: FileChoice, physics: boolean) => {
-  const more = { ...(c.materials ? { materials: true } : {}), ...(physics ? { physics: c.physics } : {}) };
+const copied = (c: FileChoice, model: HeldFile['model']) => {
+  const more = {
+    ...(c.materials ? { materials: true } : {}), ...(model?.body.physics ? { physics: c.physics } : {}),
+    ...(model?.body.garments && c.garments !== (model.garments ?? false) ? { garments: c.garments } : {}),
+  };
   if (c.look) return { look: true, ...more };
   const copy = (['persona', 'voice'] as const).filter((part) => c[part]);
   return { ...(copy.length > 0 ? { copy } : {}), ...more };
 };
 const convert = (task: string, { index, model }: HeldFile, c: FileChoice): Promise<ModelImportResult> =>
-  converting(task, () => getBridge().character.import({ step: 'start', task, index, as: 'model', name: c.name.trim(), base: c.base, ...copied(c, model?.body.physics === true) }));
+  converting(task, () => getBridge().character.import({ step: 'start', task, index, as: 'model', name: c.name.trim(), base: c.base, ...copied(c, model) }));
 
 /** Puts a new appearance on `character` while she is the current one: null once she wears it, else why she does not. */
 const wear = async (id: string, character: string): Promise<string | null> => {

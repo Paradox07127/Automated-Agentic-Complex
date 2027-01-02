@@ -1,6 +1,14 @@
 {
   "characters": ["jsspsi"],
   "skinNames": "肌|皮肤|素体|skin|(^|_)body(_|\\d|$)",
+  "garmentNames": {
+    "underwear": "内衣|内裤|內衣|內褲|胸罩|文胸|泳衣|泳装|泳裝|比基尼|下着|水着|ブラジャー|パンティ|ビキニ|underwear|lingerie|pant(?:y|ies)(?!hose)|(?<![a-z])bras?(?![a-z])|bikini|swim(?:suit|wear)",
+    "sock": "袜|襪|靴下|くつした|ソックス|ストッキング|ニーハイ|sock(?!et)|stocking|legging",
+    "shoe": "鞋|靴|くつ|クツ|シューズ|ブーツ|ヒール|パンプス|サンダル|スニーカー|ローファー|shoe|(?<![a-z])boots?(?![a-z])|(?<![a-z])(?:high)?heels?(?![a-z])|sneaker|loafer|sandal|slipper",
+    "glove": "手套|手袋|てぶくろ|グローブ|glove|gauntlet|mitten",
+    "sleeve": "(?<![无無])袖(?!なし)|(?<!ノー)スリーブ|sleeve(?!less)",
+    "coat": "外套|大衣|风衣|風衣|夹克|上着|コート|ジャケット|カーディガン|(?<![a-z])(?:over|rain|trench)?coats?(?![a-z])|jacket|blazer|cardigan|hoodie"
+  },
   "limits": {
     "touch": 0.015,
     "seam": 0.005, "sewn": 0.3, "sheet": 0.01,
@@ -14,7 +22,8 @@
     "denim": {"density": 0.324, "thickness": 0.0009, "stretch": [205, 1014], "shear": 53, "limit": [0.03, 0.05], "bend": [0.000097, 0.000064], "damping": 0.24, "skin": [0.55, 0.42], "cloth": [0.50, 0.38], "drag": [1.1, 0.04]},
     "leather": {"density": 0.55, "thickness": 0.0012, "stretch": [3000, 3000], "shear": 400, "limit": [0.03, 0.05], "bend": [0.0007, 0.0006], "damping": 0.28, "skin": [0.60, 0.45], "cloth": [0.45, 0.35], "drag": [1.1, 0.03]},
     "knit": {"density": 0.28, "thickness": 0.0018, "stretch": [43, 65], "shear": 50, "limit": [0.25, 0.40], "bend": [0.000046, 0.000030], "damping": 0.22, "skin": [0.55, 0.40], "cloth": [0.50, 0.38], "drag": [1.1, 0.06]},
-    "padded": {"density": 0.50, "thickness": 0.008, "stretch": [1500, 1500], "shear": 90, "limit": [0.03, 0.05], "bend": [0.00045, 0.00040], "damping": 0.32, "skin": [0.45, 0.33], "cloth": [0.36, 0.25], "drag": [1.2, 0.05]}
+    "padded": {"density": 0.50, "thickness": 0.008, "stretch": [1500, 1500], "shear": 90, "limit": [0.03, 0.05], "bend": [0.00045, 0.00040], "damping": 0.32, "skin": [0.45, 0.33], "cloth": [0.36, 0.25], "drag": [1.2, 0.05]},
+    "sole": {"density": 4, "thickness": 0.003, "stretch": [6000, 6000], "shear": 2000, "limit": [0.03, 0.03], "bend": [0.5, 0.5], "damping": 0.3, "skin": [0.50, 0.40], "cloth": [0.45, 0.35], "drag": [1.1, 0.03]}
   },
   "materialNames": {"denim": "denim|jean|牛仔", "leather": "leather|皮革", "knit": "knit|sweater|wool|毛衣|针织", "padded": "padded|puffer|羽绒|棉服"}
 }

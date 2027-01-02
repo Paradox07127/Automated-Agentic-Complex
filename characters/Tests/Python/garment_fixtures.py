@@ -64,16 +64,22 @@ def bone_at(points):
     return np.argmin(away, 0)
 
 
-def write(root, meshes, twist=None):
-    """meshes: {mesh: (material, levels)}, a level is (points, faces). In place of the bone twist the first mesh has one that hangs on it."""
+# The axes of a model with a look of its own: y up.
+PLAIN = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]])
+
+
+def write(root, meshes, twist=None, plain=False):
+    """meshes: {mesh: (material, levels)}, a level is (points, faces). In place of the bone twist the first mesh has one that hangs on it.
+    plain: a model with a look of its own, whose palettes name only the bones each mesh needs, by the rig's ids."""
     save = lambda file, values, kind:((root/file).parent.mkdir(parents=True, exist_ok=True), np.asarray(values, kind).tofile(root/file), file)[2]
     paths, bones = {}, []
     for slot, (parent, at) in BONES.items():
         paths[slot] = (paths[parent] if parent else 'Root')+'/'+slot; bind = np.eye(4); bind[:3, 3] = -at; bones.append({'path': paths[slot], 'bindpose_row_major': bind.ravel().tolist()})
-    draws, lower = [], []
+    draws, lower, used = [], [], {}
     for mesh, (material, levels) in meshes.items():
         for level, (points, faces) in enumerate(levels, 1):
             stem = f'source/{mesh}_{level}'; joints, weights = np.zeros((2, len(points), 4)); joints[:, 0] = bone_at(points); weights[:, 0] = 1
+            if plain:used[mesh], joints[:, 0] = np.unique(joints[:, 0].astype(int), return_inverse=True); points = points@PLAIN.T
             entry = {'mesh': mesh, 'attributes': [{'source_channel': c, 'file': save(f'{stem}_{c}.f32', v, k)} for c, v, k in ((0, points, '<f4'), (12, weights, '<f4'), (13, joints, '<u4'))]}
             indices = save(f'{stem}_i.u16', faces, '<u2')
             if level == 1:draws.append({**entry, 'material': material, 'indices': {'file': indices}, 'index_component_bytes': 2})
@@ -82,4 +88,8 @@ def write(root, meshes, twist=None):
     documents = {'character.json': {'id': CHARACTER}, 'source/manifest.json': {'draws': draws, 'lower_meshes': lower},
                  'animation/palette-contract.json': {'meshes': [{'mesh': mesh, 'bones': bones if k else turned} for k, mesh in enumerate(meshes)]},
                  'animation/humanoid.json': {'bones': {slot: 'model/'+path for slot, path in paths.items()}}}
+    if plain:
+        def bone(k):bind = np.array(bones[k]['bindpose_row_major']).reshape(4, 4); bind[:3, 3] = PLAIN@bind[:3, 3]; return {'source_transform_id': str(k), 'bindpose_row_major': bind.ravel().tolist()}
+        documents.update({'plain/programs.json': {}, 'actor/rig.json': {'nodes': [{'source_id': str(k), 'path': 'rig/'+b['path']} for k, b in enumerate(bones)]},
+                          'animation/palette-contract.json': {'meshes': [{'mesh': mesh, 'bones': [bone(k) for k in used[mesh]]} for mesh in meshes]}})
     for file, document in documents.items():(root/file).parent.mkdir(parents=True, exist_ok=True); (root/file).write_text(json.dumps(document), encoding='utf-8')

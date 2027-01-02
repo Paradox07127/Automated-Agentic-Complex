@@ -338,6 +338,12 @@
       "no_source": "This Operator’s original file wasn’t kept; import the model again",
       "timeout": "This took too long and was stopped. Shrink the textures or reduce the polygon count, then try again",
       "not_permitted": "The author doesn’t allow changes to this model. Continue only if it’s yours or the author agrees",
+      "garments": {
+        "title": "Clothes Can Be Pulled Off",
+        "info": "For adult characters only: turning this on confirms that the character is an adult. Underwear, and clothes that would bare the body, stay as they are",
+        "none": "This model’s clothes can’t be told from its skin",
+        "left": "Clothes that can be pulled off: none could be made; the rest was imported"
+      },
       "base": {
         "no_material": "This Operator has no {{kind}} material",
         "imported": "This Operator was made from your own model too, so it can’t lend its motions",
