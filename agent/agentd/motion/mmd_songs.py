@@ -112,7 +112,7 @@ def scan(paths, unpack, read, look):
                 if paths == [path]: raise
                 ignored.append(dict(name=path.name, reason=error.reason if error.reason in ("zip_locked", "disk_full") else "bad_zip"))
                 return
-            fill(folder.folders.setdefault(path.name, Folder(path.stem)), inside, files)
+            fill(folder.folders.setdefault(str(path), Folder(path.stem)), inside, files)
             return
         item = stage(path, source) if path.suffix.lower() == ".pmx" else sort(path, read)
         if item.get("kind") == "lyrics" and path.suffix.lower() in lyrics.SCRIPTS: used.update(lyrics.font_files(lyrics.script_fonts(lyrics.read(path)), lyrics.beside(path)))

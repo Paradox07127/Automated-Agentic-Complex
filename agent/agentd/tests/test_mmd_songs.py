@@ -216,6 +216,15 @@ class MmdSongsTests(unittest.TestCase):
         self.assertEqual([s["title"] for s in found["songs"]], ["Gift", "Orange"])
         self.assertEqual({i["name"]: i["reason"] for i in found["ignored"]}, {"broken.zip": "bad_zip", "old.rar": "other_archive", "cut.vmd": "vmd_incomplete"})
 
+    def test_archives_with_the_same_name_stay_separate_songs(self):
+        for folder, body, audio in (("Flowers", ("flowers.vmd", "body 100"), "flowers.wav"), ("Walking", ("walking.vmd", "body 200"), "walking.wav")):
+            (self.root / folder).mkdir(parents=True)
+            with zipfile.ZipFile(self.root / folder / "a.zip", "w") as archive:
+                archive.writestr(*body); archive.writestr(audio, "")
+        found = self.scan("Flowers/a.zip", "Walking/a.zip")
+        self.assertEqual(sorted((s["title"], [b["name"] for b in s["bodies"]], [a["name"] for a in s["audio"]]) for s in found["songs"]),
+                         [("a", ["flowers.vmd"], ["flowers.wav"]), ("a", ["walking.vmd"], ["walking.wav"])])
+
     def test_a_single_file_that_does_not_read_says_why(self):
         self.put({"cut.vmd": "vmd_incomplete"})
         with self.assertRaises(Failure) as caught: self.scan("cut.vmd")
