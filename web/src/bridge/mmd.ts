@@ -58,10 +58,8 @@ export interface MmdDetail {
   id: string;
   /** The body VMD's file name as imported; null when the library entry has none. */
   source: string | null;
-  /** On the current character: the morph names that drove her face. */
-  face: { mapped: string[]; blinkFromDance: boolean } | null;
-  /** Cut times in seconds of the clip, and the narrowest and widest vertical field of view in degrees. */
-  camera: { cuts: number[]; fovDeg: [number, number] } | null;
+  /** Cut times in seconds of the clip. */
+  camera: { cuts: number[] } | null;
   /** Equal slices of the dance; each value 0–1. mouth: the largest mouth control weight in the slice; face: that of the other controls but the
    *  blink; loudness: the RMS of what is heard in the slice over the loudest slice. null without a face clip / without music. */
   lanes: { mouth: number[] | null; face: number[] | null; loudness: number[] | null };

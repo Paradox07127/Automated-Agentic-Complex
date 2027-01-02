@@ -193,7 +193,7 @@ it.each(['取消', 'leaving the page'])('the files a scan unpacked are discarded
 });
 
 it('a dance imported with a warning counts it', async () => {
-  const dance = { id: 'mmd_dance_1', title: '示例舞蹈', durationS: 8, hasBgm: false, format: 'vmd', warnings: ['vmd_tail'] };
+  const dance = { id: 'mmd_dance_1', title: '示例舞蹈', format: 'vmd', warnings: ['vmd_tail'] };
   vi.spyOn(bridge.mmd, 'importScan').mockResolvedValue({ ok: true, actions: [dance], failed: [], left: 0 });
   const hook = renderHook(() => useMmdImport(() => {}));
   await act(async () => hook.result.current.confirm(PLAN, null));
@@ -201,7 +201,7 @@ it('a dance imported with a warning counts it', async () => {
 });
 
 it('dances whose stage does not read come without it, by name and with the tool\'s own words', async () => {
-  const dances = ['A', 'B', 'C', 'D', 'E'].map((title) => ({ id: `mmd_${title}`, title, durationS: 8, hasBgm: false, format: 'vmd', warnings: [], ...(title !== 'E' && { stageError: 'unsupported_model:pmx_version:1.0' }) }));
+  const dances = ['A', 'B', 'C', 'D', 'E'].map((title) => ({ id: `mmd_${title}`, title, format: 'vmd', warnings: [], ...(title !== 'E' && { stageError: 'unsupported_model:pmx_version:1.0' }) }));
   vi.spyOn(bridge.mmd, 'importScan').mockResolvedValue({ ok: true, actions: dances, failed: [], left: 0 });
   const hook = renderHook(() => useMmdImport(() => {}));
   await act(async () => hook.result.current.confirm(PLAN, null));
@@ -210,7 +210,7 @@ it('dances whose stage does not read come without it, by name and with the tool\
 
 it('the pictures a stage goes without are counted and named, at an import and at a change', async () => {
   const stageLeftOut = ['missing_texture:tex\\floor.png', 'missing_texture:tex\\wall.png', 'image_format:sky.dds'];
-  const dance = (title: string) => ({ id: `mmd_${title}`, title, durationS: 8, hasBgm: false, format: 'vmd', warnings: [], stageLeftOut });
+  const dance = (title: string) => ({ id: `mmd_${title}`, title, format: 'vmd', warnings: [], stageLeftOut });
   vi.spyOn(bridge.mmd, 'importScan').mockResolvedValue({ ok: true, actions: [dance('A'), dance('B')], failed: [], left: 0 });
   vi.spyOn(bridge.mmd, 'setMedia').mockResolvedValue({ ok: true, action: dance('A') });
   const pictures = '缺少的贴图：tex\\floor.png、tex\\wall.png\n读不出的贴图：sky.dds';
@@ -222,7 +222,7 @@ it('the pictures a stage goes without are counted and named, at an import and at
 });
 
 it('names the fonts the lyrics go without, after an import and a change of the files', async () => {
-  const dance = (title: string, fontsMissing: string[]) => ({ id: `mmd_${title}`, title, durationS: 8, hasBgm: false, format: 'vmd', warnings: [], fontsMissing });
+  const dance = (title: string, fontsMissing: string[]) => ({ id: `mmd_${title}`, title, format: 'vmd', warnings: [], fontsMissing });
   vi.spyOn(bridge.mmd, 'importScan').mockResolvedValue({ ok: true, actions: [dance('A', ['甲体', '乙体']), dance('B', [])], failed: [], left: 0 });
   vi.spyOn(bridge.mmd, 'setMedia').mockResolvedValue({ ok: true, action: dance('A', ['甲体']) });
   const hook = renderHook(() => useMmdImport(() => {}));
@@ -377,7 +377,7 @@ it('a vocal taken from one dancer stays with another who has her own', async () 
 });
 
 it('says of an import which dances did not come, once for each reason, with the tool\'s own words', async () => {
-  vi.spyOn(bridge.mmd, 'importScan').mockResolvedValue({ ok: true, left: 4, actions: ['a', 'b', 'c', 'd'].map((title) => ({ id: title, title, durationS: 8, hasBgm: false, format: 'vmd', warnings: [] })),
+  vi.spyOn(bridge.mmd, 'importScan').mockResolvedValue({ ok: true, left: 4, actions: ['a', 'b', 'c', 'd'].map((title) => ({ id: title, title, format: 'vmd', warnings: [] })),
     failed: [{ title: 'x', reason: 'music_unreadable', detail: 'music_unreadable: x.mp3: ExtAudioFileOpenURL failed' }, { title: 'y', reason: 'too_long', detail: '' }, { title: 'z', reason: 'too_long', detail: '' }] });
   const hook = renderHook(() => useMmdImport(() => {}));
   await act(async () => hook.result.current.confirm(PLAN, null));

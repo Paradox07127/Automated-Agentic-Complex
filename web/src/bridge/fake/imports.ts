@@ -107,9 +107,9 @@ export function fakeImports(character: () => string) {
   const importMotion = (file: string, hasBgm: boolean, takes: string[] | undefined) => {
     const list = imported();
     return progressed('motion', file, 1000, () => ({ ok: true as const, failed: [], actions: (takes?.map((name) => `${file} · ${name}`) ?? [file]).map((title) => {
-      const action = { id: `bvh_sample_${++motionsMade}`, title, durationS: 12.5, hasBgm, format: 'bvh', warnings: [] };
+      const action = { id: `bvh_sample_${++motionsMade}`, title, format: 'bvh', warnings: [] };
       list.push({
-        id: action.id, label: title, enabled: true, section: 'idle', trigger: '导入 BVH · 手动播放', durationS: action.durationS, missingReason: null, playable: true,
+        id: action.id, label: title, enabled: true, section: 'idle', trigger: '导入 BVH · 手动播放', durationS: 12.5, missingReason: null, playable: true,
         media: { bgm: hasBgm, face: false },
       });
       return action;
@@ -121,7 +121,7 @@ export function fakeImports(character: () => string) {
       const list = imported();
       if (list.some((a) => a.id === `generated_${id}`)) return Promise.resolve({ ok: false as const, reason: 'already_imported', detail: id });
       return progressed('motion', title, 600, () => {
-        const action = { id: `generated_${id}`, title, durationS: 3, hasBgm: false, format: 'generated', warnings: [] };
+        const action = { id: `generated_${id}`, title, format: 'generated', warnings: [] };
         list.push({
           id: action.id, label: title, enabled: true, section: 'idle', trigger: '生成 · 手动播放', durationS: 3, missingReason: null, playable: true,
           media: { bgm: false, face: false }, clips: [`imported_${action.id}`],
@@ -140,8 +140,8 @@ export function fakeImports(character: () => string) {
       if (c !== character()) return CHANGED;
       if (character() !== packaged) return { ok: false, reason: 'internal', detail: `unknown_character: ${character()}` };
       const motions = imported().map((a) => ({
-        id: a.id, clip: `imported_${a.id}`, title: a.label, format: a.id.startsWith('generated_') ? 'generated' : 'bvh', durationS: a.durationS ?? 0,
-        hasBgm: a.media?.bgm ?? true, warnings: [],
+        id: a.id, title: a.label, format: a.id.startsWith('generated_') ? 'generated' : 'bvh', durationS: a.durationS ?? 0,
+        warnings: [],
       }));
       return { ok: true, motions };
     },
@@ -171,7 +171,7 @@ export function fakeImports(character: () => string) {
   const add = (e: Omit<MmdEntry, 'id' | 'failed'>) => {
     const id = `mmd_dance_${++made}`;
     mmd.push({ ...e, id, failed: {} });
-    return { id, title: e.title, durationS: e.durationS, hasBgm: e.bgm !== null, format: 'vmd', warnings: [] };
+    return { id, title: e.title, format: 'vmd', warnings: [] };
   };
   const ops: AgenticComplexBridge['mmd'] = {
     list: async () => ({ ok: true, entries: mmd.map((e) => ({ ...e })) }),
@@ -251,7 +251,7 @@ export function fakeImports(character: () => string) {
       if (lyrics === null) e.lyrics = null;
       Object.assign(e, useCamera !== undefined && { useCamera }, footIk && { footIk }, trim !== undefined && { trim }, faceWeight !== undefined && { faceWeight }, marks && { marks });
       if (stage !== undefined) e.stage = stage && { name: picked.get(stage.file)! };
-      return { ok: true, action: { id, title: e.title, durationS: e.durationS, hasBgm: e.bgm !== null, format: 'vmd', warnings: [] } };
+      return { ok: true, action: { id, title: e.title, format: 'vmd', warnings: [] } };
     },
     // A cut every 8 s, a mouth open on every other second, music swelling to the middle, a line of the lyrics every 4 s.
     detail: async (id) => {
@@ -263,8 +263,7 @@ export function fakeImports(character: () => string) {
         ok: true,
         detail: {
           id, source: `${e.title}.vmd`,
-          face: e.hasFace ? { mapped: ['あ', 'い', 'まばたき'], blinkFromDance: true } : null,
-          camera: e.hasCamera ? { cuts: Array.from({ length: Math.floor(e.durationS / 8) }, (_, k) => (k + 1) * 8), fovDeg: [12, 40] } : null,
+          camera: e.hasCamera ? { cuts: Array.from({ length: Math.floor(e.durationS / 8) }, (_, k) => (k + 1) * 8) } : null,
           lanes: {
             mouth: e.hasFace ? Array.from({ length: bins }, (_, i) => (Math.floor(at(i)) % 2 === 0 ? 0.8 : 0)) : null,
             face: e.hasFace ? Array.from({ length: bins }, (_, i) => 0.5 + 0.4 * Math.sin(at(i) / 3)) : null,

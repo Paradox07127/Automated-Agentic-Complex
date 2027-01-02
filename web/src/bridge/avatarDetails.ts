@@ -36,8 +36,6 @@ export interface AvatarSwitchReply {
 export interface ImportedMotion {
   id: string;
   title: string;
-  durationS: number;
-  hasBgm: boolean;
   format: string;
   warnings: string[];
   /** Why a dance came without the stage chosen for it: what the tool says of the stage. */
@@ -72,11 +70,9 @@ export interface OutfitRemoveResult { ok: true; appearance: { id: string } }
 /** A motion `character.listImportedMotions` found in the current character's action menu. */
 export interface ImportedMotionEntry {
   id: string;
-  clip: string;
   title: string;
   format: string;
   durationS: number;
-  hasBgm: boolean;
   warnings: string[];
 }
 

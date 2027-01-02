@@ -27,16 +27,15 @@ def contents(package, scratch):
     def rows(section, name, key):
         path = pack_rows.find(root, pack, section, name)
         return read_json(path)[key] if path is not None else []
-    art = {name: components["ui"][name] for name in ("head", "portrait") if name in components.get("ui", {})}
-    pictures = dict(head=None, portrait=None)
-    if art:
-        scratch.mkdir(parents=True, exist_ok=True); folder = Path(tempfile.mkdtemp(dir=scratch))
-        for name, ref in art.items():
-            try: data = package.resolve(ref).read_bytes()
-            except (OSError, ValueError): continue
-            if len(data) <= MAX_PICTURE: path = folder / (name + Path(ref["file"]).suffix); path.write_bytes(data); pictures[name] = str(path)
+    ref, head = components.get("ui", {}).get("head"), None
+    if ref is not None:
+        try: data = package.resolve(ref).read_bytes()
+        except (OSError, ValueError): data = None
+        if data is not None and len(data) <= MAX_PICTURE:
+            scratch.mkdir(parents=True, exist_ok=True)
+            path = Path(tempfile.mkdtemp(dir=scratch)) / ("head" + Path(ref["file"]).suffix); path.write_bytes(data); head = str(path)
     voice = components.get("voice") or {}
-    return dict(**pictures, profile=[{key: field.get(key) for key in ("key", "label", "value")} for field in package.game_data()["fields"]]
+    return dict(head=head, profile=[{key: field.get(key) for key in ("key", "label", "value")} for field in package.game_data()["fields"]]
                 if package.game_ref is not None else [],
                 appearances=[dict(id=a["id"], name=a.get("name")) for a in pack.get("appearances", [])],
                 motions=sum(len(rows(section, "actions.json", "actions")) for section in ("animation", "interaction")),

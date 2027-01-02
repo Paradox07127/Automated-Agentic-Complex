@@ -43,8 +43,8 @@ export class MotionFailureError extends Error {
 
 /** motion_tool `list`'s motions as `character.listImportedMotions` sends them. */
 export function importedMotions(line: Json): ImportedMotionEntry[] {
-  return (line.motions as Json[]).map((m: Json) => ({ id: m.id, clip: m.clip, title: m.title, format: m.format, durationS: m.duration_s,
-    hasBgm: m.has_bgm, warnings: m.warnings }) as ImportedMotionEntry);
+  return (line.motions as Json[]).map((m: Json) => ({ id: m.id, title: m.title, format: m.format, durationS: m.duration_s,
+    warnings: m.warnings }) as ImportedMotionEntry);
 }
 
 /** What dance_tool has of a dance's trim. */

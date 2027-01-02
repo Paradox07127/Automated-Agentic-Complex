@@ -328,12 +328,9 @@ def list_motions(args):
         if report.get("schema") == take.RESULT_SCHEMA:
             reports[report["action"]["id"]] = dict(clip=report["action"]["clip"], format=report["format"],
                                                    has_bgm=report["tracks"]["audio"] is not None, warnings=report["warnings"])
-    created = {}
-    for entry in library.read_imports(package.id, "motion")["imports"]:
-        if entry["removed_at"] is None: created.setdefault(entry["action"], entry["created_at"])
     titles = library.motion_titles(package.id)
     motions = [dict(id=row["id"], clip=reports[row["id"]]["clip"], title=titles.get(row["id"], row["name"]), format=reports[row["id"]]["format"],
-                    duration_s=row["duration"], has_bgm=reports[row["id"]]["has_bgm"], created_at=created.get(row["id"]),
+                    duration_s=row["duration"], has_bgm=reports[row["id"]]["has_bgm"],
                     warnings=reports[row["id"]]["warnings"]) for row in animation_rows(package) if row["id"] in reports]
     return dict(ok=True, character=package.id, version=package.version, motions=motions)
 

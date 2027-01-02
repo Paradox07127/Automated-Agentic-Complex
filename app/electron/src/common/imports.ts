@@ -29,13 +29,13 @@ export function motionImportTitle(source: string): string {
 /** The action of a motion_tool import, as `character.import` sends it. */
 export function importedMotion(o: Json): ImportedMotion {
   const action = o.action as Json;
-  return { id: action.id, title: action.title, durationS: action.duration_s, hasBgm: action.has_bgm, format: o.format,
+  return { id: action.id, title: action.title, format: o.format,
     warnings: o.warnings ?? [] } as ImportedMotion;
 }
 
 /** A song of dance_tool's import or media result, as `mmd.importScan` and `mmd.setMedia` send it. */
 export function importedDance(o: Json): ImportedMotion {
-  return { id: o.id, title: o.title, durationS: o.duration_s, hasBgm: o.has_bgm, format: 'vmd', warnings: o.warnings,
+  return { id: o.id, title: o.title, format: 'vmd', warnings: o.warnings,
     ...(isString(o.stage_error) && { stageError: o.stage_error }), stageLeftOut: o.stage_left_out, fontsMissing: o.fonts_missing } as ImportedMotion;
 }
 
@@ -168,7 +168,7 @@ export async function inspectedFile(o: Json, picture: Picture): Promise<HeldFile
 export async function heldPackage(row: Json, picture: Picture): Promise<Json> {
   const text = (v: unknown) => (isString(v) ? v : null), said = (v: unknown) => text(v) ?? '';
   const origin = isObject(row.origin) ? { ...row.origin, author: text(row.origin.author), version: text(row.origin.version) } : null;
-  return { head: await picture(row.head), portrait: await picture(row.portrait),
+  return { head: await picture(row.head),
     profile: (row.profile as Json[]).map((f) => ({ key: said(f.key), label: said(f.label), value: text(f.value) })),
     appearances: (row.appearances as Json[]).map((a) => ({ id: said(a.id), name: text(a.name) })), motions: row.motions, expressions: row.expressions,
     voiceLanguages: (row.voice_languages as unknown[]).filter(isString), persona: said(row.persona), bytes: row.bytes, origin };

@@ -129,7 +129,7 @@ describe('角色的动作', () => {
 
   it('lists a motion once, says when it is in the motion library too, and takes it out of both with one confirm', async () => {
     library[1]!.action = 'generated_spin';
-    const entry = (id: string, title: string, format: string) => ({ id, clip: `imported_${id}`, title, format, durationS: 3, hasBgm: false, warnings: [] });
+    const entry = (id: string, title: string, format: string) => ({ id, title, format, durationS: 3, warnings: [] });
     const imported = (title: string) => [entry('generated_spin', 'A girl spins', 'generated'), entry('bvh_walk', title, 'bvh')];
     const reads = vi.spyOn(bridge.character, 'listImportedMotions').mockResolvedValue({ ok: true, motions: imported('散步') });
     const remove = vi.spyOn(bridge.character, 'removeMotion').mockResolvedValue({ ok: true, id: 'generated_spin' });

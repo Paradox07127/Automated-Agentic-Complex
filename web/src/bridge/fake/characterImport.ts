@@ -10,7 +10,7 @@ const picture = (label: string, from: string, to: string) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><linearGradient id="g" x2="0" y2="1"><stop stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient><rect width="96" height="96" fill="url(#g)"/><circle cx="48" cy="40" r="18" fill="#fff8"/><path d="M14 96a34 34 0 0 1 68 0z" fill="#fff8"/><title>${label}</title></svg>`)}`;
 
 const ABOUT: PackageAbout = {
-  head: picture('示例丁', '#8fb7c9', '#3f5a6b'), portrait: null,
+  head: picture('示例丁', '#8fb7c9', '#3f5a6b'),
   profile: [
     { key: 'english_name', label: '英文名', value: 'Aurora' }, { key: 'basic_0', label: '代号', value: '示例丁' }, { key: 'basic_1', label: '性别', value: '女' },
     { key: 'basic_2', label: '身份认证', value: '示例工业' }, { key: 'basic_3', label: '生日', value: '3月16日' }, { key: 'basic_4', label: '种族', value: '示例种族' },
@@ -20,18 +20,17 @@ const ABOUT: PackageAbout = {
   bytes: 323627721, origin: null,
 };
 
-const FOLDER = '/Users/demo/Downloads/角色';
 const NONE = { outfits: 0, motions: 0 };
 const PACKAGES: PackageCandidate[] = [
-  { index: 0, source: `${FOLDER}/aurora.acchar`, file: 'aurora.acchar', id: 'aurora', name: '示例丁_character_package_exported_from_the_mod_workbench_v2.3.1_with_all_motions_and_outfits',
+  { index: 0, file: 'aurora.acchar', id: 'aurora', name: '示例丁_character_package_exported_from_the_mod_workbench_v2.3.1_with_all_motions_and_outfits',
     incomingVersion: '1.0.0', installedVersion: null, relation: 'new', installedImports: NONE, outfitsLeft: [], ownModel: false, about: ABOUT },
-  { index: 1, source: `${FOLDER}/si.acchar`, file: 'si.acchar', id: 'si', name: '祀', incomingVersion: '1.2.116', installedVersion: '1.2.105', relation: 'newer',
+  { index: 1, file: 'si.acchar', id: 'si', name: '祀', incomingVersion: '1.2.116', installedVersion: '1.2.105', relation: 'newer',
     installedImports: { outfits: 2, motions: 2 }, outfitsLeft: [], ownModel: false, about: { ...ABOUT, head: picture('祀', '#d8c08f', '#6b563f') } },
-  { index: 2, source: `${FOLDER}/cedar.acchar`, file: 'cedar.acchar', id: 'cedar', name: '陈千语',
+  { index: 2, file: 'cedar.acchar', id: 'cedar', name: '陈千语',
     incomingVersion: '1.1.0', installedVersion: '1.1.0', relation: 'same', installedImports: { outfits: 1, motions: 1 }, outfitsLeft: [], ownModel: false, about: { ...ABOUT, head: null } },
-  { index: 3, source: `${FOLDER}/voice_a.acchar`, file: 'voice_a.acchar', id: 'voice_a', name: '佩丽卡',
+  { index: 3, file: 'voice_a.acchar', id: 'voice_a', name: '佩丽卡',
     incomingVersion: '1.0.1', installedVersion: '1.0.3', relation: 'older', installedImports: NONE, outfitsLeft: [], ownModel: false, about: { ...ABOUT, head: null } },
-  { index: 4, source: `${FOLDER}/notes.acchar`, file: 'notes.acchar', error: 'missing_character_definition' },
+  { index: 4, file: 'notes.acchar', error: 'missing_character_definition' },
 ];
 
 const BASES: ModelBase[] = [
@@ -93,7 +92,7 @@ export function fakeCharacterImport({ progressed, importMotion }: ReturnType<typ
       return { ok: false, reason: busyReply(e).detail };
     }
     return { ok: true, results: candidates.map((c) => {
-      const base = { index: c.index, source: c.source, name: 'error' in c ? c.file : c.name, id: 'error' in c ? null : c.id };
+      const base = { index: c.index, name: 'error' in c ? c.file : c.name, id: 'error' in c ? null : c.id };
       const reason = step(c);
       return reason === null ? { ...base, outcome: 'installed' } : { ...base, outcome: 'error' in c ? 'failed' : 'skipped', reason };
     }) };

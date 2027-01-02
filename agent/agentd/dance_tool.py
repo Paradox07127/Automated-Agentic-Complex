@@ -468,8 +468,7 @@ def detail(args):
     mids = [(i + .5) * dance["length"] / bins for i in range(bins)]
     return dict(ok=True, detail=dict(
         id=entry["id"], source=entry["source"]["name"],
-        face=dict(report["face"], blink_from_dance=face["pause_auto_blink"]) if face else None,
-        camera=dict(cuts=[round(frame / camera["frame_rate"], 3) for frame in report["cuts"]], fov_deg=[min(camera["fov_deg"]), max(camera["fov_deg"])]) if camera else None,
+        camera=dict(cuts=[round(frame / camera["frame_rate"], 3) for frame in report["cuts"]]) if camera else None,
         lanes=dict(mouth=face_lane(face, mids, True) if face else None, face=face_lane(face, mids, False) if face else None,
                    loudness=loudness_lane(folder.parent / "music.wav", dance["length"], bins) if dance["music"] else None),
         # An ASS file and its fonts by the library's names, other lyrics by their lines.

@@ -77,8 +77,8 @@ function nativeCapabilities(surface: Surface): Capabilities {
 
 const FAKE_HOOK_INSTALLER = "'/path/to/runtime/python/bin/python3' '/path/to/agentd/tools/install_hooks.py' --hook-script '/path/to/support/bin/agentic-complex-hook' --url http://127.0.0.1:8765 --token-file '/path/to/state/hook.token'";
 const FAKE_HOOK_INSTALL_STEPS = [
-  { label: '预览将修改的项', command: `${FAKE_HOOK_INSTALLER} --dry-run`, terminal: true },
-  { label: '确认并执行安装', command: FAKE_HOOK_INSTALLER, terminal: true },
+  { label: '预览将修改的项', command: `${FAKE_HOOK_INSTALLER} --dry-run` },
+  { label: '确认并执行安装', command: FAKE_HOOK_INSTALLER },
 ];
 
 /** The shell's stub for an op the surface may not send. */
@@ -294,7 +294,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     onLanguage: (cb) => cb('zh-Hans'),
     app: {
       info: async () => ({
-        version: FAKE_RUNNING.version, build: FAKE_RUNNING.build, buildGit: 'fake', os: 'macOS 26.1.0', cores: 10,
+        version: FAKE_RUNNING.version, build: FAKE_RUNNING.build, buildGit: 'fake', os: 'macOS 26.1.0',
         hookInstallSteps: FAKE_HOOK_INSTALL_STEPS.map((s) => ({ ...s })),
       }),
       action: done,

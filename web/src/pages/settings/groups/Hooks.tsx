@@ -16,8 +16,8 @@ type Step = AppInfo['hookInstallSteps'][number];
 
 /** Stand-ins for the dry run and install when the app gives no installer; their buttons stay disabled. */
 const noInstaller = (): Step[] => [
-  { label: i18next.t('settingsGroups:hooks.steps.preview'), command: '', terminal: true },
-  { label: i18next.t('settingsGroups:hooks.steps.install'), command: '', terminal: true },
+  { label: i18next.t('settingsGroups:hooks.steps.preview'), command: '' },
+  { label: i18next.t('settingsGroups:hooks.steps.install'), command: '' },
 ];
 
 const stateText = (h: Hook) => i18next.t(h.installed == null ? 'settingsGroups:hooks.cantCheck' : h.installed ? 'settingsGroups:hooks.installed' : 'settingsGroups:hooks.notInstalled');

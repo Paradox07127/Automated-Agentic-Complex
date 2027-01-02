@@ -13,7 +13,7 @@ import { ToastHost } from '../../src/shell/toast';
 import { whyOff } from './dom';
 
 const noop = () => {};
-const src = (file: string) => ({ source: `/picked/${file}`, file });
+const src = (file: string) => ({ file });
 const none = { installedImports: { outfits: 0, motions: 0 }, outfitsLeft: [], ownModel: false };
 const CANDIDATES: PackageCandidate[] = [
   { index: 0, ...src('aurora'), id: 'aurora', name: '新角色', incomingVersion: '1.0.0', installedVersion: null, relation: 'new', ...none },
@@ -140,9 +140,9 @@ async function confirm(candidates: PackageCandidate[]) {
 describe('usePackageImport', () => {
   it('asks about a batch, then lists each failure with its reason', async () => {
     answer(CANDIDATES, [
-      { index: 0, source: '/picked/aurora', name: '新角色', id: 'aurora', outcome: 'failed', reason: 'invalid_package', detail: 'body.bin' },
-      { index: 1, source: '/picked/si', name: '较新', id: 'si', outcome: 'failed', reason: 'failed', detail: '角色包校验未通过' },
-      { index: 4, source: '/picked/dahlia', name: '已装', id: 'dahlia', outcome: 'skipped', reason: 'same' },
+      { index: 0, name: '新角色', id: 'aurora', outcome: 'failed', reason: 'invalid_package', detail: 'body.bin' },
+      { index: 1, name: '较新', id: 'si', outcome: 'failed', reason: 'failed', detail: '角色包校验未通过' },
+      { index: 4, name: '已装', id: 'dahlia', outcome: 'skipped', reason: 'same' },
     ]);
     const toast = vi.fn();
     render(<Harness toast={toast} />);
@@ -163,7 +163,7 @@ describe('usePackageImport', () => {
     vi.spyOn(bridge.character, 'list').mockResolvedValue(roster.map((c) => ({ ...c, renderEnabled: !state.endsWith('text') })));
     vi.spyOn(bridge.app, 'runtime').mockResolvedValue(runtime);
     const show = vi.spyOn(bridge.avatar, 'setVisible');
-    answer(CANDIDATES.slice(1, 2), [{ index: 1, source: '/picked/si', name: '较新', id: 'si', outcome: 'installed', notCarriedOver: ['雨衣', '跳舞'] }]);
+    answer(CANDIDATES.slice(1, 2), [{ index: 1, name: '较新', id: 'si', outcome: 'installed', notCarriedOver: ['雨衣', '跳舞'] }]);
     render(<Harness />);
     await click(screen.getByRole('button', { name: '开始' }));
     const dialog = await screen.findByRole('dialog', { name: '导入「较新」' });

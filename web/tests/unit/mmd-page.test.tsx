@@ -23,7 +23,7 @@ const DANCE: MmdEntry = {
   id: 'mmd_a', title: '舞蹈甲', durationS: 12.5, bgm: { name: 'a.wav', offsetS: null }, vocal: null, stage: null, lyrics: null, hasCamera: true, useCamera: true, ikOff: false, footIk: 'file' as const, trim: null, faceWeight: 1, marks: [], importedAt: 0, hasFace: false, project: null, role: null,
   failed: {},
 };
-const SAVED = { ok: true as const, action: { id: 'mmd_a', title: '舞蹈甲', format: 'vmd', durationS: 12.5, hasBgm: true, warnings: [] } };
+const SAVED = { ok: true as const, action: { id: 'mmd_a', title: '舞蹈甲', format: 'vmd', warnings: [] } };
 const click = (el: Element, shiftKey = false) => act(async () => void fireEvent.click(el, { shiftKey }));
 
 function deferred<T>() {
@@ -123,7 +123,7 @@ describe('舞蹈 page', () => {
       return () => {};
     });
     const control = vi.spyOn(bridge.avatar, 'controlAction').mockResolvedValue();
-    vi.spyOn(bridge.mmd, 'detail').mockResolvedValue({ ok: true, detail: { id: 'mmd_a', source: null, face: null, camera: { cuts: [3, 8], fovDeg: [12, 40] },
+    vi.spyOn(bridge.mmd, 'detail').mockResolvedValue({ ok: true, detail: { id: 'mmd_a', source: null, camera: { cuts: [3, 8] },
       lanes: { mouth: null, face: null, loudness: null }, lyrics: null } });
     const offset = vi.spyOn(bridge.mmd, 'setMedia').mockResolvedValue(SAVED);
     const at = (tS: number, paused = true) => act(async () => hear({ id: 'mmd_a', tS, durationS: 12.5, paused, rate: 1, shiftS: 0, part: null }));
@@ -795,7 +795,7 @@ describe('舞蹈 page', () => {
 
   it('shows the lyrics over the preview with the music, whose place, theirs and the switch move or hide them at once', async () => {
     vi.mocked(bridge.mmd.list).mockResolvedValue({ ok: true, entries: [{ ...DANCE, bgm: { name: 'a.wav', offsetS: 2 }, vocal: { name: 'v.wav', offsetS: 2, volume: 1 }, lyrics: { name: 'a.lrc', offsetS: null, shown: true } }] });
-    vi.spyOn(bridge.mmd, 'detail').mockResolvedValue({ ok: true, detail: { id: 'mmd_a', source: null, face: null, camera: null, lanes: { mouth: null, face: null, loudness: null },
+    vi.spyOn(bridge.mmd, 'detail').mockResolvedValue({ ok: true, detail: { id: 'mmd_a', source: null, camera: null, lanes: { mouth: null, face: null, loudness: null },
       lyrics: { lines: [{ from: 3, to: 5, rows: [{ text: 'あ' }] }, { from: 5, to: 6, rows: [{ text: 'い' }] }] } } });
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(400, 80, 360, 640));
     const show = vi.spyOn(bridge.avatar.preview, 'show').mockResolvedValue(true);

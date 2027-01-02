@@ -1,6 +1,5 @@
 // `app.*` and `components.*`.
 import { readFileSync } from 'node:fs';
-import { availableParallelism } from 'node:os';
 import { basename, join } from 'node:path';
 import { SERVICE_IDS, type ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 import { i18n } from '../../common/i18n.ts';
@@ -64,9 +63,8 @@ export function appOps(ctx: OpsContext): PageOps {
       const hook = ctx.library.hookCommand;
       return {
         version: ctx.app.version, build: ctx.app.build ?? '', buildGit: ctx.app.buildGit ?? '', os: ctx.app.os,
-        cores: availableParallelism(),
-        hookInstallSteps: hook === '' ? [] : [{ label: i18n.t('appMain:app.hookPreview'), command: `${hook} --dry-run`, terminal: true },
-          { label: i18n.t('appMain:app.hookInstall'), command: hook, terminal: true }],
+        hookInstallSteps: hook === '' ? [] : [{ label: i18n.t('appMain:app.hookPreview'), command: `${hook} --dry-run` },
+          { label: i18n.t('appMain:app.hookInstall'), command: hook }],
       };
     },
     'app.action': async ([name]) => {

@@ -97,7 +97,6 @@ export type PackageRelation = 'new' | 'newer' | 'older' | 'same' | 'same_version
 /** What a package holds; the pictures are data URLs. */
 export interface PackageAbout {
   head: string | null;
-  portrait: string | null;
   profile: { key: string; label: string; value: string | null }[];
   appearances: { id: string; name: string | null }[];
   motions: number;
@@ -113,7 +112,7 @@ export interface PackageAbout {
  *  `installedImports` counts the live outfit and motion imports in the installed package of its id, the outfits it came with included, none of a `damaged` one; `ownModel`: it is
  *  a model of the user's own, whose kept source goes with it;
  *  `outfitsLeft`: her outfits this version can take only from their mod folder, which is not kept. */
-export type PackageCandidate = { index: number; source: string; file: string } & (
+export type PackageCandidate = { index: number; file: string } & (
   | { id: string; name: string; incomingVersion: string; installedVersion: string | null; relation: PackageRelation;
     installedImports: { outfits: number; motions: number }; outfitsLeft: { id: string; name: string }[]; ownModel: boolean; damaged?: boolean;
     /** `character.import` only. */
@@ -125,7 +124,6 @@ export type PackageCandidate = { index: number; source: string; file: string } &
  *  one's the tool's failure. */
 interface PackageOutcome {
   index: number;
-  source: string;
   /** The display name; the file name of one the check could not read. */
   name: string;
   id: string | null;

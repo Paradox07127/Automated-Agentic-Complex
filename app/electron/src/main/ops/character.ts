@@ -683,7 +683,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
 
   /** The inspection as the page gets it: the packages by candidate, every other file by its index. */
   function inspectionReply({ task, files, packages }: NonNullable<typeof inspected>): Json {
-    return { ok: true, task, packages,
+    return { ok: true, task, packages: packages.map(({ source, ...shown }) => shown),
       files: files.flatMap(({ path, held, bgm }, index) => (held.kind === 'package' ? [] : [{ index, file: basename(path), ...held, ...(bgm && { bgm: basename(bgm) }) }])) };
   }
 
@@ -881,7 +881,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         await published({ installed, replaced, repaired });
       };
       for (const c of candidates) {
-        const base = { index: c.index, source: c.source, name: 'error' in c ? c.file : c.name, id: 'error' in c ? null : c.id };
+        const base = { index: c.index, name: 'error' in c ? c.file : c.name, id: 'error' in c ? null : c.id };
         const step = plan(c);
         if ('error' in c) {
           results.push({ ...base, outcome: 'failed', reason: c.error });
@@ -1283,13 +1283,10 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
 /** dance_tool `detail`'s detail as `mmd.detail` sends it (web `MmdDetail`). */
 function mmdDetail(line: Json): MmdDetail {
   const d = line.detail as { id: string; source: string | null;
-    face: { mapped: string[]; blink_from_dance: boolean } | null; camera: { cuts: number[]; fov_deg: [number, number] } | null;
-    lanes: MmdDetail['lanes']; lyrics: MmdDetail['lyrics'] };
+    camera: MmdDetail['camera']; lanes: MmdDetail['lanes']; lyrics: MmdDetail['lyrics'] };
   return {
     id: d.id, source: d.source,
-    face: d.face && { mapped: d.face.mapped, blinkFromDance: d.face.blink_from_dance },
-    camera: d.camera && { cuts: d.camera.cuts, fovDeg: d.camera.fov_deg },
-    lanes: d.lanes, lyrics: d.lyrics,
+    camera: d.camera, lanes: d.lanes, lyrics: d.lyrics,
   };
 }
 

@@ -202,7 +202,7 @@ it.each([
 
 it('changes only the model whose file is picked, whatever else was set meanwhile, and stays usable when the source changed', async () => {
   const members = { ...MODEL, members: ['box.vrm', 'light.vrm', 'dark.vrm'] };
-  const newer: PackageCandidate = { index: 1, source: '/x', file: 'x', id: 'cedar', name: '较新', incomingVersion: '2', installedVersion: '1', relation: 'newer', installedImports: { outfits: 0, motions: 0 }, outfitsLeft: [], ownModel: false };
+  const newer: PackageCandidate = { index: 1, file: 'x', id: 'cedar', name: '较新', incomingVersion: '2', installedVersion: '1', relation: 'newer', installedImports: { outfits: 0, motions: 0 }, outfitsLeft: [], ownModel: false };
   let read: (r: unknown) => void = () => {};
   await open(held({ model: members }), () => new Promise((r) => (read = r)), [newer]);
   const pick = async (name: string) => {
@@ -238,7 +238,7 @@ it('imports an appearance for the character it was confirmed for, and does not d
 
 it('lists the motions of a file with several, imports the ticked ones and says which did not come', async () => {
   const takes = ['Idle', 'Wave', 'Walk'].map((name, index) => ({ index, name, durationS: 2 }));
-  const action = { id: 'glb_moves', title: 'moves · Idle', durationS: 2, hasBgm: false, format: 'glb', warnings: [] };
+  const action = { id: 'glb_moves', title: 'moves · Idle', format: 'glb', warnings: [] };
   const { calls, toast } = await open(held({ kind: 'motion', file: 'moves.glb', model: null, takes }),
     () => ({ ok: true, actions: [action], failed: [{ title: 'moves · Walk', reason: 'too_long', detail: '' }] }));
   for (const name of ['Idle', 'Wave', 'Walk']) await press(screen.getByRole('checkbox', { name: new RegExp(name) }));
@@ -250,7 +250,7 @@ it('lists the motions of a file with several, imports the ticked ones and says w
 });
 
 it('shows the song that came with a motion, starts with it, without it once removed, and with another one chosen', async () => {
-  const action = { id: 'glb_walk', title: '走路', durationS: 2, hasBgm: true, format: 'glb', warnings: [] };
+  const action = { id: 'glb_walk', title: '走路', format: 'glb', warnings: [] };
   const { calls } = await open(held({ file: 'walk.glb', also: ['motion', 'dance'], bgm: 'song.mp3' }), (r) => (r.step === 'music' ? { ok: true, bgm: 'other.wav' } : { ok: true, actions: [action], failed: [] }));
   const starts = async (music: boolean) => {
     await press(key('导入'));
@@ -280,7 +280,7 @@ it('starts as a dance when a ZIP holds one and its model has no body, and as the
 });
 
 it('says in words what of a motion it left out', async () => {
-  const action = { id: 'vrma_wave', title: '挥手', durationS: 2, hasBgm: false, format: 'vrma', warnings: ['expressions_not_applied', 'translation_ignored'] };
+  const action = { id: 'vrma_wave', title: '挥手', format: 'vrma', warnings: ['expressions_not_applied', 'translation_ignored'] };
   const { toast } = await open(held({ kind: 'motion', file: 'wave.vrma', model: null }), () => ({ ok: true, actions: [action], failed: [] }));
   await press(key('导入'));
   await waitFor(() => expect(toast).toHaveBeenCalledWith('已导入「挥手」（VRMA）。部分表情与角色的脸不对应，未应用；动作中骨骼的缩放或位移未应用'));

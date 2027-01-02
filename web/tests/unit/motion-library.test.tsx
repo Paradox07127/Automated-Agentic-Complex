@@ -25,7 +25,7 @@ async function mount(search = '', component: RouteComponent = CharacterPage) {
 
 const click = (el: Element) => act(async () => void fireEvent.click(el));
 const ID = 'bvh_walk';
-const BVH: ImportedMotionEntry = { id: ID, clip: `imported_${ID}`, title: '示例舞蹈', format: 'bvh', durationS: 3, hasBgm: false, warnings: [] };
+const BVH: ImportedMotionEntry = { id: ID, title: '示例舞蹈', format: 'bvh', durationS: 3, warnings: [] };
 const rowOf = () => document.querySelector<HTMLElement>(`[data-motion="${ID}"]`);
 const GROUPS: MotionGroup[] = [{ key: 'idle', name: '待机', rows: [{ a: { id: ID, label: BVH.title, enabled: true, section: 'idle', durationS: 3 }, no: 1 }] }];
 
@@ -36,7 +36,7 @@ function bvhLibrary() {
   vi.spyOn(bridge.character, 'import').mockImplementation((async (r: { step: string }) => {
     if (r.step === 'inspect') return { ok: true, task: 't1', files: [{ index: 0, file: 'walk.bvh', kind: 'motion', also: [], model: null, error: null }], packages: [] };
     lib = [{ ...BVH }];
-    return { ok: true, actions: [{ id: ID, title: BVH.title, durationS: BVH.durationS, hasBgm: false, format: 'bvh', warnings: [] }], failed: [] };
+    return { ok: true, actions: [{ id: ID, title: BVH.title, format: 'bvh', warnings: [] }], failed: [] };
   }) as never);
   vi.spyOn(bridge.character, 'listImportedMotions').mockImplementation(async () => ({ ok: true, motions: lib.map((m) => ({ ...m })) }));
   vi.spyOn(bridge.avatar, 'actions').mockImplementation(async () => [
@@ -99,7 +99,7 @@ describe('motion library', () => {
   });
 
   it('deletes the picked ones one after another and stops at the first that fails, saying which', async () => {
-    const two = [{ ...BVH }, { ...BVH, id: 'bvh_run', clip: 'imported_bvh_run', title: '跑步' }];
+    const two = [{ ...BVH }, { ...BVH, id: 'bvh_run', title: '跑步' }];
     vi.spyOn(bridge.character, 'listImportedMotions').mockResolvedValue({ ok: true, motions: two });
     const real = bridge.avatar.actions.bind(bridge.avatar);
     vi.spyOn(bridge.avatar, 'actions').mockImplementation(async () => [
@@ -186,7 +186,7 @@ describe('motion library', () => {
 
   it('全选 picks only the rows a search leaves on screen, and 删除所选 hands over only those', async () => {
     const onRemove = vi.fn();
-    const RUN: ImportedMotionEntry = { ...BVH, id: 'bvh_run', clip: 'imported_bvh_run', title: '跑步' };
+    const RUN: ImportedMotionEntry = { ...BVH, id: 'bvh_run', title: '跑步' };
     const groups: MotionGroup[] = [{ key: 'idle', name: '待机', rows: [GROUPS[0]!.rows[0]!, { a: { id: RUN.id, label: RUN.title, enabled: true, section: 'idle', durationS: 3 }, no: 2 }] }];
     render(<MotionTable figures={{}} groups={groups} sel="" onSel={() => {}} onImport={() => {}} library={{ ...lib('si'), byId: { [ID]: BVH, [RUN.id]: RUN } }} onRemove={onRemove} value={(a) => a.enabled} onToggle={() => {}} offline={false} lock={false} />);
     await act(async () => void fireEvent.change(screen.getByRole('textbox', { name: '搜索动作' }), { target: { value: '跑步' } }));
