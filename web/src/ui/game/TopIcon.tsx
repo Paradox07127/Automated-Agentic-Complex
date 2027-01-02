@@ -20,7 +20,7 @@ export function TopIcon({ box, icon, label, dot, g, onClick }: TopIconProps) {
     <span className={styles.slot} {...placeAt(box)} data-g={g} data-stub="TopIcon">
       <button type="button" className={styles.top} aria-label={label} title={label} onClick={onClick} {...hover}>
         <span className={styles.topIcon} data-g="icon">
-          <Icon name={icon} size={24} />
+          <Icon name={icon} size={37} />
         </span>
         <span className={styles.bar} aria-hidden="true">
           <span className={styles.barLit} data-g="frame" />

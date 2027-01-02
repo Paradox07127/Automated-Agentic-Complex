@@ -21,6 +21,7 @@ export const ICON_SPRITES: ReadonlySet<IconName> = new Set<IconName>([
   'mail',
   'monitor',
   'motions',
+  'notice',
   'report',
   'settings',
   'trigger',

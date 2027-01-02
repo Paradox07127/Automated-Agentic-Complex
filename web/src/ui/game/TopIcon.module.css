@@ -35,11 +35,6 @@
   transition: filter var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 
-/* The 30×26 sprite takes the line icon's 20 px. */
-.topIcon > * {
-  margin: -3px -5px;
-}
-
 .bar {
   position: absolute;
   bottom: 0;

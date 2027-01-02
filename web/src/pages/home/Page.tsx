@@ -314,7 +314,7 @@ export function HomePage() {
             <div className={styles.layer} style={z(57)}>
             {settings && <TopIcon box={TOP_ICONS[0]} icon="settings" label={pageTitle(settings.id)} g="topBtn1" onClick={() => go({ page: 'settings' })} />}
             <span className={styles.guideFit} data-guide="home-notice" data-guide-fit="">
-              <TopIcon box={TOP_ICONS[1]} icon="bell" label={notices > 0 ? t('page.noticeDot', { name: t('common:nav.notice'), count: notices }) : t('common:nav.notice')} dot={notices > 0} g="topBtn3" onClick={() => openHelp({ tab: 'notice' })} />
+              <TopIcon box={TOP_ICONS[1]} icon="notice" label={notices > 0 ? t('page.noticeDot', { name: t('common:nav.notice'), count: notices }) : t('common:nav.notice')} dot={notices > 0} g="topBtn3" onClick={() => openHelp({ tab: 'notice' })} />
             </span>
             {inbox && <TopIcon box={TOP_ICONS[2]} icon="mail" label={letters > 0 ? t('page.mailDot', { name: pageTitle(inbox.id), count: letters }) : pageTitle(inbox.id)} dot={letters > 0} g="topBtn4" onClick={() => go({ page: 'inbox', ...(messages === 0 && mails > 0 && { tab: 'updates' }) })} />}
             </div>
