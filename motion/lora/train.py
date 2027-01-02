@@ -253,6 +253,14 @@ def save_replace(obj, path):
     os.replace(tmp, path)
 
 
+def trim_log(path, step):
+    """Keep complete rows through the last checkpoint."""
+    rows = path.read_text(encoding='utf-8').splitlines(keepends=True)
+    tmp = path.with_suffix('.tmp')
+    tmp.write_text(''.join(row for row in rows if row.endswith('\n') and json.loads(row)['step'] <= step), encoding='utf-8')
+    os.replace(tmp, path)
+
+
 def manifest_texts(dirs):
     texts = {}
     for d in dirs:
@@ -284,7 +292,8 @@ def selfsample(args):
     if several:
         raise SystemExit(f'{args.prompts}: bodies {several} have several segments; selfsample takes one prompt per body')
     out = Path(args.out)
-    (out/'clips').mkdir(parents=True)
+    out.mkdir(parents=True)
+    (out/'clips').mkdir()
     backend = bk.KimodoBackend(DEV, LazyTextEncoder(args.text_model, DEV))
     rows = []
     for i, r in enumerate(requests):
@@ -361,6 +370,8 @@ def train(args):
     settings = repr({k: v for k, v in sorted(vars(args).items()) if k not in free})
     if args.resume:
         ck = torch.load(out/'ckpt.pt', weights_only=True)
+        if 'settings' not in ck:
+            sys.exit(f'{out} was started with an older version. Finish the run with that version.')
         if ck['settings'] != settings:
             sys.exit(f'{out} was started with {ck["settings"]}; resume it with the same options, not {settings}')
     cache = torch.load(args.text, weights_only=True)
@@ -506,9 +517,8 @@ def train(args):
         random.setstate(ck['random'])
         torch.set_rng_state(ck['torch'])
         torch.cuda.set_rng_state(ck['cuda'])
-        for name in ('train.jsonl', 'eval.jsonl'):  # the run may have logged past its last checkpoint, and been cut off inside a row
-            rows = (out/name).read_text(encoding='utf-8').splitlines(keepends=True)
-            (out/name).write_text(''.join(row for row in rows if row.endswith('\n') and json.loads(row)['step'] <= start), encoding='utf-8')
+        trim_log(out/'train.jsonl', start)
+        trim_log(out/'eval.jsonl', start)
 
     def checkpoint(step):
         save_replace({'step': step, 'settings': settings, 'lora': lora_tensors(mods), 'ema': ema, 'opt': opt.state_dict(), 'sched': sched.state_dict(),

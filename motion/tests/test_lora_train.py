@@ -73,6 +73,10 @@ class DatasetTest(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             self.train.selfsample(args)
         self.assertEqual({clip['text'] for clip in self.train.read_dataset(out)[0]}, {'walks'})
+        args.out = self.dataset(({'caption': 'sits'}, 2, 2, 30))
+        with self.assertRaises(FileExistsError):
+            self.train.selfsample(args)
+        self.assertEqual(self.train.read_dataset(args.out)[0][0]['text'], 'sits')
         prompts.write_text('[]', encoding='utf-8')
         args.out = self.dir/'none'
         with self.assertRaisesRegex(SystemExit, 'no prompts'):
@@ -99,6 +103,26 @@ class DatasetTest(unittest.TestCase):
         run('train', 'retain-ratio', '0')
         run('train', 'oversample', 'a=b=2')
         self.assertEqual(train.call_args.args[0].oversample, [(re.compile('a=b', re.IGNORECASE), 2.0)])
+
+    def test_resume_tells_when_an_older_trainer_wrote_the_checkpoint(self):
+        self.train.torch.load.return_value = {'step': 1000}
+        with self.assertRaisesRegex(SystemExit, 'older version'):
+            self.train.train(types.SimpleNamespace(seed=0, out=self.dir, resume=True, lr_schedule='constant'))
+
+    def test_a_failed_resume_write_keeps_the_training_history(self):
+        log, write = self.dir/'train.jsonl', Path.write_text
+        kept = '{"step": 500}\n{"step": 1000}\n'
+        history = kept+'{"step": 1050}\n{"step":'
+        log.write_text(history, encoding='utf-8')
+
+        def half(path, text, **options):
+            write(path, text[:len(text)//2], **options)
+            raise OSError('disk full')
+        with mock.patch.object(Path, 'write_text', half), self.assertRaisesRegex(OSError, 'disk full'):
+            self.train.trim_log(log, 1000)
+        self.assertEqual(log.read_text(encoding='utf-8'), history)
+        self.train.trim_log(log, 1000)
+        self.assertEqual(log.read_text(encoding='utf-8'), kept)
 
     def test_oversampling_that_leaves_no_clip_to_draw_ends_the_run_before_the_model_loads(self):
         data = self.dataset(({'caption': 'walks'}, 2, 2, 30), ({'caption': 'walks on'}, 2, 2, 30))
