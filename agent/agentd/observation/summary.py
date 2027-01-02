@@ -151,10 +151,11 @@ class Summaries:
     def clear(self, since=None):
         self._forget("segment > ?", (float("-inf") if since is None else since - SEGMENT_S,))
 
-    def delete_permissions(self, revoked):
+    def delete_permissions(self, revoked, dry=False):
         with self.lock:
-            self._forget_segments(segment for segment, screen, typed in self.db.execute("SELECT segment, screen, typed FROM screen_summaries")
-                                  if set(summary_requires(screen, typed)) & set(revoked))
+            gone = [segment for segment, screen, typed in self.db.execute("SELECT segment, screen, typed FROM screen_summaries")
+                    if set(summary_requires(screen, typed)) & set(revoked)]
+            return gone if dry else self._forget_segments(gone)
 
     def delete_hidden(self, hides, segments=()):
         """The segments whose summary went: made from a window hides() names, or one of segments."""

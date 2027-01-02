@@ -234,6 +234,31 @@ class PrivacyRevocationTest(unittest.TestCase):
         self.assertEqual({k:dry['counts'][k] for k in queries},
                          {"typed_values":1,"task_understanding":0,"episodes":1,"facts":1})
 
+    def test_the_preview_counts_worklog_and_summaries_revocation_will_delete(self):
+        enable_plugins(self,'coding_sessions')
+        self.server.share_agent_sessions=True;self.save(share_agent_sessions=True);self.server.sync_privacy();self.serve()
+        s=self.server
+        s.worklog=WorkLog(s.memory.db,lambda:'c')
+        add_session(s.worklog,'agent session',['agent_sessions'])
+        day=s.worklog.put_day('day','2026-11-02',{'headline':'d','body':{},'inject':'i','partial':False,'sources':[],'requires':['agent_sessions']})
+        s.worklog.put_day('week','2026-11-02',{'headline':'w','body':{},'inject':'i','partial':False,'sources':[day],'requires':[]})
+        s.worklog.put_day('day','2026-11-03',{'headline':'s','body':{},'inject':'i','partial':False,'sources':[],'requires':['window_text']})
+        s.summaries.add(600,'screen note',True,False,set(),lambda:True)
+        status,dry=request(self,'POST','/context/privacy/preview',{'revoke':['agent_sessions']},'ui')
+        self.assertEqual(status,200,dry)
+        self.assertEqual(dry['counts']['task_understanding'],3)
+        self.assertEqual(len(s.worklog.sessions()),1)
+        self.assertIsNotNone(s.worklog.day('2026-11-02'))
+        status,screen_dry=request(self,'POST','/context/privacy/preview',{'revoke':['window_text']},'ui')
+        self.assertEqual(status,200,screen_dry)
+        self.assertEqual(screen_dry['counts']['task_understanding'],2)
+        self.save(share_agent_sessions=False)
+        self.assertEqual(request(self,'POST','/settings/changed',{'ui_language':'en'},'ui')[0],200)
+        self.assertEqual(s.worklog.sessions(),[])
+        self.assertIsNone(s.worklog.day('2026-11-02'))
+        self.assertIsNone(s.worklog.day('2026-11-02',period='week'))
+        self.assertIsNotNone(s.worklog.day('2026-11-03'))
+
 
 KINDS=('window_text','screenshots','background_screenshots','typed_text','agent_sessions')
 OFF={switch_of(kind):False for kind in KINDS}  # also what the packaged shell writes in place of an unreadable file

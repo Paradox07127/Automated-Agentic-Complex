@@ -279,12 +279,12 @@ class WorkLog:
                 text += "\n" + line
         return text
 
-    def delete_permissions(self, revoked):
+    def delete_permissions(self, revoked, dry=False):
         with self.lock:
             gone = self._delete(*([ident for ident, requires in self.db.execute(f"SELECT id, requires FROM {table} WHERE json_valid(requires)")
                                    if set(json.loads(requires)) & set(revoked)]
-                                  for table in TABLES))
-        return self._told(gone)
+                                  for table in TABLES), dry=dry)
+        return gone if dry else self._told(gone)
 
     def delete_matching(self, hides):
         with self.lock:
@@ -292,10 +292,12 @@ class WorkLog:
                                    if self._hidden(hides, table, ident) is True] for table in TABLES))
         return self._told(gone)
 
-    def _delete(self, sessions, days):
+    def _delete(self, sessions, days, dry=False):
         days += [ident for ident, sources in self.db.execute(
             "SELECT id, sources FROM day_summaries WHERE period = 'week' AND json_valid(sources)").fetchall()
             if ident not in days and not set(days).isdisjoint(json.loads(sources))]
+        if dry:
+            return sessions + days
         with self.db:
             self.db.executemany("DELETE FROM session_summaries WHERE id = ?", [(i,) for i in sessions])
             self.db.executemany("DELETE FROM day_summaries WHERE id = ?", [(i,) for i in days])

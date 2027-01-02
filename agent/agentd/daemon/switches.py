@@ -287,7 +287,9 @@ class SwitchesMixin:
         with self.activity_db.lock:
             frames = self.activity_db.execute("SELECT COUNT(*) FROM observation_frames").fetchone()[0]
         steps = self.coding.clear(dry=True) if "agent_sessions" in revoked else 0
-        counts["task_understanding"] = frames + steps + texts
+        work = len(self.worklog.delete_permissions(revoked, dry=True)) if self.worklog is not None else 0
+        summaries = len(self.summaries.delete_permissions(revoked, dry=True)) if self.summaries is not None else 0
+        counts["task_understanding"] = frames + steps + texts + work + summaries
         counts["episodes"], counts["facts"] = len(gone), self.memory.derived_count(gone, revoked)
         return counts
 
