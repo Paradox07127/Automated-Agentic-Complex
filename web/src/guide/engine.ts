@@ -57,12 +57,12 @@ export function canOpen(tour: GuideTour): boolean {
   return (tour.start ? targets : targets.slice(0, 1)).some((id) => anchorOf(id) != null);
 }
 
-/** `{key:<setting id>}` as the key saved for that setting (Esc's is fixed), written as the 快捷键 page writes it. */
+/** `{key:<setting id>}` as the key saved for that setting, written as the 快捷键 page writes it. */
 export function fillKeys(text: string, saved: Readonly<Record<string, unknown>>): string {
   return text.replace(/\{key:([\w.]+)\}/g, (_, id: string) => {
     const combo = saved[id];
     if (typeof combo === 'string' && combo !== '') return hotkeyText(combo);
-    return id === 'hk_esc' ? 'Esc' : i18next.t('guide:key');
+    return i18next.t('guide:key');
   });
 }
 

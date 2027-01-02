@@ -63,12 +63,17 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
   const cardRef = useRef<HTMLDivElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
   const anchor = useRef<HTMLElement | null>(null);
+  const leftStep = useRef(-1);
+  // The card shows once its target's box is known: focus goes to it then.
+  const shown = step != null && (step.target == null || box != null);
 
   const go = (from: number) => {
+    if (leftStep.current === index) return;
+    leftStep.current = index;
     const n = nextStep(tour, from);
     if (n < 0) return onEnd();
     setIndex(n);
-    setPassed((p) => p + 1);
+    if (shown) setPassed((p) => p + 1);
   };
   const live = useRef({ go, end: onEnd });
   live.current = { go, end: onEnd };
@@ -160,8 +165,6 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
     if (c) setCard((p) => (sameSize(p, { width: c.offsetWidth, height: c.offsetHeight }) ? p : { width: c.offsetWidth, height: c.offsetHeight }));
   });
 
-  // The card shows once its target's box is known: focus goes to it then.
-  const shown = step != null && (step.target == null || box != null);
   useEffect(() => {
     if (shown) nextRef.current?.focus();
   }, [index, shown]);
@@ -176,11 +179,18 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
   // A click on the target moves on; the target still gets it, and what it opens is drawn before the next step is chosen.
   useEffect(() => {
     if (!step?.target) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const onClick = (e: MouseEvent) => {
-      if (e.target instanceof Node && anchor.current?.contains(e.target) && !anchor.current.dataset.on) setTimeout(() => live.current.go(index + 1));
+      if (e.target instanceof Node && anchor.current?.contains(e.target) && !anchor.current.dataset.on) {
+        clearTimeout(timer);
+        timer = setTimeout(() => live.current.go(index + 1));
+      }
     };
     document.addEventListener('click', onClick, true);
-    return () => document.removeEventListener('click', onClick, true);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('click', onClick, true);
+    };
   }, [index]);
 
   // Esc is the tour's unless a dialog or menu is open over it that is not part of the tour (its card, or a popup holding the target).

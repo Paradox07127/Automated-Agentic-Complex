@@ -86,3 +86,26 @@ it('opens no tour until the saved volume is read, so her line plays at it', asyn
   await waitFor(() => expect(played).toHaveLength(1));
   expect((played[0]!.source.to[0] as AudioNode).gain!.value).toBe(0);
 });
+
+it('keeps the step count accurate when a clicked target unmounts itself or an unshown step is skipped', async () => {
+  anchor('vanish');
+  const vanish = document.querySelector<HTMLElement>('[data-guide="vanish"]')!;
+  vanish.addEventListener('click', () => {
+    vanish.remove();
+    anchor('next');
+  });
+  run([
+    { target: 'vanish', speaker: 'tip', text: '一' },
+    { target: 'next', speaker: 'tip', text: '二' },
+    { target: 'gone', speaker: 'tip', at: { page: 'chat' }, text: '三' },
+    { speaker: 'her', text: '四' },
+  ]);
+  expect(screen.getByRole('dialog').textContent).toContain('1/3');
+  fireEvent.click(vanish);
+  await waitFor(() => expect(screen.getByRole('dialog').textContent).toContain('二'));
+  await new Promise((r) => setTimeout(r, 30));
+  expect(screen.getByRole('dialog').textContent).toContain('2/4');
+  fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+  await waitFor(() => expect(screen.getByRole('dialog').textContent).toContain('四'), { timeout: 3000 });
+  expect(screen.getByRole('dialog').textContent).toContain('3/3');
+});
