@@ -108,7 +108,7 @@ DeepSeek Harness 在 Mac 上装好它的桌面应用就行，在 Windows 上要�
 | [账号来源](app:settings/kernel/acct) | 用账号还是 API Key。Claude Code、Codex 和 DeepSeek Harness 可以选。Claude Code 选「Anthropic API」见下面。Codex 的「ChatGPT 账号」用已登录的那一处，见下面；「OpenAI API」按用量付费，只支持 OpenAI 官方的 Key |
 | [登录](app:settings/kernel/kernelLogin) | Codex 和 Claude Code 可以在这里打开浏览器登录或退出登录，和终端里的登录互不影响。5 分钟内没登完要重来。用这里的登录时，你自己给它配的 MCP 服务器和其他设置不生效；想用它们，就在终端里登录 |
 | [对话用的模型](app:settings/kernel/mainModel) | 不选就用 AI 引擎自己的默认模型（「引擎默认」）；Codex 用你在它的配置文件里选的那个。新出的模型点「刷新列表」 |
-| [对话思考强度](app:settings/kernel/mainEffort) | 能选哪些由引擎和模型决定。越高想得越久，也越费额度，ultra 用掉的套餐额度最多。「应用默认」：聊天和她主动开口时用低强度，更快、更省；开了「派发任务与定时任务」或用内置引擎 Pi 时，聊天按 AI 引擎自己的设置 |
+| [对话思考强度](app:settings/kernel/mainEffort) | 默认「跟随引擎」。是否开启「派发任务与定时任务」都不影响对话的思考强度。你也可以选模型支持的档位，调高可能等得更久、消耗更多额度。 |
 
 Claude Code 可以只在应用里用 API Key，不花订阅额度：「账号来源」选「Anthropic API」，在下面填 Claude Console 里建的 Key。套餐附带的 API 额度也是这样用的。
 

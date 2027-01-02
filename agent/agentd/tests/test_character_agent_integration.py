@@ -985,7 +985,7 @@ class IntegrationTests(IntegrationFixture):
             self.line('今天天气怎么样')
         self.assertEqual(woken, [1])
 
-    def test_a_chat_without_a_picked_level_thinks_little_unless_it_can_take_work(self):
+    def test_unset_chat_effort_stays_with_the_engine_with_or_without_tasks(self):
         def level(**body):
             self.assertEqual(self.request('PUT', '/character/runtime', body)[0], 200)
             with patch.object(self.controller.engine, '_session_factory', wraps=self.controller.engine._session_factory) as opened:
@@ -993,7 +993,7 @@ class IntegrationTests(IntegrationFixture):
                 self.line('今天天气怎么样')
             return opened.call_args_list[-1].args[1]['effort']
         self.controller.take_jobs(False)
-        self.assertEqual(level(backend='claude', runtime_source='local'), 'low')
+        self.assertIsNone(level(backend='claude', runtime_source='local'))
         self.assertEqual(level(effort='high'), 'high')
         self.assertIsNone(level(backend='pi', runtime_source='bundled', effort=None))
         self.controller.take_jobs(True)

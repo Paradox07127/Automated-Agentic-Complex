@@ -728,7 +728,7 @@
     },
     "acpOwnLogin": "使用 ACP 智能体自身登录方式；选定智能体后，可在此完成登录",
     "mainModelDesc": "留空时使用 AI 引擎的默认模型",
-    "effortInfo": "等级越高，回答复杂问题越准确，但更慢，也更费用量，ultra 用掉的套餐额度最多。「应用默认」：聊天和{{ta}}主动开口时用低强度，更快、更省；开了「$t(plugins:personal_agent)」或用内置引擎 Pi 时，聊天按 AI 引擎自己的设置。",
+    "effortInfo": "跟随引擎时，由当前引擎决定思考强度。手动调高可能增加用量和等待时间。",
     "usedUsd": "今日已用费用",
     "usedTokens": "今日已用 Token",
     "capBad": "未保存：上限要大于 0。请填一个大于 0 的数，或清空表示不设上限",
@@ -900,7 +900,7 @@
     "piCatalog": "{{name}}（Pi 目录）",
     "piUserKey": "{{name}}（Pi 目录：用 Pi 配置里的密钥）",
     "noKeyNeeded": "此连接不使用密钥",
-    "thinkInfo": "等级越高，模型推理越充分，复杂问题回答更准确，但响应耗时与 Token 用量也会相应增加。「应用默认」由内置引擎 Pi 按自己的设置决定，一般是中等。",
+    "thinkInfo": "跟随引擎时使用 Pi 自己的设置。提高强度可能增加用量和等待时间。",
     "noThinking": "这个模型没有可选的思考强度",
     "servedWindow": "这个模型现在一次能读 {{n}} 个 token",
     "servedWindowSmall": "太少，角色设定会送不全：在 Ollama 的设置里把上下文长度调到 16384 或更大"

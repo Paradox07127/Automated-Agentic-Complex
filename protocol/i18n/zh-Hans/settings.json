@@ -52,8 +52,9 @@
       "deepseekLogin": "DeepSeek 账号",
       "chatgpt": "ChatGPT 账号"
     },
-    "appDefault": "应用默认",
+    "appDefault": "跟随引擎",
     "level": {
+      "none": "关闭 None",
       "off": "关闭 Off",
       "minimal": "最低 Minimal",
       "low": "低 Low",

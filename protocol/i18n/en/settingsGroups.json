@@ -734,7 +734,7 @@
     },
     "acpOwnLogin": "Uses the ACP agent’s own sign-in; after picking an agent, you can sign in here",
     "mainModelDesc": "Leave empty to use the AI engine’s default model",
-    "effortInfo": "Higher levels answer complex questions better, but are slower and use more quota; ultra uses the most of your plan. App Default: chats and lines the Operator starts use Low, which is faster and cheaper; with $t(plugins:personal_agent) on, or on the built-in engine Pi, chats use the AI engine’s own setting.",
+    "effortInfo": "The engine chooses how much to reason by default. Higher levels can use more credits and take longer.",
     "usedUsd": "Spent today",
     "usedTokens": "Tokens used today",
     "capBad": "Not saved: a limit must be more than 0. Enter a number above 0, or clear the box for no limit",
@@ -906,7 +906,7 @@
     "piCatalog": "{{name}} (Pi catalog)",
     "piUserKey": "{{name}} (Pi catalog: key from your Pi config)",
     "noKeyNeeded": "This connection uses no key",
-    "thinkInfo": "Higher levels reason more thoroughly and answer complex questions better, but take longer and use more tokens. With App Default, the built-in engine Pi follows its own setting, usually Medium.",
+    "thinkInfo": "The default uses Pi’s own settings. Higher levels can take longer and use more tokens.",
     "noThinking": "This model has no thinking level to choose",
     "servedWindow": "This model can now read {{n}} tokens at once",
     "servedWindowSmall": "That is too few for the Operator’s persona to fit: in Ollama’s settings, raise Context length to 16384 or more"

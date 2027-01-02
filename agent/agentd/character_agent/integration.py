@@ -1247,9 +1247,6 @@ class CharacterAgentController:
                 runtime.close()
 
     def _line_runtime(self, config, actor_id, native):
-        if config['effort'] is None and self.jobs is None and config['backend'] != 'pi':
-            config = {**config, 'effort': 'low'}
-
         def session(definitions, wanted):
             made = self.engine._session_factory(definitions, config, actor_id, native_tools=wanted and own_tools(config))
             made.may_ask = lambda: not self.server.usage.today()['over_daily_cap']

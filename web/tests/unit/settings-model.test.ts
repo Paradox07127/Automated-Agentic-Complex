@@ -43,7 +43,7 @@ describe('the runtime write a kernel switch makes, as agentd accepts it', () => 
 
 it('offers every effort the engine lists, one without a translation by its own name', () => {
   const listed = [{ id: 'gpt', name: 'gpt', default: true, default_effort: null, supports_images: null, efforts: ['low', 'max', 'ultra', 'persistent'] }] as unknown as WireKernelModel[];
-  expect(effortOptions(listed, '', '').map((o) => [o.value, o.label])).toEqual([['', '应用默认'], ['low', '低 Low'], ['max', '最高 Max'], ['ultra', 'ultra'], ['persistent', 'persistent']]);
+  expect(effortOptions(listed, '', '').map((o) => [o.value, o.label])).toEqual([['', '跟随引擎'], ['low', '低 Low'], ['max', '最高 Max'], ['ultra', 'ultra'], ['persistent', 'persistent']]);
   expect(effortOptions(listed, 'gpt', 'xhigh').at(-1)).toEqual({ value: 'xhigh', label: '很高 xHigh' });
   expect(effortOptions(null, '', 'ultra').map((o) => o.value)).toEqual(['', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']);
 });

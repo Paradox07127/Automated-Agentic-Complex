@@ -56,7 +56,7 @@ export const RUNSRC: Opt[] = [
   { value: 'local', get label() { return i18next.t('settings:fields.runsrc.local'); } },
 ];
 
-const LEVEL = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
+const LEVEL = ['none', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
 /** A level by its translation, else by the name its engine gives it. */
 const levelOptions = (levels: readonly string[]): Opt[] => [
   { value: '', label: i18next.t('settings:fields.appDefault') },
@@ -79,7 +79,7 @@ export function modelOptions(models: readonly WireKernelModel[], saved: string):
   ];
 }
 
-/** 强度 for `model` ('' is the kernel's default one): 应用默认 and the efforts it lists, plus a saved one; the common ones while its efforts are unknown. */
+/** 强度 for `model` ('' is the kernel's default one): 跟随引擎 and the efforts it lists, plus a saved one; the common ones while its efforts are unknown. */
 export function effortOptions(models: readonly WireKernelModel[] | null, model: string, saved: string): Opt[] {
   const levels = models?.find((x) => (model ? x.id === model : x.default))?.efforts ?? COMMON_EFFORTS;
   return levelOptions(saved && !levels.includes(saved) ? [...levels, saved] : levels);
@@ -138,7 +138,7 @@ export function modelTestText(r: WireModelTest): string {
     .join(' │ ');
 }
 
-/** 思考强度: the model's own levels, after 应用默认 (off). */
+/** 思考强度: the model's own levels, after 跟随引擎 (off). */
 export const thinkOptions = levelOptions;
 
 /** pi-ai getSupportedThinkingLevels of a thinking model without a level map, which a compatible API's model is. */
@@ -183,7 +183,7 @@ export function runtimeBody(w: WireRuntimePublic, changes: Vals, handles: Handle
   const patch: Record<string, unknown> = {};
   for (const [id, v] of Object.entries(changes)) {
     const key = RUNTIME_FIELD[id];
-    // The effort select's '' is 应用默认, which agentd stores as null.
+    // The effort select's '' is 跟随引擎, which agentd stores as null.
     if (key && key !== 'background') patch[key] = key === 'effort' ? v || null : (handles[id] ?? v);
   }
   if ('background' in changes || 'backgroundModel' in changes) patch.background = backgroundBody({ ...runtimeVals(w), ...changes });

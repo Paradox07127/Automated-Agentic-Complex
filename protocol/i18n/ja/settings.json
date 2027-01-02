@@ -52,8 +52,9 @@
       "deepseekLogin": "DeepSeek アカウント",
       "chatgpt": "ChatGPT アカウント"
     },
-    "appDefault": "アプリのデフォルト",
+    "appDefault": "エンジンに任せる",
     "level": {
+      "none": "なし None",
       "off": "オフ Off",
       "minimal": "最小 Minimal",
       "low": "低 Low",

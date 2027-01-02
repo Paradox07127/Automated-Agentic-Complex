@@ -52,8 +52,9 @@
       "deepseekLogin": "DeepSeek Account",
       "chatgpt": "ChatGPT Account"
     },
-    "appDefault": "App Default",
+    "appDefault": "Engine default",
     "level": {
+      "none": "None",
       "off": "Off",
       "minimal": "Minimal",
       "low": "Low",
