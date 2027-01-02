@@ -105,7 +105,7 @@ export function EpisodeSheet({ ep, onClose }: { ep: string; onClose: () => void 
                 now={now}
                 onMemory={(sel) => go({ page: 'memory', sel })}
                 onExclude={act.exclude}
-                onDelete={() => act.deleteEpisode(e, mems.length, onClose)}
+                onDelete={() => act.deleteEpisode(e, plugins.light_ai && facts ? mems.length : null, onClose)}
                 onEvidence={() => setEvidence(e.id)}
               />
             )

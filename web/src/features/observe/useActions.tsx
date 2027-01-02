@@ -6,7 +6,6 @@ import type { BlacklistAddResponse, EpisodeDeletedResponse } from '../../bridge/
 import { dropRecordReads, TASK_KEY } from '../../data/accessReset';
 import { BLACKLIST_KEY } from '../../data/blacklist';
 import { DIAG_STATE_KEY } from '../../data/diag';
-import { FACTS_KEY } from '../../data/memory';
 import type { Episode } from '../../domain';
 import { useFeedback } from '../../shell/feedback';
 import { toast } from '../../shell/toast';
@@ -20,7 +19,8 @@ type Verb = 'exclude' | 'undo' | 'correct' | 'reject' | 'clear';
 
 export interface ObserveActions {
   confirmNode: ReactNode;
-  deleteEpisode: (e: Episode, memories: number, done: () => void) => void;
+  /** `memories`: the facts that go with it, null while they are not known. */
+  deleteEpisode: (e: Episode, memories: number | null, done: () => void) => void;
   exclude: (app: string) => void;
   correct: (code: string | null, label: string) => void;
   rejectGuess: (g: TaskGuess) => void;
@@ -48,9 +48,8 @@ export function useActions(): ObserveActions {
     deleteEpisode: (e, memories, done) =>
       ask({
         title: t('actions.deleteTitle', { title: e.title }),
-        // `memories` counts the facts of /memory, which reads 0 until it answers.
         note:
-          qc.getQueryData(FACTS_KEY) === undefined
+          memories === null
             ? t('actions.deleteNoteUnknown')
             : memories > 0
               ? t('actions.deleteNoteFacts', { count: memories })
