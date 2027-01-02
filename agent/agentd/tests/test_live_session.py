@@ -165,6 +165,17 @@ class WorkTest(unittest.TestCase):
         self.assertEqual([s.get("x") for s in c.desktop.inputs], [20, 680])
         self.assertEqual(c.talk.pictures[2], "caret")
 
+    def test_typing_does_not_hide_a_button_swap_that_already_happened(self):
+        c = self.c
+
+        def reply(text, cancelled):
+            c.frame("save on the right", changed=34, changed_rows=[[17, 0, 17]] * 2)
+            yield '["type","明天见"]\n["click",40,48,"存草稿"]\n["key","return"]\n'
+
+        c.say("填上明天见，只存稿", reply, '["click",340,48,"存草稿"]\n', DONE)
+        c.over()
+        self.assertEqual([step.get("text", step.get("x")) for step in c.desktop.inputs], ["明天见", 680])
+
     def test_motion_elsewhere_and_a_moving_cursor_leave_the_step_alone(self):
         c = self.c
 
@@ -450,6 +461,20 @@ class WorkTest(unittest.TestCase):
         self.assertEqual(c.desktop.counted, [False, False, True, False])  # only the first step after a countdown
         self.assertIn('Not carried out: click "付款", as the window there moved or changed while you counted down.', c.talk.asked[1])
         self.assertNotIn("The user stopped you", "".join(c.talk.asked))
+
+    def test_relocate_the_control_that_moved_inside_the_window_during_a_countdown(self):
+        for action in ('["click",100,50,"存草稿"]', '["key","return"]'):
+            with self.subTest(action=action), patch("live.turn.HOLD", .1):
+                c = self.c = Collaboration(self)
+                c.say("只存稿，先倒数", '["hold",100,50,"存草稿"]\n' + action + '\n',
+                      '["hold",380,50,"存草稿"]\n["click",380,50,"存草稿"]\n', DONE)
+                until(self.held)
+                c.frame("swapped", changed=34, changed_rows=[[17, 0, 17]] * 2)
+                c.over()
+                self.assertEqual([(s["kind"], s.get("x")) for s in c.desktop.inputs], [("move", 200), ("move", 760), ("click", 760)])
+                self.assertEqual(c.desktop.counted, [False, False, True])
+                self.assertIn("count down again", c.talk.asked[1])
+                self.assertNotIn("The user stopped you", c.talk.asked[1])
 
     def test_a_step_that_never_went_out_makes_no_picture_old(self):
         c = self.c

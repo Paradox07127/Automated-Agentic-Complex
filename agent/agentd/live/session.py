@@ -712,7 +712,7 @@ class LiveSessions:
         if cut:
             live.turn._stopped.extend(cut._stopped)
             if cut._counted:
-                live.turn._stopped.append(cut._counted)
+                live.turn._stopped.append(cut._counted.args[2])
         self._notice(live, "responding", token=live.turn.input_id, monitor=False)
         live.turn.start()
 

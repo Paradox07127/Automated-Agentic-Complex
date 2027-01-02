@@ -179,6 +179,7 @@ class Turn:
         self._leases = controller.tools.desktop if (controller := owner._controller()) else None
         self._watched = False
         self._sent = self._sent_then = 0  # inputs that went out, and those before she was last asked
+        self._moved_before = None  # cells that changed before this reply first affected the page
         self._unusable = ""  # why the last reply was of no use: it broke off, or had nothing in it to carry out or to say
         self._steps = []  # of the reply under way: the step in words, None or why it was not carried out
         self._drew = False  # whether that reply changed what is drawn
@@ -207,18 +208,37 @@ class Turn:
     def current(self):
         return self.live.turn is self and not self._cancelled.is_set() and not self.live.done.is_set() and not self.owner._paused()
 
-    def view_changed(self, command=None):
-        """A draft refers to the whole picture. For a mouse step check the target and both ends of a drag."""
-        if self.epoch is not None and self.live.view_epoch != self.epoch:
-            return True
+    def _moved(self):
         if not self.frame or self.live.view is self.frame:
-            return False
-        if command is None:
-            return any(first > self.frame["seq"] for first, _ in self.live.motion.values())
-        if command.op in ("key", "type"):
-            return False
-        points = (command.args[:2], command.args[2:4]) if command.op == "drag" else (command.args[:2],)
-        return any(self.live.motion.get((x // 32, y // 32), (0, 0))[0] > self.frame["seq"] for x, y in points)
+            return set()
+        return {cell for cell, (first, _) in self.live.motion.items() if first > self.frame["seq"]}
+
+    def view_changed(self):
+        """A draft refers to the whole picture."""
+        return self.epoch is not None and self.live.view_epoch != self.epoch or bool(self._moved())
+
+    def _locate(self, command):
+        """Keep changes predating this batch, even for a button pressed after typing. A scroll or a click
+        can change the page itself. A hover leaves the target in play, especially during a countdown."""
+        def moved(step, cells):
+            if step.op in ("key", "type"):
+                return False
+            points = (step.args[:2], step.args[2:4]) if step.op == "drag" else (step.args[:2],)
+            return any((x // 32, y // 32) in cells for x, y in points)
+
+        cells = self._moved_before
+        if cells is None or self._counted:
+            current = self._moved()
+            if self._counted and (self.live.view_epoch != self.epoch or moved(self._counted, current) or moved(command, current)):
+                raise Refused("target_changed", False)
+            if cells is None:
+                if self.live.view_epoch != self.epoch:
+                    raise Refused("view_changed", False)
+                cells = current
+                if command.op not in ("move", "hold"):
+                    self._moved_before = cells
+        if moved(command, cells):
+            raise Refused("view_changed", False)
 
     def _wake(self, reason=None):
         self._woken = self._woken or reason
@@ -372,6 +392,7 @@ class Turn:
             self.serial = live.session.ask(prompt, picture, self.live.revision, self.goal, unseen=self.unseen)
             self._stage("look" if self._sent > self._sent_then else "think", anew=True)
             self._sent_then = self._sent
+            self._moved_before = None
             return True
 
     def _notice(self):
@@ -399,7 +420,7 @@ class Turn:
                     with self._held():
                         self.live.reactor.end()
                 if self._counted and self._woken != "connection":
-                    self._stopped.append(self._counted)
+                    self._stopped.append(self._counted.args[2])
                 done = [step for step, why in self._steps if not why]
                 if self._heard or not self._report:
                     self._report = ("Of your last reply only this was carried out: " + "; ".join(done) + ". " if done else
@@ -620,9 +641,7 @@ class Turn:
                 if self._woken:
                     self._short(n)
                     raise Refused("interrupted", False)
-                # Each new picture starts a batch. The earlier steps of that batch can themselves change the view.
-                if self._sent == self._sent_then and self.view_changed(command):
-                    raise Refused("view_changed", False)
+                self._locate(command)
                 if command.op == "drag":
                     self.live.reactor.drag(self.frame, *command.args[:4])
                 elif command.op == "move":
@@ -720,6 +739,7 @@ class Turn:
         except (OSError, subprocess.SubprocessError):
             raise Refused("the system could not open it", False) from None
         self.live.timings.count(turn=self.live.revision, launches=1)
+        self._moved_before = set()
         self._sent += 1
         self._counted = None
         self.journal.step("receipt", op="open", sent=True, reason="")
@@ -791,7 +811,7 @@ class Turn:
                 raise Refused("interrupted")
             self._stage("count", name=one_line("hold", act))
             self._acting(message("hold", self.owner._language(), act))
-            self._counted = act
+            self._counted = command
             self.live.reactor.hold(self.frame, x, y, HOLD)
             self.owner._frames.wait_for(self._broken, HOLD)
             # What they are saying may be a no: it counts once it is said.
