@@ -78,7 +78,8 @@ class SocketTest(unittest.TestCase):
             outside.hold(program, lambda: True)
             time.sleep(.2)
             self.assertTrue(outside.held())
-            program.ask("turn", "a" * (1 << 20), "text", None)
+            for _ in range(8):  # Windows buffers whole sends of any size before one waits
+                program.ask("turn", "a" * (1 << 20), "text", None)
             with outside.feed.cv:
                 self.assertTrue(outside.feed.cv.wait_for(lambda: not outside.held(), 2), "blocked write kept the hold")
             run.result(2)
