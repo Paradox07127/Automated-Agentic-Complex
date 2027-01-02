@@ -124,12 +124,12 @@ def shown(graph, pack, titles, made):
     named += [("speech", [c for c, e in pack.entries.items() if e.intents])]
     group = {**_groups(named, graph["chains"]), **_groups(played, graph["chains"])}
     names, said = _names(graph, pack, titles), _said(graph, pack)
-    # A pool the user may change names the table of the chains it does not take, {the clip each starts with: why not}, the key of the
-    # first pool it holds for.
+    # A pool the user may change names the table of the clips it does not take, {clip: why not}, the key of the first pool it holds for.
+    all_clips = dict.fromkeys([*(clip["name"] for clip in graph["clips"]), *graph["chains"]])
     refusals = {}
     for pool in pools:
         if pool["kind"] != "activity":
-            refused = pack.pool_refusals(pool["key"], graph["chains"])
+            refused = pack.pool_refusals(pool["key"], all_clips)
             pool["refusals"] = next((key for key, table in refusals.items() if table == refused), pool["key"])
             refusals.setdefault(pool["refusals"], refused)
     bases = pack.families.bases

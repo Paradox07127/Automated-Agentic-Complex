@@ -503,6 +503,34 @@ describe('动作编排 › 触发和播放参数', () => {
     }
   });
 
+  it('shows a clip-level pool rejection when the graph table lacks it, and suppresses duplicate warnings when it already does', async () => {
+    const set = vi.spyOn(bridge.avatar.motionOverrides, 'set').mockResolvedValueOnce({
+      adjusted: [{ kind: 'pool', key: 'session.thinking', clip: THINK, reason: 'no_return' }],
+    });
+    await mount();
+    await toView('思考');
+    await pick(trigger('思考中'));
+    // Remove PONDER so THINK is the only entry left, proving single-entry rows also surface the rejection.
+    await click(within(inspector()).getByRole('button', { name: `移除「${PONDER}」` }));
+    await waitFor(() =>
+      expect(within(inspector().querySelector<HTMLElement>(`[data-entry="${THINK}"]`)!).getByRole('alert').textContent).toBe('不会播：播完回不到原来的姿势'),
+    );
+    expect(toast).toHaveBeenCalledWith('1 项未生效', { severity: 'warning' });
+
+    toast.mockClear();
+    MOTION_GRAPH.refusals.stand![THINK] = 'no_return';
+    try {
+      set.mockResolvedValueOnce({
+        adjusted: [{ kind: 'pool', key: 'session.thinking', clip: THINK, reason: 'no_return' }],
+      });
+      await click(within(inspector()).getByRole('button', { name: '恢复默认' }));
+      await waitFor(() => expect(set).toHaveBeenCalledTimes(2));
+      expect(toast).not.toHaveBeenCalled();
+    } finally {
+      delete MOTION_GRAPH.refusals.stand![THINK];
+    }
+  });
+
   it('shares the draws among the motions that are on, and says which is off', async () => {
     await bridge.avatar.setActionSwitches('si', { [PONDER]: false });
     await mount();

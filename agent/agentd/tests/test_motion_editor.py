@@ -159,6 +159,14 @@ class MotionEditorTest(test_spatial.ServerCase):
         # Her seat gives way to no loop that is held until it is asked to end.
         self.assertEqual({c: of["session.thinking@sit"].get(c) for c in ("sip", "lounge_loop")}, {"sip": None, "lounge_loop": "no_return"})
 
+    def test_a_clip_only_inside_another_chain_still_carries_its_pool_refusal(self):
+        test_spatial.add_clips(self.pack, {"flop": (1.0, False, "stand", "floor", {})})
+        test_spatial.edit(self.pack, "animation/pose-families.json", lambda d: d["clips"].update(flop=d["clips"]["nod"]))
+        self.graph(clips=[{"name": "nod"}, {"name": "flop"}], chains={"nod": [{"clip": "nod"}, {"clip": "flop"}]})
+        body = self.read()
+        idle = next(p for p in body["pools"] if p["key"] == "idle.t1")
+        self.assertEqual(body["refusals"][idle["refusals"]].get("flop"), "no_return")
+
     def test_a_clip_without_an_action_is_named_by_its_description_else_after_the_motion_it_is_part_of(self):
         parts = ("purr_start", "purr_loop", "purr_end")
         test_spatial.add_clips(self.pack, {**{c: (1.0, c == "purr_loop", "stand", "stand", {}) for c in parts},

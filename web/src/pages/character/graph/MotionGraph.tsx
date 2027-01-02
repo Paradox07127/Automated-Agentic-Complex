@@ -122,6 +122,7 @@ function Editor({ character: id, name, put, switching, offline, toast, ask, g, r
     over: stored,
     stale,
     g,
+    ix,
     nameOf,
     toast,
     onOver: (o) => qc.setQueryData(['character', 'motion-overrides', id, g.package_key], o),

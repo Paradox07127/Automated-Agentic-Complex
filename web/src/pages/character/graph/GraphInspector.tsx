@@ -118,9 +118,10 @@ export function Share({ c, pool, clip }: { c: EditorCtx; pool: Pool; clip: strin
 export function Often({ c, pool, clip }: { c: EditorCtx; pool: Pool; clip: string }) {
   const { t } = useTranslation('motions');
   const entries = c.entriesOf(pool);
+  const mark = `often\n${pool.key}\n${clip}`;
   const why = refusal(c.g, c.ix, pool, clip);
-  if (why !== null) return <p className={styles.bad}>{t('pool.wontPlay', { reason: why })}</p>;
-  if (entries.length === 1) return null;
+  if (why !== null) return c.marks[mark] ? <Mark c={c} at={mark} /> : <p className={styles.bad}>{t('pool.wontPlay', { reason: why })}</p>;
+  if (entries.length === 1) return <Mark c={c} at={mark} />;
   const pack = pool.clips.find((e) => e.clip === clip);
   const lockWhy = c.lock ?? pool.locked ?? undefined;
   return (
@@ -134,14 +135,14 @@ export function Often({ c, pool, clip }: { c: EditorCtx; pool: Pool; clip: strin
         defaultValue={pack && oftenOf(pack.weight)}
         disabled={lockWhy != null}
         disabledReason={lockWhy}
-        onChange={(v) => c.change(`often\n${pool.key}\n${clip}`, withValue(c.over, 'pools', pool.key, entries.map((e) => (e.clip === clip ? { ...e, weight: weightOf(v) } : e))), true)}
+        onChange={(v) => c.change(mark, withValue(c.over, 'pools', pool.key, entries.map((e) => (e.clip === clip ? { ...e, weight: weightOf(v) } : e))), true)}
       />
       <div className={styles.oftenMarks} aria-hidden="true">
         <span>{t('graph.often.rare')}</span>
         <span>{t('graph.often.normal')}</span>
         <span>{t('graph.often.common')}</span>
       </div>
-      <Mark c={c} at={`often\n${pool.key}\n${clip}`} />
+      <Mark c={c} at={mark} />
     </div>
   );
 }

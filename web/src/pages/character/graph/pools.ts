@@ -23,6 +23,7 @@ export function poolsOf(g: MotionGraph): Pool[] {
 }
 
 const REFUSED: Record<PoolRefusal, string> = labelTable(['unknown_clip', 'excluded_family', 'no_return', 'stance_mismatch'] as const, (id) => i18next.t(`motions:pool.refused.${id}`));
+export const refusalText = (why: PoolRefusal) => REFUSED[why];
 
 /** Why `pool` never plays `clip`; null when it does. */
 export function refusal(g: MotionGraph, ix: GraphIndex, pool: GraphPool, clip: string): string | null {

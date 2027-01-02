@@ -4,16 +4,26 @@ import i18next from '../../../i18n';
 import type { Toast } from '../../../shell/feedback';
 import { changedRows, settled } from '../../../shell/toast';
 import { editFailure } from './chainReasons';
+import type { GraphIndex } from './chainPath';
 import type { MotionGraph } from './graph';
+import { refusal, refusalText } from './pools';
 
 /** Changes of one value closer than this, in ms, are one undo step: a slider's drag. */
 const ONE_STEP = 1000;
 const adjustedText = (a: MotionOverrideAdjusted, nameOf: (clip: string) => string) =>
   a.kind === 'pool'
-    ? i18next.t('motions:pool.adjusted')
+    ? a.reason === 'unknown_pool'
+      ? i18next.t('motions:pool.adjusted')
+      : i18next.t('motions:pool.wontPlay', { reason: refusalText(a.reason) })
     : a.reason === 'game_clip'
       ? i18next.t('motions:reasons.game_clip', { x: nameOf(a.key) })
       : i18next.t('motions:shared.noClip');
+const markOf = (a: MotionOverrideAdjusted) => (a.kind === 'pool' ? ('clip' in a ? `often\n${a.key}\n${a.clip}` : `pools\n${a.key}`) : `blend\n${a.key}`);
+const surfaced = (g: MotionGraph, ix: GraphIndex, a: MotionOverrideAdjusted): boolean => {
+  if (a.kind !== 'pool' || a.reason === 'unknown_pool') return false;
+  const pool = g.pools.find((p) => p.key === a.key);
+  return pool !== undefined && refusal(g, ix, pool, a.clip) === refusalText(a.reason);
+};
 
 /** What did not come of a change, under the control that made it: `often\n<pool>\n<clip>`, `pools\n<pool>`, `blend\n<clip>`,
  *  `remove\n<chain>`, `switch\n<action>` or an editMark. */
@@ -90,6 +100,7 @@ interface GraphEditDeps {
   /** `over` is still the package's before `g`: none is changed until it is read. */
   stale: boolean;
   g: MotionGraph;
+  ix: GraphIndex;
   nameOf: (clip: string) => string;
   toast: Toast;
   onOver: (o: MotionOverrides) => void;
@@ -171,8 +182,8 @@ export function useGraphEdit(d: GraphEditDeps) {
         const sentAt = hist.current;
         const sentEmptied = s.emptied;
         const rows = changedRows(`graph:${d.character}`, taken, sent);
-        // A chain its pool never plays says so in its own row (GraphInspector).
-        skipped = (await getBridge().avatar.motionOverrides.set(d.character, s.pack, sent)).adjusted.filter((a) => a.kind !== 'pool' || a.reason === 'unknown_pool');
+        // Suppress clip-level pool rejections only when the row already surfaces the same reason.
+        skipped = (await getBridge().avatar.motionOverrides.set(d.character, s.pack, sent)).adjusted.filter((a) => !surfaced(deps.current.g, deps.current.ix, a));
         taken = sent;
         takenAt = sentAt;
         emptied = sentEmptied;
@@ -180,7 +191,7 @@ export function useGraphEdit(d: GraphEditDeps) {
         if (s === session.current) deps.current.onOver(taken);
       }
       if (s !== session.current) return;
-      const marks: Marks = Object.fromEntries(skipped.map((a) => [`${a.kind === 'pool' ? 'pools' : 'blend'}\n${a.key}`, adjustedText(a, deps.current.nameOf)]));
+      const marks: Marks = Object.fromEntries(skipped.map((a) => [markOf(a), adjustedText(a, deps.current.nameOf)]));
       setOverMarks(marks);
       if (skipped.length > 0 && JSON.stringify(marks) !== JSON.stringify(overMarks)) d.toast(i18next.t('motions:settings.skipped', { count: skipped.length }), { severity: 'warning' });
     } catch (e) {
