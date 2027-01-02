@@ -172,6 +172,7 @@ export function QuickInput({ role, kind, voice, autoFocus, look, attachment, sur
     const since = Date.now();
     const out = await send(go, request, apart, whom);
     if (!out) return;
+    if (out.scopeWarning) bridge.desktop.notice(t('chat:send.scopeGone'));
     if (out.open) onDrop?.();
     onSent(said, since, sentLine(out, request));
   };
@@ -205,7 +206,7 @@ export function QuickInput({ role, kind, voice, autoFocus, look, attachment, sur
         ...(a.inputs.includes('typed') && { typed: words }),
         ...(a.inputs.includes('selection') && quote && { quote }),
         ...(target && { look_window: target.window }),
-      }).then((r) => ({ ok: true, line: r.line_id, conversation: r.conversation_id ?? undefined, quiet: r.quiet }), (e: unknown) => ({ ok: false, reason: 'rejected', detail: reasonOrOff(e) }));
+      }).then((r) => ({ ok: true, line: r.line_id, conversation: r.conversation_id ?? undefined, quiet: r.quiet, ...(r.scope_warning && { scopeWarning: r.scope_warning }) }), (e: unknown) => ({ ok: false, reason: 'rejected', detail: reasonOrOff(e) }));
     });
   };
 

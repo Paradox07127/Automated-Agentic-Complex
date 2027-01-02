@@ -140,3 +140,13 @@ it('a line that found no agentd goes by itself once agentd is back, and one that
     cleanup();
   }
 });
+
+it('notifies the desktop when agentd omitted an unavailable default workspace scope', async () => {
+  const bridge = withBridge();
+  const notice = vi.spyOn(bridge.desktop, 'notice');
+  vi.spyOn(bridge.desktop, 'say').mockResolvedValue({ ok: true, line: 'l1', scopeWarning: 'scope_revoked' });
+  render(box(1));
+  type('看看目录');
+  await enter();
+  expect(notice).toHaveBeenCalledExactlyOnceWith('工作目录已不可用，本次发送未附带该目录');
+});

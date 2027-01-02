@@ -25,3 +25,8 @@ test('a send carries one Idempotency-Key; a dropped connection is sent once more
   assert.equal(keys.length, 2, 'one retry, not more');
   assert.equal(keys[1], keys[0]);
 });
+
+test('forwards scope_warning on a 202 receipt', async () => {
+  const warned = async () => ({ status: 202, body: JSON.stringify({ line_id: 'l2', conversation_id: 'c1', scope_warning: 'scope_revoked' }) });
+  assert.deepEqual(await say({ text: 'hi' }, warned, () => {}), { ok: true, line: 'l2', conversation: 'c1', scopeWarning: 'scope_revoked' });
+});
