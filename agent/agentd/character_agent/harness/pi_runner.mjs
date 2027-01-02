@@ -577,7 +577,8 @@ async function init(message) {
       // Pi's retry of a failed call streams the answer from its start into the same item: the part a failed call
       // already sent is not sent again, and a retry that says something else starts the item over with its words.
       const from = run.streamed.length;
-      run.streamed += event.assistantMessageEvent.delta;
+      run.raw += event.assistantMessageEvent.delta;
+      run.streamed = withoutThinking(run.raw, false);
       const overlap = Math.min(run.streamed.length, run.shown.length);
       const restart = run.shown.slice(from, overlap) !== run.streamed.slice(from, overlap);
       const fresh = restart ? run.streamed : run.streamed.slice(Math.max(from, run.shown.length));
@@ -591,12 +592,14 @@ async function init(message) {
       // A failed call's item stays open for Pi's retry.
       if (msg.stopReason !== "error") {
         run.failures = 0;
+        run.streamed = withoutThinking(run.raw, true);
         if (run.streamed.length < run.shown.length) showText(run, run.streamed, true);
+        else if (run.streamed.length > run.shown.length) showText(run, run.streamed.slice(run.shown.length));
         endText(run);
         run.text.push(run.streamed);
         run.shown = "";
       }
-      run.streamed = "";
+      run.raw = run.streamed = "";
       run.last = msg;
       spend(run, msg.usage);
     }
@@ -620,6 +623,14 @@ function historyMessages(history) {
       ? { role: "user", content: [{ type: "text", text: item.content }], timestamp }
       : assistantMessage([{ type: "text", text: item.content }], "stop", timestamp));
 }
+// A model call's text without the <think> block it starts with, where a service left the thinking in the text.
+// Until the call ended, a start that may still become the tag is held back.
+function withoutThinking(text, ended) {
+  const start = text.trimStart();
+  if (!start.startsWith("<think>")) return !ended && "<think>".startsWith(start) ? "" : text;
+  const close = start.indexOf("</think>");
+  return close < 0 ? "" : start.slice(close + "</think>".length).trimStart();
+}
 function showText(run, text, restart) {
   const start = !run.textItem || restart;
   run.textItem ??= `${run.id}:m${turns}`;
@@ -639,7 +650,7 @@ function usage(run) {
 }
 async function query(message) {
   const run = { id: message.run_id, cancelled: false, offline: false, failures: 0, cost: 0, text: [], textItem: null,
-    streamed: "", shown: "", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 }, steers: [],
+    raw: "", streamed: "", shown: "", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 }, steers: [],
     approvedGreps: new Set(), writes: new Map(),
     // What the user handed over to be read, and the folders of it they let be changed: real paths.
     material: message.material.map(realOrNearest), folders: message.folders.map(realOrNearest) };

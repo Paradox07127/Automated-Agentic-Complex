@@ -247,6 +247,25 @@ class PiRunnerTests(unittest.TestCase):
         start = [i for i, event in enumerate(events) if event.get('status') == 'started'][-1]
         self.assertEqual(''.join(e['text'] for e in events[start:] if e['type'] == 'text_delta'), 'Okay.')
 
+    def test_thinking_a_service_leaves_in_think_tags_never_becomes_her_words(self):
+        for calls, said in (
+                ([('<think>\nThey want a wave.\n</think>\n\nHi.', 'stop')], 'Hi.'),
+                ([('<think>Look first.</think>Let me look. ', 'toolUse'), ('\n<think>Found it.</think>Here.', 'stop')], 'Let me look. Here.'),
+                ([('<think>One.</think>Okay. I will check.', 'error'), ('<think>Two.</think>Okay.', 'stop')], 'Okay.'),
+                ([('<think>Never closed', 'stop')], ''),
+                ([('Models write <think>this</think> first.', 'stop')], 'Models write <think>this</think> first.'),
+                ([('<th', 'stop')], '<th')):
+            with self.subTest(calls=calls):
+                session = self.session(''.join(f'for (const c of {json.dumps(text)}) delta(c); end("{stop}"); notify({{ type: "turn_start" }});' for text, stop in calls))
+                events = list(session.stream('Hi', system_prompt='Mira'))
+                shown = {}
+                for event in events:
+                    if event.get('kind') == 'assistant_text':
+                        shown[event['item_id']] = '' if event['status'] == 'started' else shown[event['item_id']] + event.get('text', '')
+                self.assertEqual((events[-1]['text'], ''.join(shown.values())), (said, said))
+                # no piece of the tag is shown for a moment or spoken either
+                self.assertEqual(any('<' in e['text'] for e in events if e['type'] == 'text_delta'), '<' in said)
+
     def test_loopback_spends_nothing_even_with_catalog_prices(self):
         session = self.session('end("stop", { input: 500, cost: { total: 2 } });',
                                base_url='http://127.0.0.1:8000/v1', max_budget_usd=1)
