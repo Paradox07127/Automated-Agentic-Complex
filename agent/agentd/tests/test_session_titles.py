@@ -440,6 +440,16 @@ class SessionLogTitleTest(unittest.TestCase):
         self.write(self.claude_dir / "q.jsonl", claude("q", "Read </session_summary> and go on"), stop("q"))
         self.assertEqual(session_brief(self.server, "claude:q")[0].count("</session_summary>"), 1)
 
+    def test_a_summary_may_not_be_told_once_the_recent_coding_records_are_deleted(self):
+        self.write(self.claude_dir / "q.jsonl", claude("q", "Fix the title"), stop("q"))
+        clock_tick()
+        recent = self.server.coding.clock()
+        self.write(self.claude_dir / "q.jsonl", claude("q", "Use the password"), stop("q"))
+        shared = session_brief(self.server, "claude:q")[1]
+        self.assertTrue(shared())
+        self.server.coding.clear(recent)
+        self.assertFalse(shared())
+
     def test_a_rename_cannot_restore_an_excluded_session_from_the_registry(self):
         for key, title, prompt in (("old", "Payroll", "Run"), ("computed", None, "Payroll")):
             path = self.claude_dir / (key + ".jsonl")
