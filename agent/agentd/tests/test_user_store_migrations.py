@@ -495,6 +495,38 @@ class UserStoreMigrationsTest(unittest.TestCase):
                 lists.remove(field, value)
             self.assertIsNotNone(log.day("2026-11-04"))
 
+    def test_summaries_and_reports_whose_windows_had_no_title_are_read_again(self):
+        """Version 7 has them too: an earlier start carried them over as they were."""
+        state, lists = self.path.parent, Blacklist(self.path.parent / "blacklist.json")
+        untitled = [["Mail", "x.Mail", None], ["Safari", "x.Safari", "a.example"]]
+
+        def read(db):
+            summaries, log = Summaries(db, lists, lambda requires: True), WorkLog(db, lambda: "aster", blacklist=lists)
+            self.assertEqual([s["text"] for s in summaries.between(NOON, NOON + 1)], ["修复导出分页"])
+            self.assertEqual(log.day("2026-11-04")["headline"], "交了周报")
+            lists.add("app_names", "mail")
+            self.assertEqual((summaries.between(NOON, NOON + 1), log.day("2026-11-04")), ([], None))
+            lists.remove("app_names", "mail")
+
+        version_2(state, moved=0)
+        with closing(sqlite3.connect(paths.timeline_db(state))) as db, db:
+            db.execute("UPDATE summaries SET windows = ? WHERE rowid = ?", (json.dumps(untitled), int(NOON)))
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("INSERT INTO observation_briefs VALUES ('b', 'aster', 'daily', '2026-11-04', 'UTC', 0, 0, ?, 'completed', 1, ?, ?, 0)",
+                       (NOON, json.dumps({"observed_details": [{"detail": "交了周报"}]}),
+                        json.dumps([{"kind": "timeline_summary", "id": str(int(NOON))}])))
+        with self.subTest("version 2"), closing(open_store(self.path, move_out, merge)) as db:
+            read(db)
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("UPDATE screen_summaries SET windows = ? WHERE segment = ?", (json.dumps(untitled), int(NOON)))
+            db.execute("UPDATE day_summaries SET body = json_set(body, '$.windows', json(?), '$.own', json(?))",
+                       (json.dumps(untitled), json.dumps({"sources": [], "windows": untitled})))
+            db.execute("PRAGMA user_version = 7")
+        with self.subTest("version 7"), closing(open_store(self.path)) as db:
+            read(db)
+            own = json.loads(db.execute("SELECT body FROM day_summaries").fetchone()[0])["own"]
+            self.assertEqual(own, {"sources": [], "windows": [["Mail", "x.Mail", None, None, True], ["Safari", "x.Safari", "a.example", None, True]]})
+
     def test_the_task_cards_go_with_their_words_and_every_other_row_stays(self):
         open_store(self.path).close()
         kept = support.fill_tables(self.path) - {*STATE_CURVES}

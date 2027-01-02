@@ -376,7 +376,7 @@ def truncate_owed():
 
 PRIVATE_PRAGMAS = ("journal_mode=WAL", "busy_timeout=5000", "journal_size_limit=4194304", "secure_delete=ON")
 
-USER_VERSION = 7
+USER_VERSION = 8
 MIGRATIONS = {2: ("ALTER TABLE commitments ADD COLUMN handled_at REAL",
                   *(f"ALTER TABLE model_usage DROP COLUMN {name}" for name in ("incomplete", "failed", "cancelled", "local")))}
 
@@ -402,6 +402,24 @@ def _digest_sources(db):
     db.execute("ALTER TABLE session_summaries RENAME COLUMN sources TO sources_sha256")
     for ident, sources in db.execute("SELECT id, sources_sha256 FROM session_summaries WHERE json_valid(sources_sha256)").fetchall():
         db.execute("UPDATE session_summaries SET sources_sha256 = ? WHERE id = ?", (digest(json.loads(sources)), ident))
+
+
+def _whole_windows(db):
+    """[app, bundle_id, url_host] of a summary or a report gets the title it lacks, as unplaced: nobody can say whose its text was."""
+    def mend(windows):
+        return [[*window, None, True] if len(window) == 3 else window for window in windows]
+    short = "EXISTS (SELECT 1 FROM json_each({}) WHERE json_array_length(value) = 3)"
+    for segment, windows in db.execute("SELECT segment, windows FROM screen_summaries WHERE json_valid(windows) AND "
+                                       + short.format("windows")).fetchall():
+        db.execute("UPDATE screen_summaries SET windows = ? WHERE segment = ?",
+                   (json.dumps(mend(json.loads(windows)), ensure_ascii=False), segment))
+    for ident, raw in db.execute("SELECT id, body FROM day_summaries WHERE json_valid(body) AND "
+                                 + short.format("body, '$.windows'")).fetchall():
+        body = json.loads(raw)
+        for held in (body, body.get("own", {})):
+            if "windows" in held:
+                held["windows"] = mend(held["windows"])
+        db.execute("UPDATE day_summaries SET body = ? WHERE id = ?", (json.dumps(body, ensure_ascii=False), ident))
 
 
 def _back_up(db, path):
@@ -465,6 +483,8 @@ def open_store(path, split=None, merge=None):
                 _digest_sources(db)
             if 0 < version < 6:
                 db.execute("DROP TABLE IF EXISTS task_cards")
+            if 0 < version < 8:
+                _whole_windows(db)
             db.execute(f"PRAGMA user_version = {USER_VERSION}")
         if 0 < version < 6:
             db.execute("PRAGMA incremental_vacuum").fetchall()  # gives the dropped pages back to the disk
