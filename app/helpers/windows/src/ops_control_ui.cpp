@@ -79,6 +79,15 @@ Outcome effect(const char* name) { return success(json::object({{"effect", json:
 Outcome not_taken(const Reads& reads, const char* message) {
     return reads.timed_out ? effect("unverifiable") : failure("action_refused", message);
 }
+// The UIA thread is still at the action.
+Outcome overdue(const Request& request) { return request.committed ? effect("unverifiable") : late(false); }
+
+RECT virtual_screen() {
+    RECT r{GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN), 0, 0};
+    r.right = r.left + GetSystemMetrics(SM_CXVIRTUALSCREEN);
+    r.bottom = r.top + GetSystemMetrics(SM_CYVIRTUALSCREEN);
+    return r;
+}
 
 struct Target {
     DWORD pid = 0;
@@ -88,8 +97,12 @@ struct Target {
     double launched_at = 0;
 
     bool operator==(const Target& o) const {
-        return pid == o.pid && hwnd == o.hwnd && EqualRect(&bounds, &o.bounds) && app_id == o.app_id &&
-               launched_at == o.launched_at;
+        return same_window(o) && EqualRect(&bounds, &o.bounds);
+    }
+
+    // Wherever it is on screen: false for a later window or process under a reused handle or pid.
+    bool same_window(const Target& o) const {
+        return pid == o.pid && hwnd == o.hwnd && app_id == o.app_id && launched_at == o.launched_at;
     }
 };
 
@@ -147,6 +160,7 @@ public:
     // actions is g_actions as the observation began: one read before an action since is added ended.
     std::string add(std::shared_ptr<Snapshot> snapshot, uint64_t actions) {
         std::lock_guard<std::mutex> hold(lock_);
+        snapshot->at = GetTickCount64();
         if (g_actions != actions) {
             snapshot->elements.clear();
             snapshot->ended = true;
@@ -178,8 +192,7 @@ public:
         std::lock_guard<std::mutex> hold(lock_);
         auto found = kept_.find(id);
         if (found == kept_.end() || !found->second->alive(GetTickCount64()) ||
-            found->second->target.pid != target.pid || found->second->target.hwnd != target.hwnd ||
-            found->second->text != text) {
+            !found->second->target.same_window(target) || found->second->text != text) {
             return std::nullopt;
         }
         return found->second->lines;
@@ -293,16 +306,19 @@ Outcome look(IUIAutomation* automation, const Target& target, bool text, const R
 
 // Chromium builds its whole UIA tree only once a client reads it.
 std::mutex g_chromium_lock;
-std::map<DWORD, double> g_chromium;  // the launched_at of each process seen
+std::map<DWORD, double> g_chromium;  // the launched_at of each process read and left to settle
 
 bool first_chromium_look(const Target& target) {
     wchar_t type[32] = {};
     if (!GetClassNameW(target.hwnd, type, 32) || std::wcscmp(type, L"Chrome_WidgetWin_1") != 0) return false;
     std::lock_guard<std::mutex> hold(g_chromium_lock);
     auto found = g_chromium.find(target.pid);
-    if (found != g_chromium.end() && found->second == target.launched_at) return false;
+    return found == g_chromium.end() || found->second != target.launched_at;
+}
+
+void chromium_settled(const Target& target) {
+    std::lock_guard<std::mutex> hold(g_chromium_lock);
     g_chromium[target.pid] = target.launched_at;
-    return true;
 }
 
 Outcome look_in_time(const Target& target, bool text, const std::shared_ptr<Request>& request, Observed& out) {
@@ -879,10 +895,7 @@ Outcome input_on(IUIAutomation* automation, const Snapshot& snapshot, Pointer ki
             return in_front(target) ? occluded() : not_in_front();
         }
     }
-    RECT desk{GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN), 0, 0};
-    desk.right = desk.left + GetSystemMetrics(SM_CXVIRTUALSCREEN);
-    desk.bottom = desk.top + GetSystemMetrics(SM_CYVIRTUALSCREEN);
-    std::vector<INPUT> records = input_records(kind, at, desk, GetSystemMetrics(SM_SWAPBUTTON) != 0, delta_y);
+    std::vector<INPUT> records = input_records(kind, at, virtual_screen(), GetSystemMetrics(SM_SWAPBUTTON) != 0, delta_y);
     DWORD gap = kind == Pointer::drag ? kDragMs / static_cast<DWORD>(records.size() - 1) : 0;
     std::function<bool(size_t)> intact;
     if (kind == Pointer::drag) {
@@ -930,26 +943,38 @@ bool units(const std::wstring& text, int64_t start, int64_t length, size_t& offs
     return true;
 }
 
-// Null when UIA places it elsewhere: a provider's character may be more than one unit (a surrogate pair).
+// offset and count are in UTF-16 units of whole. Null when UIA places it elsewhere.
 ComPtr<IUIAutomationTextRange> range_at(IUIAutomationTextRange* document, const std::wstring& whole, size_t offset,
                                         size_t count, Reads& reads) {
-    ComPtr<IUIAutomationTextRange> range, before;
-    int moved = 0, stretched = 0;
-    BSTR head = nullptr, inside = nullptr;
-    bool placed =
-        reads.ok(document->Clone(&range)) && range &&
-        reads.ok(range->MoveEndpointByRange(TextPatternRangeEndpoint_End, document, TextPatternRangeEndpoint_Start)) &&
-        (offset == 0 || (reads.ok(range->Move(TextUnit_Character, static_cast<int>(offset), &moved)) &&
-                         moved == static_cast<int>(offset))) &&
-        (count == 0 || (reads.ok(range->MoveEndpointByUnit(TextPatternRangeEndpoint_End, TextUnit_Character,
-                                                           static_cast<int>(count), &stretched)) &&
-                        stretched == static_cast<int>(count))) &&
-        reads.ok(document->Clone(&before)) && before &&
-        reads.ok(before->MoveEndpointByRange(TextPatternRangeEndpoint_End, range.Get(),
-                                             TextPatternRangeEndpoint_Start)) &&
-        reads.ok(before->GetText(-1, &head)) && reads.ok(range->GetText(-1, &inside));
-    std::wstring lead = uia::take_wide(head), within = uia::take_wide(inside);
-    if (!placed || lead != whole.substr(0, offset) || within != whole.substr(offset, count)) return nullptr;
+    auto scalars = [&whole](size_t from, size_t units) {
+        return units - static_cast<size_t>(std::count_if(whole.begin() + from, whole.begin() + from + units,
+                                                         [](wchar_t c) { return IS_LOW_SURROGATE(c); }));
+    };
+    auto place = [&](int skip, int take) -> ComPtr<IUIAutomationTextRange> {
+        ComPtr<IUIAutomationTextRange> range, before;
+        int moved = 0, stretched = 0;
+        BSTR head = nullptr, inside = nullptr;
+        bool placed =
+            reads.ok(document->Clone(&range)) && range &&
+            reads.ok(range->MoveEndpointByRange(TextPatternRangeEndpoint_End, document,
+                                                TextPatternRangeEndpoint_Start)) &&
+            (skip == 0 || (reads.ok(range->Move(TextUnit_Character, skip, &moved)) && moved == skip)) &&
+            (take == 0 || (reads.ok(range->MoveEndpointByUnit(TextPatternRangeEndpoint_End, TextUnit_Character, take,
+                                                              &stretched)) &&
+                           stretched == take)) &&
+            reads.ok(document->Clone(&before)) && before &&
+            reads.ok(before->MoveEndpointByRange(TextPatternRangeEndpoint_End, range.Get(),
+                                                 TextPatternRangeEndpoint_Start)) &&
+            reads.ok(before->GetText(-1, &head)) && reads.ok(range->GetText(-1, &inside));
+        std::wstring lead = uia::take_wide(head), within = uia::take_wide(inside);
+        if (!placed || lead != whole.substr(0, offset) || within != whole.substr(offset, count)) return nullptr;
+        return range;
+    };
+    // A provider's character is a UTF-16 unit (an edit control) or a whole emoji (Chromium).
+    const int skip = static_cast<int>(offset), take = static_cast<int>(count);
+    const int whole_skip = static_cast<int>(scalars(0, offset)), whole_take = static_cast<int>(scalars(offset, count));
+    ComPtr<IUIAutomationTextRange> range = place(skip, take);
+    if (!range && (whole_skip != skip || whole_take != take)) range = place(whole_skip, whole_take);
     return range;
 }
 
@@ -1001,7 +1026,7 @@ std::optional<Outcome> splice(IUIAutomationElement* element, const std::wstring&
                 reads.ok(element->GetCurrentPatternAs(UIA_ValuePatternId, IID_PPV_ARGS(&value))) && value &&
                 reads.ok(value->get_CurrentValue(&current)) && reads.ok(pattern->get_DocumentRange(&document)) &&
                 document && reads.ok(document->GetText(-1, &whole)) && reads.ok(pattern->GetSelection(&ranges)) &&
-                ranges && SUCCEEDED(ranges->get_Length(&count)) && count > 0 &&
+                ranges && reads.ok(ranges->get_Length(&count)) && count == 1 &&
                 reads.ok(ranges->GetElement(0, &selection)) && selection && reads.ok(document->Clone(&before)) &&
                 before &&
                 reads.ok(before->MoveEndpointByRange(TextPatternRangeEndpoint_End, selection.Get(),
@@ -1235,11 +1260,7 @@ Outcome keyboard_on(IUIAutomation* automation, const Snapshot& snapshot, const s
 // One control.input step's events, sent to whatever is under the pointer or has the keyboard, as a person's are.
 class Hand {
 public:
-    explicit Hand(const Request& request) : request_(request) {
-        desk_ = {GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN), 0, 0};
-        desk_.right = desk_.left + GetSystemMetrics(SM_CXVIRTUALSCREEN);
-        desk_.bottom = desk_.top + GetSystemMetrics(SM_CYVIRTUALSCREEN);
-    }
+    explicit Hand(const Request& request) : request_(request), desk_(virtual_screen()) {}
 
     bool cancelled() const { return request_.stop || !request_.open; }
     bool cut() const { return cut_; }  // a cancel left events out
@@ -1476,10 +1497,8 @@ Outcome control_observe(const json::Value& params) {
         if (!request->open) return failure("cancelled", "the request was answered before the window was read again");
         if (std::optional<Outcome> refused = focus_refusal()) return *refused;
         Target current;
-        if (!find_target(pid, hwnd, current) || current.pid != target.pid || current.hwnd != target.hwnd ||
-            current.app_id != target.app_id || current.launched_at != target.launched_at) {
-            return target_changed();
-        }
+        if (!find_target(pid, hwnd, current) || !current.same_window(target)) return target_changed();
+        chromium_settled(target);
         // A new window may finish its opening animation meanwhile: its bounds now, and a read made within them.
         target = current;
     }
@@ -1532,7 +1551,6 @@ Outcome control_observe(const json::Value& params) {
     snapshot->elements = std::move(observed.refs);
     snapshot->lines = std::move(observed.lines);
     snapshot->text = text;
-    snapshot->at = GetTickCount64();
     snapshot->lifetime = static_cast<ULONGLONG>(lifetime);
     result.set("snapshot_id", json::str(snapshots().add(std::move(snapshot), actions)));
     return success(std::move(result));
@@ -1627,7 +1645,7 @@ Outcome control_act(const json::Value& params) {
     if (!input_desktop()) return no_desktop();
     ULONGLONG started = GetTickCount64();
     *until = started + kActMs - kTypeMarginMs;
-    if (!uia::call(kActMs, snapshot->target.pid, work)) return late(false);
+    if (!uia::call(kActMs, snapshot->target.pid, work)) return overdue(*request);
     // Refused before anything went out: again with the window in front. On this thread the wait holds up no UIA call.
     if (!out->ok && (out->code == "foreground_required" || out->code == "occluded_target")) {
         std::vector<POINT> at;
@@ -1643,7 +1661,7 @@ Outcome control_act(const json::Value& params) {
             DWORD left = spent < kActMs + kFrontMs ? static_cast<DWORD>(kActMs + kFrontMs - spent) : 0;
             *until = GetTickCount64() + left - std::min(left, kTypeMarginMs);
             if (!left) *out = late(true);
-            else if (!uia::call(left, snapshot->target.pid, work)) return late(false);
+            else if (!uia::call(left, snapshot->target.pid, work)) return overdue(*request);
         }
         // Refused with nothing sent: the user goes on where they were.
         if (!out->ok && !request->committed && was != snapshot->target.hwnd && in_front(snapshot->target) &&

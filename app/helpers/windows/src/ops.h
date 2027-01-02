@@ -29,7 +29,7 @@ using Handler = Outcome (*)(const json::Value& params);
 struct Request {
     // False once answered: by its handler, a cancel or the shutdown.
     std::atomic<bool> open{true};
-    bool committed = false;  // past its commit point, from which a cancel no longer stops it; under the session lock
+    std::atomic<bool> committed{false};  // past its commit point, from which a cancel no longer stops it
     std::atomic<bool> stop{false};  // a cancel came after the commit point: a multistep action stops at its next step
 };
 

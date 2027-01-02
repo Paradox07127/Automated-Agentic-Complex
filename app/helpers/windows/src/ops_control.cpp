@@ -152,8 +152,8 @@ void wait_answer(int64_t conn, HANDLE pipe, HANDLE done, HANDLE event) {
         DWORD got = 0;
         BOOL read = ReadFile(pipe, scratch, sizeof scratch, nullptr, &io);
         if (read || GetLastError() == ERROR_IO_PENDING) {
-            HANDLE either[2] = {event, done};
-            if (WaitForMultipleObjects(2, either, FALSE, INFINITE) == WAIT_OBJECT_0 + 1) {
+            HANDLE either[2] = {done, event};  // the first of two signalled wins
+            if (WaitForMultipleObjects(2, either, FALSE, INFINITE) == WAIT_OBJECT_0) {
                 CancelIoEx(pipe, &io);
                 GetOverlappedResult(pipe, &io, &got, TRUE);
                 return;
@@ -212,9 +212,9 @@ void accept_loop(FileHandle pipe, std::wstring name, PSECURITY_DESCRIPTOR securi
         ResetEvent(event.Get());
         bool connected = ConnectNamedPipe(pipe.Get(), &io) || GetLastError() == ERROR_PIPE_CONNECTED;
         if (!connected && GetLastError() == ERROR_IO_PENDING) {
-            HANDLE either[2] = {event.Get(), stop};
+            HANDLE either[2] = {stop, event.Get()};  // the first of two signalled wins
             DWORD moved = 0;
-            if (WaitForMultipleObjects(2, either, FALSE, INFINITE) != WAIT_OBJECT_0) {
+            if (WaitForMultipleObjects(2, either, FALSE, INFINITE) != WAIT_OBJECT_0 + 1) {
                 CancelIoEx(pipe.Get(), &io);
                 GetOverlappedResult(pipe.Get(), &io, &moved, TRUE);
                 return;
@@ -289,6 +289,9 @@ Outcome control_listen(const json::Value& params) {
 Outcome control_respond(const json::Value& params) {
     int64_t conn = params.get("conn")->i;
     Waiting found{};
+    // Before the connection is taken out: its thread waits for done from then on.
+    Handle event(CreateEventW(nullptr, TRUE, FALSE, nullptr));
+    const std::string line = json::dump(*params.get("response")) + "\n";
     {
         std::lock_guard<std::mutex> hold(g_lock);
         auto it = g_waiting.find(conn);
@@ -298,9 +301,7 @@ Outcome control_respond(const json::Value& params) {
         found = it->second;
         g_waiting.erase(it);
     }
-    Handle event(CreateEventW(nullptr, TRUE, FALSE, nullptr));
-    bool wrote = write_all(found.pipe, event.Get(), json::dump(*params.get("response")) + "\n",
-                           GetTickCount64() + kIoMs);
+    bool wrote = write_all(found.pipe, event.Get(), line, GetTickCount64() + kIoMs);
     SetEvent(found.done);  // the connection's thread closes it
     if (!wrote) return failure("conn_gone", "connection " + std::to_string(conn) + " hung up");
     return success(json::object({{"sent", json::boolean(true)}}));
