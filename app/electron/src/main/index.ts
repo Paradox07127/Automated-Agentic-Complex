@@ -1988,8 +1988,7 @@ function syncHotkeys(): void {
     avatarHidden: () => hostLink.hidden, setHidden: setAvatarHidden,
     quickInput: () => desktop && ((first) => (first ? desktop!.openQuickInput(first) : desktop!.toggleQuickInput())),
     toggleClickThrough: () => {
-      hostLink.clickThroughAll = !hostLink.clickThroughAll;
-      companionLog(`CLICK_THROUGH ${hostLink.clickThroughAll ? 'on' : 'off'}`);
+      companionLog(`CLICK_THROUGH ${hostLink.toggleClickThrough() ? 'on' : 'off'}`);
       menus.refreshIcon();
       desktop?.syncClock();
     },

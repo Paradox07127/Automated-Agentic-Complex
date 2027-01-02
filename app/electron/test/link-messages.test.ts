@@ -429,6 +429,15 @@ test('while she takes no clicks her renderer, which tests the pointer too, lets 
   });
 });
 
+test('the click-through key turns the user\'s own choice while a program\'s game already holds it on', async () => {
+  await withLink({}, async (link) => {
+    link.gameDriven = true;
+    assert.deepEqual([link.toggleClickThrough(), link.clickThroughAll], [true, true]);
+    link.gameDriven = false;
+    assert.deepEqual([link.clickThroughAll, link.toggleClickThrough(), link.clickThroughAll], [true, false, false]);
+  });
+});
+
 test('the shell takes the pointer for hers only while her renderer says so, and not from one that is gone', async () => {
   await withLink({}, async (link) => {
     const a = await attach(link, {});

@@ -63,7 +63,7 @@ type AppearanceEvent =
   | { kind: 'changed'; id: string }
   | { kind: 'failed'; id: string; reason: string };
 type LayersEvent =
-  | { kind: 'list'; character: string; layers: LayerOption[]; hidden: string[]; atHello: boolean }
+  | { kind: 'list'; character: string; layers: LayerOption[]; hidden: string[] }
   | { kind: 'changed'; hidden: string[] }
   | { kind: 'failed'; hidden: string[]; reason: string };
 
@@ -411,6 +411,8 @@ export class HostLink {
     this.allThrough = on;
     this.sendPassThrough(this.conn?.passThrough ?? []);
   }
+  /** Turns the user's own choice, also while a program's game holds it on. */
+  toggleClickThrough(): boolean { return (this.clickThroughAll = !this.allThrough); }
 
   /** A program plays a game with the user's pointer: clickThroughAll holds meanwhile. */
   set gameDriven(on: boolean) {
@@ -745,7 +747,7 @@ export class HostLink {
     const current = this.currentAppearance = model ?? m.appearance ?? null, options = this.appearances = model === null ? m.appearances ?? [] : [];
     this.emit({ kind: 'appearance', event: { kind: 'list', character, current, options, atHello } });
     const layers = this.layers = m.layers ?? [], hidden = this.hiddenLayers = m.hidden_layers ?? [];
-    this.emit({ kind: 'layers', event: { kind: 'list', character, layers, hidden, atHello } });
+    this.emit({ kind: 'layers', event: { kind: 'list', character, layers, hidden } });
   }
 
   /** She shows `m.id`, `late` when the `set_character` had timed out. */
