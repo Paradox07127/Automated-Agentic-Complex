@@ -321,9 +321,14 @@ export class LiveStream {
     const now = this.ports.now();
     this.expire(now);
     const events = this.recent.map(({ at, ...e }) => ({ ...e, ago: Math.max(0, now - at) / 1000 }));
+    const pointer = this.pointerIn(this.view!);
+    return { ...fields, activity: { events, ...(pointer && { pointer }) } };
+  }
+
+  /** Where the mouse is, if what was shared there shows it. */
+  private pointerIn({ front, masks }: Pick<DesktopFrame, 'front' | 'masks'>) {
     const { x, y } = this.ports.pointer(), point = { x, y, width: 1, height: 1 };
-    const visible = (this.scope === 'display' || contains(front.bounds, point)) && !this.view!.masks.some(m => contains(m, point));
-    return { ...fields, activity: { events, ...(visible && { pointer: { x, y } }) } };
+    return (this.scope === 'display' || !!front && contains(front.bounds, point)) && !masks.some(m => contains(m, point)) ? { x, y } : null;
   }
 
   private activity({ own, key, at }: Record<string, unknown>): void {
@@ -604,12 +609,12 @@ export class LiveStream {
     const id = this.sessionId, capture = this.captureId;
     const current = () => this.sessionId === id && this.captureId === capture;
     if (!this.allowed()) return false;
-    const seq = ++this.seq;
+    const seq = ++this.seq, pointer = this.pointerIn({ front, masks });
     this.framesSent++;
     const r = await this.call('POST', '/live/frame', {
       session_id: id, capture_id: capture, seq, jpeg_base64: picture.data,
       width: picture.width, height: picture.height, captured_at: picture.at / 1000, changed: picture.changed, ...(chosen && { chosen }),
-      ...(picture.changedRows && { changed_rows: picture.changedRows }),
+      ...(picture.changedRows && { changed_rows: picture.changedRows }), ...(pointer && { pointer }),
       screens, views: picture.views, focus: target?.bounds ?? null, pid: target?.pid ?? 0, window_id: target?.windowId ?? 0,
     });
     if (this.seq !== seq || !current() || r.body?.reason === 'stale_capture') return false;

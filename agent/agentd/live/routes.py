@@ -120,5 +120,5 @@ def _frame(body):
         return None
     return {key: body.get(key) for key in (
         "session_id", "capture_id", "pid", "seq", "width", "height", "window_id", "captured_at", "changed",
-        "screens", "focus", "views", "changed_rows")} | {
+        "screens", "focus", "views", "changed_rows", "pointer")} | {
         "jpeg": body["jpeg_base64"], "chosen": "chosen" in body}

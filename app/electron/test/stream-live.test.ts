@@ -604,6 +604,7 @@ test('the display the model chose is asked for by its bounds and its pictures ar
   assert.deepEqual(h.frames.map(f => [f.screens, f.chosen]), [[[far, SCREEN], true], [[SCREEN], undefined]]);
   assert.equal('changed_rows' in h.frames[0], false);
   assert.deepEqual(h.frames[1].changed_rows, [[1, 0, 1]]);
+  assert.deepEqual(h.frames[1].pointer, h.pointer);
   stream.agentd(false);
 });
 

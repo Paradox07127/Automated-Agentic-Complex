@@ -61,6 +61,23 @@
       "maxItems": 81,
       "description": "Per 32-pixel row of the large view, [count, first column, exclusive end column] of changed 32x32 squares, top first, zero based. An unchanged row is [0,0,0]. Absent without a comparison."
     },
+    "pointer": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "additionalProperties": false,
+      "description": "Where the mouse pointer was when the picture was sent, in the coordinates of `screens`. Absent when the picture does not show that place."
+    },
     "screens": {
       "type": "array",
       "items": {

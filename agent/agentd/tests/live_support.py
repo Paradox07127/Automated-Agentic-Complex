@@ -1,4 +1,6 @@
 """A collaboration whose model and desktop are the test's: what a real one is asked and what reaches the mouse and keyboard."""
+import base64
+import io
 import json
 from pathlib import Path
 import sys
@@ -7,11 +9,15 @@ import time
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import numpy
+from PIL import Image, ImageDraw, ImageFont
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402
 from character.guide import Guide  # noqa: E402
 from infra import plugins  # noqa: E402
 from infra.schema import problems  # noqa: E402
+from live import sight  # noqa: E402
 from live.provider import ProviderError  # noqa: E402,F401
 from live.session import LiveSessions  # noqa: E402
 
@@ -21,6 +27,30 @@ SCREEN = {"x": 0, "y": 0, "width": 1600, "height": 900}  # points; a picture is 
 def until(true, seconds=3):
     assert (found := support.wait_for(true, seconds, .003)), "it did not come to that"
     return found
+
+
+def page(*labels, under=None):
+    """A picture with these: (x and y of its middle, text, colour behind it or None). under: where the mouse pointer lies."""
+    picture = Image.new("RGB", (800, 450), "white")
+    draw = ImageDraw.Draw(picture)
+    for x, y, text, back in labels:
+        if back:
+            draw.rounded_rectangle((x - 36, y - 12, x + 36, y + 12), 6, fill=back)
+        draw.text((x, y), text, "white" if back == "blue" else "black", ImageFont.load_default(13), "mm")
+    if under:
+        x, y = under
+        draw.polygon([(x, y), (x, y + 17), (x + 12, y + 12)], fill="black", outline="white")
+    jpeg = io.BytesIO()
+    picture.save(jpeg, "JPEG", quality=84)
+    return base64.b64encode(jpeg.getvalue()).decode()
+
+
+_decode = sight._gray
+
+
+def _gray(jpeg):
+    """A picture that is only a name shows nothing."""
+    return _decode(jpeg) if str(jpeg).startswith("/9j/") else numpy.zeros((225, 400))
 
 
 class Timers:
@@ -140,6 +170,7 @@ class Desktop:
         self.inputs, self.holds, self.counted, self.watches, self.refuse, self.open = [], [], [], [], {}, set()
         self.menu = False  # whether a menu was open at each input
         self.gate = None  # an Event the next inputs wait for
+        self.after = lambda step: None  # what an input brings about
 
     def enter(self, run_id, started_at=None):
         self.open.add(run_id)
@@ -162,7 +193,9 @@ class Desktop:
         self.inputs.append(step)
         self.holds.append(args["hold"])
         self.counted.append(args["counted"])
-        return {"input_at": time.time(), "menu": self.menu}
+        at = time.time()
+        self.after(step)
+        return {"input_at": at, "menu": self.menu}
 
 
 class Collaboration:
@@ -174,7 +207,8 @@ class Collaboration:
         self.hidden = False
         self.chat = SimpleNamespace(talk=self._talk, picture_limit=(2576, 4784))
         # over() sends a picture every few ms: its screen is never still, so each look at it would take all of SETTLE.
-        for change in (patch.dict(plugins.resolved, computer_use=True), patch("live.turn.QUIET", .01), patch("live.turn.SETTLE", .03)):
+        for change in (patch.dict(plugins.resolved, computer_use=True), patch("live.turn.QUIET", .01), patch("live.turn.SETTLE", .03),
+                       patch("live.sight._gray", _gray)):
             change.start()
             case.addCleanup(change.stop)
         options = {"controller": lambda: self.controller, **options}

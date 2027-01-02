@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from live_support import Collaboration, ProviderError, until
+from live_support import Collaboration, page, ProviderError, until
 from infra import plugins
 from live.commands import Command
 from live.geometry import pixel
@@ -13,6 +13,8 @@ from live.turn import step_of
 from live.provider import Preferences
 
 DONE = '["done","好了"]\n'
+BUTTONS = page((100, 50, "Save", "lightgrey"), (190, 50, "Send", "lightgrey"))
+SWAPPED = page((100, 50, "Send", "lightgrey"), (190, 50, "Save", "lightgrey"))
 
 
 class WorkTest(unittest.TestCase):
@@ -158,51 +160,217 @@ class WorkTest(unittest.TestCase):
         c = self.c
 
         def old_position(text, cancelled):
-            c.frame("submit on the left", changed=34, changed_rows=[[0, 0, 0], [17, 0, 17], [17, 0, 17]])
-            c.frame("caret", changed=0, changed_rows=[[1, 0, 1]])
-            yield '["click",40,48,"save draft"]\n["key","return"]\n'
+            c.frame(SWAPPED)
+            yield '["click",100,50,"save draft"]\n["key","return"]\n'
 
-        c.say("只存为草稿", '["click",10,10]\n', old_position, '["click",340,48,"save draft"]\n', DONE)
+        c.say("只存为草稿", '["click",10,10]\n', old_position, '["click",190,50,"save draft"]\n', DONE)
         until(lambda: c.desktop.inputs)
-        c.frame("save on the left")
+        c.frame(BUTTONS)
         until(lambda: len(c.desktop.inputs) >= 2)
-        c.over()
-        self.assertEqual([s.get("x") for s in c.desktop.inputs], [20, 680])
-        self.assertEqual(c.talk.pictures[2], "caret")
+        c.over(jpeg=SWAPPED)
+        self.assertEqual([s.get("x") for s in c.desktop.inputs], [20, 380])
+        self.assertEqual(c.talk.pictures[2], SWAPPED)
 
-    def test_a_button_swap_before_or_during_typing_drops_the_old_click_but_keeps_the_text(self):
-        for after in (False, True):
-            with self.subTest(after=after):
+    def test_a_button_swap_before_or_after_typing_drops_the_old_click_but_keeps_the_text(self):
+        for late in (None, 0, .12):  # seconds from the typing to its picture; None: the buttons changed places before it
+            with self.subTest(late=late):
                 c = Collaboration(self)
-
-                def swapped():
-                    c.frame("save on the right", changed=34, changed_rows=[[17, 0, 17]] * 2)
+                c.frame(BUTTONS)
 
                 def reply(text, cancelled):
-                    if not after:
-                        swapped()
-                    yield '["type","明天见"]\n'
-                    until(lambda: c.desktop.inputs)
-                    if after:
-                        swapped()
-                    yield '["click",40,48,"存草稿"]\n["key","return"]\n'
+                    if late is None:
+                        c.frame(SWAPPED)
+                    yield '["type","明天见"]\n["click",100,50,"存草稿"]\n["key","return"]\n'
 
-                c.say("填上明天见，只存稿", reply, '["click",340,48,"存草稿"]\n', DONE)
-                c.over()
-                self.assertEqual([step.get("text", step.get("x")) for step in c.desktop.inputs], ["明天见", 680])
+                if late is not None:
+                    c.desktop.after = lambda step: step["kind"] == "text" and threading.Timer(late, c.frame, [SWAPPED]).start()
+                c.say("填上明天见，只存稿", reply, '["click",190,50,"存草稿"]\n', DONE)
+                until(lambda: len(c.talk.asked) > 1)
+                c.over(jpeg=SWAPPED)
+                self.assertEqual([step.get("text", step.get("x")) for step in c.desktop.inputs], ["明天见", 380])
 
-    def test_motion_elsewhere_and_a_moving_cursor_leave_the_step_alone(self):
+    def test_a_button_that_typing_makes_usable_is_clicked_without_another_look(self):
         c = self.c
+        c.frame(page((60, 50, "", None), (190, 50, "Send", "gainsboro")))
+        usable = page((60, 50, "see you there, at ten", None), (190, 50, "Send", "blue"))
+        c.desktop.after = lambda step: step["kind"] == "text" and c.frame(usable)
+        c.say("回他明天见", '["click",60,50]\n["type","see you there, at ten"]\n["click",190,50,"发送"]\n', DONE)
+        until(lambda: len(c.talk.asked) > 1)
+        c.over(jpeg=usable)
+        self.assertEqual(self.kinds(), ["click", "text", "click"])
+        self.assertEqual(len(c.talk.asked), 2)
+
+    def test_a_click_after_typing_goes_out_when_the_screen_shows_nothing_new(self):
+        c = self.c
+        with patch("live.turn.PAINT", .05):
+            c.say("填上", '["type","好"]\n["click",10,10]\n', DONE)
+            until(lambda: len(c.desktop.inputs) == 2)
+
+    def test_a_button_whose_label_keeps_changing_is_clicked_after_one_more_look(self):
+        c, words = self.c, ("Wait", "Send", "Skip", "Next", "Open")
+
+        def tick(n=[0]):
+            n[0] += 1
+            c.frame(page((100, 50, words[n[0] % 5], "lightgrey")))
 
         def reply(text, cancelled):
-            # A video shares the target's rows, but is entirely to its right.
-            c.frame(changed=48, changed_rows=[[12, 12, 24]] * 8)
-            c.frame(changed=6, changed_rows=[[0, 0, 0]] * 6 + [[3, 0, 4]] * 2)
-            yield '["click",80,210]\n'
+            tick()
+            yield '["click",100,50,"重发"]\n'
+        tick()
+        c.desktop.after = lambda step: tick()
+        c.say("重发一次", reply, reply, DONE, DONE)
+        until(lambda: tick() or not c.turn)
+        self.assertEqual(self.kinds(), ["click"])
+        self.assertEqual(len(c.talk.asked), 3)
+
+    def test_what_she_did_herself_in_the_row_does_not_count_as_a_change_of_its_button(self):
+        for last in ('["click",190,50,"发送"]\n', '["hold",190,50,"发送"]\n["click",190,50,"发送"]\n'):
+            with self.subTest(last), patch("live.turn.HOLD", .05):
+                c = Collaboration(self)
+                c.frame(page((190, 50, "Send", "lightgrey")))
+                typed = page((90, 50, "see you there, at ten", None), (190, 50, "Send", "lightgrey"))
+                c.desktop.after = lambda step: step["kind"] == "text" and c.frame(typed)
+                c.say("回他", '["click",60,50]\n["type","see you there, at ten"]\n' + last, DONE)
+                until(lambda: len(c.talk.asked) > 1)
+                c.over(jpeg=typed)
+                self.assertEqual(c.desktop.inputs[-1]["kind"], "click")
+                self.assertEqual(len(c.talk.asked), 2)
+
+    def test_a_stroke_goes_on_from_the_end_of_the_last_one(self):
+        c = self.c
+        drawn = page((150, 50, "-" * 24, None))
+        c.desktop.after = lambda step: c.frame(drawn)
+        c.say("画一条线", '["drag",100,50,200,50]\n["drag",200,50,300,50]\n', DONE)
+        until(lambda: len(c.talk.asked) > 1)
+        c.over(jpeg=drawn)
+        self.assertEqual(self.kinds(), ["drag", "drag"])
+        self.assertEqual(len(c.talk.asked), 2)
+
+    def test_a_drag_from_a_place_that_another_drag_changed_is_looked_at_again(self):
+        c = self.c
+        c.frame(BUTTONS)
+        c.desktop.after = lambda step: step["kind"] == "drag" and c.frame(SWAPPED)
+        c.say("把两个都拖走", '["drag",300,200,400,300]\n["drag",100,50,400,300]\n', '["drag",190,50,400,300]\n', DONE)
+        until(lambda: len(c.talk.asked) > 1)
+        c.over(jpeg=SWAPPED)
+        self.assertEqual([step["points"][0] for step in c.desktop.inputs], [[600, 400], [380, 100]])
+
+    def test_motion_elsewhere_leaves_the_step_alone(self):
+        c = self.c
+        films = [page((100, 50, "Save", "lightgrey"), *((x, 50, word, None) for x in range(400, 800, 60))) for word in ("abcd", "wxyz")]
+
+        def reply(text, cancelled):
+            # A video plays in the target's row, as it did before she looked.
+            for n in range(4):
+                c.frame(films[n % 2], changed=48, changed_rows=[[14, 11, 25]] * 8)
+            yield '["click",100,50]\n'
+        c.frame(films[1], changed=48, changed_rows=[[14, 11, 25]] * 8)
         c.say("点下面的按钮", reply, DONE)
-        c.over()
+        c.over(jpeg=films[0], changed=48, changed_rows=[[14, 11, 25]] * 8)
         self.assertEqual(self.kinds(), ["click"])
         self.assertEqual(len(c.talk.asked), 2)
+
+    def test_rows_that_change_places_drop_a_click_on_the_button_every_row_has(self):
+        def rows(*names):
+            return page(*((120, y, name, None) for y, name in zip((50, 80), names)), *((700, y, "Delete", None) for y in (50, 80)))
+        click, hold = '["click",700,%d,"删除"]\n', '["hold",700,%d,"删除"]\n["click",700,%d,"删除"]\n'
+        for names in (("invoice for January 2027", "meeting notes of Monday"), ("File 01", "File 02")):
+            for steps in ("", '["click",300,50]\n["type","x"]\n["key","down"]\n'):
+                for act in (click, hold):
+                    with self.subTest(names=names, steps=steps, act=act), patch("live.turn.HOLD", .05):
+                        c, before, after = Collaboration(self), rows(*names), rows(*names[::-1])
+                        c.frame(before)
+
+                        def reply(text, cancelled):
+                            if not steps:
+                                c.frame(after)
+                            yield steps + act.replace("%d", "50")
+                        c.desktop.after = lambda step: step["kind"] == "key" and c.frame(after)
+                        c.say("删掉第一个", reply, click % 80, DONE)
+                        until(lambda: len(c.talk.asked) > 1)
+                        c.over(jpeg=after)
+                        self.assertEqual([step["y"] for step in c.desktop.inputs if step.get("x") == 1400 and step["kind"] == "click"], [160])
+
+    def test_a_click_is_dropped_where_only_a_small_part_of_what_changed_lies_under_it(self):
+        """At the edge of a button, beside the place her pointer left, beside a large short name, and beside a video."""
+        film = {"changed": 48, "changed_rows": [[8, 4, 12]] * 8}
+        for what, before, after, steps, moved in (
+                ("edge", page((100, 50, "OK", "lightgrey")), page((100, 50, "No", "lightgrey")), '["click",130,50,"保存"]\n', {}),
+                ("pointer", page((100, 50, "F1", "lightgrey")), page((100, 50, "F2", "lightgrey")), '["click",100,50,"F1"]\n', {}),
+                ("video", *(page((110, 50, name, None), (260, 50, word, None), (700, 50, "Open", None)) for name, word in (("Alice", "abcd"), ("Bob", "wxyz"))),
+                 '["click",700,50,"打开"]\n', film)):
+            with self.subTest(what):
+                c = Collaboration(self)
+                if moved:
+                    c.frame(after, **moved)
+                c.frame(before, **moved)
+
+                def reply(text, cancelled):
+                    if what == "pointer":
+                        yield '["move",130,50]\n'
+                        until(lambda: c.desktop.inputs)
+                    c.frame(after, **moved)
+                    yield steps
+                c.say("点它", reply, DONE)
+                until(lambda: len(c.talk.asked) > 1)
+                c.over(jpeg=after)
+                self.assertNotIn("click", [step["kind"] for step in c.desktop.inputs])
+
+    def test_the_mouse_moving_in_the_row_of_the_button_changes_nothing(self):
+        c = self.c
+        rows = lambda *under: page((120, 50, "Alice", None), (700, 50, "Delete", None), under=under)
+        c.frame(rows(300, 48), pointer=dict(x=600, y=96))
+
+        def reply(text, cancelled):
+            c.frame(rows(460, 42), pointer=dict(x=920, y=84))
+            yield '["click",700,50,"删除"]\n'
+        c.say("删掉", reply, DONE)
+        until(lambda: len(c.talk.asked) > 1)
+        c.over(jpeg=rows(460, 42), pointer=dict(x=920, y=84))
+        self.assertEqual(self.kinds(), ["click"])
+
+    def test_a_clock_does_not_hide_that_the_button_became_the_other_one_again(self):
+        c = self.c
+        shows = lambda label, minute: page((100, 50, label, "lightgrey"), (400, 50, f"14:{minute}", None))
+
+        def first(text, cancelled):
+            c.frame(shows("Send", 10))
+            yield '["click",100,50,"存草稿"]\n'
+            until(lambda: c.turn._steps)
+            c.frame(shows("Save", 11))
+        c.frame(shows("Save", 10))
+        c.desktop.after = lambda step: c.frame(shows("Send", 12))
+        c.say("存稿", first, '["hold",100,50,"存草稿"]\n["click",100,50,"存草稿"]\n', DONE, DONE)
+        until(lambda: not c.turn)
+        self.assertEqual(self.kinds(), ["move"])
+
+    def test_rows_that_change_back_drop_the_click_on_the_row_she_went_over_to(self):
+        c = self.c
+        there, back = (page(*((120, y, name, None) for y, name in zip((50, 80), names)), *((700, y, "Delete", None) for y in (50, 80)))
+                       for names in (("Alice", "Bob"), ("Bob", "Alice")))
+
+        def reply(y, picture):
+            def write(text, cancelled):
+                c.frame(picture)
+                yield f'["click",700,{y},"删除"]\n'
+            return write
+        c.frame(there)
+        c.say("删掉 Alice", reply(50, back), reply(80, there), '["click",700,50,"删除"]\n', DONE)
+        until(lambda: len(c.talk.asked) > 2)
+        c.over(jpeg=there)
+        self.assertEqual([step["y"] for step in c.desktop.inputs], [100])
+
+    def test_a_clock_beside_the_button_does_not_keep_the_countdown_from_ending(self):
+        c, seconds = self.c, iter(range(10, 99))
+        tick = lambda: c.frame(page((100, 50, "Pay", "lightgrey"), (400, 50, f"14:{next(seconds)}", None)))
+        tick()
+        steps = '["hold",100,50,"付款"]\n["click",100,50,"付款"]\n'
+        c.desktop.after = lambda step: tick()
+        with patch("live.turn.HOLD", .05):
+            c.say("付款", steps, steps, DONE, DONE)
+            until(lambda: len(c.talk.asked) > 2 or not c.turn)
+            until(lambda: tick() or not c.turn)
+        self.assertEqual(self.kinds()[-1], "click")
 
     def test_a_reordered_list_between_draft_and_submit_uses_the_new_rows_and_pointer(self):
         c = self.c
@@ -479,12 +647,13 @@ class WorkTest(unittest.TestCase):
 
     def test_relocate_a_moving_target_without_waiting_out_the_old_countdown(self):
         c = self.c
+        c.frame(BUTTONS)
         c.say("只存稿，先倒数", '["hold",100,50,"存草稿"]\n["click",100,50,"存草稿"]\n', DONE)
         until(self.held)
-        c.frame("swapped", changed=34, changed_rows=[[17, 0, 17]] * 2)
+        c.frame(SWAPPED)
         until(lambda: not c.turn, 1)
         self.assertEqual(self.kinds(), ["move"])
-        self.assertEqual(c.talk.pictures[1], "swapped")
+        self.assertEqual(c.talk.pictures[1], SWAPPED)
         self.assertIn("count down again", c.talk.asked[1])
         self.assertNotIn("The user stopped you", c.talk.asked[1])
 
@@ -494,14 +663,54 @@ class WorkTest(unittest.TestCase):
         def reply(text, cancelled):
             yield '["hold",100,50,"存草稿"]\n'
             until(lambda: any(a["stage"] == "hold" for _, a in c.trace))
-            c.frame("swapped", changed=34, changed_rows=[[17, 0, 17]] * 2)
+            c.frame(SWAPPED)
             yield '["key","return"]\n'
 
+        c.frame(BUTTONS)
         with patch("live.turn.HOLD", .05):
-            c.say("只存稿，先倒数", reply, '["hold",380,50,"存草稿"]\n["click",380,50,"存草稿"]\n', DONE)
-            c.over()
-        self.assertEqual([(s["kind"], s.get("x")) for s in c.desktop.inputs], [("move", 200), ("move", 760), ("click", 760)])
+            c.say("只存稿，先倒数", reply, '["hold",190,50,"存草稿"]\n["click",190,50,"存草稿"]\n', DONE)
+            until(lambda: len(c.talk.asked) > 1)
+            c.over(jpeg=SWAPPED)
+        self.assertEqual([(s["kind"], s.get("x")) for s in c.desktop.inputs], [("move", 200), ("move", 380), ("click", 380)])
         self.assertEqual(c.desktop.counted, [False, False, True])
+
+    def test_a_countdown_ends_for_good_once_the_button_was_another_one(self):
+        """Also when it is back before the user has finished speaking, where she looked again after an earlier swap, and where she aims high."""
+        for y in (46, 50):
+            for again in (False, True):
+                with self.subTest(y=y, again=again):
+                    c = Collaboration(self)
+                    here, there = (page((100, 50, a, "lightgrey"), (190, 50, b, "lightgrey"), under=(100, y)) for a, b in (("Save", "Send"), ("Send", "Save")))
+                    c.frame(BUTTONS)
+                    steps = f'["hold",100,{y},"存草稿"]\n["click",100,{y},"存草稿"]\n'
+
+                    def first(text, cancelled):
+                        c.frame(SWAPPED)
+                        yield f'["click",100,{y},"存草稿"]\n'
+                        until(lambda: c.turn._steps)
+                        c.frame(BUTTONS)
+                    c.desktop.after = lambda step: c.frame(here, pointer=dict(x=200, y=2 * y))
+                    c.say("存稿，先倒数", *([first] if again else []), steps, DONE, DONE)
+                    until(lambda: c.turn and (c.turn.doing or {}).get("stage") == "count")
+                    c.input("draft_begin", draft_id="d")
+                    c.frame(there, pointer=dict(x=200, y=2 * y))
+                    time.sleep(.05)
+                    c.frame(here, pointer=dict(x=200, y=2 * y))
+                    c.input("draft_discard", draft_id="d")
+                    until(lambda: not c.turn)
+                    self.assertEqual([step["kind"] for step in c.desktop.inputs], ["move"])
+
+    def test_the_button_lighting_up_under_her_own_pointer_does_not_end_the_countdown(self):
+        c = self.c
+        c.frame(BUTTONS)
+        lit = page((100, 50, "Save", "silver"), (190, 50, "Send", "lightgrey"), under=(100, 50))
+        c.desktop.after = lambda step: c.frame(lit, changed=14, changed_rows=[[0, 0, 0], [7, 0, 7], [7, 0, 7]], pointer=dict(x=200, y=100))
+        with patch("live.turn.HOLD", .05):
+            c.say("存稿，先倒数", '["hold",100,50,"存草稿"]\n["click",100,50,"存草稿"]\n', DONE)
+            until(lambda: len(c.talk.asked) > 1)
+            c.over(jpeg=lit)
+        self.assertEqual(self.kinds(), ["move", "click"])
+        self.assertEqual(len(c.talk.asked), 2)
 
     def test_a_step_that_never_went_out_makes_no_picture_old(self):
         c = self.c

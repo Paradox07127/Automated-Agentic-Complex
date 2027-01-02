@@ -116,6 +116,7 @@ component; app/packaging/requirements-voice-frontend.lock: the voice.gsv compone
     Their MPL-2.0 files ship unmodified; their source is at https://github.com/certifi/python-certifi and
     https://github.com/tqdm/tqdm, and in the source distribution of each version on PyPI.
   numpy. BSD 3-Clause, with bundled components under their own licences.
+  Pillow. MIT-CMU, with bundled libraries under their own licences.
   pypdfium2. BSD 3-Clause and Apache-2.0, with PDFium and its components under their own licences.
   The wheels of jieba and wordsegment carry no licence text; it is at each package's source.
 Local voice engines (voice/gsv/lock.json, voice/breeze/lock.json)

@@ -1525,6 +1525,15 @@ REQUEST_SCHEMAS = {'agent-artifact-revert-request.json': {'type': 'object',
                                                                             'first, zero based. An unchanged '
                                                                             'row is [0,0,0]. Absent without '
                                                                             'a comparison.'},
+                                            'pointer': {'type': 'object',
+                                                        'properties': {'x': {'type': 'number'},
+                                                                       'y': {'type': 'number'}},
+                                                        'required': ['x', 'y'],
+                                                        'additionalProperties': False,
+                                                        'description': 'Where the mouse pointer was when the '
+                                                                       'picture was sent, in the coordinates '
+                                                                       'of `screens`. Absent when the '
+                                                                       'picture does not show that place.'},
                                             'screens': {'type': 'array',
                                                         'items': {'type': 'object',
                                                                   'properties': {'x': {'type': 'number'},

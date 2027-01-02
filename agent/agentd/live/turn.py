@@ -18,7 +18,7 @@ from infra.platform.launch import launch
 from live import sites
 from live.commands import HANDS, MARKED, Command, key_of
 from live.desktop import Refused
-from live.geometry import projection
+from live.geometry import pixel, projection
 from live.guidance import localized, narrated, one_line, progress
 from live.intent import launch_target
 from live.provider import ReplyEnd
@@ -27,6 +27,7 @@ from live.stream import DID, Picture
 LOG = logging.getLogger(__name__)
 VIEW_WAIT = 2.5  # seconds a request waits for the first picture of a capture
 FRESH_WAIT = 1  # seconds for a picture taken after the last input
+PAINT = .5  # seconds a click waits at most for the picture of what was typed before it: Windows gives it after a third of a second
 QUIET = .15  # seconds without a newer picture: the screen has settled
 SETTLE = .5  # seconds a screen that keeps moving gets
 MOVING = 18  # squares of 32 by 32 pixels that change at least while it moves: a menu of three rows opens on more, a spinner turns on fewer
@@ -195,6 +196,10 @@ class Turn:
         self._theirs = None  # _last_input while it stands for the user's own input: when they were found still, not when it was
         self._menu = False  # a menu was open when it went out
         self._last_op = None
+        self._pointer = None  # where she left the mouse, in pixels of the picture
+        self._typed = None  # the height in the model's picture of the field she typed in last, until she does something else
+        # (x, y), the picture before and the one after: what sent a step back to the model in this reply, and in the one before
+        self._relocated = self._spared = None
         self._reminded = False  # that a reply without a step or done leaves work unfinished
         self._asked = 0.0  # monotonic seconds
         self._heard = None  # when the first and the last line of the reply came, and how it ended
@@ -216,27 +221,47 @@ class Turn:
         return bool(self.frame and self.live.view is not self.frame and
                     any(first > self.frame["seq"] for first, _ in self.live.motion.values()))
 
-    def _moved(self, x, y):
-        return self.live.motion.get((x // 32, y // 32), (0, 0))[0] > self.frame["seq"]
+    def _moved(self, x, y, row=True):
+        from live.sight import replaced  # not at module level: numpy slows agentd's start
+        frame, view, now = self.frame, self.live.view, time.monotonic()
+        if view is frame or not view:
+            return False  # without a view the epoch has changed
+        moving = {column for (column, row), (first, last) in self.live.motion.items()
+                  if row == y // 32 and first <= frame["seq"] and now - last < 1}
+
+        # She looked again and still means this place. What was never there before is a label that counts seconds; what was there is a swap.
+        seen = self._spared[1:] if self._spared and math.dist(self._spared[0], (x, y)) < 8 else ()
+        if not replaced(frame["jpeg"], view["jpeg"], x, y, frame["views"][0]["width"], moving=moving, seen=seen,
+                        row=row and (self._typed is None or abs(self._typed - y) >= 32),
+                        pointers=[pixel(shown["screens"][0], shown["views"][0], **shown["pointer"]) for shown in (frame, view) if shown["pointer"]]):
+            return False
+        self._relocated = (x, y), frame["jpeg"], view["jpeg"]
+        return True
 
     def _count_target_changed(self):
-        """Also called for every new frame while counting. Check only the cell under the ring."""
+        """Also called for every new frame while counting."""
         return self.live.view_epoch != self.epoch or self._moved(*self._counted.args[:2])
 
     def _locate(self, command, resumed):
-        """A click may focus another window for typing, and a scroll changes its own contents.
+        """A click may focus another window for typing, a scroll changes its own contents, and a stroke goes on from the end of the last one.
         Absolute targets still refer to the picture the model saw, even after typing or scrolling."""
         keyboard = command.op in ("key", "type")
         follow = self._sent != self._sent_then and not resumed and not self._counted
         if follow and keyboard and self._last_op != "move":
             return
-        changed = self.live.view_epoch != self.epoch
-        if not keyboard and not (follow and command.op == self._last_op == "scroll"):
-            changed |= self._moved(*command.args[:2]) or command.op == "drag" and self._moved(*command.args[2:4])
-        if self._counted and (changed or self._count_target_changed()):
+        if self._counted and self._count_target_changed():
             raise Refused("target_changed", False)
-        if changed:
-            raise Refused("view_changed", False)
+        if self.live.view_epoch != self.epoch:
+            raise Refused("target_changed" if self._counted else "view_changed", False)
+        if keyboard or follow and command.op == self._last_op == "scroll":
+            return
+        if command.op == "drag":
+            goes_on = follow and self._last_op == "drag" and math.dist(command.args[:2], self._pointer) < 8  # its row shows the stroke so far
+            moved = self._moved(*command.args[2:4], row=not goes_on) or not goes_on and self._moved(*command.args[:2])
+        else:
+            moved = self._moved(*command.args[:2])
+        if moved:
+            raise Refused("target_changed" if self._counted else "view_changed", False)
 
     def _wake(self, reason=None):
         self._woken = self._woken or reason
@@ -389,7 +414,8 @@ class Turn:
             self._asked, self.epoch = time.monotonic(), live.view_epoch
             self.serial = live.session.ask(prompt, picture, self.live.revision, self.goal, unseen=self.unseen)
             self._stage("look" if self._sent > self._sent_then else "think", anew=True)
-            self._sent_then = self._sent
+            self._sent_then, self._typed = self._sent, None
+            self._relocated, self._spared = None, self._relocated
             return True
 
     def _notice(self):
@@ -648,6 +674,8 @@ class Turn:
         parts = [{**step, "text": step["text"][i:i + CHUNK]} for i in range(0, len(step["text"]), CHUNK)] if command.op == "type" else [step]
         for n, part in enumerate(parts):
             with self._held():
+                if command.op not in ("type", "key", "scroll") and self._last_op in ("type", "key") and self._sent != self._sent_then:
+                    self.owner._frames.wait_for(lambda: self._broken() or self._fresh(self.live.view), PAINT)
                 resumed = self._wait_for_words()
                 if self._broken():
                     self._short(n)
@@ -682,6 +710,12 @@ class Turn:
             with self.owner._lock:
                 self._last_input, self._menu = (self._last_input[0], result.get("input_at") or time.time()), result.get("menu", False)
                 self._sent += 1
+                if command.op not in ("type", "key"):
+                    self._pointer = command.args[2:4] if command.op == "drag" else command.args[:2]
+                if command.op == "type" and self._pointer:
+                    self._typed = self._pointer[1]
+                elif command.op not in ("hold", "move"):
+                    self._typed = None
                 if command.op != "hold" and result.get("input_at"):
                     self._counted = None
                 if result.get("user_acted") and self.current():
@@ -826,10 +860,10 @@ class Turn:
             self._acting(message("hold", self.owner._language(), act))
             self._counted = command
             self.live.reactor.hold(self.frame, x, y, HOLD)
-            self.owner._frames.wait_for(lambda: self._broken() or self._count_target_changed(), HOLD)
+            moved = self.owner._frames.wait_for(lambda: self._broken() or self._count_target_changed(), HOLD)
             self._wait_for_words(countdown=True)
             broken = self._broken()
-            moved = not broken and self._count_target_changed()
+            moved = not broken and (moved or self._count_target_changed())  # what changed and came back does not count either
             self.journal.step("hold", ran_out=not broken and not moved)
             if self.current():
                 self.live.reactor.unmark(("action", "hold"))

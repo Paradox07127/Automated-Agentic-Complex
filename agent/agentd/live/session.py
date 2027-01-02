@@ -325,7 +325,7 @@ class LiveSessions:
             return True
 
     def frame(self, seq, jpeg, width, height, window_id, captured_at, screens, views, changed, focus=None, pid=None, session_id=None,
-              capture_id=None, chosen=False, changed_rows=None):
+              capture_id=None, chosen=False, changed_rows=None, pointer=None):
         with self._lock:
             self.expire()  # the wait of _watch stands still while the computer sleeps
             live = self._live
@@ -343,7 +343,7 @@ class LiveSessions:
             live.capture_error = None
             previous = live.view
             live.view = {"seq": seq, "jpeg": jpeg, "pid": pid, "window_id": window_id, "width": width, "height": height,
-                         "screens": screens, "focus": focus, "views": views, "captured_at": captured_at,
+                         "screens": screens, "focus": focus, "views": views, "captured_at": captured_at, "pointer": pointer,
                          "changed": changed}  # None: compared with no other
             if previous and (previous["pid"], previous["window_id"]) != (pid, window_id):
                 live.motion.clear()
