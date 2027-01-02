@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "json.h"
+#include "ocr_lines.h"
 #include "ops.h"
 #include "win32.h"
 
@@ -75,16 +76,15 @@ const Language* matching(const std::vector<Language>& languages, const std::stri
     return nullptr;
 }
 
-// The Chinese (Simplified first) and English languages available, else the first available.
+// The Chinese (Simplified first) and English languages available, else the first available. languages is not empty.
 std::vector<const Language*> chosen(const std::vector<Language>& languages) {
     std::vector<const Language*> out;
-    auto add = [&out](const Language* language) {
-        if (language && std::find(out.begin(), out.end(), language) == out.end()) out.push_back(language);
-    };
     const Language* chinese = matching(languages, "zh-Hans");
-    add(chinese ? chinese : matching(languages, "zh"));
-    add(matching(languages, "en"));
-    if (out.empty() && !languages.empty()) out.push_back(&languages.front());
+    if (!chinese) chinese = matching(languages, "zh");
+    const Language* english = matching(languages, "en");
+    if (chinese) out.push_back(chinese);
+    if (english) out.push_back(english);
+    if (out.empty()) out.push_back(&languages.front());
     return out;
 }
 
@@ -169,23 +169,9 @@ std::wstring joined_cjk(const std::wstring& text) {
     return out;
 }
 
-struct Line {
-    std::string text;
-    double x = 0, y = 0, width = 0, height = 0;  // normalized, top-left origin
-    size_t engine = 0;
-    bool fits = false;  // the line has CJK characters exactly when its engine's language is Chinese or Japanese
-};
-
-double overlap(const Line& a, const Line& b) {
-    double w = std::min(a.x + a.width, b.x + b.width) - std::max(a.x, b.x);
-    double h = std::min(a.y + a.height, b.y + b.height) - std::max(a.y, b.y);
-    double smaller = std::min(a.width * a.height, b.width * b.height);
-    return w > 0 && h > 0 && smaller > 0 ? w * h / smaller : 0;
-}
-
 // False when recognition failed or was not done by deadline (a GetTickCount64 tick).
 bool recognize(ocr::IOcrEngine* engine, imaging::ISoftwareBitmap* bitmap, size_t index, bool cjk_language,
-               ULONGLONG deadline, std::vector<Line>& out) {
+               ULONGLONG deadline, std::vector<OcrLine>& out) {
     INT32 width = 0, height = 0;
     ComPtr<ABI::Windows::Foundation::IAsyncOperation<ocr::OcrResult*>> operation;
     if (FAILED(bitmap->get_PixelWidth(&width)) || FAILED(bitmap->get_PixelHeight(&height)) ||
@@ -222,7 +208,7 @@ bool recognize(ocr::IOcrEngine* engine, imaging::ISoftwareBitmap* bitmap, size_t
         UINT32 length = 0;
         const wchar_t* raw = text.GetRawBuffer(&length);
         std::wstring joined = joined_cjk(std::wstring(raw, length));
-        Line read;
+        OcrLine read;
         read.text = win32::utf8(joined);
         read.fits = std::any_of(joined.begin(), joined.end(), cjk) == cjk_language;
         read.x = left / width;
@@ -276,7 +262,7 @@ Outcome ocr_recognize(const json::Value& params) {
         }
     }
 
-    std::vector<Line> read;
+    std::vector<OcrLine> read;
     json::Value tags = json::array();
     for (size_t index = 0; index < use.size(); ++index) {
         ComPtr<ocr::IOcrEngine> engine;
@@ -290,24 +276,10 @@ Outcome ocr_recognize(const json::Value& params) {
         }
         tags.push(json::str(use[index]->tag));
     }
-    // Two languages read a line in the same place: the one whose script fits wins, else the earlier one.
-    std::stable_sort(read.begin(), read.end(), [](const Line& a, const Line& b) {
-        return a.fits != b.fits ? a.fits : a.engine < b.engine;
-    });
-    std::vector<Line> lines;
-    for (Line& line : read) {
-        bool seen = std::any_of(lines.begin(), lines.end(), [&line](const Line& kept) {
-            return kept.engine != line.engine && overlap(kept, line) > 0.5;
-        });
-        if (!seen) lines.push_back(std::move(line));
-    }
-    std::stable_sort(lines.begin(), lines.end(), [](const Line& a, const Line& b) {
-        return a.y != b.y ? a.y < b.y : a.x < b.x;
-    });
-
+    const std::vector<OcrLine> lines = one_reading(std::move(read));
     std::string text;
     json::Value out = json::array();
-    for (const Line& line : lines) {
+    for (const OcrLine& line : lines) {
         if (&line != &lines.front()) text += '\n';
         text += line.text;
         json::Value bounds = json::object({

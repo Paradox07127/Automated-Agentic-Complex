@@ -47,6 +47,10 @@ if /i "%~1"=="--test" (
   if errorlevel 1 goto finish
   input_step_test.exe
   if errorlevel 1 goto finish
+  cl /nologo /std:c++17 /EHsc /W4 /utf-8 "%~dp0tests\ocr_lines_test.cpp" /Fe:ocr_lines_test.exe
+  if errorlevel 1 goto finish
+  ocr_lines_test.exe
+  if errorlevel 1 goto finish
   secure_names_test.exe "%~dp0..\..\..\protocol\C12-platform-helper\examples\secure-names.json"
 )
 :finish
