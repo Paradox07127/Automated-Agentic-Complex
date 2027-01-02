@@ -103,6 +103,8 @@ function BotDialog({ bot, onClose, onSaved }: { bot: Bot | null; onClose: () => 
   const [key, setKey] = useState('');
   const [model, setModel] = useState(bot?.model ?? '');
   const [user, setUser] = useState(bot?.user_id == null ? '' : String(bot.user_id));
+  const userNum = user === '' ? null : Number(user);
+  const userBad = kind === 'onebot' && userNum !== null && (!Number.isSafeInteger(userNum) || userNum < 1);
   const keyKept = bot?.has_key && service(kind, url) === service(bot.kind, bot.url);
   const save = useMutation({
     mutationFn: (body: BotSaveRequestRequest) => saveBot(body),
@@ -129,7 +131,7 @@ function BotDialog({ bot, onClose, onSaved }: { bot: Bot | null; onClose: () => 
       footer={
         <>
           <Btn variant="secondary" tail="close" onClick={onClose}>{t('common:actions.cancel')}</Btn>
-          <Btn variant="primary" loading={save.isPending} disabled={!name.trim() || !url.trim()} onClick={go}>{t('common:actions.save')}</Btn>
+          <Btn variant="primary" loading={save.isPending} disabled={!name.trim() || !url.trim() || userBad} onClick={go}>{t('common:actions.save')}</Btn>
         </>
       }
     >
@@ -142,7 +144,7 @@ function BotDialog({ bot, onClose, onSaved }: { bot: Bot | null; onClose: () => 
           control={<span className={styles.field}><Field type="password" label={t('pilots.key')} value={key} placeholder={keyKept ? t('pilots.keyKept') : undefined} spellCheck={false} autoCapitalize="off" autoCorrect="off" onPaste={(e) => pasteCleaned(e, key, cleanSecret, setKey)} onChange={setKey} /></span>} />
         {kind === 'chat'
           ? <SRow id="bot-model" title={t('pilots.model')} tip={t('pilots.modelDesc')} control={<span className={styles.field}><Field label={t('pilots.model')} value={model} spellCheck={false} autoCapitalize="off" autoCorrect="off" onPaste={(e) => pasteCleaned(e, model, cleanModelId, setModel)} onChange={setModel} /></span>} />
-          : <SRow id="bot-user" title={t('pilots.user')} tip={t('pilots.userDesc')} control={<span className={styles.field}><Field label={t('pilots.user')} inputMode="numeric" value={user} placeholder="1002" onChange={(typed) => setUser(typed.replace(/\D/g, '').slice(0, 15))} /></span>} />}
+          : <SRow id="bot-user" title={t('pilots.user')} tip={t('pilots.userDesc')} control={<span className={styles.field}><Field label={t('pilots.user')} inputMode="numeric" value={user} placeholder="1002" invalid={userBad} error={t('pilots.userOutOfRange')} onChange={(typed) => setUser(typed.replace(/\D/g, ''))} /></span>} />}
         {save.error && <p className={styles.failed} role="alert">{failure(save.error).text}</p>}
       </fieldset>
     </Dialog>

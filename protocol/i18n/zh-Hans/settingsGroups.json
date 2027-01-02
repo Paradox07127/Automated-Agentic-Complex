@@ -1315,6 +1315,7 @@
     "modelDesc": "留空就用它列出的第一个",
     "user": "你的编号",
     "userDesc": "机器人靠它认出你，留空就用 1002",
+    "userOutOfRange": "请填写大于 0 的整数",
     "removeTitle": "删除「{{name}}」？",
     "removeWarning": "地址和密钥会一起删除，你们的对话会留着",
     "why": {

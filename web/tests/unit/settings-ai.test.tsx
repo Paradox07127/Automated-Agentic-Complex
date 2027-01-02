@@ -463,3 +463,14 @@ it('offers the thinking strength of a ChatGPT model, and 刷新列表 asks the s
   await waitFor(() => expect(document.querySelector('[data-row="think"]')!.textContent).toContain('这个模型没有可选的思考强度'));
   expect(inRow('think').getByRole('button', { name: '思考强度' })).toHaveProperty('disabled', true);
 });
+
+it('defaults an unread compatible context window to 128K and enforces the 16384 minimum', async () => {
+  models = { ...models, provider: 'compatible', backends: { ...models.backends, compatible: { ...models.backends.compatible, context_window: undefined } } };
+  draw(<PiSections />);
+  const input = inRow('ctxWindow').getByRole<HTMLInputElement>('spinbutton');
+  expect(input.getAttribute('aria-valuemin')).toBe('16384');
+  expect(input.getAttribute('aria-valuenow')).toBe('128000');
+  fireEvent.change(input, { target: { value: '4096' } });
+  fireEvent.blur(input);
+  await waitFor(() => expect(writes.at(-1)).toEqual(['POST', '/model/settings', { provider: 'compatible', context_window: 16384 }]));
+});

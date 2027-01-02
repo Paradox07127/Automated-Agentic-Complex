@@ -136,6 +136,41 @@ it('a double click on 移除 takes the permission of one program, not of the nex
   expect(calls).toEqual(['DELETE /pilots/allowed/alpha']);
 });
 
+it('accepts a valid 16-digit user number without truncating, and rejects out-of-range numbers', async () => {
+  const saved: unknown[] = [];
+  const bridge: AgenticComplexBridge = createFakeBridge({ surface: 'main', still: true });
+  window.agenticComplex = bridge;
+  const runtime = await bridge.app.runtime();
+  vi.spyOn(bridge.app, 'onRuntime').mockImplementation((cb) => (cb(runtime), () => {}));
+  const real = bridge.agentd.request;
+  vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body, headers) => {
+    if (method === 'GET' && path === '/pilots') return { status: 200, body: of(ONE) } as unknown as AgentdResponse<never>;
+    if (method === 'POST' && path === '/pilots/bots') return (saved.push(body), { status: 200, body: of(ONE) } as unknown as AgentdResponse<never>);
+    return real(method, path, body, headers);
+  });
+  render(<SettingsHost native={await demoNative()}><PilotRows /></SettingsHost>);
+  await screen.findByText(/AstrBot/);
+  await edit('AstrBot');
+  const userInput = screen.getByLabelText<HTMLInputElement>('你的编号', { selector: 'input' });
+  const saveBtn = screen.getByRole<HTMLButtonElement>('button', { name: '保存' });
+
+  fireEvent.change(userInput, { target: { value: '9007199254740992' } });
+  expect(userInput.value).toBe('9007199254740992');
+  expect(userInput.getAttribute('aria-invalid')).toBe('true');
+  expect(saveBtn.disabled || saveBtn.getAttribute('aria-disabled') === 'true').toBe(true);
+
+  fireEvent.change(userInput, { target: { value: '0' } });
+  expect(userInput.getAttribute('aria-invalid')).toBe('true');
+  expect(saveBtn.disabled || saveBtn.getAttribute('aria-disabled') === 'true').toBe(true);
+
+  fireEvent.change(userInput, { target: { value: '1234567890123456' } });
+  expect(userInput.value).toBe('1234567890123456');
+  expect(userInput.getAttribute('aria-invalid')).toBeNull();
+  await click('button', '保存');
+  await waitFor(() => expect(saved).toHaveLength(1));
+  expect(saved[0]).toMatchObject({ user_id: 1234567890123456 });
+});
+
 it('while she is hidden reads the bots once for editing and lets none of them drive', async () => {
   const { reads, hide } = await open({ hidden: true });
   await act(async () => void fireEvent(window, new Event('visibilitychange')));

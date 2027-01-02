@@ -153,7 +153,8 @@ export function ResetRow() {
     if (!plain) return;
     const changes = Object.entries(defaults).filter(([id, v]) => model.vals[id] !== v);
     if (changes.length + plain.length === 0) return model.notify({ message: t('data.reset.alreadyDefault') });
-    const names = (to: boolean) => changes.filter(([, v]) => v === to).map(([id]) => labelOf(id));
+    // `mute` is shown inverted as Read Replies Aloud, so resetting it to false turns the switch on.
+    const names = (to: boolean) => changes.filter(([id, v]) => typeof v === 'boolean' && (id === 'mute' ? !v : v) === to).map(([id]) => labelOf(id));
     const web = model.vals.webAccess === 'off';
     const on = [...names(true), ...(web ? [labelOf('webAccess')] : [])];
     const off = names(false);

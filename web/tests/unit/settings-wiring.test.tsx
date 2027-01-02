@@ -121,6 +121,15 @@ it('恢复默认 puts every setting back but the ones marked to stay, agentd\'s 
   expect(screen.getByText('已恢复全部默认设置')).toBeTruthy();
 });
 
+it('恢复默认 lists an unmuted voice reply switch under 将开启, not 将关闭', async () => {
+  request.mockImplementation((_method, p) => Promise.resolve({ status: 200, body: p === '/settings/reset' ? { rows: [] } : {} } as never));
+  render(<Harness d={{ ...d, native: { ...d.native, saved: { ...d.native.saved, mute: true } } }}><ResetRow /></Harness>);
+  await click(screen.getByRole('button', { name: '恢复默认' }));
+  const ask = screen.getByRole('alertdialog');
+  expect(ask.textContent).toMatch(/将开启：.*角色语音输出/);
+  expect(ask.textContent).not.toMatch(/将关闭：.*角色语音输出/);
+});
+
 it('恢复默认 without the background service says which settings it leaves, and resets the rest', async () => {
   const save = vi.spyOn(window.agenticComplex!.settings, 'save');
   render(<Harness d={d} agentdOff><ResetRow /></Harness>);

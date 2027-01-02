@@ -1322,6 +1322,7 @@
     "modelDesc": "Leave empty to use the first one it lists",
     "user": "Your number",
     "userDesc": "The bot recognizes you by it; leave empty to use 1002",
+    "userOutOfRange": "Enter a whole number above 0",
     "removeTitle": "Remove “{{name}}”?",
     "removeWarning": "Its address and key are deleted; your conversation with it stays",
     "why": {
