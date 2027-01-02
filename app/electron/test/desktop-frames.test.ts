@@ -261,6 +261,49 @@ for (const held of ['', 'the step before']) test(`a picture that comes late on a
   } finally { share.stop(); }
 });
 
+test('a display picture that comes while the one from before an input is read goes out in its place', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });
+  const { h, hub, reader } = fixture(), sent: string[] = [];
+  h.displays = h.displays.map(d => ({ ...d, id: PUSHED_FEED + d.id }));
+  h.data = 'before';
+  h.captured = () => 1000;
+  const share = hub.share({ side: 2560, patches: 4784, only: false, chosen: () => null, busy: () => true }, async f => { sent.push(f.picture.data); return true; }, () => {});
+  const tick = async (ms: number) => { t.mock.timers.tick(ms); await settle(); };
+  try {
+    await settle();
+    await tick(10);
+    share.afterInput();
+    h.onDraw = () => {
+      if (Date.now() < 1810) return;
+      h.onDraw = () => { h.data = 'after'; h.captured = () => 1805; };
+      reader.drawn!(PUSHED_FEED + 'two', 1805);
+    };
+    for (let i = 0; i < 12; i++) await tick(100);
+    assert.deepEqual(sent.slice(0, 2), ['before', 'after']);
+  } finally { share.stop(); }
+});
+
+test('sharing reads no picture before its displays are open, also when a follow that cannot start asks for its own meanwhile', async () => {
+  const { hub, reader, requests, share } = fixture();
+  const opens = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  let asked = 0;
+  reader.sources = () => opens[asked++]?.promise ?? Promise.resolve();
+  void hub.startMotion('follow', 'two').catch(() => {});
+  await settle();
+  const stop = share(async () => {}, () => {});
+  await settle();
+  void hub.startMotion('follow', 'one').catch(() => {});
+  await settle();
+  opens[0].resolve();
+  await settle(5);
+  try {
+    assert.deepEqual([asked, requests.length], [2, 0]);
+    opens[1].reject(new Error('no_frames'));
+    await settle(5);
+    assert.equal(requests.length, 1);
+  } finally { stop(); }
+});
+
 test('a track that still gives the picture from before an input is read again until it shows the input', async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });
   const { h, hub } = fixture(), sent: [string, number][] = [];

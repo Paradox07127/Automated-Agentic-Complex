@@ -217,7 +217,7 @@ export class AnnotationOverlayWindow extends InteractiveOverlay<AnnotationOverla
     } finally {
       this.polling = false;
     }
-    if (!reply.ok || !this.open) return;
+    if (!reply.ok || !this.poll) return;
     // A list set meanwhile may hang on a window this answer does not know yet.
     if (generation !== this.generation) return this.readWindows();
     this.windows = readWindows(reply.result);

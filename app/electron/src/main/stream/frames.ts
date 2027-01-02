@@ -418,19 +418,22 @@ export class FrameHub {
     if (name === 'workspace.changed' && data.reason === 'front_app' && typeof data.front_pid === 'number') this.fronted?.(data.front_pid);
   }
 
-  private sync(): Promise<void> {
+  /** Waits for a later call's sources too, whose failure is that one's own. */
+  private async sync(): Promise<void> {
     const serial = ++this.command;
     if (!this.motion && !this.desktop) {
       this.p.reader.dispose();
       this.opening = Promise.resolve();
-      return this.opening;
+      return;
     }
     this.opening = this.opening.catch(() => {}).then(async () => {
       if (serial !== this.command) return;
       await this.p.reader.sources(this.desktop?.tiles.map(t => t.id) ?? [], TRACK_FPS, this.desktop?.epoch ?? null,
         this.motion?.id ?? null);
     });
-    return this.opening;
+    let opening = this.opening;
+    await opening;
+    while (opening !== this.opening) await (opening = this.opening).catch(() => {});
   }
 
   /** The display under the pointer comes first at full size and the others beside it; the pointer settling on another one
@@ -642,6 +645,8 @@ export class FrameHub {
           if (pending && (pushes ? same ? 0 : picture.at : asked - lag) < pending.at) {
             const left = Math.max(pending.at + lag, steady + PUSH_LAG_MS) - asked;
             if (left > 0) return schedule(Math.min(left, BUSY_MS));
+            // One that came during this read may show the input.
+            if (newest < pending.at && (pushed.get(active.id) ?? 0) > newest) return schedule(0);
             picture.at = asked;
           }
           // Whether this picture leaves the shell is decided on a tab read after it was taken.
@@ -751,7 +756,7 @@ export class FrameHub {
     if (!ticket.shown.length || captured > ticket.shown.at(-1)!) ticket.shown = [...ticket.shown.slice(1 - EVENED_OVER), captured];
     const time = evened(ticket.shown);
     // A still window gives the same frame again: the time since is then that between the two readings.
-    const passed = !ticket.at ? 1000 / 30 : time > ticket.time ? time - ticket.time : at - ticket.at;
+    const passed = !ticket.at ? 1000 / 30 : time > ticket.time ? time - ticket.time : Math.max(1, at - ticket.at);
     ticket.time = ticket.at && time <= ticket.time ? ticket.time + passed : time;
     ticket.at = at;
     return { ...pictures, at, time: ticket.time / 1000, dt: passed / 1000 };
