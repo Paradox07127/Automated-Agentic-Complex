@@ -34,11 +34,11 @@ function BriefRows() {
   const { model, agentdOff } = useSettings();
   const shown = useRowShown();
   const briefsOn = shown('brief_weekly');
-  const q = useQuery({ queryKey: BRIEFS_KEY, queryFn: readBriefSettings, enabled: briefsOn, refetchOnWindowFocus: false });
-  const briefs = q.data;
   const qc = useQueryClient();
-  // The backend restarting into 每日简报 answers no brief settings: read again once the restart is over.
+  // The backend restarting into 每日简报 answers no brief settings: read once the restart is over.
   const turning = switchingOf(model).some((s) => s.id === 'daily_brief' && s.on);
+  const q = useQuery({ queryKey: BRIEFS_KEY, queryFn: readBriefSettings, enabled: briefsOn && !turning, refetchOnWindowFocus: false });
+  const briefs = q.data;
   useEffect(() => {
     if (briefsOn && !turning) void q.refetch();
   }, [turning]);

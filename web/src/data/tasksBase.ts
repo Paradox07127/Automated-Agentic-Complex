@@ -79,6 +79,7 @@ export function usePending() {
     queryFn: () => loadPending(on),
     enabled: on.approvals || on.interactions,
     staleTime: Number.POSITIVE_INFINITY,
+    refetchOnMount: 'always', // no event reaches a page that is closed
   });
 }
 
