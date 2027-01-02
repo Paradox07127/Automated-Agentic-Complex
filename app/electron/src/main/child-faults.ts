@@ -1,7 +1,7 @@
 // The errors the renderer and the platform helper went on after, which they log as `fault <part> <unix seconds>: <error>`, as error
 // records. Their logs are read when asked, not followed.
 import { closeSync, fstatSync, openSync, readSync, statSync } from 'node:fs';
-import { memoryCause } from '../../../../protocol/errors/fault.ts';
+import { memoryCause, nativeErrno } from '../../../../protocol/errors/fault.ts';
 import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 import { appendLog, flushCounts, logPath, recordError } from './log.ts';
 
@@ -48,7 +48,7 @@ export class ChildFaults {
         for (const line of this.added(id)) {
           const [, part, at, detail] = FAULT.exec(line) ?? [];
           if (part === undefined) continue;
-          recordError(this.supportDir, { component, code: 'part_failed', message: part, detail, req: part, at: Number(at) * 1000, fault: { cause: memoryCause(detail!) ?? 'internal' } });
+          recordError(this.supportDir, { component, code: 'part_failed', message: part, detail, req: part, at: Number(at) * 1000, fault: { cause: memoryCause(detail!) ?? 'internal', ...nativeErrno(detail!) } });
         }
       } catch (e) {
         appendLog(this.supportDir, 'companion', `log of ${id} not read: ${errorText(e)}`);

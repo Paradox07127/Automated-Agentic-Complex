@@ -137,3 +137,5 @@ ERRORS = {'switching': 'renderer',
  'permission_denied': 'helper'}
 # How a process ends that the system or the user ended (protocol/errors/faults.json).
 OUTSIDE_EXITS = ('SIGTERM', 'SIGINT', 'SIGHUP', -15, -2, -1, 1073807364, 3221225786)
+# Those of them that tell that Windows ends the session.
+SESSION_EXITS = (1073807364, 3221225786)

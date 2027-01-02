@@ -53,7 +53,7 @@ class SpeechMixin:
         try:
             agent.prewarm()
         except (HarnessError, ValueError) as failure:
-            return self.json(503, {"error": str(failure)})
+            return self.json(503, {"error": getattr(failure, "code", None) or str(failure)})
         return self.json(200, {"ready": True})
 
     def _say(self, body):

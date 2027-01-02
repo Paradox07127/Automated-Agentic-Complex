@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import helper from '../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
 import { agentdSources } from '../sources.mjs';
 import { cpuName, driverName, gpuName, isReport, osName, REPORT_BYTES, type Report, reportOf, signatureOf, type Vocabulary } from '../src/common/report.ts';
-import { codeFault, faultOf, Refusal } from '../../../protocol/errors/fault.ts';
+import { codeFault, faultOf, nativeErrno, Refusal } from '../../../protocol/errors/fault.ts';
 
 const sources = agentdSources(fileURLToPath(new URL('../../..', import.meta.url)));
 const WORDS: Vocabulary = { files: new Set(sources.files), types: new Set(sources.types), routes: new Set(sources.routes),
@@ -105,6 +105,15 @@ test('how the system or the user ends a process is not reported, whoever recorde
   const exit = (how: number | string) => report({ component: 'agentd', code: 'engine_failed', cause: 'crashed', exit: how });
   for (const how of ['SIGTERM', -15, 1073807364, 3221225786]) assert.equal(exit(how), null, String(how));
   for (const how of ['SIGKILL', -11, 1, 3221225794]) assert.equal(exit(how)!.exit, how);
+});
+
+test('the number the system gave a native failure is reported, and two of them are two failures', () => {
+  const lost = (text: string) => report({ component: 'host', code: 'part_failed', req: 'draw.graphics', cause: 'gpu_lost', ...nativeErrno(text) })!;
+  const reports = ['D3D11 device removed (hr=0x887a0005, reason 0x887a0006)', 'D3D11 device removed (hr=0x887a0005, reason 0x00000000)',
+    'Vulkan device lost (VK_ERROR_DEVICE_LOST)', 'jane 0x12345678'].map(lost);
+  assert.deepEqual(reports.map((r) => r.errno), ['HR_887A0006', 'HR_887A0005', 'VK_ERROR_DEVICE_LOST', undefined]);
+  assert.ok(reports.every(isReport));
+  assert.equal(new Set(reports.map(signatureOf)).size, 4);
 });
 
 test('a helper that did not answer is reported with the op', () => {

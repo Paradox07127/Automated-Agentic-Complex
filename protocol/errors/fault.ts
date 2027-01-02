@@ -68,6 +68,15 @@ export function memoryCause(text: string): Cause | null {
   return /device|metal|vk_|gpu/i.test(text.replace(/VK_ERROR_OUT_OF_HOST_MEMORY/g, 'out of memory')) ? 'gpu_out_of_memory' : 'out_of_memory';
 }
 
+/** An errno a native process told in its words: a Vulkan result, or an HRESULT as `HR_<hex>`. */
+export const NATIVE_ERRNO = /^(VK_ERROR_[A-Z_]{3,32}|HR_[89A-F][0-9A-F]{7})$/;
+
+/** The number the system gave a native process's failure, by its words: the last HRESULT is the reason of the one before. */
+export function nativeErrno(text: string): { errno?: string } {
+  const code = /\bVK_ERROR_[A-Z_]{3,32}\b/.exec(text)?.[0] ?? text.match(/\b0x[89a-f][0-9a-f]{7}\b/gi)?.at(-1)?.toUpperCase().replace('0X', 'HR_');
+  return code === undefined ? {} : { errno: code };
+}
+
 const CODE_CAUSES: Record<string, Cause> = { startup_timeout: 'timed_out', preview_first_frame_timeout: 'timed_out', switch_timeout: 'timed_out',
   gpu_unavailable: 'gpu_unavailable', no_disk_space: 'disk_full', disk_full: 'disk_full', store_damaged: 'file_corrupt', local_data_newer_version: 'version_mismatch', file_in_use: 'file_locked', file_access_denied: 'no_permission', package_of_another_version: 'version_mismatch',
   // A character package the user brought.

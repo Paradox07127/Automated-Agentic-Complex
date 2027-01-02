@@ -16,7 +16,7 @@ import { recordCrash, recordError } from '../log.ts';
 import { bundledRenderer, traits } from '../platform/index.ts';
 import type { HostLink } from './link.ts';
 import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
-import { codeFault, type Link, memoryCause } from '../../../../../protocol/errors/fault.ts';
+import { codeFault, type Link, memoryCause, nativeErrno } from '../../../../../protocol/errors/fault.ts';
 
 /** Seconds. */
 const RENDERER_TIMING = { startup: 180, stop: 4 } as const;
@@ -272,7 +272,7 @@ export class RendererSupervisor extends ChildSupervisor<RendererOptions> {
     if (crash) {
       const short = memoryCause(cause ?? '');
       const record: ErrorInput = { component: 'host', code: 'host_exit', message, ...(cause !== null && { detail: cause }), exit: signal ?? code ?? undefined,
-        ...this.gone, fault: { ...(told && codeFault(told.code)), ...(short !== null ? { cause: short } : !told && { cause: 'crashed' as const }) } };
+        ...this.gone, fault: { ...(told && codeFault(told.code)), ...(short !== null ? { cause: short } : !told && { cause: 'crashed' as const }), ...nativeErrno(cause ?? '') } };
       if (told) recordError(this.config.supportDir, record);
       else recordCrash(this.config.supportDir, record, where());
     }

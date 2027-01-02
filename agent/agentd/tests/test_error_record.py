@@ -15,6 +15,7 @@ from unittest.mock import patch
 import httpx
 
 import support
+from character_agent.harness.transport import HarnessError
 from daemon.agentd_server import AgentdServer
 from daemon.error_record import WINDOW_S, ErrorLog, appender, exception_detail, failure, record_unhandled
 from infra.fault import cause_of, errno_of, fault, located, slip, told_by
@@ -146,6 +147,20 @@ class UnhandledTest(unittest.TestCase):
             log.warning("engine %s", code, extra=fault(code="engine_failed", exit=code))
         self.assertEqual([r["message"] for r in records(self.lines)], ["engine -11", "engine 1", "engine None"])
 
+    def test_an_engine_that_could_not_start_while_windows_ends_the_session_is_no_error(self):
+        now = [1000.0]
+        errors = ErrorLog(self.lines.append, clock=lambda: now[0])
+        ended = lambda code: errors.record("engine_failed", str(now[0]), exit=code)  # noqa: E731
+        ended(3221225794)
+        now[0] += 10
+        ended(1073807364)
+        ended(3221225794)
+        ended(-11)
+        now[0] += 130
+        ended(3221225794)
+        self.assertEqual([(r["message"], r["exit"]) for r in records(self.lines)],
+                         [("1000.0", 3221225794), ("1010.0", -11), ("1140.0", 3221225794)])
+
     def test_the_place_is_agentds_own_file_line_and_column_from_the_inside_out(self):
         try:
             appender(None)
@@ -259,3 +274,12 @@ class TurnErrorTest(test_trace_server.TraceServerCase):
                           "turn_id": said["line_id"], "trace_id": turn["trace_id"]})
         self.assertNotIn("你好", self.lines[0])
         self.assertNotIn("read timed out", self.lines[0])
+
+    def test_a_failure_of_the_model_told_again_names_no_place_of_the_program(self):
+        def failed(text, context):
+            raise HarnessError("unknown", "overloaded", failure={"code": "unknown"})
+            yield
+        self.server.mouth.stream = failed
+        self.line("你好")
+        [record] = records(self.lines)
+        self.assertEqual((record["code"], "errors" in record), ("unknown", False))

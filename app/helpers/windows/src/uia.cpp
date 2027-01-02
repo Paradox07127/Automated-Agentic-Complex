@@ -7,6 +7,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <condition_variable>
 #include <deque>
 #include <exception>
@@ -848,10 +849,13 @@ ComPtr<Listener> g_listener;
 ComPtr<IUIAutomationElement> g_root;
 bool g_registered[kKinds] = {};
 
-// Each kind is registered under the desktop once a watch first asks for it.
-bool add_handlers(IUIAutomation* automation, const Watch& watch) {
+// Each kind is registered under the desktop once a watch first asks for it. UIA's answer to the first it refuses.
+HRESULT add_handlers(IUIAutomation* automation, const Watch& watch) {
     IUIAutomationCacheRequest* cache = cache_request(automation);
-    if (!g_root && FAILED(automation->GetRootElement(&g_root))) return false;
+    if (!g_root) {
+        const HRESULT hr = automation->GetRootElement(&g_root);
+        if (FAILED(hr)) return hr;
+    }
     if (!g_listener) g_listener = Microsoft::WRL::Make<Listener>();
     Listener* listener = g_listener.Get();
     for (int kind = 0; kind < kKinds; ++kind) {
@@ -868,10 +872,10 @@ bool add_handlers(IUIAutomation* automation, const Watch& watch) {
             hr = automation->AddPropertyChangedEventHandlerNativeArray(g_root.Get(), TreeScope_Subtree, cache, listener,
                                                                         &id, 1);
         }
-        if (FAILED(hr)) return false;
+        if (FAILED(hr)) return hr;
         g_registered[kind] = true;
     }
-    return true;
+    return S_OK;
 }
 
 // The focus handler stays: removing it crashes UI Automation's own thread (ClientEventManager::NotifyFocusHandlers).
@@ -894,8 +898,8 @@ void drop_idle_handlers(IUIAutomation* automation) {
     for (int kind = 0; kind < kKinds; ++kind) g_registered[kind] = g_registered[kind] && kind == kFocus;
 }
 
-// Null when UIA refused the handlers. The watch gets no event before it is g_listening.
-std::shared_ptr<Watch> subscribe(DWORD pid, const json::Value& notifications, bool read_selected_text, bool read_value) {
+// Null, and why, when UIA did not take the handlers. The watch gets no event before it is g_listening.
+std::shared_ptr<Watch> subscribe(DWORD pid, const json::Value& notifications, bool read_selected_text, bool read_value, std::string& why) {
     auto made = std::make_shared<Watch>();
     made->pid = pid;
     made->selected = read_selected_text;
@@ -903,11 +907,15 @@ std::shared_ptr<Watch> subscribe(DWORD pid, const json::Value& notifications, bo
     for (const json::Value& name : notifications.values) {
         for (int k = 0; k < kKinds; ++k) made->kinds[k] = made->kinds[k] || name.s == kKindNames[k];
     }
-    auto ok = std::make_shared<bool>(false);
-    bool finished = call(kWatchMs, 0, [made, ok](IUIAutomation* automation) {
-        *ok = add_handlers(automation, *made);
+    auto answer = std::make_shared<HRESULT>(E_FAIL);
+    bool finished = call(kWatchMs, 0, [made, answer](IUIAutomation* automation) {
+        *answer = add_handlers(automation, *made);
     });
-    if (finished && *ok) return made;
+    if (finished && SUCCEEDED(*answer)) return made;
+    // The shell reads both endings (app/electron/src/main/helper/supervisor.ts).
+    char reason[20] = " in time";
+    if (finished) std::snprintf(reason, sizeof reason, " (hr=0x%08lx)", static_cast<unsigned long>(*answer));
+    why = std::string("UI Automation did not take the event handlers") + reason;
     // Queued after the registration, which may still run.
     post(drop_idle_handlers);
     return nullptr;
@@ -990,9 +998,10 @@ Outcome ax_watch(const json::Value& params) {
     // The old watch keeps sending until the new one passes the commit point.
     std::shared_ptr<uia::Watch> watch;
     if (!stop) {
+        std::string why;
         watch = uia::subscribe(pid, *params.get("notifications"), win32::flag(params, "read_selected_text"),
-                               win32::flag(params, "read_value"));
-        if (!watch) return failure("internal", "UI Automation did not take the event handlers");
+                               win32::flag(params, "read_value"), why);
+        if (!watch) return failure("internal", why);
         // As on macOS: the kinds that send, geometry not among them on Windows.
         json::Value subscribed = json::array();
         for (int k = 0; k < uia::kKinds; ++k) {

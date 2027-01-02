@@ -10,13 +10,15 @@ import threading
 import time
 import traceback
 
-from infra.errors_generated import OUTSIDE_EXITS
+from infra.errors_generated import OUTSIDE_EXITS, SESSION_EXITS
 from infra.fault import cause_of, errno_of, located
 
 WINDOW_S = 60
 MESSAGE_MAX, DETAIL_MAX = 300, 500
 FILE = "agentd-error.jsonl"
 SLUG = re.compile(r"[a-z][a-z0-9_]{0,99}")
+NOT_STARTED = 3221225794  # 0xC0000142: also of each process that is started while Windows ends the session
+SESSION_END_S = 120
 RESTARTED = "restarted_mid_reply"
 LOG = logging.getLogger(__name__)
 
@@ -85,12 +87,15 @@ class ErrorLog:
         self.write, self.clock, self.build = write, clock, build
         self.lock = threading.Lock()
         self.open = {}
+        self.session_ends = float("-inf")
 
     def record(self, code, message, detail=None, turn_id=None, trace_id=None, req=None, component="agentd", error=None,
                cause=None, stage=None, exit=None, errors=None, engine=None, pid=None, up=None):  # noqa: A002
         """error: the exception behind it, which is recorded once however many places tell of it on its way up.
         The end of a process that the system or the user ended is no error."""
-        if exit in OUTSIDE_EXITS:
+        if exit in SESSION_EXITS:
+            self.session_ends = self.clock()
+        if exit in OUTSIDE_EXITS or exit == NOT_STARTED and self.clock() - self.session_ends < SESSION_END_S:
             return
         if error is not None:
             if getattr(error, "_recorded", False):

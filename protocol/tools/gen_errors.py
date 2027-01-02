@@ -37,7 +37,8 @@ SHAPE = strict(schema={"const": SCHEMA}, detail_max={"type": "integer", "minimum
 CODES = {"type": "array", "items": {"type": "string", "pattern": SNAKE + "_?$"}, "uniqueItems": True}
 FAULTS_SHAPE = strict(schema={"const": FAULTS_SCHEMA}, causes=CODES, not_reported=CODES, stages=CODES, reported=CODES,
                       parts={"type": "array", "items": {"type": "string", "pattern": r"^[a-z]+\.[a-z_]+$"}, "uniqueItems": True},
-                      outside_exits={"type": "array", "items": {"type": ["string", "integer"]}, "uniqueItems": True})
+                      outside_exits={"type": "array", "items": {"type": ["string", "integer"]}, "uniqueItems": True},
+                      session_exits={"type": "array", "items": {"type": "integer"}, "uniqueItems": True})
 
 
 def fault_problems(faults):
@@ -103,7 +104,8 @@ def render_py(errors, faults):
     return (f"# {NOTICE}\n# The longest `detail` in characters.\nDETAIL_MAX = {errors['detail_max']}\n"
             f"# code -> component; a code ending in `_` stands for every code that starts with it.\n"
             f"ERRORS = {pprint.pformat(components, sort_dicts=False, width=110)}\n"
-            f"# How a process ends that the system or the user ended ({FAULTS}).\nOUTSIDE_EXITS = {tuple(faults['outside_exits'])!r}\n")
+            f"# How a process ends that the system or the user ended ({FAULTS}).\nOUTSIDE_EXITS = {tuple(faults['outside_exits'])!r}\n"
+            f"# Those of them that tell that Windows ends the session.\nSESSION_EXITS = {tuple(faults['session_exits'])!r}\n")
 
 
 def words(language, namespace):

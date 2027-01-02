@@ -4,6 +4,7 @@
 import errors from '../../../../protocol/errors/errors.json' with { type: 'json' };
 import faults from '../../../../protocol/errors/faults.json' with { type: 'json' };
 import helper from '../../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
+import { NATIVE_ERRNO } from '../../../../protocol/errors/fault.ts';
 import { BRIDGE_OPS } from '../../../../protocol/ui-bridge/ops.mts';
 import { isObject } from './json.ts';
 
@@ -59,8 +60,10 @@ const COMPONENTS = new Set(['shell', 'renderer-link', 'bridge', 'page', 'agentd'
 const CODES = new Set(faults.reported), CAUSES = new Set(faults.causes), KEPT = new Set(faults.not_reported), STAGES = new Set(faults.stages);
 const SOURCES = ['text', 'voice', 'proactive', 'background', 'announce', 'tap', 'gift', 'game', 'glance'].map((s) => `turn ${s}`);
 const ENGINES = ['breeze-server', 'gsv.cpp', 'mocap', 'motion'].map((s) => `engine ${s}`);
+/** The pages (web-guard.ts) and the processes of Chromium (crash.ts). */
+const PROCESSES_OF_SHELL = ['page.main', 'page.stack', ...['gpu', 'network', 'audio', 'video_capture', 'utility', 'other'].map((s) => `process.${s}`)];
 // The helper's hello, cancel and shutdown have no dot, which isReport asks of an operation.
-const OPERATIONS = new Set([...BRIDGE_OPS, ...Object.keys(helper.ops).filter((op) => op.includes('.')), ...Object.keys(helper.events), ...faults.parts, ...SOURCES, ...ENGINES]);
+const OPERATIONS = new Set([...BRIDGE_OPS, ...Object.keys(helper.ops).filter((op) => op.includes('.')), ...Object.keys(helper.events), ...faults.parts, ...PROCESSES_OF_SHELL, ...SOURCES, ...ENGINES]);
 const MODULES = new Set(['AgenticComplexMetalAvatar', 'ac-helper', 'efw.exe', 'ac-helper.exe', 'electron']);
 const SHELL_SCRIPTS = new Set(['main.mjs', 'preload.cjs']);
 const PYTHON = ['ArithmeticError', 'AssertionError', 'AttributeError', 'BlockingIOError', 'BrokenPipeError', 'BufferError', 'ChildProcessError',
@@ -104,7 +107,7 @@ export function osName(system: 'mac' | 'windows', version: string): string | nul
 const GPUS: Record<number, string> = { 0x106b: 'apple', 0x10de: 'nvidia', 0x1002: 'amd', 0x8086: 'intel', 0x5143: 'qualcomm' };
 const DRAWS = new Set(['host', 'renderer', 'renderer-link', 'preview']);
 
-const PROCESSES = new Set(['engine_failed', 'agentd_exit', 'agentd_unresponsive', 'helper_exit', 'shell_process_gone', 'startup_failed']);
+const PROCESSES = new Set(['engine_failed', 'agentd_exit', 'agentd_unresponsive', 'helper_exit', 'shell_process_gone', 'startup_failed', 'switch_failed']);
 const FREE = [5, 15, 40], HELD = [10, 25, 50], MINUTES = [1, 10, 60];
 const DEVICES = new Set(['cuda', 'mps', 'gpu', 'cpu']);
 const GPU = /^(apple|nvidia|amd|intel|qualcomm|other)( [0-9a-f]{4})?$/, CPU = /^(apple m\d{1,2}( (pro|max|ultra))?|(intel|amd) \d{1,3}-\d{1,3})$/;
@@ -154,10 +157,15 @@ function placeOf(at: unknown, v: Vocabulary): string {
 const typeOf = (type: unknown, v: Vocabulary): string =>
   typeof type === 'string' && (TYPES.has(type) || CRASHES.has(type) || v.types.has(type)) ? type : 'other';
 
-const OUTSIDE = new Set<unknown>(faults.outside_exits);
+const OUTSIDE = new Set<unknown>(faults.outside_exits), WITH_SESSION = new Set<unknown>(faults.session_exits);
+/** Node can give a Windows status as a negative number. */
+const statusOf = (exit: unknown): unknown => typeof exit === 'number' && exit < -0xffff ? exit >>> 0 : exit;
 
 /** Whether a process that ended so was ended by the system or the user, as when the session ends. */
-export const endedOutside = (exit: unknown): boolean => OUTSIDE.has(typeof exit === 'number' && exit < -0xffff ? exit >>> 0 : exit);
+export const endedOutside = (exit: unknown): boolean => OUTSIDE.has(statusOf(exit));
+
+/** Whether a process that ended so tells that Windows ends the session. */
+export const endedWithSession = (exit: unknown): boolean => WITH_SESSION.has(statusOf(exit));
 
 /** Whether a process that ended so crashed, by the exception it ended with. */
 export const endedByCrash = (exit: unknown): boolean =>
@@ -184,7 +192,7 @@ export function reportOf(line: unknown, { os, machine }: { os: string; machine: 
   const onMachine = DRAWS.has(component) || PROCESSES.has(code) || /memory|gpu/.test(cause);
   return { schema: REPORT_SCHEMA, build: line.build, os, component, code, cause, ...(operation !== undefined && { operation }),
     ...(typeof stage === 'string' && STAGES.has(stage) && { stage }), errors: links,
-    ...(typeof errno === 'string' && v.errnos.has(errno) && { errno }), ...(exit !== undefined && { exit }), count: countOf(count),
+    ...(typeof errno === 'string' && (v.errnos.has(errno) || NATIVE_ERRNO.test(errno)) && { errno }), ...(exit !== undefined && { exit }), count: countOf(count),
     ...(onMachine && { machine, ...(around.reading !== null && { memory: memoryOf(around.reading) }), ...(engine !== null && { engine }),
       ...(typeof line.up === 'number' && { up: stepOf(MINUTES, line.up / 60) }), ...(around.woke && { woke: true as const }) }) };
 }
@@ -192,7 +200,7 @@ export function reportOf(line: unknown, { os, machine }: { os: string; machine: 
 /** What makes two reports the same failure. */
 export function signatureOf(r: Report): string {
   const places = r.errors.flatMap((l) => l.at.filter((at) => at !== 'outside').slice(0, SAME)).slice(0, SAME);
-  return JSON.stringify([r.build, r.component, r.code, r.cause, r.operation, r.stage, r.exit, r.errors[0]?.type, places]);
+  return JSON.stringify([r.build, r.component, r.code, r.cause, r.operation, r.stage, r.exit, r.errors[0]?.type, places, r.errno]);
 }
 
 const NAME = /^[\w.-]{1,80}$/, OPERATION = /^([A-Z]{3,7} \/[\w:/-]{0,110}|(turn|engine) [\w.-]{1,40}|[a-z]\w{0,40}(\.\w{1,40}){1,4})$/, AT = /^(outside|[\w./~-]{1,120}(:\d{1,6}:\d{1,7}|\+0x[0-9a-f]{1,9}))$/;

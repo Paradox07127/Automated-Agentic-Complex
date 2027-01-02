@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { test } from 'node:test';
@@ -22,9 +22,11 @@ test('a crash leaves a record and at most three dumps, uploads nothing; a clean 
   recordCrashes(dir, app as unknown as App, { start: (o) => started.push(o) }, '1', main as unknown as NodeJS.Process);
   assert.deepEqual(started, [{ uploadToServer: false }]);
   assert.deepEqual(crashDumps(dir).map((path) => basename(path)), ['e.dmp', 'd.dmp', 'c.dmp']);
-  const gone = (reason: string) => app.emit('child-process-gone', {}, { type: 'GPU', reason, exitCode: 11 });
+  const gone = (reason: string, type = 'GPU', serviceName?: string) => app.emit('child-process-gone', {}, { type, reason, exitCode: 11, serviceName });
   gone('clean-exit');
+  gone('killed');
   gone('crashed');
+  gone('oom', 'Utility', 'audio.mojom.AudioService');
   main.emit('uncaughtException', new TypeError('no such row'));
   main.emit('unhandledRejection', 'plain');
   app.emit('will-quit');
@@ -32,8 +34,8 @@ test('a crash leaves a record and at most three dumps, uploads nothing; a clean 
   await flushLogs();
   assert.deepEqual(readFileSync(join(dir, 'logs', 'error.jsonl'), 'utf8').trim().split('\n').map((line) => {
     const r = JSON.parse(line);
-    return `${r.code} ${r.message}`;
-  }), ['shell_process_gone GPU crashed status=11', 'shell_exception no such row', 'shell_exception plain']);
+    return `${r.code} ${r.message}${r.req ? ` ${r.req}` : ''}`;
+  }), ['shell_process_gone GPU crashed status=11 process.gpu', 'shell_process_gone Utility oom status=11 process.audio', 'shell_exception no such row', 'shell_exception plain']);
 });
 
 test('a crash folder that cannot be used does not keep the app from starting, and its errors are still recorded', async (t) => {
@@ -111,9 +113,8 @@ test('what the system or the user ended is no error: by how it ended, or one wit
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   recordCrashes(dir, app as unknown as App, { start() {} }, '1', new EventEmitter() as unknown as NodeJS.Process);
   const ended = (exit: number | string) => recordError(dir, { component: 'helper', code: 'helper_exit', message: `${exit}`, exit, fault: { cause: 'crashed' } });
-  for (const exit of ['SIGTERM', 1073807364, 0xc000013a, 0xc000013a | 0]) ended(exit);
-  app.emit('child-process-gone', {}, { type: 'GPU', reason: 'killed', exitCode: 1073807364 });
-  for (const exit of ['SIGKILL', 'SIGSEGV', 0xc0000142]) ended(exit);
+  for (const exit of ['SIGTERM', 'SIGKILL', 'SIGSEGV', 0xc0000142]) ended(exit);
+  for (const exit of [1073807364, 0xc000013a, 0xc000013a | 0]) ended(exit);
   const win = new EventEmitter();
   app.emit('browser-window-created', {}, win);
   win.emit('query-session-end');
@@ -127,6 +128,22 @@ test('what the system or the user ended is no error: by how it ended, or one wit
   await flushLogs();
   assert.deepEqual(readFileSync(join(dir, 'logs', 'error.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line).message),
     ['SIGKILL', 'SIGSEGV', `${0xc0000142}`, `${0xc0000005}`, 'with a traceback', 'still told', '2']);
+});
+
+test('a process that could not start because Windows ends the session is no error, though Windows never asked the shell; on its own it is', async (t) => {
+  const ends = async (...exits: number[]) => {
+    const dir = mkdtempSync(join(tmpdir(), 'crash-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    for (const exit of exits) recordError(dir, { component: 'helper', code: 'helper_exit', message: `${exit}`, exit, fault: { cause: 'crashed' } });
+    await flushLogs();
+    const path = join(dir, 'logs', 'error.jsonl');
+    return existsSync(path) ? readFileSync(path, 'utf8').trim().split('\n').map((line) => JSON.parse(line).exit) : [];
+  };
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 1_000_000 });
+  assert.deepEqual(await ends(0xc0000142), [0xc0000142]);
+  assert.deepEqual(await ends(1073807364, 0xc0000142), []);
+  t.mock.timers.tick(130_000);
+  assert.deepEqual(await ends(0xc0000142), [0xc0000142]);
 });
 
 test('an error the app goes on after is recorded when the program made it, and not for a network, a file or a refusal', async (t) => {

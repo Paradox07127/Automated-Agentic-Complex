@@ -6,7 +6,7 @@ import { localIso } from '../../../../protocol/ui-bridge/time.mts';
 import { faultOf, type Link, slipped } from '../../../../protocol/errors/fault.ts';
 import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 import { ERROR_LOG, type ErrorInput, ErrorLog } from '../common/error-record.ts';
-import { endedByCrash, endedOutside } from '../common/report.ts';
+import { endedByCrash, endedOutside, endedWithSession } from '../common/report.ts';
 import { ERROR_FILES, LOG_SOURCES } from '../common/log-line.ts';
 import { DEFAULT_SUPPORT_DIR, DEFAULT_WEB_LOGS_DIR } from './config.ts';
 import type { LogSourceId } from '../../../../protocol/ui-bridge/shell.mts';
@@ -161,6 +161,7 @@ export function sessionEnding(): void {
  *  The end of a process that the system or the user ended is no error; while the session ends, that is each without an error
  *  of its own: a traceback, an `error:` line or a crash. */
 export function recordError(supportDir: string, input: ErrorInput): void {
+  if (endedWithSession(input.exit)) sessionEnding(); // Windows ends the children before it asks the shell, or without asking
   const ofProcess = input.exit !== undefined || input.pid !== undefined, { cause, errors = [] } = input.fault ?? {};
   const told = cause !== 'timed_out' && errors.length > 0 || endedByCrash(input.exit);
   if (endedOutside(input.exit) || ofProcess && !told && Date.now() - sessionEnds < SESSION_END_MS) return;

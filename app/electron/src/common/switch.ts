@@ -324,7 +324,7 @@ export class CharacterSwitch {
       if (reply.reason === 'not_connected') this.ports.restartAvatar(id);
       else {
         const failure = await this.relaunch(id);
-        if (failure !== null) this.failed(id, id, 'avatar', failure);
+        if (failure !== null) this.failed(id, id, 'avatar', failure, 'hello');
       }
     });
     await this.settled();
@@ -349,7 +349,7 @@ export class CharacterSwitch {
     if (relaunched) failure = await this.relaunch(x);
     if (failure !== null) {
       this.ports.log(`character switch ${o} -> ${x} failed on the avatar: ${failureText(failure)}`);
-      this.failed(o, x, 'avatar', failure);
+      this.failed(o, x, 'avatar', failure, relaunched ? 'hello' : 'waiting_for_reply');
       if (relaunched && failure.code !== 'role_not_saved') this.goBack(o, kept);
       return;
     }
@@ -398,10 +398,10 @@ export class CharacterSwitch {
     w.resolve(hello);
   }
 
-  /** The switch from `o` to `x` failed at `stage`: kept for `switchOutcome` and recorded as `switch_failed`. */
-  private failed(o: string, x: string, stage: SwitchFailure['stage'], failure: Failure): void {
+  /** The switch from `o` to `x` failed at `stage`: kept for `switchOutcome` and recorded as `switch_failed`; `waited`: for what. */
+  private failed(o: string, x: string, stage: SwitchFailure['stage'], failure: Failure, waited?: 'hello' | 'waiting_for_reply'): void {
     this.change({ failure: { target: x, stage, ...reasonFrom(failure) } });
-    this.ports.record({ component: 'shell', ...failure, code: 'switch_failed', message: `${o} -> ${x} ${failure.code}`, fault: codeFault(failure.code) });
+    this.ports.record({ component: 'shell', ...failure, code: 'switch_failed', message: `${o} -> ${x} ${failure.code}`, ...(waited && { stage: waited }), fault: codeFault(failure.code) });
   }
 
   /** False when agentd does not load `id`'s package (400), as no later try will either: the failure is told, the picture goes back

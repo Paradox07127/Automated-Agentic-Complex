@@ -26,6 +26,13 @@ export interface WebGuardPorts {
 
 /** How long a page stays unresponsive before it is an error: one that a sleep or a system dialog held answers sooner. */
 const HUNG_MS = 10_000;
+const hungPages = new WeakSet<WebContents>();
+
+/** Ends a page that answers nothing. macOS tells of it as `killed`, like a page that another program ended. */
+export function endHungPage(contents: WebContents): void {
+  hungPages.add(contents);
+  contents.forcefullyCrashRenderer();
+}
 
 /** A console error that is a page's exception: the page's `page_exception: <message>\n<its fault as JSON>\n<first component frame>…`
  *  (web/src/shell/pageException.ts), or an uncaught one with its source; null for any other. */
@@ -86,13 +93,14 @@ export function guardWebContents(contents: WebContents, surface: string, ports: 
     if (items.length > 0) ports.popUpMenu(contents, items);
   });
   contents.on('render-process-gone', (_e, { reason, exitCode }) => {
-    if (reason !== 'clean-exit') ports.recordError({ component: 'shell', code: 'shell_process_gone', message: `page ${surface} ${reason} status=${exitCode}`,
-      exit: exitCode, fault: { cause: reason === 'oom' ? 'out_of_memory' : 'crashed' } });
+    const hung = hungPages.delete(contents);
+    if (reason !== 'clean-exit' && (hung || reason !== 'killed')) ports.recordError({ component: 'shell', code: 'shell_process_gone', message: `page ${surface} ${reason} status=${exitCode}`,
+      req: `page.${surface}`, exit: exitCode, fault: { cause: hung ? 'timed_out' : reason === 'oom' ? 'out_of_memory' : 'crashed' } });
   });
   let hung: NodeJS.Timeout | undefined;
   contents.on('unresponsive', () => {
     clearTimeout(hung);
-    hung = setTimeout(() => ports.recordError({ component: 'shell', code: 'shell_process_gone', message: `page ${surface} unresponsive`, fault: { cause: 'timed_out' } }), HUNG_MS);
+    hung = setTimeout(() => ports.recordError({ component: 'shell', code: 'shell_process_gone', message: `page ${surface} unresponsive`, req: `page.${surface}`, fault: { cause: 'timed_out' } }), HUNG_MS);
   });
   for (const over of ['responsive', 'render-process-gone', 'destroyed'] as const) contents.on(over as 'responsive', () => clearTimeout(hung));
   prepareUiLog(ports.uiLog);

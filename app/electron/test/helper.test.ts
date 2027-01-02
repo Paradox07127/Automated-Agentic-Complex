@@ -43,6 +43,7 @@ process.stdin.on('data', (chunk) => {
     else if (op === 'windows.list') running.add(id);
     else if (op === 'apps.running') process.exit(1);
     else if (op === 'ax.watch' && params.pid === 999) send({ id, ok: false, error: { code: 'process_gone', message: 'gone' } });
+    else if (op === 'ax.watch' && params.pid > 999) send({ id, ok: false, error: { code: 'internal', message: 'UI Automation did not take the event handlers' + (params.pid === 1000 ? ' in time' : ' (hr=0x80040201)') } });
     else if (op === 'ptt.register') send({ id, ok: true, result: { registered: true } });
     else if (op === 'ax.watch') send({ id, ok: true, result: { watching: params.pid != null, pid: params.pid ?? null } });
     else if (refuse.delete(op)) send({ id, ok: false, error: { code: 'permission_denied', message: 'unavailable' } });
@@ -101,6 +102,19 @@ test('a request without an answer in time is helper_timeout and cancelled; three
     assert.ok(await until(10, () => s.launches() === 2 && s.helper.state.kind === 'running'), s.states.join(' '));
     const [{ code, cause, req, exit }, ...more] = await s.records();
     assert.deepEqual([code, cause, req, exit, more], ['helper_exit', 'timed_out', 'windows.list', undefined, []]);
+  } finally {
+    await s.done();
+  }
+});
+
+test('a watch that the system refused and one that it did not answer in time are two records, each with its reason', async () => {
+  const s = setup();
+  try {
+    s.helper.start();
+    assert.ok(await until(10, () => s.helper.state.kind === 'running'));
+    for (const pid of [1000, 1001]) await s.helper.request('ax.watch', { pid, notifications: [] });
+    assert.deepEqual((await s.records()).map((r) => [r.code, r.req, r.cause, r.errno]),
+      [['part_failed', 'ax.watch', 'timed_out', undefined], ['part_failed', 'ax.watch', 'internal', 'HR_80040201']]);
   } finally {
     await s.done();
   }

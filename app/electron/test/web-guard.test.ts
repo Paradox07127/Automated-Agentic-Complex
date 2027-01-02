@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import type { WebContents } from 'electron';
 import { ORIGIN } from '../src/common/ui.ts';
-import { guardWebContents } from '../src/main/web-guard.ts';
+import { endHungPage, guardWebContents } from '../src/main/web-guard.ts';
 
 test('a page stays on our own scheme: a web link opens in the browser, anything else and any new window opens nowhere', () => {
   const opened: string[] = [];
@@ -55,4 +55,15 @@ test('a page that stays hung is an error once; one that answers again soon or en
   contents.emit('unresponsive');
   t.mock.timers.tick(60_000);
   assert.deepEqual(told, ['page main unresponsive timed_out']);
+});
+
+test('a page that another program ended is no error; one the app ended because it hung is', () => {
+  const told: string[] = [], contents = Object.assign(new EventEmitter(), { setWindowOpenHandler() {}, forcefullyCrashRenderer() { gone('killed'); } });
+  const gone = (reason: string) => contents.emit('render-process-gone', {}, { reason, exitCode: 9 });
+  guardWebContents(contents as unknown as WebContents, 'stack', { origin: ORIGIN, openExternal() {}, popUpMenu() {}, uiLog: '', recordError: (e) => told.push(`${e.req} ${e.fault?.cause}`) });
+  gone('killed');
+  endHungPage(contents as unknown as WebContents);
+  gone('killed');
+  gone('crashed');
+  assert.deepEqual(told, ['page.stack timed_out', 'page.stack crashed']);
 });

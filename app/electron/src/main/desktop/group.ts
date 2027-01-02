@@ -2,6 +2,7 @@
 import type { BrowserWindow, BrowserWindowConstructorOptions, WebContents, WindowOpenHandlerResponse } from 'electron';
 import type { PanelKind } from '../../common/desktop-layout.ts';
 import type { Cancel } from '../../common/page.ts';
+import { endHungPage } from '../web-guard.ts';
 
 /** Longer than a cold load: a page that did nothing by then hangs. */
 export const HANG_MS = 10_000;
@@ -88,7 +89,7 @@ export class PanelGroup {
   /** A script waits for its page to load. */
   private run(win: BrowserWindow, script: string): void {
     const contents = win.webContents;
-    const hung = setTimeout(() => contents.forcefullyCrashRenderer(), HANG_MS);
+    const hung = setTimeout(() => endHungPage(contents), HANG_MS);
     const done = () => {
       clearTimeout(hung);
       win.off('closed', done);

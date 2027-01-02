@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { ErrorInput } from '../src/common/error-record.ts';
 import { CharacterSwitch, type SwitchPorts } from '../src/common/switch.ts';
 import { settle } from './wait.ts';
 
@@ -17,7 +18,8 @@ function setup(over: Partial<SwitchPorts> = {}) {
 
 test('a renderer that does not come up as the chosen character ends the switch as a timeout or with why, and the old one stays', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const { sw, now } = setup({ renderable: (id) => id !== 'a' });
+  const records: ErrorInput[] = [], record = (r: ErrorInput) => { records.push(r); };
+  const { sw, now } = setup({ renderable: (id) => id !== 'a', record });
   sw.avatar({ kind: 'current', id: 'a' });
   const failed = (outcome: object) => assert.deepEqual([(outcome as { reason: string }).reason, sw.current, now.saved, now.renderer], [expected, 'a', 'a', 'a']);
   let expected = 'switch_timeout';
@@ -29,6 +31,13 @@ test('a renderer that does not come up as the chosen character ends the switch a
   await settle(20);
   sw.avatar({ kind: 'current', id: 'a', fallback: { requested: 'b', code: 'load_failed' } });
   failed(await outcome);
+  const live = setup({ record, setCharacter: () => true });
+  live.sw.avatar({ kind: 'current', id: 'a' });
+  const asked = live.sw.switchOutcome('b');
+  await settle(20);
+  live.sw.avatar({ kind: 'failed', id: 'b', reason: 'switch_timeout' });
+  await asked;
+  assert.deepEqual(records.map((r) => r.stage), ['hello', 'hello', 'waiting_for_reply']);
 });
 
 test('with no renderer linked a choice is saved and started, and agentd follows her hello; a text-only one is current at once', async () => {

@@ -75,9 +75,11 @@ export class MachineLog {
   around(line: Record<string, unknown>): { reading: Reading | null; woke: boolean } {
     const at = Date.parse(String(line.t)), pid = typeof line.pid === 'number' ? String(line.pid) : null;
     const woke = this.resumed.some((r) => at >= r && at - r < MEMORY.wokeMs);
-    const before = this.samples.filter((s) => s.at <= at && (pid === null || s.held[pid] !== undefined)), last = before.at(-1);
+    const all = this.samples.filter((s) => s.at <= at), seen = pid === null ? [] : all.filter((s) => s.held[pid] !== undefined);
+    // One that failed as it started is in no reading: the last one still tells how full the machine was.
+    const before = seen.length > 0 ? seen : all, last = before.at(-1);
     if (last === undefined || at - last.at > MEMORY.staleMs) return { reading: null, woke };
-    const own = pid === null ? undefined : last.held[pid]!;
+    const own = pid === null ? undefined : last.held[pid];
     // From a minute after it appeared, when what it loads at its start is in.
     const settled = own && before.find((s) => s.at - before[0]!.at >= MEMORY.settledMs);
     return { woke, reading: { free: last.free, app: Math.min(1, Object.values(last.held).reduce((n, [memory]) => n + memory, 0)),

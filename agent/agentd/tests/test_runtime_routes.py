@@ -14,6 +14,7 @@ from unittest.mock import patch
 from support import enable_plugins, fetch, give_stores, model_services, until
 
 from brain.egress import EgressPolicy
+from character_agent.harness.transport import HarnessError
 from character_agent.integration import CharacterAgentController
 from character_agent.services.settings import DEFAULTS, RuntimeSettings, engine_on
 from daemon.agentd_server import AgentdServer
@@ -167,6 +168,12 @@ class RuntimeRouteTests(unittest.TestCase):
             finally:
                 release.set()
                 warming.join()
+
+    def test_an_engine_that_cannot_be_warmed_answers_with_its_code(self):
+        def failed():
+            raise HarnessError('protocol_mismatch', 'The engine speaks another protocol')
+        with patch.object(self.controller.engine, 'route', lambda: {'ready': True}), patch.object(self.controller, 'prewarm', failed):
+            self.assertEqual(fetch(self.server, 'POST', '/chat/prewarm', {}), (503, {'error': 'protocol_mismatch'}))
 
     def test_an_engine_is_warmed_unasked_only_while_she_shows(self):
         from daemon.start_agent import warm_chat

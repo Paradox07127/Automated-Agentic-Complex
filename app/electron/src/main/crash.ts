@@ -4,11 +4,20 @@ import { join } from 'node:path';
 import type { App, CrashReporter } from 'electron';
 import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 import { isObject, parseJson } from '../common/json.ts';
+import { endedWithSession } from '../common/report.ts';
 import { appendLog, recordError, sessionEnding } from './log.ts';
 import { dumpCrash } from './native-crash.ts';
 import { faultOf } from '../../../../protocol/errors/fault.ts';
 
 const KEPT_DUMPS = 3;
+/** Chromium's services a report names (common/report.ts). */
+const SERVICES = ['network', 'audio', 'video_capture'];
+
+const partOf = (type: string, service = ''): string => {
+  if (type === 'GPU') return 'process.gpu';
+  const name = SERVICES.find((s) => service.startsWith(`${s}.`));
+  return name !== undefined ? `process.${name}` : type === 'Utility' ? 'process.utility' : 'process.other';
+};
 
 const crashDir = (supportDir: string) => join(supportDir, 'logs', 'crashes');
 
@@ -54,9 +63,10 @@ export function recordCrashes(supportDir: string, app: Pick<App, 'setPath' | 'on
   app.on('browser-window-created', (_e, win) => { win.on('query-session-end', sessionEnding); });
   let quitting = false;
   app.on('will-quit', () => { quitting = true; });
-  app.on('child-process-gone', (_e, { type, reason, exitCode }) => {
+  app.on('child-process-gone', (_e, { type, reason, exitCode, serviceName }) => {
     if (quitting || reason === 'clean-exit') return;
-    recordError(supportDir, { component: 'shell', code: 'shell_process_gone', message: `${type} ${reason} status=${exitCode}`, exit: exitCode, fault: { cause: reason === 'oom' ? 'out_of_memory' : 'crashed' } });
+    if (endedWithSession(exitCode)) sessionEnding();
+    if (reason !== 'killed') recordError(supportDir, { component: 'shell', code: 'shell_process_gone', message: `${type} ${reason} status=${exitCode}`, exit: exitCode, req: partOf(type, serviceName), fault: { cause: reason === 'oom' ? 'out_of_memory' : 'crashed' } });
     prune();
   });
   const threw = (e: unknown) => {

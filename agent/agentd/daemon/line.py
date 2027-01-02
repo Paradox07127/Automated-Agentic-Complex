@@ -529,7 +529,8 @@ class Line(threading.Event):
                         progressed = time.monotonic()
                         self._record_progress(unsounded("".join(spoken)).strip(), unfelt("".join(raw)))
             except Exception as e:
-                self.fault = e
+                # What the program did wrong in a run is recorded there; here its failure is only told again.
+                self.fault = e if getattr(e, "failure", None) is None else None
                 error = str(e) if isinstance(e, ModelError) else getattr(e, "code", None) or type(e).__name__
                 self.detail = failure_detail((getattr(e, "failure", None) or {}).get("detail") or getattr(e, "detail", None))
             finally:

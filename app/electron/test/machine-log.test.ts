@@ -51,11 +51,11 @@ test('one that holds what it loaded is not rising, and one without a number tell
   assert.deepEqual(log.around(line({ pid: undefined })).reading, { free: 0.5, app: 0.15625 });
 });
 
-test('no reading stands in for one that is missing or a minute old', async (t) => {
+test('a process that failed before any reading tells only the machine, and no reading stands in for one a minute old', async (t) => {
   const { world, make, run, line } = setup(t), log = make();
   assert.equal(log.around(line()).reading, null);
   await run(log, 3);
-  assert.equal(log.around(line({ pid: 8 })).reading, null);
+  assert.deepEqual(log.around(line({ pid: 8 })).reading, { free: 0.5, app: 0.15625 });
   world.now += 61_000;
   assert.equal(log.around(line()).reading, null);
 });
