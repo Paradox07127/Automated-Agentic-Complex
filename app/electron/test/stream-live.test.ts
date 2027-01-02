@@ -280,7 +280,9 @@ test('the timeline and the awake share keep one action watch until the last one 
 
 test('Escape twice elsewhere stops the current step and can be retried after a failed stop', async () => {
   const shown: string[] = [];
-  const { h, stream } = await streaming({ state: { ...ON, watch_input: true }, notice: code => shown.push(code) });
+  const { h, stream } = await streaming({ notice: code => shown.push(code) });
+  // The user turned on Computer Control from the bar without ending the session.
+  h.live({ ...ON, watch_input: true, phase: 'sharing' });
   const acting = (token: string) =>
     h.feed?.({ event: 'live.notice', data: JSON.stringify({ session_id: 'session', code: 'acting', token }) });
   const escape = (at: number, own = false) => stream.event('input.activity', { kind: 'key', own, key: 'escape', at });

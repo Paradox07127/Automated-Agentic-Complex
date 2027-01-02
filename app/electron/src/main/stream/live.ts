@@ -511,6 +511,7 @@ export class LiveStream {
       this.seq++; // The previous display's frame may still be on its way.
     }
     if (replaced || !s.wanted) this.layouts.clear();
+    this.needsMonitor = on && s.watch_input === true;
     if (replaced) {
       if (this.sessionId) this.logEnded(this.withdrawn ?? (id ? 'replaced' : 'agentd_ended'));
       this.started = this.ports.now();
@@ -518,7 +519,6 @@ export class LiveStream {
       this.framesSent = this.inputsOwn = this.inputsTaken = 0;
       this.withdrawn = null;
       this.watch(false);
-      this.needsMonitor = !!id && s.watch_input === true;
       this.stopShare();
       this.failed = null;
       this.surface = null;
