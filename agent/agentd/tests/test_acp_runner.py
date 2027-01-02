@@ -30,6 +30,25 @@ class AcpModelTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(ready["model_applied"])
         self.assertEqual((ready["model"], result["model"]), ("Small", "Small"))
 
+    async def test_a_run_costs_what_it_adds_to_the_cost_of_the_session(self):
+        runner, events = AcpRunner({}, {}), []
+        runner.session_id, runner.emit, runner.client = "s", events.append, AsyncMock()
+        def spent(used, amount, currency="USD"):
+            runner.agent_notification("session/update", {"sessionId": "s", "update": {
+                "sessionUpdate": "usage_update", "used": used, "size": 100, "cost": {"amount": amount, "currency": currency}}})
+        for told in (((10, 0.25),), ((20, 1.0), (30, 9.0, "credits")), ()):
+            async def answer(*_, told=told, **__):
+                for notice in told:
+                    spent(*notice)
+                return {"stopReason": "end_turn"}
+            runner.client.request.side_effect = answer
+            runner.active = {"id": "run", "cancelled": False}
+            await runner.run({"prompt": "Hello"})
+            runner.active = None
+        spent(40, 1.5)
+        self.assertEqual([(e["context_tokens"], e["cost_usd"]) for e in events], [(10, 0.25), (30, 0.75), (30, None)])
+        self.assertEqual(runner.cost_usd, 1.5)
+
 
 class AcpRunnerTest(unittest.TestCase):
     def permission_answers(self, runner):

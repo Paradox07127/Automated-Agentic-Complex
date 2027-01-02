@@ -82,6 +82,8 @@ class AcpRunner(McpRunner):
         self.prompt_prefix = None
         self.init_reply = None
         self.prompts = 0
+        self.context_tokens = None
+        self.cost_usd = self.told_cost = 0.0  # of the whole session, and what the results so far told of it
 
     async def start_client(self):
         self.client = AcpAgent(self.config["agent_command"], {**self.env, **self.config["agent_env"]}, self.work_dir(),
@@ -175,10 +177,16 @@ class AcpRunner(McpRunner):
 
     def agent_notification(self, method, params):
         run = self.active
-        if method != "session/update" or params.get("sessionId") != self.session_id or not run or run["cancelled"]:
+        if method != "session/update" or params.get("sessionId") != self.session_id:
             return
         update = params["update"]
         kind = update.get("sessionUpdate")
+        if kind == "usage_update":  # also between runs
+            self.context_tokens, cost = update["used"], update.get("cost")
+            if cost and cost["currency"] == "USD":
+                self.cost_usd = cost["amount"]
+        if not run or run["cancelled"]:
+            return
         # agent_thought_chunk is private thinking, which no event carries.
         if kind == "agent_message_chunk" and update["content"].get("type") == "text":
             text = update["content"]["text"]
@@ -240,10 +248,11 @@ class AcpRunner(McpRunner):
             text = "".join(run["text"])
             subtype = "cancelled" if run["cancelled"] else "success" if stop == "end_turn" else stop
             success = subtype == "success"
+            cost, self.told_cost = self.cost_usd - self.told_cost, self.cost_usd
             self.emit({"type": "result", "run_id": run["id"], "session_id": self.session_id, "model": self.model,
                        "success": success, "subtype": subtype, "text": text,
                        "usage": result_usage(response["usage"]) if response.get("usage") else None,
-                       "cost_usd": None,
+                       "context_tokens": self.context_tokens, "cost_usd": cost or None,
                        "failure": None if success or subtype == "cancelled" else classify_failure(subtype),
                        "error": None if success else subtype})
         except asyncio.CancelledError:
