@@ -1263,7 +1263,7 @@ class CharacterAgentController:
     def _line_runtime(self, config, actor_id, native):
         def session(definitions, wanted):
             made = self.engine._session_factory(definitions, config, actor_id, native_tools=wanted and own_tools(config))
-            made.may_ask = lambda: not self.server.usage.today()['over_daily_cap']
+            made.may_ask = lambda: not self.server.hidden() and not self.server.usage.today()['over_daily_cap']
             return made
         runtime = PersonalAgentRuntime(paths.character_agent(self.state_dir), session,
             self.workspace, tasks=self.jobs is not None, backend=config['backend'], model=self.engine._model(config),
