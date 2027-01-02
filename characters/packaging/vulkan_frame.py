@@ -79,11 +79,8 @@ def blend_state(state, color_count):
 
 
 def stencil_values(state):
-    mode = state.get('stencil_mode') or 'common'
-    need(mode in ('common', 'separate'), 'unknown stencil mode %s' % mode)
-    faces = ('stencilOp', 'stencilOp') if mode == 'common' else ('stencilOpFront', 'stencilOpBack')
-    for f in faces:need(f in state.get('stencil', {}), 'missing selected stencil state %s' % f)
-    return [state['stencil'][f] for f in faces]
+    need('stencilOp' in state.get('stencil', {}), 'missing selected stencil state stencilOp')
+    return [state['stencil']['stencilOp']] * 2
 
 
 def depth_stencil_state(state, has_depth, has_stencil):
