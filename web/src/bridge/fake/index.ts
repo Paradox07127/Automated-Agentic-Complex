@@ -23,6 +23,7 @@ import { withQuality } from '../../../../protocol/settings/quality.mts';
 import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
 import { danceProgress, fakeAnnotate, fakeCamera, fakeCards, fakeDance, fakeDownloads, fakeGrant, fakePhoto, fakeWater } from './overlays';
 import { mockRoutes } from '../../mock';
+import { demoState } from '../../mock/overview';
 import { MOTIONS } from '../../mock/character';
 import { CHARACTER_LOOKS, CHARACTERS, GENDERS, NO_VOICE, NOW, PACKAGE_FACTS, RENDER_STATS, SWITCH_REJECT } from '../../mock/fixtures';
 import { CAPABILITIES } from '../../mock/diag';
@@ -265,8 +266,9 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   const motionSwitches: Record<string, Record<string, boolean>> = {};
   const switchRoute: MockRoute = { method: 'GET', path: '/behavior/motion_edits', handler: () => ({ status: 200, body: { character_id: character, switches: motionSwitches[character] ?? {}, adjusted: [], links: {}, chain_links: {}, durations: {},
     motion_overrides: { pools: {}, blend_in: {} }, clips: Object.fromEntries(MOTIONS.map((a) => [a.id, a.clips ?? []])), titles: {} } }) };
+  const stateRoute: MockRoute = { method: 'GET', path: '/state', handler: () => ({ status: 200, body: { ...demoState(hashQuery().get('demo')), character } }) };
   const importing = fakeCharacterImport(imports, outfit, still, hashQuery);
-  const request = createDispatcher([...mockRoutes, ...chat, ...releaseMailRoutes(), ...voiceRoutes(), capabilities, ...pluginRoutes, ...liveRoutes, ...watchRoutes, ...inboxRoutes((inbox) => listeners.forEach((l) => l({ event: 'inbox', id: null, data: JSON.stringify(inbox) }))), switchRoute, ...packUpdateRoutes(character, hashQuery().get('pack')), ...importing.routes, ...(opts.routes ?? [])], () => character);
+  const request = createDispatcher([...mockRoutes, stateRoute, ...chat, ...releaseMailRoutes(), ...voiceRoutes(), capabilities, ...pluginRoutes, ...liveRoutes, ...watchRoutes, ...inboxRoutes((inbox) => listeners.forEach((l) => l({ event: 'inbox', id: null, data: JSON.stringify(inbox) }))), switchRoute, ...packUpdateRoutes(character, hashQuery().get('pack')), ...importing.routes, ...(opts.routes ?? [])]);
   // The characters whose weapon `avatar.setWeapon` hid.
   const weaponHidden = new Set<string>();
   let tries = 0;

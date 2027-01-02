@@ -15,7 +15,7 @@ const SNAPSHOT = {
 };
 
 /** `GET /state`; `demo=quiet` sets a quiet window. */
-function state(demo: string | null) {
+export function demoState(demo: string | null) {
   return {
     epoch: Math.floor(atS(8, 0)),
     character: CHARACTER,
@@ -45,5 +45,4 @@ export const routes: MockRoute[] = [
       return ok(q.get('demo') === 'sparse' ? { ...SNAPSHOT, timed: { timed: openTimed() }, interactions: null, work: null, approvals: null } : { ...SNAPSHOT, timed: { timed: openTimed() } });
     },
   },
-  { method: 'GET', path: '/state', handler: () => ok(state(hashQuery().get('demo'))) },
 ];

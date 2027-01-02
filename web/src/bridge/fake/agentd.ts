@@ -1,5 +1,4 @@
 import type { AgentdHeaders, AgentdResponse, BridgeError, HttpMethod } from '../protocol';
-import { matchPath } from '../agentd';
 import type { MockRoute } from '../../mock/types';
 import { agentdError } from '../../../../protocol/ui-bridge/shell.mts';
 import { hashQuery } from '../../ui/pageQuery';
@@ -24,20 +23,41 @@ function reply<T>(status: number, body: unknown, error?: BridgeError): AgentdRes
   return { status, body: (body ?? null) as T | null, ...(e ? { error: e } : {}) };
 }
 
-/** Dispatches by method + path like agentd: unknown route 404, a missing body read as `{}`; later routes win over earlier ones with the same pattern. `/state` names `character()` when given. A repeated Idempotency-Key gets its first reply. */
-export function createDispatcher(routes: MockRoute[], character?: () => string) {
-  const receipts = new Map<string, AgentdResponse<unknown>>();
+/** The `:param` values when `path` fits the route template `pattern`, else null. */
+function matchPath(pattern: string, path: string): Record<string, string> | null {
+  const p = pattern.split('/');
+  const s = path.split('/');
+  if (p.length !== s.length || p.some((seg, i) => !seg.startsWith(':') && seg !== s[i])) return null;
+  return Object.fromEntries(p.flatMap((seg, i) => (seg.startsWith(':') ? [[seg.slice(1), decodeURIComponent(s[i] ?? '')]] : [])));
+}
+
+/** The POST routes that read an Idempotency-Key. */
+const KEYED = ['/say', '/work', '/work/:work_id/send', '/timed', '/sessions', '/agent/scopes'];
+
+/** Dispatches by method + path like agentd: unknown route 404, a missing body read as `{}`; later routes win over earlier ones with the same pattern. On a KEYED route a repeated Idempotency-Key gets the answer of its first request, or 409 with another request. */
+export function createDispatcher(routes: MockRoute[]) {
+  const receipts = new Map<string, { request: string; answer: Promise<AgentdResponse<unknown>> }>();
   return async function request<T>(method: HttpMethod, fullPath: string, body?: unknown, headers?: AgentdHeaders): Promise<AgentdResponse<T>> {
     const key = headers?.['Idempotency-Key'];
-    const seen = key === undefined ? undefined : receipts.get(key);
-    if (seen) return seen as AgentdResponse<T>;
-    const out = await dispatch<T>(method, fullPath, body);
-    if (key !== undefined) receipts.set(key, out);
-    return out;
+    const [path = ''] = fullPath.split('?', 1);
+    if (key === undefined || method !== 'POST' || !KEYED.some((route) => matchPath(route, path))) return dispatch<T>(method, fullPath, body);
+    const sent = JSON.stringify([method, fullPath, body]);
+    const seen = receipts.get(key);
+    if (seen) return seen.request === sent ? ((await seen.answer) as AgentdResponse<T>) : reply(409, { error: 'idempotency_conflict' });
+    const answer = dispatch<T>(method, fullPath, body);
+    receipts.set(key, { request: sent, answer });
+    let status = 0;
+    try {
+      ({ status } = await answer);
+    } finally {
+      if (status === 0 || status >= 500) receipts.delete(key);
+    }
+    return answer;
   };
 
   async function dispatch<T>(method: HttpMethod, fullPath: string, body?: unknown): Promise<AgentdResponse<T>> {
-    const [path = '', qs = ''] = fullPath.split('?');
+    const [path = ''] = fullPath.split('?', 1);
+    const query = new URLSearchParams(fullPath.slice(path.length));
     for (let i = routes.length - 1; i >= 0; i--) {
       const r = routes[i];
       if (!r || r.method !== method) continue;
@@ -47,9 +67,8 @@ export function createDispatcher(routes: MockRoute[], character?: () => string) 
       const empty = state && PAGE_READS[/^#\/([^?]*)/.exec(location.hash)?.[1] ?? '']?.[path];
       if (state === 'loading' && empty !== undefined) return new Promise<never>(() => {});
       if (state === 'empty' && empty) return reply<T>(200, empty);
-      const res = await r.handler({ method, path, params, query: new URLSearchParams(qs), body: body ?? {} });
-      const out = reply<T>(res.status, res.body, res.error);
-      return character && method === 'GET' && path === '/state' && out.body ? { ...out, body: { ...out.body, character: character() } } : out;
+      const res = await r.handler({ method, path, params, query, body: body ?? {} });
+      return reply<T>(res.status, res.body, res.error);
     }
     return reply(404, { error: 'not_found' });
   }

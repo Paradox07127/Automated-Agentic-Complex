@@ -23,21 +23,6 @@ export const BRIDGE_REFUSED: ReadonlySet<string> = new Set([
   'declined',
 ]);
 
-/** The `:param` values when `path` fits the route template `pattern`, else null. */
-export function matchPath(pattern: string, path: string): Record<string, string> | null {
-  const p = pattern.split('/');
-  const s = path.split('/');
-  if (p.length !== s.length) return null;
-  const params: Record<string, string> = {};
-  for (let i = 0; i < p.length; i++) {
-    const seg = p[i] ?? '';
-    const val = s[i] ?? '';
-    if (seg.startsWith(':')) params[seg.slice(1)] = decodeURIComponent(val);
-    else if (seg !== val) return null;
-  }
-  return params;
-}
-
 /** One path segment (ids such as `own:…`). The colon stays literal: /sessions does not unquote and matches `own:` as is. */
 export const seg = (id: string): string => encodeURIComponent(id).replace(/%3A/gi, ':');
 
