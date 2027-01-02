@@ -1,17 +1,11 @@
 """What of her clothes is off, and what the user's hand did to them of late. It is kept in memory alone."""
 from collections import deque
-from functools import lru_cache
-import json
-from pathlib import Path
 import random
-import re
 import threading
 import time
 
-from character.routes import looks_settings_of
-from character_library import PackageError
+from character_library import PackageError, read_json
 
-AGENTD = Path(__file__).resolve().parents[1]
 AGAIN = 5 * 60.0  # seconds without a pull after which the next one surprises her
 TUGS, TUGS_IN = 5, 120.0  # so many pulls in so many seconds are enough for her, and so are
 TUGGED_FOR = 30.0  # as many seconds of pulling since the one that surprised her
@@ -26,27 +20,15 @@ TOLD = "As of this message, this is off of what you wear: {}. The rest is on, an
        "when the user asks what you wear or speaks of it; otherwise it goes without saying."
 
 
-@lru_cache(maxsize=1)
-def _kinds():
-    """(kind, what names it) of the tool that finds the garments in a model; its first word for a name holds."""
-    folder = next(p for p in (AGENTD.parent / "content", AGENTD.parents[1] / "characters" / "agentic_complex_build") if p.is_dir())
-    rules = json.loads((folder / "garments" / "rules.json").read_text(encoding="utf-8"))
-    return tuple((kind, re.compile(pattern, re.I)) for kind, pattern in rules["garmentNames"].items())
-
-
-def kind_of(name):
-    """One of NAMED, None for any other name."""
-    kind = next((kind for kind, pattern in _kinds() if pattern.search(name)), None)
-    return kind if kind in NAMED else None
-
-
 def kinds(server, character, appearance):
-    """{switch id: its kind} of that look of hers."""
+    """{garment id: one of NAMED} of that look of hers, which may be a model she wears. What the tool knew no kind of is left out."""
     try:
-        table = looks_settings_of(server, server.characters.package(character))[1]
-    except (PackageError, ValueError):
-        return {}
-    return {s["id"]: kind for s in table["appearances"].get(appearance, {}).get("settings", ()) if (kind := kind_of(s.get("name", "")))}
+        package = next((model for model in server.characters.worn(character) if model.id == appearance), None)
+        looks = read_json((package or server.characters.package(character)).named("interaction", "garments.json"))["appearances"]
+        look = next(iter(looks.values())) if package else looks[appearance]
+        return {g["id"]: g["kind"] for g in look["garments"] if g["kind"] in NAMED}
+    except (PackageError, OSError, ValueError, LookupError):
+        return {}  # a model made before its garments had kinds too
 
 
 def _name(kind, garments):
@@ -65,7 +47,7 @@ def named(garments, kinds):
     """[(what a model is told it is, its garments)], a pair as one. No name by the model's author is passed on."""
     groups = {}
     for g in garments:
-        kind = kinds.get(g["switch"])
+        kind = kinds.get(g["id"])
         groups.setdefault((kind, g["switch"]) if kind else (None, *g["limbs"]), []).append(g)
     return [(_name(key[0], group), group) for key, group in groups.items()]
 

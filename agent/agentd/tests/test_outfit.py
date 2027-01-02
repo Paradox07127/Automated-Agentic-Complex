@@ -19,7 +19,7 @@ from test_rituals import at
 LEFT, RIGHT = ({"id": f"{side}_leg_1", "switch": "shoes", "limbs": [f"{side}_leg"]} for side in ("left", "right"))
 COAT = {"id": "left_arm_1", "switch": "coat", "limbs": ["left_arm", "right_arm"]}
 WRAP = {"id": "left_arm_2", "switch": None, "limbs": ["left_arm"]}
-KINDS = {"shoes": "shoe", "coat": "coat"}
+KINDS = {"left_leg_1": "shoe", "right_leg_1": "shoe", "left_arm_1": "coat"}
 
 
 def state(*changes, held=None, floor=(), off=(), by="hand", character="aster"):
@@ -201,10 +201,6 @@ class OutfitLineTest(OutfitCase):
 
 
 class OutfitWordsTest(unittest.TestCase):
-    def test_a_kind_comes_from_the_switch_and_the_author_s_name_goes_nowhere(self):
-        self.assertEqual([outfit.kind_of(name) for name in ("高跟鞋", "白色长袜", "Gloves", "外套", "披风X", "内衣", "左袖")],
-                         ["shoe", "sock", "glove", "coat", None, None, "sleeve"])
-
     def test_a_pair_is_one_and_what_no_kind_is_known_of_is_told_by_its_place(self):
         both = {"id": "left_leg_2", "switch": None, "limbs": ["left_leg", "right_leg"]}
         for garments, words in (([LEFT], "your left shoe"), ([LEFT, RIGHT], "both your shoes"), ([COAT, LEFT], "your coat, your left shoe"),
@@ -219,7 +215,7 @@ class OutfitTalkTest(IntegrationFixture):
         """A package with a mod and its switches."""
         source = self.root / "source"
         modded(source)
-        write_json(source / "interaction/garments.json", {"appearances": {"mod_a": {"garments": [{"id": "left_arm_1", "switch": {"id": "coat", "worn": 0}}]}}})
+        write_json(source / "interaction/garments.json", {"appearances": {"mod_a": {"garments": [{"id": "left_arm_1", "kind": "coat", "switch": {"id": "coat", "worn": 0}}, {"id": "left_arm_2", "kind": None}]}}})
         Library(self.root / "library").install(support.pack(source))
         self.addCleanup(setattr, self.server, "characters", self.server.characters)
         self.addCleanup(setattr, self.server, "character", self.server.character)
@@ -246,6 +242,7 @@ class OutfitTalkTest(IntegrationFixture):
             with patch.object(self.server.shell, "ask", return_value={"ok": True, "result": {"appearance": "mod_a", "values": values}}):
                 return Looks(self.server).outfits().get("off")
         self.wear()
+        self.assertEqual(outfit.kinds(self.server, "fixture", "mod_a"), {"left_arm_1": "coat"})
         self.assertIsNone(listed({"coat": 1}))
         self.post(("off", COAT), ("off", WRAP), floor=[COAT], off=[WRAP])
         coat, wrap = listed({"coat": 1})

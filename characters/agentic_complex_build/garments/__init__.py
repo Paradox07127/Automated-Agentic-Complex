@@ -6,9 +6,14 @@ from .package import Package
 from .parts import RULES
 
 
+def kind(package, garment):
+    """Its word of garmentNames, by the material's name or else by its switch's; None for neither."""
+    return garment.parts[0].word or parts.word(package.titles[garment.switch[0]] if garment.switch else '')
+
+
 def material(package, garment):
     """What the name of the material says, else woven. A sock of no fabric or a knit one is 'sock': the only knit cut narrower than the limb. A shoe and a band are stiff whatever they are made of."""
-    word = garment.parts[0].word or parts.word(package.titles[garment.switch[0]] if garment.switch else '')
+    word = kind(package, garment)
     if garment.band or word == 'shoe':return 'sole'
     name = garment.parts[0].name or package.materials[garment.parts[0].mesh]
     said = next((m for m, pattern in RULES['materialNames'].items() if re.search(pattern, name, re.I)), None)
@@ -41,7 +46,7 @@ def build(root, appearance, confirmed_adult=False, out=None, names=None, tell=la
         if any(o.id not in made for o in garment.over):garment.mode = 'pull'  # what lies over it cannot come off
         cloth = made[garment.id]; arrays, pieces = write.records(cloth, garment.mode, embedding.bind(cloth, garment, lower))
         limbs = [{'bones': [package.bones[slot].rpartition('/')[2] for slot in limb.slots], 'rings': [first, count]} for limb, first, count in cloth.limbs]
-        entries.append({'id': garment.id, 'mode': garment.mode, 'material': garment.material, 'first': [o.id for o in garment.over],
+        entries.append({'id': garment.id, 'kind': kind(package, garment), 'mode': garment.mode, 'material': garment.material, 'first': [o.id for o in garment.over],
                         'frame': garment.frame, 'limbs': limbs, **arrays, 'pieces': pieces,
                         **({'switch': dict(zip(('id', 'worn'), garment.switch))} if garment.switch else {})})
         entries[-1].update(ground.entry(package, garment, scene))
