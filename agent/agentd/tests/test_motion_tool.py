@@ -456,3 +456,28 @@ class MotionToolTests(unittest.TestCase):
             self.assertEqual(library.install(pack(self.root / "fixture"), replace=True)[1], ["wave"])
             self.assertEqual(library.install(self.newer(rig=authored_rig()), replace=True)[1], [])
         self.assertIn(wave["id"], {row["id"] for row in motion_tool.animation_rows(library.package("fixture"))})
+
+    @needs_numpy
+    def test_carry_stops_at_the_host_action_row_limit_and_leaves_the_rest_waiting(self):
+        from support import pack
+        from test_vmd_import import authored_rig
+        import motion_tool
+        library, motion = self.installed()
+        one = motion("import", "--source", self.bvh("one"), "--title", "one")["action"]["id"]
+        two = motion("import", "--source", self.bvh("two"), "--title", "two")["action"]["id"]
+        newer_dir = self.root / "full"
+        motion_fixture(newer_dir, rig=authored_rig())
+        definition = json.loads((newer_dir / "character.json").read_bytes())
+        (newer_dir / "character.json").write_text(json.dumps(dict(definition, version="2.0.0")), encoding="utf-8")
+        # 1 animation row + (HOST_ROWS - 2) interaction rows leaves room for exactly one carried motion.
+        filler = [{"id": f"fill_{i}", "name": f"fill_{i}", "section": "touch", "clips": ["idle"]} for i in range(motion_tool.HOST_ROWS - 2)]
+        (newer_dir / "interaction/actions.json").write_text(json.dumps({"schema": "endfield-character-actions-v1", "actions": filler}), encoding="utf-8")
+        with contextlib.redirect_stderr(io.StringIO()):
+            _, left = library.install(pack(newer_dir), replace=True)
+        package = library.package("fixture")
+        _, pack_root = motion_tool.pack_folder(package)
+        total = sum(len(json.loads((pack_root / s / "actions.json").read_bytes())["actions"]) for s in ("animation", "interaction"))
+        self.assertEqual(total, motion_tool.HOST_ROWS)
+        self.assertEqual(left, ["two"])
+        self.assertEqual({row["title"]: (row["action"], row.get("was")) for row in library.read_imports("fixture", "motion")["imports"]},
+                         {"one": (one, None), "two": (None, two)})

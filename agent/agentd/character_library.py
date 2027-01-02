@@ -1384,6 +1384,7 @@ def carry(library, base, previous, moves, progress, unread=False):
             need(base.render_enabled, "text_only")
             # In place of a damaged package, previous is base's own file and tells nothing of the user's motion.
             if entry["action"] in actions and previous is not None and previous.path != base.path and motion_tool.same_motion(previous, was, base, was): continue
+            motion_tool.room(base)
             with outfit_tool.undone(base.overlay):
                 action = motion_tool.motion_import(".pipeline").import_file(
                     base, file("source"), entry["format"], base.overlay, take=entry["take"], title=entry["title"], bgm=file("bgm"),
