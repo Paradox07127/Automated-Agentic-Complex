@@ -38,6 +38,7 @@ from character.guide import Guide
 from character.interactions import PRESETS
 from character.mood import Mood
 from character.mood_bubble import MoodBubble
+from character.outfit import Outfit
 from character.visitor import Visitor
 from character.outside import Outside
 from character.together import Together
@@ -284,6 +285,7 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self._audible = deque(maxlen=SPEECH_TRACES)
         self.mood = Mood(lambda: None if self.hidden() else self.character, self._decision, clock=lambda: self.clock())
         self.together = Together(lambda: None if self.hidden() else self.character, clock=lambda: self.clock())
+        self.outfit = Outfit(lambda: None if self.hidden() or not plugins.on("garment_pull") else self.character, clock=lambda: self.clock())
         self.behavior = None
         # +1 per turn: a line, look or speech of an older generation is dropped
         self.turn_generation = 0
@@ -354,6 +356,7 @@ class AgentdServer(AnnounceMixin, TimedMixin, TurnsMixin, SpeechControlMixin, Co
         self._speech_traces = OrderedDict()
         self._sprayed = 0  # the seconds of being sprayed last told
         self._water_line = None  # the id of her latest line about being sprayed
+        self._outfit_line = None  # and about her clothes
         self._clause_intents = OrderedDict()  # by clause_id: the event told of it
         self._early_speech = OrderedDict()
         self._speech_trace_lock = threading.Lock()

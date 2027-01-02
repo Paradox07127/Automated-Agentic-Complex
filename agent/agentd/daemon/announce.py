@@ -96,6 +96,7 @@ ROWS = (
     ("tell_results", 1.0, lambda s: (marker := s._results_waiting()) and s._tell_results(marker)),
     ("tell_own_turns", 1.0, lambda s: (a := s.character_agent) and (r := a.runtime) and r.own_turns and s._tell_own_turns(r.own_turns)),
     ("greet_day", 1.0, lambda s: s.greet_day()),
+    ("garments", 1.0, lambda s: s.garments_due()),
     ("sit_to_rest", 1.0, lambda s: s.sit_to_rest()),
     ("letter_due", 60.0, lambda s: s.letter_due()),
     ("thoughts.tick", 1.0, lambda s: s.thoughts and s.thoughts.tick()),

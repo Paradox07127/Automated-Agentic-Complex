@@ -15,6 +15,7 @@ EVENTS = {
     "complaint": (-.09, .06, "talk"), "insult": (-.13, .12, "talk"),
     "pat": (.06, -.05, "touch"), "pinch": (.02, .05, "touch"), "pinch_annoyed": (-.03, .08, "touch"), "drag": (0, .05, "touch"),
     "splash": (.03, .10, "touch"), "splash_annoyed": (-.11, .08, "touch"),
+    "tug": (0, .05, "touch"), "tug_annoyed": (-.035, .03, "touch"), "dressed": (.03, .02, "touch"),
     "gift": (.12, .10, "touch"), "back": (.04, .08, "return"),
     "done": (.04, .05, "task"), "failed": (-.10, -.04, "task"), "game": (.04, .06, "play")}
 STRENGTH = {1: 1, 2: 1.5, 3: 2}
@@ -40,12 +41,14 @@ FEELS = {"low": "You feel low right now", "down": "You feel a little low right n
 # what brought it about, for a model: nothing said in a talk, and nothing that would put a low mood down to the user
 WHY = {"pat": "the user just patted your head", "pinch": "the user just pinched your cheek", "drag": "the user just picked you up and moved you",
        "splash": "the user just sprayed you with water in play",
+       "tug": "the user just pulled at something you wear", "dressed": "the user just put back on something you wear",
        "gift": "the user just gave you a gift", "back": "the user just came back", "done": "a task just finished well",
        "failed": "a task just failed", "game": "a card game with the user just ended"}
 # said this way, or she brings the cause up in line after line
 WHY_ASKED = "If asked why: {}. Otherwise say nothing of either; it is only heard in your tone."
 # of a cause that Together.told tells of beside it
-ABOVE = {"pat": "the pat on your head", "pinch": "the pinch of your cheek", "drag": "being picked up", "splash": "the water", "gift": "the gift", "game": "the card game"}
+ABOVE = {"pat": "the pat on your head", "pinch": "the pinch of your cheek", "drag": "being picked up", "splash": "the water", "tug": "the pull at your clothes",
+         "dressed": "the clothes that are back on", "gift": "the gift", "game": "the card game"}
 WHY_ABOVE = "If asked why: {} told above. Otherwise it is only heard in your tone."
 KEYS = 256  # how many of the latest are kept
 

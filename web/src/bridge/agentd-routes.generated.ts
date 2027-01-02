@@ -1239,7 +1239,7 @@ export interface DesktopPresenceResponse {
     body: {
       activity: 'cards' | 'dance' | 'mimic' | 'observe' | 'tea' | 'read' | 'accompany' | 'sit' | 'window_top' | 'short_walk' | 'sleep' | null;
       mood: string | null;
-      mood_why: 'pat' | 'pinch' | 'drag' | 'splash' | 'gift' | 'back' | 'done' | 'failed' | 'game' | null;
+      mood_why: 'pat' | 'pinch' | 'drag' | 'splash' | 'tug' | 'dressed' | 'gift' | 'back' | 'done' | 'failed' | 'game' | null;
     };
   };
   agents: Array<{ agent: string; sessions: number; titles: string[]; session_id: string | null }>;
@@ -3426,6 +3426,22 @@ export interface GiftRequestRequest {
 /** protocol/C6-agentd-api/schemas/interaction-record.json */
 export interface InteractionRecordRequest { kind: 'pat' | 'pinch' | 'drag' | 'splash' | 'spraying'; seconds?: number }
 
+/** protocol/C6-agentd-api/schemas/interaction-garments.json */
+export interface InteractionGarmentsRequest {
+  character: string;
+  appearance: string;
+  changes: Array<{
+    what: 'pulled' | 'off' | 'on';
+    by: 'hand' | 'settings';
+    garment: { id: string; switch: string | null; limbs: Array<'left_arm' | 'right_arm' | 'left_leg' | 'right_leg'> };
+  }>;
+  held: string | null;
+  off: Array<{
+    garment: { id: string; switch: string | null; limbs: Array<'left_arm' | 'right_arm' | 'left_leg' | 'right_leg'> };
+    floor: boolean;
+  }>;
+}
+
 /** protocol/C6-agentd-api/schemas/model-settings-request.json */
 export interface ModelSettingsRequestRequest {
   provider: 'anthropic' | 'deepseek' | 'xai' | 'openai' | 'compatible' | 'pi_catalog' | 'chatgpt';
@@ -3806,6 +3822,7 @@ export interface AgentdRequests {
   'POST /interaction/tap': TapRequestRequest;
   'POST /interaction/gift': GiftRequestRequest;
   'POST /interaction/record': InteractionRecordRequest;
+  'POST /interaction/garments': InteractionGarmentsRequest;
   'POST /character/greeting': EmptyRequestRequest;
   'POST /model/settings': ModelSettingsRequestRequest;
   'POST /model/catalog': ModelCatalogRequestRequest;

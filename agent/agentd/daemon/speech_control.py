@@ -137,8 +137,8 @@ class SpeechControlMixin(RecordedMixin):
             director.speaks(intent)
 
     def _bubble_said(self, line_id, intent, emotion):
-        """Of her line about the user's water only what she feels shows: letting the user off is no heart."""
-        self.mood_bubble.said("none" if line_id == self._water_line else intent, emotion)
+        """Of her line about the user's water or her clothes only what she feels shows: letting the user off is no heart."""
+        self.mood_bubble.said("none" if line_id in (self._water_line, self._outfit_line) else intent, emotion)
 
     def _clause_intent(self, line_id, intent, emotion, generation, trace_id, clause, moves=True):
         """clause None: a line shown only as text. While she dances it carries no intent or emotion. moves: her body shows it too."""

@@ -11,8 +11,8 @@ from traces.trace_store import new_trace_id
 
 # touch -> the emotion of its sound where her nature names none
 TOUCH_FELT = {"pat": "happy", "pinch": "surprised", "drag": "surprised", "splash": "surprised", "splash_annoyed": "sulky"}
-# of these, the touches that put it on her face as well
-TOUCH_FACE = {"splash", "splash_annoyed"}
+# touch -> what it puts on her face where her nature names nothing; one that is not above makes no sound
+TOUCH_FACE = {**{kind: TOUCH_FELT[kind] for kind in ("splash", "splash_annoyed")}, "tug": "surprised", "tug_annoyed": "sulky", "dressed": "happy"}
 
 
 class RecordedMixin:

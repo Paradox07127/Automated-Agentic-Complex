@@ -50,6 +50,12 @@ SOAKED = ("{user_title} has been playing at spraying you with a little water dro
           "Say one short line about it as it happens: startled, laughing, grumbling or teasing them back, whichever is you. It is a game "
           "between the two of you: take it as one, unless it truly is not like you. If the earlier topic is not finished, leave it for later.")
 
+# what came off, what went back on, and what she says of it
+CHANGED = ("{user_title} has just taken this off you with the mouse: {what}.", "{user_title} has just put this back on you: {what}.",
+           "Say one short everyday remark about it as yourself, matter of fact and friendly: you may ask to have it put back, say that the floor is cold or that "
+           "you were looking for it, or thank them for what is back on. Name only what is told here. Say nothing of your body, of what is under it or of how you look, "
+           "and do not flirt. If the earlier topic is not finished, leave it for later.")
+
 
 def pick_line(card, event, language, previous):
     choices = [entry[language] for entry in card.get("lines", {}).get(event, []) if language in entry]

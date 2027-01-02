@@ -9,14 +9,14 @@ import time
 from brain.language import localized
 from brain import persona
 from brain.persona import BASE_LANGUAGE, cue
-from character import gifts, letters
+from character import gifts, letters, outfit
 from character.binding import bound, effective
 from character.moment import OWN
 from character.thoughts import THOUGHTS
 from character_agent.services.semantic import room
 from daemon.line import TEXT_HOLD_MAX_MS
 from daemon.recorded import TOUCH_FACE, TOUCH_FELT
-from personal.rituals import SOAKED, SPRAYED_ENOUGH, SPRAYED_SAYS, TAP, TAPS, TEMPLATES, month_day, pick_line
+from personal.rituals import CHANGED, SOAKED, SPRAYED_ENOUGH, SPRAYED_SAYS, TAP, TAPS, TEMPLATES, month_day, pick_line
 from infra import plugins
 from traces.trace_store import new_trace_id
 from voice.speech import TEXT_LANGUAGES
@@ -129,6 +129,32 @@ class RitualsGlueMixin:
             self._water_line = secrets.token_hex(6)
             self.start_line(self._water_line, cue("soaked", facts.format(user_title=self.user_title()), aim), may, {"code": "tap"}, "tap")
 
+    def garments(self, body):
+        """body: C3's garments of her renderer. One of another character changes nothing."""
+        with self._switch_lock:
+            if (character := self.character) != body["character"]:
+                return
+            kinds = outfit.kinds(self, character, body["appearance"]) if body["changes"] or body["off"] else {}
+            felt = self.outfit.take(character, body, kinds)
+        for kind in felt:
+            self.touched(kind, character)
+
+    def garments_due(self):
+        """A pull that goes on, and the line about what came off or went back on."""
+        for kind in self.outfit.tick():
+            self.touched(kind)
+        if (changed := self.outfit.remark()) is None:
+            return
+        may = lambda: plugins.on("garment_pull") and not (self.hidden() or self.gate.moment().why)  # noqa: E731
+        with self._switch_lock:
+            if self.mouth is None or not may() or not self._line_lane() or self.boarded is not None or self._occupied() or self._talking():
+                return
+            (off, on), (facts, more, aim) = changed, CHANGED
+            facts = " ".join(text.format(user_title=self.user_title(), what=what) for text, what in ((facts, off), (more, on)) if what)
+            self._outfit_line = secrets.token_hex(6)
+            if self.start_line(self._outfit_line, cue("outfit", facts, aim), may, {"code": "tap"}, "tap") is not False:
+                self.outfit.said()
+
     def own_birthday(self):
         """Whether today is the birthday in the game's profile of the character shown."""
         package = self.characters.package(self.character) if self.character is not None else None
@@ -228,7 +254,7 @@ class RitualsGlueMixin:
         if not self.mood.felt(kind, character=character):
             return
         self.together.did(kind)
-        emotion = self.mood.temper().reactions.get(kind, TOUCH_FELT[kind] if kind in TOUCH_FACE else None)
+        emotion = self.mood.temper().reactions.get(kind, TOUCH_FACE.get(kind))
         if kind in TOUCH_FELT:
             self.sound_of_touch(kind, emotion)
         if emotion is not None:

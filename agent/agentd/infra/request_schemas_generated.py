@@ -1502,6 +1502,129 @@ REQUEST_SCHEMAS = {'agent-artifact-revert-request.json': {'type': 'object',
                                                             'pattern': '^[A-Za-z0-9._-]{1,40}(?![\\s\\S])'}},
                                   'required': ['text'],
                                   'additionalProperties': False},
+ 'interaction-garments.json': {'type': 'object',
+                               'description': "C3's garments, as the shell passes it on: with changes as it "
+                                              'came, without when agentd or her renderer begins anew.',
+                               'properties': {'character': {'type': 'string',
+                                                            'minLength': 1,
+                                                            'maxBytes': 256},
+                                              'appearance': {'type': 'string',
+                                                             'minLength': 1,
+                                                             'maxBytes': 64},
+                                              'changes': {'type': 'array',
+                                                          'description': 'What happened since the last one; '
+                                                                         'empty when only the hand or the '
+                                                                         'floor took or left a garment that '
+                                                                         'is off, and at another look.',
+                                                          'maxItems': 64,
+                                                          'items': {'type': 'object',
+                                                                    'properties': {'what': {'enum': ['pulled',
+                                                                                                     'off',
+                                                                                                     'on']},
+                                                                                   'by': {'enum': ['hand',
+                                                                                                   'settings']},
+                                                                                   'garment': {'type': 'object',
+                                                                                               'description': 'A '
+                                                                                                              'garment '
+                                                                                                              'of '
+                                                                                                              'her '
+                                                                                                              'look: '
+                                                                                                              'its '
+                                                                                                              'id '
+                                                                                                              'in '
+                                                                                                              'the '
+                                                                                                              'package, '
+                                                                                                              'the '
+                                                                                                              'setting '
+                                                                                                              'that '
+                                                                                                              'draws '
+                                                                                                              'it, '
+                                                                                                              'null '
+                                                                                                              'for '
+                                                                                                              'none, '
+                                                                                                              'and '
+                                                                                                              'the '
+                                                                                                              'limbs '
+                                                                                                              'that '
+                                                                                                              'go '
+                                                                                                              'through '
+                                                                                                              'it.',
+                                                                                               'properties': {'id': {'type': 'string',
+                                                                                                                     'minLength': 1,
+                                                                                                                     'maxBytes': 64},
+                                                                                                              'switch': {'type': ['string',
+                                                                                                                                  'null'],
+                                                                                                                         'pattern': '^[a-z][a-z0-9_]{0,31}$',
+                                                                                                                         'maxBytes': 32},
+                                                                                                              'limbs': {'type': 'array',
+                                                                                                                        'maxItems': 4,
+                                                                                                                        'items': {'enum': ['left_arm',
+                                                                                                                                           'right_arm',
+                                                                                                                                           'left_leg',
+                                                                                                                                           'right_leg']}}},
+                                                                                               'required': ['id',
+                                                                                                            'switch',
+                                                                                                            'limbs'],
+                                                                                               'additionalProperties': False}},
+                                                                    'required': ['what', 'by', 'garment'],
+                                                                    'additionalProperties': False}},
+                                              'held': {'type': ['string', 'null'],
+                                                       'description': "The id of the garment in the user's "
+                                                                      'hand, on her or off.',
+                                                       'minLength': 1,
+                                                       'maxBytes': 64},
+                                              'off': {'type': 'array',
+                                                      'description': 'All that is off her now.',
+                                                      'maxItems': 64,
+                                                      'items': {'type': 'object',
+                                                                'properties': {'garment': {'type': 'object',
+                                                                                           'description': 'A '
+                                                                                                          'garment '
+                                                                                                          'of '
+                                                                                                          'her '
+                                                                                                          'look: '
+                                                                                                          'its '
+                                                                                                          'id '
+                                                                                                          'in '
+                                                                                                          'the '
+                                                                                                          'package, '
+                                                                                                          'the '
+                                                                                                          'setting '
+                                                                                                          'that '
+                                                                                                          'draws '
+                                                                                                          'it, '
+                                                                                                          'null '
+                                                                                                          'for '
+                                                                                                          'none, '
+                                                                                                          'and '
+                                                                                                          'the '
+                                                                                                          'limbs '
+                                                                                                          'that '
+                                                                                                          'go '
+                                                                                                          'through '
+                                                                                                          'it.',
+                                                                                           'properties': {'id': {'type': 'string',
+                                                                                                                 'minLength': 1,
+                                                                                                                 'maxBytes': 64},
+                                                                                                          'switch': {'type': ['string',
+                                                                                                                              'null'],
+                                                                                                                     'pattern': '^[a-z][a-z0-9_]{0,31}$',
+                                                                                                                     'maxBytes': 32},
+                                                                                                          'limbs': {'type': 'array',
+                                                                                                                    'maxItems': 4,
+                                                                                                                    'items': {'enum': ['left_arm',
+                                                                                                                                       'right_arm',
+                                                                                                                                       'left_leg',
+                                                                                                                                       'right_leg']}}},
+                                                                                           'required': ['id',
+                                                                                                        'switch',
+                                                                                                        'limbs'],
+                                                                                           'additionalProperties': False},
+                                                                               'floor': {'type': 'boolean'}},
+                                                                'required': ['garment', 'floor'],
+                                                                'additionalProperties': False}}},
+                               'required': ['character', 'appearance', 'changes', 'held', 'off'],
+                               'additionalProperties': False},
  'interaction-record.json': {'type': 'object',
                              'properties': {'kind': {'enum': ['pat', 'pinch', 'drag', 'splash', 'spraying']},
                                             'seconds': {'type': 'integer', 'minimum': 0}},

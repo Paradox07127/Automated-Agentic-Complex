@@ -6,7 +6,9 @@ WAIT_S = 10.0  # s agentd waits for a set_appearance reply
 OUTFITS_LIST_TOOL = {"name": "avatar_outfits_list", "description":
     "List what your current character can wear with avatar_outfit: appearances [{id, name, kind, desc}], "
     "mod_settings {appearance id: {settings: [{id, name, values, default}]}} of the appearances that have mod "
-    "switches, and current {appearance, values}: what you wear now and its switch values, or null when unknown.",
+    "switches, and current {appearance, values}: what you wear now and its switch values, or null when unknown. "
+    "While something you wear is off, off [{what, on_floor, put_on}] lists it: put_on is the mods values that put it back on with avatar_outfit, "
+    "null when only the user can, who puts it back in its place with the mouse or chooses Restore Outfit in the quick wheel.",
     "input_schema": {"type": "object", "properties": {}, "additionalProperties": False}}
 
 _ID = {"type": "string", "minLength": 1, "maxLength": 64}
@@ -64,7 +66,18 @@ class Looks:
             return {**listed, "current": None}
         shown = receipt["result"]
         switches = _switches(shown, listed)  # the shell remembers a switch that this package no longer has
-        return {**listed, "current": {**shown, "values": {k: v for k, v in shown["values"].items() if v in switches.get(k, ())}}}
+        values = {k: v for k, v in shown["values"].items() if v in switches.get(k, ())}
+        off = self.server.outfit.lacks(listed["character"], shown["appearance"])
+        return {**listed, "current": {**shown, "values": values}, **({"off": self._off(off, listed, shown["appearance"], values)} if off else {})}
+
+    def _off(self, off, listed, appearance, values):
+        """off: Outfit.lacks. A switch turns what it draws only when its value changes: with half of a pair on, it does not put the other on."""
+        _, table = looks_settings_of(self.server, self.server.characters.package(listed["character"]))
+        worn = table["appearances"][appearance].get("garments", {})
+        now = {**{s["id"]: s["default"] for s in listed["mod_settings"].get(appearance, {}).get("settings", ())}, **values}
+        return [{"what": what, "on_floor": floor,
+                 "put_on": {switch: worn[switch] for switch in switches} if all(s in now and s in worn and now[s] != worn[s] for s in switches) else None}
+                for what, floor, garments in off for switches in [{g["switch"] for g in garments}]]
 
     def _listed(self):
         server = self.server

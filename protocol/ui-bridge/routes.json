@@ -218,6 +218,7 @@
   {"method": "POST", "path": "/interaction/tap", "surfaces": []},
   {"method": "POST", "path": "/interaction/gift", "surfaces": []},
   {"method": "POST", "path": "/interaction/record", "surfaces": []},
+  {"method": "POST", "path": "/interaction/garments", "surfaces": []},
   {"method": "POST", "path": "/character/greeting", "surfaces": []},
   {"method": "POST", "path": "/model/settings", "surfaces": ["main", "onboarding"], "plugin": "light_ai", "response": "model-settings.json"},
   {"method": "POST", "path": "/model/catalog", "surfaces": ["main", "onboarding"], "plugin": "light_ai"},

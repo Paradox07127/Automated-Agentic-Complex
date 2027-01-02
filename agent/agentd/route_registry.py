@@ -490,6 +490,7 @@ REGISTRY = (
     Route("POST", "/interaction/gift", UI, (), plugins=(), action="_gift", request="gift-request.json",
           needs_character=True),
     Route("POST", "/interaction/record", UI, (), plugins=(), action="_record", request="interaction-record.json"),
+    Route("POST", "/interaction/garments", UI, (), plugins=(), action="_garments", request="interaction-garments.json"),
     Route("POST", "/character/greeting", UI, (), plugins=(), action="_greeting", request="empty-request.json"),
     Route("POST", "/model/settings", UI, ("main", "onboarding"), plugins=("light_ai",), action="_model_settings_post",
           request="model-settings-request.json", response="model-settings.json"),

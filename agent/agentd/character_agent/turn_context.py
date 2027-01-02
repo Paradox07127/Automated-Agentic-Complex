@@ -318,6 +318,8 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
     together, kinds = server.together.told() if source in ("text", "voice") else ("", ())
     if together:
         parts.append(egress.observed(together))
+    if source in ("text", "voice") and (off := server.outfit.told()):
+        parts.append(egress.observed(off))
     if feeling := server.mood.feeling(above=kinds)[1]:
         parts.append(feeling)
     if local_time_line:

@@ -335,6 +335,10 @@ class CharacterMixin:
         self.server.outside.publish("touched", kind=body["kind"])
         self._no_content()
 
+    def _garments(self, body):
+        self.server.garments(body)
+        self._no_content()
+
     def _greeting(self, body):
         self.server.spatial.motion({"kind": "event", "key": "user.greet"})
         self.json(200, {"ok": True})
