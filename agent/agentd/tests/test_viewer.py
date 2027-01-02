@@ -297,6 +297,21 @@ class ViewerTest(unittest.TestCase):
         self.assertEqual(len(self.engine.asked), 1)
         self.assertNotIn("Moments", self.engine.asked[0][0])
 
+    def test_turning_on_masking_hides_words_already_buffered_before_they_are_sent(self):
+        egress = EgressPolicy(redact=False)
+        self.viewer._masked = egress.kept
+        self.engine.answers = ["seen: password: hunter2\nfeel: calm 0\nsay: -", "quota_exhausted"]
+        self.watch(int(LATEST))
+        self.watch(int(SOONEST), lines=lambda second: ["password:", "hunter2"] if second < 3 else [])
+        self.assertEqual(len(self.engine.asked), 2)
+        egress.set_redact(True)
+        self.assertIn("password:", self.viewer.told())
+        self.assertNotIn("hunter2", self.viewer.told())
+        self.watch(int(AGAIN))
+        self.assertEqual(len(self.engine.asked), 3)
+        self.assertIn("password:", self.engine.asked[-1][0])
+        self.assertNotIn("hunter2", self.engine.asked[-1][0])
+
     def test_when_she_only_answers_no_model_looks_but_a_question_gets_the_words_and_a_picture(self):
         self.alone = False
         self.watch(120, lines=lambda second: ["hunter2 is the key"] if second < 3 else [])

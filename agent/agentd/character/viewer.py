@@ -234,16 +234,22 @@ class Viewer:
             told += f" You last spoke {round((now - live.said) / 60) or 'under 1'} min ago."
         if times:
             told += "\nMoments: " + ", ".join(f"{n} at {_clock(at - live.began)}" for n, at in enumerate(times, 1))
-        return told + "\nWords on the picture:" + ("".join(f"\n{_clock(at - live.began)} {text}" for at, text in sorted(words, key=lambda word: word[0])) or " none")
+        return told + "\nWords on the picture:" + (self._lines(live, words) or " none")
 
-    @staticmethod
-    def _recap(live):
-        return f"What you have seen so far{notes}\n\n" if (notes := Viewer._notes(live)) else ""
+    def _lines(self, live, words):
+        if not words:
+            return ""
+        ordered = sorted(words, key=lambda word: word[0])
+        masked = self._masked("\n".join(text for _, text in ordered)).split("\n")
+        return "".join(f"\n{_clock(ordered[min(i, len(ordered) - 1)][0] - live.began)} {text}" for i, text in enumerate(masked))
 
-    @staticmethod
-    def _notes(live):
+    def _recap(self, live):
+        return f"What you have seen so far{notes}\n\n" if (notes := self._notes(live)) else ""
+
+    def _notes(self, live):
         """": " and the story and then her log, by the minutes and seconds since she began, or ""."""
-        notes = [f"\n{_clock(since)} to {_clock(until)} {text}" for since, until, text in live.story] + [f"\n{_clock(at)} {text}" for at, text in live.log]
+        notes = ([f"\n{_clock(since)} to {_clock(until)} {self._masked(text)}" for since, until, text in live.story]
+                 + [f"\n{_clock(at)} {self._masked(text)}" for at, text in live.log])
         kept, room = [], TOLD
         while notes and (not kept or room >= len(notes[-1])):
             kept.append(notes.pop())
@@ -283,7 +289,7 @@ class Viewer:
             if notes := self._notes(live):
                 told += "\nWhat you saw, by minutes and seconds since you began" + notes
             if words := live.asked + live.words:
-                told += "\nWords that stood on the picture since then, each from the time given and mostly gone again:" + "".join(f"\n{_clock(at - live.began)} {text}" for at, text in sorted(words, key=lambda word: word[0]))
+                told += "\nWords that stood on the picture since then, each from the time given and mostly gone again:" + self._lines(live, words)
             return told
 
     def show(self, wait):
