@@ -1,4 +1,4 @@
-from concurrent.futures import Future
+from concurrent.futures import Future, ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -18,6 +18,7 @@ from sessions.events import DETAIL_MAX  # noqa: E402
 from sessions.own import LOOK_ONLY, ClaudeBackend, CodexBackend, OwnSession, SessionManager, SessionRun, real_argv  # noqa: E402
 from character_agent.harness.stdio import on_loop  # noqa: E402
 from infra.store import open_store  # noqa: E402
+from infra.tokens import write_secret  # noqa: E402
 from support import FakeProcess, exists, kill, program, wait_for  # noqa: E402
 from tool_gateway.computer_use import ComputerControlConfig, SERVER_NAME  # noqa: E402
 
@@ -65,6 +66,25 @@ class ReadOnlyTest(OwnSessionTestCase):
 
 
 class TurnTest(OwnSessionTestCase):
+    def test_two_sessions_starting_on_a_key_both_resume_on_sign_in(self):
+        manager = self.manager()
+        first, second = (OwnSession("claude", self.folder, name) for name in ("a", "b"))
+        writing, written = threading.Event(), threading.Event()
+
+        def overlap(path, text):
+            if text == first.session_id:
+                writing.set()
+                written.wait(0.2)
+            write_secret(path, text)
+            written.set()
+
+        with patch("sessions.own.write_secret", overlap), ThreadPoolExecutor(2) as pool:
+            started = pool.submit(manager.ran_on_key, first, {"apiKeyHelper": "print-key"})
+            self.assertTrue(writing.wait(2))
+            manager.ran_on_key(second, {"apiKeyHelper": "print-key"})
+            started.result()
+        self.assertEqual([manager.ran_on_key(session, None) for session in (first, second)], [True, True])
+
     def test_one_echo_leaves_substrings_and_duplicates_for_the_next_turn(self):
         manager, heard = self.manager(), []
         with patch("sessions.own.CodexBackend", FakeProcess):
@@ -1562,7 +1582,7 @@ class CodexApprovalTest(OwnSessionTestCase):
                 self.assertEqual(card["summary_truncated"], filler > 10)
 
     def test_the_card_of_an_outside_tool_holds_its_arguments(self):
-        arguments = {"to": "all", "body": "a" * 300 + "end"}
+        arguments = {"to": "all", "secret": {"value": "demo123"}, "body": "a" * 300 + "end"}
         reply = Future()
         self.backend.handle(("mcpServer/elicitation/request", {"threadId": "thr-1", "turnId": "turn", "serverName": "mail", "message": "Allow send?",
                              "mode": "form", "_meta": {"codex_approval_kind": "mcp_tool_call", "tool_params": arguments}}, reply))
@@ -1570,7 +1590,10 @@ class CodexApprovalTest(OwnSessionTestCase):
         [card] = self.broker.pending()
         self.broker.decide(card["request_id"], card["generation"], "deny")
         reply.result(5)
-        self.assertEqual(card["tool_summary"], "mail\nAllow send?\n" + json.dumps(arguments))
+        server, message, shown = card["tool_summary"].split("\n")
+        self.assertEqual((server, message), ("mail", "Allow send?"))
+        self.assertNotIn("demo123", shown)
+        self.assertEqual(json.loads(shown), {**arguments, "secret": "[已遮蔽:密钥]"})
 
     def test_a_permissions_request_too_long_to_show_is_declined(self):
         permissions = {"fileSystem": {"write": [f"/repo/dir{i}" for i in range(1000)]}}

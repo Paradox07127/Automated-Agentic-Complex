@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sessions.check_result import parse  # noqa: E402
 from sessions.danger import classify  # noqa: E402
-from sessions.events import approval_targets, command_text, normalize_claude, tool_summary  # noqa: E402
+from sessions.events import approval_targets, card_preview, command_text, normalize_claude, tool_summary  # noqa: E402
 from tool_gateway.policy import POLICY  # noqa: E402
 
 COMMON = {"session_id": "s1", "transcript_path": "/tmp/t.jsonl", "cwd": "/work"}
@@ -21,9 +21,7 @@ class NormalizeTest(unittest.TestCase):
         self.assertEqual((event.tool_category, parse(event.tool_name, body["tool_input"], body)), ("command", ("npm test", True)))
 
     def test_multi_edit_preview_covers_every_replacement(self):
-        card = normalize_claude({**COMMON, "hook_event_name": "PermissionRequest", "tool_name": "MultiEdit",
-                                 "tool_input": {"file_path": "/x", "edits": [
-                                     {"new_string": "a"}, {"new_string": "b" * 1000}]}}).to_dict()
+        card = card_preview("MultiEdit", {"file_path": "/x", "edits": [{"new_string": "a"}, {"new_string": "b" * 1000}]}, str)
         content = "a\n---\n" + "b" * 1000 + "\n(2 edits)"
         self.assertTrue(card["content_preview_truncated"])
         self.assertEqual(card["content_preview_length"], len(content))

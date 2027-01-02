@@ -57,9 +57,6 @@ class AgentEvent:
     digest: str | None = None
     tool_target: str | None = None
     origin: dict | None = None
-    content_preview: str | None = None
-    content_preview_truncated: bool = False
-    content_preview_length: int = 0
 
     @property
     def key(self):
@@ -105,15 +102,7 @@ def command_text(tool_input, tool_name=None, mask=str):
     value = _command_field(tool_input) if isinstance(tool_input, dict) else None
     if not isinstance(value, list):
         return value
-    return shlex.join(_masked_argument(text, mask) for text in json.loads(mask(json.dumps(value, ensure_ascii=False))))
-
-
-def _masked_argument(text, mask):
-    """What follows the = of a secret name is secret to the end of the argument: in a line a space or a quote would end it."""
-    name = re.match(r"(?:[\w./:-]+=){1,2}(?=.)", text, re.S)
-    if name and not (hidden := mask(name[0] + "x")).endswith("x"):
-        return hidden
-    return mask(text)
+    return shlex.join(json.loads(mask(json.dumps(value, ensure_ascii=False))))
 
 
 def _command_field(tool_input):
@@ -153,6 +142,23 @@ def card_text(text, mask):
     """The fields of a card that tell a call. Masked before the cut: no rule knows a key by the part that a cut leaves."""
     text = mask(text)
     return {"tool_summary": text[:DETAIL_MAX], "summary_truncated": len(text) > DETAIL_MAX, "summary_length": len(text)}
+
+
+def card_preview(tool_name, tool_input, mask):
+    if not isinstance(tool_input, dict):
+        return {}
+    content = tool_input.get(_CONTENT_FIELDS.get(tool_name))
+    edits = tool_input.get("edits") if tool_name == "MultiEdit" else None
+    if isinstance(edits, list) and edits and all(
+            isinstance(e, dict) and isinstance(e.get("new_string"), str) for e in edits):
+        text = "\n---\n".join(mask(e["new_string"]) for e in edits)
+        suffix = f"\n({len(edits)} edits)"
+    elif isinstance(content, str):
+        text, suffix = mask(content), ""
+    else:
+        return {}
+    return {"content_preview": text[:400] + suffix, "content_preview_truncated": len(text) > 400,
+            "content_preview_length": len(text) + len(suffix)}
 
 
 def _program(command, posix):
@@ -237,18 +243,6 @@ def _build(source, payload, kind, now):
     agent_id = _text(payload, "agent_id")
     tool_name = _text(payload, "tool_name")
     tool_input = payload.get("tool_input")
-    content, suffix = None, ""
-    if isinstance(tool_input, dict):
-        content = tool_input.get(_CONTENT_FIELDS.get(tool_name))
-        edits = tool_input.get("edits") if tool_name == "MultiEdit" else None
-        if isinstance(edits, list) and edits and all(
-                isinstance(e, dict) and isinstance(e.get("new_string"), str) for e in edits):
-            content = "\n---\n".join(e["new_string"] for e in edits)
-            suffix = f"\n({len(edits)} edits)"
-    content = content if isinstance(content, str) else None
-    preview = content[:400] + suffix if content is not None else None
-    if content is not None:
-        content += suffix
     # Async hooks can arrive out of order: the forwarder's start time orders them, unless it is after the arrival.
     arrived, started = time.time() if now is None else now, payload.get("agentd_started_at")
     return AgentEvent(
@@ -260,9 +254,6 @@ def _build(source, payload, kind, now):
         tool_fp=fingerprint(payload["tool_input"]) if "tool_input" in payload else None,
         digest=fingerprint(payload),
         tool_target=tool_target(tool_name, tool_input),
-        content_preview=preview,
-        content_preview_truncated=content is not None and len(content) > len(preview),
-        content_preview_length=len(content) if content is not None else 0,
         origin=_origin(payload.get("agentd_origin")))
 
 

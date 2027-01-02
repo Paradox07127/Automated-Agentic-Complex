@@ -67,6 +67,8 @@ def start(server, args, store_db, hook_token):
 
     def switch_reading(on):
         if not on:
+            if server.guide.client is not None:
+                server.guide.client.stop()
             server.guide.clear("plugin_off")
         # A turn still running holds ids of the old client's snapshots: without it they frame nothing.
         server.guide.client = ComputerControlClient(control, GUIDE_SESSION) if on and control else None

@@ -9,7 +9,7 @@ from character_agent.services.approvals import Call, arguments_text
 from character_agent.services.work_list import session_changed
 from infra import plugins
 from sessions.danger import reads, secret
-from sessions.events import approval_targets, call_text, card_text, command_text
+from sessions.events import approval_targets, call_text, card_preview, card_text, command_text
 from tool_gateway.policy import UNTIL_ANSWERED
 
 DENY_MESSAGE = "Denied on the desktop character approval card."
@@ -104,9 +104,7 @@ class HooksMixin:
                 return self.json(200, {})
             request = broker.open(event.source, event.session_id, event.tool_name, event.agent_id,
                                   tool_fp=event.tool_fp, **({} if text is None else card_text(text, mask)),
-                                  content_preview=event.content_preview,
-                                  content_preview_truncated=event.content_preview_truncated,
-                                  content_preview_length=event.content_preview_length,
+                                  **card_preview(event.tool_name, raw, mask),
                                   display=own.session_id if own else None,
                                   session_scope=grant and {**grant[1], "detail": mask(grant[1]["detail"])},
                                   targets=approval_targets(event.tool_name, raw) or [text], cwd=event.cwd,

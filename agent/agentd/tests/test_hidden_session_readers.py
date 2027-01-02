@@ -7,15 +7,38 @@ import sys
 import threading
 import time
 import types
+import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from daemon.context import ContextMixin  # noqa: E402
 from daemon.named_sessions import session_judge  # noqa: E402
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
+from sessions.approvals import ApprovalBroker  # noqa: E402
 from sessions.logs import SessionLogs  # noqa: E402
+from sessions.own import OwnSession  # noqa: E402
+from sessions.registry import Registry  # noqa: E402
 import test_server  # noqa: E402
 from test_registry import claude  # noqa: E402
+
+
+class RecentApprovalTest(unittest.TestCase):
+    def test_deleting_a_hidden_session_does_not_reveal_its_command_in_another_folder(self):
+        session = OwnSession("codex", "/x/gardenproj", "garden")
+        server = ContextMixin()
+        server.registry, server.broker = Registry(), ApprovalBroker()
+        server._signals_open = lambda: True
+        server._session_rules = lambda: lambda row: row["cwd"] == session.cwd
+        server.sessions = types.SimpleNamespace(sessions={session.session_id: session})
+        request = server.broker.open("codex", session.session_id, "command", display=session.session_id,
+                                     cwd="/tmp", tool_summary="make garden")
+        server.broker.decide(request.request_id, request.generation, "deny")
+        for deleted in (False, True):
+            if deleted:
+                server.sessions.sessions.pop(session.session_id)
+            snapshot, shown = session_judge(server)
+            self.assertNotIn("make garden", server._approvals_context(snapshot, {}, shown))
 
 
 class HiddenSessionReaders(test_server.FeedServerCase):

@@ -23,9 +23,10 @@ def session_judge(server):
         ident = row["display_session"]
         if hidden.get(ident):
             return False
-        own = server.sessions and server.sessions.sessions.get(ident)
-        if own and hides({**row, "cwd": own.cwd}):
-            return False
+        if ident.startswith("own:"):
+            own = server.sessions and server.sessions.sessions.get(ident)
+            if not own or hides({**row, "cwd": own.cwd}):
+                return False
         if row.get("cwd") or row.get("title"):  # a card tells its own folder and title
             return not hides(row)
         if ident not in hidden:  # the session is gone

@@ -1,12 +1,14 @@
 """The guide (character/guide.py): what of a turn's control snapshot she frames on screen, as feed `annotations` events."""
+import json
 from pathlib import Path
 import math
+import queue
 import sys
 import threading
 import time
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character.guide import Guide  # noqa: E402
@@ -14,6 +16,7 @@ from daemon import start_sessions  # noqa: E402
 from infra import plugins  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
+from tool_gateway import computer_use  # noqa: E402
 import support
 from support import budget_store, wait_for  # noqa: E402
 import test_capture  # noqa: E402
@@ -182,20 +185,6 @@ class GuideTurnTest(test_server.FeedServerCase):
             self.server.playback(speech_id, "started", 0, 32000, None)
         self.assertEqual(self.annotations(), [])
 
-    def test_turning_screen_reading_off_takes_its_marks_down_and_the_rest_of_the_turn_frames_nothing(self):
-        server, guide = self.server, self.server.guide
-        with patch.dict(plugins.resolved, screen_reading=True, computer_use=False, personal_agent=False, coding_sessions=False):
-            start_sessions.start(server, SimpleNamespace(computer_control_socket=None), None, "hook")
-            self.client = guide.client = FakeClient(observed(window_id=2))
-            self.client.call("desktop_observe", {})
-            guide.show("snap-1", "2")
-            self.assertEqual([a["kind"] for a in self.annotations()[-1]], ["box", "pointer"])
-            plugins.resolved["screen_reading"] = False
-            server.on_switch["screen_reading"](False)
-            self.assertEqual(self.annotations()[-1], [])
-            guide.show("snap-1", "3")
-            self.assertEqual(self.annotations()[-1], [])
-
     def test_under_do_not_disturb_the_look_reads_no_controls_and_frames_nothing(self):
         self.server.set_quiet_until(math.inf)
         self.server.capture.vision = None
@@ -321,6 +310,40 @@ class GuideTurnTest(test_server.FeedServerCase):
         self.assertEqual(server.character_agent.seen[0]["snapshot_id"], "snap-1")
         self.assertEqual((capture.windows, capture.focus(), capture.view(), list(capture.observations)),
                          (windows, focus, view, requests))
+
+
+class GuideSwitchTest(unittest.TestCase):
+    def test_turning_screen_reading_off_removes_marks_and_stops_a_wait_before_it_reads_again(self):
+        shown = []
+        guide = Guide(lambda event, data: shown.append(data["annotations"]), timer=FakeTimer)
+        server = SimpleNamespace(guide=guide, sessions=None, signals=None, on_switch={})
+        self.enterContext(patch.dict(plugins.resolved, screen_reading=True, computer_use=True, personal_agent=False, coding_sessions=False))
+        start_sessions.start(server, SimpleNamespace(computer_control_socket="in-memory"), None, "hook")
+        client = guide.client
+        with patch.object(client, "_exchange", return_value=dict(observed(), expires_in_s=60)):
+            guide.observe({"pid": 7})
+        guide.show("snap-1", "2")
+        self.assertEqual([a["kind"] for a in shown[-1]], ["box", "pointer"])
+
+        connection = Mock()
+        changed = dict(observed(snapshot_id="snap-2"), tree="2 button private", expires_in_s=60)
+        connection.recv.side_effect = lambda size: json.dumps({"id": json.loads(connection.send.call_args.args[0])["id"],
+                                                               "result": changed}).encode() + b"\n"
+
+        def connect(address, deadline):
+            plugins.resolved["screen_reading"] = False
+            server.on_switch["screen_reading"](False)
+            self.assertTrue(wait_for(lambda: release.called))
+            return connection
+
+        with patch("character.guide.revoke_session") as release, patch.object(computer_use, "private_ipc_endpoint", return_value=True), \
+                patch.object(computer_use, "connect_ipc_until", connect), patch.object(computer_use, "POLL", 0):
+            result = computer_use.wait_user(client, {"snapshot_id": "snap-1", "element_id": "2"}, queue.Queue(), is_current=lambda: True)
+        self.assertEqual(result, {"outcome": "stopped"})
+        connection.send.assert_not_called()
+        self.assertEqual(shown[-1], [])
+        guide.show("snap-1", "3")
+        self.assertEqual(shown[-1], [])
 
 
 class MarkTest(unittest.TestCase):

@@ -642,11 +642,22 @@ def _redact(text, contacts, tags):
             return json.dumps('[已遮蔽:密钥]', ensure_ascii=False)
         return encode(value)
 
+    def argument(before, value):
+        if _secret_argument(before, value):
+            return member(True, value)
+        # A secret assignment runs to the end of its argument, even across spaces or quotes.
+        if isinstance(value, str) and (name := re.match(r"(?:[\w./:-]+=){1,2}(?=.)", value, re.S)):
+            hidden = _redact_text(name[0] + "x", contacts)[0]
+            if not hidden.endswith("x") and hidden != value:
+                counts['key'] += 1
+                return json.dumps(hidden, ensure_ascii=False)
+        return encode(value)
+
     def encode(value):
         if isinstance(value, _ObjectPairs):
             return '{' + ','.join(string(k) + ':' + member(_secret_member(k, v), v) for k, v in value) + '}'
         if isinstance(value, list):
-            return '[' + ','.join(member(_secret_argument(before, v), v) for before, v in zip([None, *value], value)) + ']'
+            return '[' + ','.join(argument(before, v) for before, v in zip([None, *value], value)) + ']'
         if isinstance(value, str): return string(value)
         raw = json.dumps(value)
         masked, found = leaf(raw)

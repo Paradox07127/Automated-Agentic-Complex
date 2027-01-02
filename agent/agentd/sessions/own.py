@@ -628,7 +628,9 @@ class CodexBackend(Backend):
                 return accepted
             summary = "\n".join(str(params[key]) for key in ("serverName", "message", "url") if params.get(key))
             if meta.get("tool_params"):
-                summary += "\n" + json.dumps(meta["tool_params"], ensure_ascii=False)
+                arguments = json.dumps(meta["tool_params"], ensure_ascii=False)
+                targets = [summary + "\n" + arguments]
+                summary += "\n" + self.manager.egress.without_keys(arguments)
         elif method == "item/permissions/requestApproval":
             tool, shown = "permissions", json.dumps(accepted["permissions"], ensure_ascii=False)
             if len(shown) > DETAIL_MAX:
@@ -757,11 +759,12 @@ class SessionManager:
 
     def ran_on_key(self, session, key):
         """Whether the session runs on an API key now or ever did."""
-        try: known = self.key_sessions_path.read_text(encoding="utf-8").split()
-        except FileNotFoundError: known = []
-        if key and session.session_id not in known:
-            write_secret(self.key_sessions_path, "\n".join((*known, session.session_id)))
-        return bool(key) or session.session_id in known
+        with self.lock:
+            try: known = self.key_sessions_path.read_text(encoding="utf-8").split()
+            except FileNotFoundError: known = []
+            if key and session.session_id not in known:
+                write_secret(self.key_sessions_path, "\n".join((*known, session.session_id)))
+            return bool(key) or session.session_id in known
 
     def approval(self, session):
         """What decides about its calls, one of settings.APPROVAL_MODES; None: a read-only session, whose engine's own default

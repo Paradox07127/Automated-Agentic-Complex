@@ -83,6 +83,8 @@ class RedactTest(unittest.TestCase):
                  'ran ["x","--password","fake sample","y"]': 'ran ["x","--password","[已遮蔽:密钥]","y"]',
                  '{"argv": ["x", "--password", "fake \\"sample", "--token", "--user", "y"]}':
                      '{"argv":["x","--password","[已遮蔽:密钥]","--token","--user","y"]}',
+                 '{"command":"tool","args":["--password=abc,exampleRef42","--token=a b","--api-key=a;b","next"]}':
+                     '{"command":"tool","args":["--password=[已遮蔽:密钥]","--token=[已遮蔽:密钥]","--api-key=[已遮蔽:密钥]","next"]}',
                  # of a sentence, one word at most
                  "Add --password to the docs, then it's done": "Add --password [已遮蔽:密钥] the docs, then it's done"}
         for text, hidden in cases.items():

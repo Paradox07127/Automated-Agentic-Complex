@@ -11,9 +11,11 @@ import unittest.mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sessions.approvals import ApprovalBroker  # noqa: E402
-from sessions.events import normalize_claude  # noqa: E402
-from support import clock_tick  # noqa: E402
-from api.hooks import session_grant  # noqa: E402
+from sessions.events import card_preview, normalize_claude  # noqa: E402
+from sessions.registry import Registry  # noqa: E402
+from support import clock_tick, enable_plugins  # noqa: E402
+from api.hooks import HooksMixin, session_grant  # noqa: E402
+from brain.egress import EgressPolicy  # noqa: E402
 from character_agent.services.approvals import Call, harness_call  # noqa: E402
 
 
@@ -59,15 +61,29 @@ class ApprovalBrokerTest(unittest.TestCase):
                 self.assertEqual(b.wait(request.request_id), "allow")
 
     def test_multi_edit_with_a_hidden_replacement_allows_only_once(self):
-        event = normalize_claude({"session_id": "A", "tool_name": "MultiEdit", "tool_input": {
-            "file_path": "/x", "edits": [{"new_string": "ok"}, {"new_string": "b" * 2000}]}}).to_dict()
-        fields = {key: event[key] for key in ("content_preview", "content_preview_truncated",
-                                              "content_preview_length")}
+        fields = card_preview("MultiEdit", {"file_path": "/x", "edits": [{"new_string": "ok"}, {"new_string": "b" * 2000}]}, str)
         b = broker(window=2.0)
         b.open("claude", "A", "MultiEdit", tool_summary="/x", session_scope=self.scope("x"),
                **fields)
         [card] = b.pending()
         self.assertEqual((card["options"], card["session_scope"]), (["allow", "deny"], None))
+
+    def test_hook_previews_mask_the_whole_edit_before_cutting_it(self):
+        enable_plugins(self, "coding_sessions")
+        hook = HooksMixin()
+        hook.json = unittest.mock.Mock()
+        hook.server = unittest.mock.Mock(registry=Registry(), sessions=None, closing=False, hook_seen={}, egress=EgressPolicy())
+        for tool, field in (("Write", "content"), ("Edit", "new_string")):
+            with self.subTest(tool):
+                b = hook.server.broker = broker(window=2)
+                b.wait = unittest.mock.Mock(return_value="deny")
+                body = {"session_id": "A", "hook_event_name": "PermissionRequest", "tool_name": tool,
+                        "tool_input": {"file_path": "/x", field: "password=exampleRef42" + "a" * 400 + "\nvisible"}}
+                hook._hook(normalize_claude(body), body)
+                [card] = b.pending()
+                shown = "password=[已遮蔽:密钥]\nvisible"
+                self.assertEqual(card["content_preview"], shown)
+                self.assertEqual((card["content_preview_length"], card["content_preview_truncated"]), (len(shown), False))
 
     def test_a_coding_session_asks_every_time_but_for_what_is_known_to_be_harmless(self):
         repo = os.path.realpath("/repo")
