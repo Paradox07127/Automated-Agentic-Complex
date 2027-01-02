@@ -295,6 +295,31 @@ class SignalsTest(unittest.TestCase):
         self.hook('SessionEnd')
         self.assertEqual(self.signals._turns, {})
 
+    def test_a_turn_without_an_end_outlives_its_session_but_not_by_more_than_a_day(self):
+        self.hook('UserPromptSubmit')
+        self.now += SESSION_TTL * 3
+        self.signals.tick(self.now)
+        self.assertIn(('claude', 'A'), self.signals._turns)
+        self.now += 86400
+        self.signals.tick(self.now)
+        self.assertEqual(self.signals._turns, {})
+
+    def test_a_done_turn_does_not_read_its_transcript_when_it_cannot_be_told(self):
+        for name, block in (
+                ('disabled', lambda: setattr(self.gate, 'enabled', False)),
+                ('muted', lambda: self.gate.set_muted({'session'})),
+                ('unloaded', lambda: setattr(self.thoughts, 'loaded', lambda: False)),
+                ('hidden', lambda: setattr(self.gate, 'user', lambda: user(stage='offstage', hidden=True)))):
+            with self.subTest(name):
+                self.setUp()
+                reads = []
+                self.signals.read_turn = lambda ident, until: reads.append((ident, until))
+                block()
+                self.hook('UserPromptSubmit')
+                self.now += 600
+                self.hook('Stop', last_assistant_message='修好了。')
+                self.assertEqual(reads, [])
+
     def test_an_unreadable_turn_keeps_the_original_done_line(self):
         reads = []
         self.signals.read_turn = lambda ident, until: reads.append((ident, until))

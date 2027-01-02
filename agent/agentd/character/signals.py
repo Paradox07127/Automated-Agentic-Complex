@@ -16,6 +16,7 @@ from sessions.registry import APPS, HISTORY, own_app_wait, remember
 from brain.language import localized
 
 EVERY = 5.0
+LONGEST = 86400.0  # seconds a turn without an end is kept once its session is gone
 REPEAT_FROM = (17, 30)  # local hour and minute from which a repeat is told
 REPEAT_RECHECK = 300  # seconds between evidence counts once a day is short of the three days a repeat needs
 PROMPT_LAG = 30.0  # seconds a prompt may be in the log of a session before its hook is heard
@@ -221,7 +222,9 @@ class Signals:
         sentence = '' if STRUCTURED.match(message) else \
             re.split(r'(?<=[。！？])|(?<=[.!?])\s+|\n', MARKDOWN.sub('', HEADING.sub('', message)).strip(), maxsplit=1)[0]
         done = lines['done'].format(agent=agent, project=project, sentence=sentence)
-        result = self.read_turn(row['display_session'], event.ts)
+        readable = (self.thoughts.loaded() and self.gate.enabled and 'session' not in self.gate.muted
+                    and not self.gate.user()['overrides']['hidden'])
+        result = self.read_turn(row['display_session'], event.ts) if readable else None
         if result is not None and result['started_at'] < turn['start'] - PROMPT_LAG:
             result = None  # this turn's prompt is not in what the log may tell: these are the facts of an earlier one
         self._tell('turn_done', row, turn, _with_facts(done if sentence else done.rstrip(':： '), result, lines))
@@ -244,7 +247,8 @@ class Signals:
             live = {(r['source'], r['session_id']): r for r in rows}
             pending = {r['request_id'] for r in self.pending()}
             # A turn may be silent for longer than the registry keeps its session.
-            self._turns = {key: turn for key, turn in self._turns.items() if key in live or not turn['ended']}
+            self._turns = {key: turn for key, turn in self._turns.items()
+                           if key in live or not turn['ended'] and now - turn['start'] < LONGEST}
             lines = self._lines()
             for row in rows:
                 if self._own(row['session_id']) or not self.allowed(row):
