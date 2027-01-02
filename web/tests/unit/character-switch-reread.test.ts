@@ -32,3 +32,18 @@ it.each([
   expect(observer.getCurrentResult().data).toEqual(after);
   close();
 });
+
+it('reads her motions again when only her look changes', async () => {
+  const before = await createFakeBridge({ surface: 'main', still: true }).app.runtime();
+  const client = createQueryClient();
+  const read = vi.fn(async () => []);
+  const close = new QueryObserver(client, { queryKey: ['character', 'motions'], queryFn: read, staleTime: Infinity }).subscribe(() => {});
+  let push!: (s: RuntimeSnapshot) => void;
+  rereadOnCharacterSwitch(client, (cb) => ((push = cb), () => {}));
+  const look = (appearance: string) => push({ ...before, avatar: { ...before.avatar, appearance } });
+  look('one');
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+  look('two');
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  close();
+});

@@ -72,3 +72,24 @@ it('looks once for a sign-in made in a terminal when the window gets the focus, 
   await focus();
   expect(looks()).toBe(1);
 });
+
+it('a change told of during 重新检测 is not undone by its older reply', async () => {
+  const { now, notice } = agentd();
+  const { result } = read();
+  await waitFor(() => expect(result.current.ready).toBe(false));
+  let answer!: () => void;
+  const plain = vi.mocked(getBridge().agentd.request).getMockImplementation()!;
+  vi.mocked(getBridge().agentd.request).mockImplementation(async (method, path, ...rest) => {
+    if (!path.includes('refresh=1')) return plain(method, path, ...rest);
+    await new Promise<void>((r) => (answer = r));
+    return { status: 200, body: { ...WIRE_RUNTIME, ready: false } as never };
+  });
+  const rescan = refreshRuntime(result.current.qc);
+  await waitFor(() => expect(answer).toBeTypeOf('function'));
+  now.ready = true;
+  notice(7);
+  await waitFor(() => expect(result.current.ready).toBe(true));
+  answer();
+  expect((await rescan).ready).toBe(true);
+  expect(result.current.ready).toBe(true);
+});
