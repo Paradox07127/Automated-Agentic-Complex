@@ -129,6 +129,7 @@ const CALL_ROW: Readonly<Record<string, RowId>> = {
   mocap: 'motion_capture',
   motion: 'motion_generation',
   mmd: 'dance',
+  dances: 'dance',
   computerUse: 'computer_use',
   voice: 'voice',
   speech: 'voice',
@@ -143,6 +144,7 @@ const CALL_ROW: Readonly<Record<string, RowId>> = {
   agent: 'personal_agent',
   sessions: 'coding_sessions',
   integration: 'external_access',
+  pilots: 'external_access',
 };
 
 /** Whose row an error record belongs to: what its code names, then the route or op that failed, then the part that wrote it. */

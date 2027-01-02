@@ -6,6 +6,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { DIAG_STATE } from '../../src/mock/diag';
 import { ToastHost } from '../../src/shell/toast';
 import { NOW } from '../../src/mock/fixtures';
+import { rowOfError } from '../../src/pages/diag/coverage';
 import { DiagPage } from '../../src/pages/diag/Page';
 import { setDevMode } from '../../src/shell/devMode';
 import { mountPage } from './mountPage';
@@ -308,4 +309,9 @@ it.each([[false, false], [true, true]])('an opened error record tells its raw te
   expect(list.querySelectorAll('li').length).toBeGreaterThan(1);
   expect(list.textContent!.includes('FactList.tsx')).toBe(raw);
   expect(list.innerHTML.includes('op_failed')).toBe(raw);
+});
+
+it('groups pilots routes under external_access and dances bridge ops under dance', () => {
+  expect(rowOfError({ component: 'agentd', code: 'conflict', req: 'POST /pilots/bots' })).toBe('external_access');
+  expect(rowOfError({ component: 'shell', code: 'op_failed', req: 'dances.change' })).toBe('dance');
 });
