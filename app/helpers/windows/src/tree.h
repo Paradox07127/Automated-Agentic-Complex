@@ -31,7 +31,7 @@ struct Line {
 
 struct Node {
     std::string role, title, description, value;
-    bool selected = false, disabled = false, secure = false;
+    bool selected = false, disabled = false;
     int expanded = -1;                     // -1: no such state, else collapsed (0) or expanded (1)
     size_t first = 0, last = 0, total = 0;  // total > 0: only items first..last (from 1) of total are on screen
 };

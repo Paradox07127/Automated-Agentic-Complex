@@ -31,12 +31,10 @@ if errorlevel 1 goto finish
 if /i "%~1"=="--test" (
   cl /nologo /std:c++17 /EHsc /utf-8 /DUNICODE /D_UNICODE "%~dp0tests\browser_private_test.cpp" "%SRC%\json.cpp" /Fe:browser_private_test.exe /link user32.lib
   if errorlevel 1 goto finish
-  browser_private_test.exe
-  if errorlevel 1 goto finish
+  browser_private_test.exe || goto finish
   cl /nologo /std:c++17 /EHsc /utf-8 "%~dp0tests\ancestors_test.cpp" /Fe:ancestors_test.exe
   if errorlevel 1 goto finish
-  ancestors_test.exe
-  if errorlevel 1 goto finish
+  ancestors_test.exe || goto finish
   cl /nologo /std:c++17 /EHsc /MT /utf-8 /DUNICODE /D_UNICODE /DWINVER=0x0A00 /D_WIN32_WINNT=0x0A00 "%~dp0tests\tree_test.cpp" crash.obj json.obj ops*.obj tree.obj uia.obj /Fe:tree_test.exe /link %LIBS%
   if errorlevel 1 goto finish
   rem A crash has a negative code, which "if errorlevel 1" lets through.
@@ -45,12 +43,10 @@ if /i "%~1"=="--test" (
   if errorlevel 1 goto finish
   cl /nologo /std:c++17 /EHsc /W4 /utf-8 /DUNICODE /D_UNICODE "%~dp0tests\input_step_test.cpp" "%SRC%\json.cpp" /Fe:input_step_test.exe /link user32.lib
   if errorlevel 1 goto finish
-  input_step_test.exe
-  if errorlevel 1 goto finish
+  input_step_test.exe || goto finish
   cl /nologo /std:c++17 /EHsc /W4 /utf-8 "%~dp0tests\ocr_lines_test.cpp" /Fe:ocr_lines_test.exe
   if errorlevel 1 goto finish
-  ocr_lines_test.exe
-  if errorlevel 1 goto finish
+  ocr_lines_test.exe || goto finish
   secure_names_test.exe "%~dp0..\..\..\protocol\C12-platform-helper\examples\secure-names.json"
 )
 :finish

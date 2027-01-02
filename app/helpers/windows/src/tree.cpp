@@ -52,7 +52,7 @@ std::pair<std::string, std::string> describe(const Node& node, const Text& text)
     const std::string& label = !title.empty() ? title : description;
     if (!label.empty()) head += " " + flat(uia::first_scalars(label, text.title_scalars));
     std::string tail;
-    if (text.names && !node.secure && value_role(node.role) && !node.value.empty()) {
+    if (text.names && value_role(node.role) && !node.value.empty()) {
         tail += ", Value: " + flat(uia::first_scalars(node.value, text.value_scalars));
     }
     if (!title.empty() && !description.empty() && description != title) {
