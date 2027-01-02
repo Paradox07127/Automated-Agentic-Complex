@@ -152,12 +152,12 @@ const REASON_FIX: Readonly<Record<string, NavTarget>> = {
   llm_service_off: { page: 'settings', group: 'kernel', item: 'svc_llm' },
 };
 
-/** Degraded or unavailable /capabilities items; sharing the user turned off and a muted voice are not problems. */
+/** Degraded or unavailable /capabilities items; sharing the user turned off is not a problem. */
 export function issuesOf(caps: CapabilitiesResponse | null): DiagIssue[] {
   if (!caps) return [];
   const rank = (k: string) => (CAP_ORDER.includes(k) ? CAP_ORDER.indexOf(k) : CAP_ORDER.length);
   return Object.entries(caps.items)
-    .filter(([name, it]) => (it.state === 'degraded' || it.state === 'unavailable') && !(name.startsWith('share_') && it.reason === 'off') && !(name === 'voice' && it.reason === 'muted'))
+    .filter(([name, it]) => (it.state === 'degraded' || it.state === 'unavailable') && !(name.startsWith('share_') && it.reason === 'off'))
     .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
     .map(([name, it]) => ({
       id: name,

@@ -56,6 +56,7 @@ export function NumberField({ label, value, min = -Infinity, max = Infinity, ste
   const cur = Number.isNaN(typed) ? shown : typed;
   const by = (steps: number) => {
     if (disabled) return;
+    if (cur == null && Number.isFinite(min) && steps > 0) return put(clamp(min));
     const from = cur ?? (Number.isFinite(min) ? min : 0);
     // An off-grid value rounds toward the step's direction, so one step lands on the next grid point that way.
     const k = tidy((from + steps * step) / step);

@@ -315,3 +315,29 @@ it('groups pilots routes under external_access and dances bridge ops under dance
   expect(rowOfError({ component: 'agentd', code: 'conflict', req: 'POST /pilots/bots' })).toBe('external_access');
   expect(rowOfError({ component: 'shell', code: 'op_failed', req: 'dances.change' })).toBe('dance');
 });
+
+it('re-reads turns and avatar details when returning to Diagnostics before cache eviction', async () => {
+  setDevMode(true);
+  const fake = window.agenticComplex!;
+  const request = vi.spyOn(fake.agentd, 'request');
+  const details = vi.spyOn(fake.avatar, 'details');
+  const client = createQueryClient();
+  const open = (tab: string) => {
+    window.location.hash = `#/diag?tab=${tab}`;
+    return mountPage(DiagPage, `/?still=1&tab=${tab}`, { client, page: 'diag' });
+  };
+  const turnReads = () => request.mock.calls.filter(([, path]) => path.startsWith('/trace/turns')).length;
+
+  let view = open('overview');
+  await waitFor(() => expect(details).toHaveBeenCalledTimes(1));
+  view.unmount();
+  view = open('overview');
+  await waitFor(() => expect(details).toHaveBeenCalledTimes(2));
+  view.unmount();
+
+  view = open('usage');
+  await waitFor(() => expect(turnReads()).toBe(1));
+  view.unmount();
+  view = open('usage');
+  await waitFor(() => expect(turnReads()).toBe(2));
+});

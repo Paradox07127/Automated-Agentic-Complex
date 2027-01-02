@@ -89,7 +89,7 @@ export function NowView({ tab, tabs, count, dev }: NowViewProps) {
   const away = useOffDesktop();
   const hotkeys = useHotkeyLabels();
   const tabKeys = [hotkeys.hk_tab_previous, hotkeys.hk_tab_next].filter((k) => k !== undefined);
-  const act = useDiagActions(now);
+  const act = useDiagActions();
 
   const turnsRead = useRef<{ at: number; timer?: ReturnType<typeof setTimeout> }>({ at: -TURNS_READ_MS });
   useEffect(() => {

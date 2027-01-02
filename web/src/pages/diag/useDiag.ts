@@ -35,7 +35,7 @@ export function useSideReads(on: boolean) {
   const connection = useAgentdConnection();
   const { light_ai } = usePlugins();
   const caps = useQuery({ ...CAPABILITIES_QUERY, refetchOnMount: 'always', enabled: on });
-  const avatar = useQuery({ queryKey: ['diag', 'avatar'], queryFn: () => bridge.avatar.details(), enabled: on && bridge.capabilities.avatar, ...opts });
+  const avatar = useQuery({ queryKey: ['diag', 'avatar'], queryFn: () => bridge.avatar.details(), enabled: on && bridge.capabilities.avatar, ...opts, refetchOnMount: 'always' });
   const runtime = useRuntimePublic({ enabled: on && light_ai });
   const perms = useQuery({ queryKey: ['diag', 'permissions'], queryFn: () => bridge.permissions.status(), ...opts, refetchOnMount: 'always', enabled: on });
   const app = useQuery({ queryKey: ['diag', 'app'], queryFn: () => bridge.app.info(), enabled: on, ...opts });
@@ -116,6 +116,7 @@ export function useTurns(enabled: boolean) {
     queryFn: async () => (await get<{ turns: WireTraceTurn[] }>(`/trace/turns?since=${encodeURIComponent(isoWithOffset(appNow() - HOUR))}&limit=${TURN_LIMIT}`)).turns.map(fromTraceTurn),
     enabled,
     ...opts,
+    refetchOnMount: 'always',
   });
 }
 

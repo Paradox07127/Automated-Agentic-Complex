@@ -161,3 +161,11 @@ it("a slider's reading opens with its number selected, and a digit typed on the 
   fireEvent.keyDown(screen.getByRole('slider'), { key: '1' });
   expect([box().value, selected()]).toEqual(['1', '']);
 });
+
+it('increasing an empty nullable number field lands on its minimum instead of skipping past it', () => {
+  const change = vi.fn();
+  render(<NumberField label="几支后停止" int nullable min={1} max={99} value={null} onChange={change} />);
+  fireEvent.click(screen.getByRole('button', { name: /增加/ }));
+  fireEvent.keyDown(screen.getByRole('spinbutton'), { key: 'ArrowUp' });
+  expect(change.mock.calls).toEqual([[1], [1]]);
+});

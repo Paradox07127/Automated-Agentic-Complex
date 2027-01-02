@@ -13,7 +13,7 @@ import type { LogSourceId } from '../../../../protocol/ui-bridge/shell.mts';
 export type RestartTarget = 'agentd' | 'avatar' | 'all';
 
 /** Per-row action state after the user acted: restart in flight, or done. */
-export type RowAction = { kind: 'restart'; phase: 'busy' | 'done'; at: number; text?: string };
+export type RowAction = { phase: 'busy' | 'done'; text?: string };
 
 /** 查看日志 opens that log on the 日志 tab. */
 export const viewLogs = (src: LogSourceId) => navigate({ page: 'diag', tab: 'logs', src });
@@ -29,7 +29,7 @@ export const confirmOf = (target: RestartTarget): { title: string; note: string;
 const names = (keys: SupervisorTarget[]) => keys.map(procName).join(i18next.t('appCommon:listSeparator'));
 
 /** Restart and copy: every control shows progress in its row and ends with a toast. */
-export function useDiagActions(now: number) {
+export function useDiagActions() {
   const [actions, setActions] = useState<Partial<Record<SupervisorTarget, RowAction>>>({});
   // Every entry point goes through `restart`: a process in here is not asked again.
   const inFlight = useRef(new Set<SupervisorTarget>());
@@ -41,19 +41,18 @@ export function useDiagActions(now: number) {
       if (busy.length > 0) return void toast(i18next.t('diag:actions.restarting', { names: names(busy) }));
       const back = await Promise.all(keys.map(async (k) => {
         inFlight.current.add(k);
-        setActions((x) => ({ ...x, [k]: { kind: 'restart', phase: 'busy', at: now } }));
+        setActions((x) => ({ ...x, [k]: { phase: 'busy' } }));
         const up = await getBridge().supervisor.restart(k).then(() => true, () => false);
         inFlight.current.delete(k);
-        const at = appNow();
-        const text = up ? i18next.t('diag:actions.restarted', { time: formatClock(at) }) : i18next.t('diag:actions.restartFailedMark');
-        setActions((x) => ({ ...x, [k]: { kind: 'restart', phase: 'done', at, text } }));
+        const text = up ? i18next.t('diag:actions.restarted', { time: formatClock(appNow()) }) : i18next.t('diag:actions.restartFailedMark');
+        setActions((x) => ({ ...x, [k]: { phase: 'done', text } }));
         return up;
       }));
       const ok = keys.filter((_, i) => back[i]), bad = keys.filter((_, i) => !back[i]);
       if (bad.length === 0) toast(i18next.t(target === 'all' ? 'diag:actions.restartedAll' : 'diag:actions.restartedNames', { names: names(ok) }), { severity: 'success' });
       else toast(ok.length ? i18next.t('diag:actions.restartedSome', { ok: names(ok), bad: names(bad) }) : i18next.t('diag:actions.notBack', { names: names(bad) }), { severity: 'danger' });
     },
-    [now],
+    [],
   );
 
   /** The shell builds the report itself; it holds no conversation text. */
