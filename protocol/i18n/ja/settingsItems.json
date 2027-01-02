@@ -2,6 +2,7 @@
   "items": {
     "live_appearance": "デスクトップ注釈のスタイル",
     "act_marks": "操作位置の示し方",
+    "desktop_review": "操作前に再確認",
     "live_provider": "協力用モデル",
     "live_scope": "協力の範囲",
     "live_open_mic": "協力中は聞き続ける",

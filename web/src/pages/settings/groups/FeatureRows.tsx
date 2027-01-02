@@ -144,7 +144,12 @@ export function FeatureSettings({ plugin, services, components }: FeatureSetting
         </>
       );
     case 'computer_use':
-      return <>{shot}{marks}</>;
+      return <>
+        {shot}
+        <SetRow id="desktopReview" indent title={labelOf('desktopReview')} desc={t('act.desktopReview')}
+          info={t('act.reviewInfo')} control={c.toggle('desktopReview')} />
+        {marks}
+      </>;
     case 'coding_sessions':
       return <HookRows />;
     case 'daily_brief':

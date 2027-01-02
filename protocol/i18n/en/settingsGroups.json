@@ -331,6 +331,8 @@
     }
   },
   "act": {
+    "desktopReview": "Ask a second model to check the action and your request.",
+    "reviewInfo": "Applies to computer actions in chat. When off, the acting model makes the call and may misunderstand. Sending, paying, deleting or granting access that it identifies as unrequested still needs approval. A second check sends relevant instructions and window text to the background model and adds time and usage.",
     "approval": {
       "level": {
         "ask": "Every Time",

@@ -2,6 +2,7 @@
   "items": {
     "live_appearance": "桌面说明风格",
     "act_marks": "操作时的指示",
+    "desktop_review": "操作前再核对一次",
     "live_provider": "协作模型",
     "live_scope": "协作范围",
     "live_open_mic": "协作时一直听我说",

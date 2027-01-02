@@ -147,6 +147,7 @@ SETTINGS = [{'key': 'mute', 'kind': 'toggle', 'default': False, 'restart': 'none
   'options': ['brush', 'cursor'],
   'default': 'brush',
   'restart': 'none'},
+ {'key': 'desktop_review', 'kind': 'toggle', 'default': False, 'restart': 'none'},
  {'key': 'live_provider', 'kind': 'text', 'default': '', 'restart': 'none'},
  {'key': 'live_scope',
   'kind': 'choice',

@@ -1,5 +1,4 @@
-"""Resolve model intent against a pinned native window. An act that is not plainly harmless is told to another model: the one that
-judges what it does and whether the user asked for it."""
+"""Resolve the acting model's intent against a pinned window, with an optional second opinion."""
 from collections import Counter
 from dataclasses import dataclass, field, replace
 from functools import cached_property
@@ -115,7 +114,7 @@ class Row:
 KINDS = ("send", "pay", "delete", "allow")
 EFFECTS = ("none", *KINDS)  # what the acting model says of an act
 MOVES = ("tab", "up", "down", "left", "right", "pageup", "pagedown", "home", "end")
-# What is plainly harmless, by what it is. Nothing is added here for a word a page may show: another model is asked about all the rest.
+# With double-checking on, these actions need no second opinion.
 _EDITS = frozenset("acvxzbiusfg0")  # with the shortcut modifier: select all, copy, paste, cut, undo, three styles, save, find, find next, zoom
 _CHOICES = {"AXTab", "AXRow", "AXOutlineRow", "AXCell", "AXDisclosureTriangle", "AXMenuBarItem"}
 # The whole names of buttons and links that only look, and of those that only leave.

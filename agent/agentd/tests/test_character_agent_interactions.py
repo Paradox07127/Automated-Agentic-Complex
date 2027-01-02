@@ -509,6 +509,8 @@ class DesktopActTest(PermissionCase):
     def setUp(self):
         super().setUp()
         self.said, self.sent, self.reads, self.rows, self.focused, self.lost, self.told = ['帮我把这个弄好'], [], 0, self.ROWS, None, False, None
+        self.controller.server.privacy_config = self.root / "config.json"
+        self.controller.server.privacy_config.write_text('{"desktop_review":true}', encoding="utf-8")
         self.picture = None
         self.heard = {}  # the time each of the user's words was first there
         self.controller.server.history.conversations.users_words = lambda _: [
@@ -539,6 +541,7 @@ class DesktopActTest(PermissionCase):
     def shell(self, method, params, timeout):
         if method == 'desktop_act':
             self.assertNotIn('consequence', params)
+            self.assertNotIn('requested', params)
             self.sent.append((params['action'], params.get('element_id')))
             if self.lost:
                 raise ComputerUseError('bridge_timeout', 'timed out')
@@ -584,6 +587,16 @@ class DesktopActTest(PermissionCase):
         """(the error code or the effect, how many cards)"""
         told, cards = self.act(*args, **more)
         return told.get('error', {}).get('code') or told.get('effect'), len(cards)
+
+    def test_without_a_second_opinion_a_requested_send_is_allowed_once_and_an_unrequested_act_still_asks(self):
+        self.controller.server.privacy_config = None
+        self.decisions = ['deny', 'deny']
+        self.said = ['发送这条消息']
+        self.assertEqual(self.code('press', 'send', element_id='1', requested=True), ('confirmed', 0))
+        self.assertEqual(self.code('press', 'send', element_id='1', requested=True)[1], 1)
+        self.assertEqual(self.code('press', 'delete', element_id='4')[1], 1)
+        self.assertEqual(self.code('press', element_id='5'), ('confirmed', 0))
+        self.assertEqual((self.looked, self.sent), ([], [('press', '1'), ('press', '5')]))
 
     def rows_of(self, *rows):
         """(depth, role, words[, y]) as the lines of a window."""
@@ -796,13 +809,15 @@ class DesktopActTest(PermissionCase):
                                    (price('¥68.00'), price('¥98.00'), dict(action='press', element_id='1')), (chat('小王', '你好'), chat('小王', '借我 500'), dict(action='key', key='return', element_id='2')),
                                    (mail('wang@corp.com'), mail('boss@corp.com'), dict(action='press', element_id='2')),
                                    (files('a', '废纸篓'), files('a', '老板'), dict(action='drag', element_id='1', to_x=10, to_y=100))):
-            with self.subTest(after, **act):
-                self.fresh('another')
-                self.window(before)
-                self.decisions = ['allow']
-                told, cards = self.act(consequence='send', meanwhile=after, **act)
-                self.assertEqual((len(cards), told['effect'], self.sent), (1, 'not_executed', []))
-                self.assertIn('changed yes', told['content'][0]['text'])
+            for review in (False, True):
+                with self.subTest(after, review=review, **act):
+                    self.controller.server.privacy_config.write_text(json.dumps({"desktop_review": review}), encoding="utf-8")
+                    self.fresh('another')
+                    self.window(before)
+                    self.decisions = ['allow']
+                    told, cards = self.act(consequence='send', meanwhile=after, **act)
+                    self.assertEqual((len(cards), told['effect'], self.sent), (1, 'not_executed', []))
+                    self.assertIn('changed yes', told['content'][0]['text'])
         # The same control beside other words: the judge says whether the yes still stands, and a card asks when it does not.
         self.fresh('beside')
         self.goes_on, self.decisions = lambda evidence: '小王' in evidence['screen']['beside'], ['allow', 'deny']

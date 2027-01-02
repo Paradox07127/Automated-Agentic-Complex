@@ -2,6 +2,7 @@
   "items": {
     "live_appearance": "Desktop Annotation Style",
     "act_marks": "Pointing Style",
+    "desktop_review": "Double-check actions",
     "live_provider": "Collaboration Model",
     "live_scope": "Collaboration Scope",
     "live_open_mic": "Keep Listening While Collaborating",

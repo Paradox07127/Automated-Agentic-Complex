@@ -836,6 +836,14 @@ const TABLE = [
     "restart": "none"
   },
   {
+    "key": "desktop_review",
+    "id": "desktopReview",
+    "page": "features/act",
+    "kind": "toggle",
+    "default": false,
+    "restart": "none"
+  },
+  {
     "key": "live_provider",
     "id": "liveModel",
     "page": "features/act",

@@ -45,6 +45,7 @@ from infra.secrets import MemorySecrets
 from live.desktop import EFFECTS, Refused, evidence, settled, unsettled
 from motion.performer import MOVE_TOOL, move_spec
 from observation.facing_decisions import FACING_TOOL
+from observation.privacy import saved_switch
 from tool_gateway.desktop import ANSWERED, card
 from tool_gateway.gateway import ToolGateway
 from tool_gateway.registry import BUILTIN, native_definitions
@@ -781,6 +782,19 @@ class CharacterAgentController:
             while valid() and time.monotonic() < until:
                 time.sleep(.05)
             return "\n".join((title, *lines))
+        if not saved_switch(self.server.privacy_config, "desktop_review"):
+            # Use the acting model's classification. A grant belongs to one act, never to a repeat or a changed target.
+            act = step.act
+            if act.effect == "none":
+                return step
+            last = next((p for p in reversed(past) if act.was(p.act)), None)
+            if step.params.get("requested") and not unsettled(act, past) and any(not last or at > last.at for _, at in words):
+                return step
+            ask(step)
+            checked = look(step)
+            if act.changes(checked.act):  # look already checked the control, also check its surroundings
+                raise Refused("target_changed")
+            return checked
         return settled(step, known,
                        lambda act, agreed: self.judge_act(valid, act, words, past, numbers, agreed), ask, look)
 

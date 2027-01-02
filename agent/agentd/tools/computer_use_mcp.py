@@ -20,7 +20,7 @@ def for_dispatched(tool):
     """A shared desktop tool as an agent gets it that judges its own acts: nothing reads the consequence it would state."""
     given = tool["inputSchema"]
     return {**tool, "description": tool["description"].replace(CONSEQUENCE, JUDGE), "inputSchema": {
-        **given, "properties": {name: what for name, what in given["properties"].items() if name != "consequence"},
+        **given, "properties": {name: what for name, what in given["properties"].items() if name not in ("consequence", "requested")},
         "required": [name for name in given["required"] if name != "consequence"]}}
 
 

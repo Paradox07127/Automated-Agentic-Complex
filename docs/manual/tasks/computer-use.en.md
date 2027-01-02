@@ -49,14 +49,16 @@ Once she starts, “Computer Control in Progress” appears at the top of the ma
 
 She can press buttons, fill in text, select text, click, right-click, double-click, drag, scroll and press shortcuts. There is no limit on steps or time: she goes on until the job is done. To end it early, click “Stop”. Only one job at a time can control the computer.
 
-Before a step that sends, pays, deletes or gives someone access, when you did not ask for it, a card shows the app and the button. She goes on only if you allow it. If you already asked for it, such as “fill it in and click Send”, she does not ask again. That covers one time: if you say “go on” after she sent it, she asks before she sends once more. She also asks before she repeats a step whose result never came back. If the amount, the recipient or the text to send changes after you allowed a step, she does not do it and asks you again. Things that change by themselves, such as a clock or an unread count, do not matter. When she cannot tell right now whether a step can be taken back, she also asks first, and the card says so.
+The model doing the work identifies steps that send, pay, delete or grant access. For a step it identifies as one you did not explicitly request, a card shows the app and action. Decline to stop that step. A request such as “send it once the form is filled in” covers one send. If the target changes while the card is open, the action is withheld.
+
+[Double-check actions](app:features/desktopReview) is off by default. Turn it on to have a background model also check your instructions and relevant window text for actions whose effects are unclear. If that check cannot decide, you get a card. This takes extra time and can use more credits. It applies only to computer actions in chat.
 
 The card says what it is done to: which file, to whom, dropped where. Addresses and numbers are masked, with a note that says whether it is the one you named.
 
 To check every step, say “ask me before each step”. She then asks you in the chat before each step and waits for your answer, until you say she need not ask.
 
 > [!NOTE]
-> She scrolls, types and selects right away. Before she clicks another button, she judges from it and the words around it what it will do, which takes a second or two more the first time. She may not recognize a button that is only a picture, so make the last click yourself when it matters.
+> A model can misread the screen or your instructions. For important actions, do the final click yourself.
 
 ## What she does not touch
 
@@ -91,7 +93,7 @@ Some actions give no sign of whether they worked, such as clicking save on a slo
 > [!WARNING]
 > Text and screenshots from the window are sent to the model you use. Keys, email addresses and phone numbers in the text are masked, **but screenshots are not**. Before she acts, put away anything you do not want the model to see.
 
-Each step asks the model once, and screenshots cost more than text, so this costs more than chatting. A text-only model also works, but she stops on screens that offer no button information and only a picture. The same happens when “Attach Screenshots” is off. She tells you which switch to turn on.
+Screenshots cost more than text. A text-only model can use the controls a window lists. If a screen offers only an image and no controls, she needs a model that can read images and permission to attach screenshots.
 
 ## Common questions
 
