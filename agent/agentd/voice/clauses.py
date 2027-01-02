@@ -44,7 +44,7 @@ _PLAIN = re.compile(r"[^`*_\[(h\n$\\]+")
 
 
 def _sounded(char):
-    return char.isalnum() or char in "★☆♠♥♣♦"  # the symbols that spoken.py says
+    return char.isalnum() or char in "★☆"  # the symbols that spoken.py says alone
 
 
 def _cjk(char):

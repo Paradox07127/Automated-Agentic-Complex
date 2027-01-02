@@ -64,8 +64,10 @@ _MARKDOWN = re.compile(r"[*`#]+")
 # A heading or list mark, a backtick, and stars other than between two letters, digits or brackets of a sum, or two spaces, or in (*).
 _MARKS = re.compile(r"(?m:^[ \t]*(?:#{1,6}|\*)[ \t]+)|`+"
                     r"|(?!(?<=[A-Za-z0-9])\*+[A-Za-z0-9]|(?<=[\d)）])\*[-−]?[\d(（]|(?<!\S)\*+(?!\S)|(?<=[(（])\*[)）])(?<!\*)\*+")
-_SYMBOL = re.compile(r"[♠♥♣♦]|[★☆]+")
-_EN_CARD = re.compile(r"([♠♥♣♦])(10|[2-9AJQK])(?!\w)|(?<!\w)(10|[2-9AJQK])([♠♥♣♦])")  # a suit alone is an emoji: Good night ♥
+# A suit alone is an emoji: Good night ♥
+_CARD = re.compile(r"(?<![A-Za-z0-9])(10|[2-9AJQK])([♠♥♣♦])|([♠♥♣♦])(?=\s?(?:10|[2-9AJQK])(?![A-Za-z0-9]))")
+_STARS = re.compile(r"[★☆]+")
+_EN_CARD = re.compile(r"([♠♥♣♦])(10|[2-9AJQK])(?!\w)|(?<!\w)(10|[2-9AJQK])([♠♥♣♦])")
 _TICKS = "✓✔✕✖✗✘♪♫➕➖"  # emoji that label a button: (✓) keeps them
 _EMOJI = re.compile(rf"(?!(?<=[(（])[{_TICKS}]\ufe0f?[)）])[\U0001F000-\U0001FAFF☀-➿\ufe0f\u200d]")
 _NUM = r"(?:\d{1,3}(?:,\d{3})+(?!,?\d)|\d+)(?:\.\d+)?"
@@ -176,7 +178,8 @@ def spoken_zh(written):
 
 def _symbols(text):
     """text with card suits and stars read out and emoji removed."""
-    return _EMOJI.sub("", _SYMBOL.sub(_symbol, text))
+    text = _CARD.sub(lambda m: (m[1] or "") + SUITS[m[2] or m[3]], text)
+    return _EMOJI.sub("", _STARS.sub(_symbol, text))
 
 
 def _prices(m, amount, to):
@@ -217,8 +220,6 @@ def _shifted(number, places):
 
 
 def _symbol(m):
-    if m[0] in SUITS:
-        return SUITS[m[0]]
     return "星" if len(m[0]) == 1 else f"{m[0].count('★') or len(m[0])}星"
 
 
