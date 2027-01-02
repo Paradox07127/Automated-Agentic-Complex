@@ -9,7 +9,7 @@ import unittest.mock
 import numpy as np
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[2]), str(Path(__file__).resolve().parents[2]/'packaging'), str(Path(__file__).resolve().parent)]
-from agentic_complex_build.garments import build, geometry, write as files  # noqa: E402
+from agentic_complex_build.garments import body, build, geometry, write as files  # noqa: E402
 import garment_fixtures as fx  # noqa: E402
 import package_format  # noqa: E402
 
@@ -284,6 +284,35 @@ class Garments(unittest.TestCase):
     def test_a_lower_level_sewn_to_what_stays_gets_no_data(self):
         low = fx.tube(.0, .5, .055, .06, 8); vest = fx.tube(-.1, .1, .055)
         self.assertEqual(self.build([fx.joined(SLEEVE, vest), low]), {}); self.assertIn('level 2 of cloth0 joins it to what stays on her', self.notes)
+
+    def test_the_net_of_her_body_is_closed_but_for_the_places_without_skin(self):
+        """An edge with one face is marked, or it lies inside another part of her: the arms begin in the trunk, and the legs by half."""
+        for name, gone, trunk, marked in (('all of her', lambda m:False, True, ('neck', 'thigh')), ('a stretch of an arm is missing', lambda m:.3 < m[0] < .34, True, ('neck', 'thigh', 'hole')), ('no trunk', lambda m:False, False, ('arm', 'thigh'))):
+            with self.subTest(name):
+                skin = fx.body(gone, trunk); self.build([SLEEVES], skin=skin); net = json.loads(self.contents()['interaction/garments.json'])['appearances']['default']['body']
+                corners, faces = self.array('corners', net['corners']), self.array('faces', net['faces']); rest = corners['rest'].astype(float); self.assertEqual(net['mesh'], 'body'); self.assertLessEqual(len(faces), 2500)
+                seen = skin[0][np.unique(skin[1])]; seen = seen[(np.abs(seen[:, 0]) > .12) | (seen[:, 2] < -.7)]
+                self.assertLess(geometry.nearest(rest, skin[0][skin[1]])[2].max(), .0025); self.assertLess(geometry.nearest(seen, rest[faces['particles']])[2].max(), .0025)
+                tip = rest[:, 0] > .65; self.assertEqual({list(fx.BONES)[k] for k in corners['joints'][tip, 0]} | {'leftHand'}, {'left'+slot for slot in ('Hand', 'MiddleProximal', 'MiddleIntermediate', 'MiddleDistal')}); found = set()
+                def place(at):
+                    x, y, z = abs(at[0]), at[1], at[2]
+                    if z > .095 or min(abs(at[0]-.3), abs(at[0]-.34)) < .006:return 'neck' if z > .095 else 'hole'
+                    if trunk and np.hypot(x, y) < .1005 and (z < .05 and np.hypot(y, z) < .0405 or np.hypot(x-.1, y) < .0605 and z < -.5):return 'inside'
+                    return 'arm' if z > -.1 else 'thigh'
+                edges = {}
+                for one, face in enumerate(faces['particles'].tolist()):
+                    for k in range(3):edges.setdefault(tuple(sorted((face[(k+1) % 3], face[(k+2) % 3]))), []).append((one, k))
+                for (a, b), sides in edges.items():
+                    self.assertLessEqual(len(sides), 2); here = [bool(faces['flags'][one] >> k & 1) for one, k in sides]
+                    if len(sides) == 2:self.assertEqual(here, [False, False]);continue
+                    at = place((rest[a]+rest[b])/2); self.assertEqual(here, [at != 'inside'], (rest[a], rest[b]))
+                    if here[0]:found.add(at)
+                self.assertEqual(found, {*marked})
+
+    def test_four_fingers_get_one_closed_mitten(self):
+        fingers = fx.joined(*((points+[0, y, 0], faces) for y in (-.03, -.01, .01, .03) for points, faces in [fx.tube(0, .07, .008, .01, cap=True)])); points, faces = body.mitten(fingers[0], np.array([-.08, 0, 0]))
+        self.assertEqual(len(geometry.open_edges(faces)), 0); self.assertLess(len(faces), 200); far = geometry.nearest(fingers[0], points[faces])[2]; zeros = np.zeros(len(far), int)
+        self.assertTrue((body.within(fingers[0], zeros-1, points[faces], np.zeros(len(faces), int)) | (far < .0035)).all()); self.assertLess(geometry.nearest(points, fingers[0][fingers[1]])[2].max(), .013)
 
     def test_a_package_keeps_the_files_no_document_names(self):
         self.build([SLEEVES]); self.assertLessEqual({'interaction/garments.json', 'interaction/garments.bin'}, package_format.package_files(self.root))

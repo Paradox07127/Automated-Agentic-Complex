@@ -1,7 +1,7 @@
 """Finds the garments of a character that can be pulled and taken off, and writes the cloth for them."""
 import json
 import re
-from . import embedding, ground, look, parts, workers, write
+from . import body, embedding, ground, look, parts, workers, write
 from .package import Package
 from .parts import RULES
 
@@ -47,7 +47,9 @@ def build(root, appearance, confirmed_adult=False, out=None, names=None, tell=la
         entries[-1].update(ground.entry(package, garment, scene))
         notes.append(f'{garment.id}: {garment.mode}, {len(garment.parts)} parts, {len(cloth.points)} particles')
     write.offer(root, out, appearance, entries, package.titles)
-    write.write(out, {**write.stored(out), appearance: entries}, RULES['materials'])
+    net = body.make(package, scene, base) if entries else None
+    if net:notes.append(f"body: {len(net['faces'])} triangles")
+    write.write(out, {**write.stored(out), appearance: {'garments': entries, **({'body': write.net(net)} if net else {})}}, RULES['materials'])
     return notes
 
 

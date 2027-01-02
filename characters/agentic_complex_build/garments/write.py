@@ -10,7 +10,8 @@ BEND = np.dtype([('particles', '<u4', 4), ('angle', '<f4'), ('pad', '<u4', 3)])
 RING = np.dtype([('particle', '<u4'), ('ring', '<u4'), ('angle', '<f4'), ('along', '<f4')])
 VERTEX = np.dtype('<u4')
 BIND = np.dtype([('triangle', '<u4'), ('bary', '<f4', 3), ('offset', '<f4', 3), ('pad', '<u4')])
-ARRAYS = {'particles': PARTICLE, 'triangles': TRIANGLE, 'bends': BEND, 'rings': RING, 'vertices': VERTEX, 'binds': BIND}
+CORNER = np.dtype([('rest', '<f4', 3), ('pad', '<u4'), ('joints', '<u4', 4), ('weights', '<f4', 4)])
+ARRAYS = {'particles': PARTICLE, 'triangles': TRIANGLE, 'bends': BEND, 'rings': RING, 'vertices': VERTEX, 'binds': BIND, 'corners': CORNER, 'faces': TRIANGLE}
 HEM, KEEP = 1, 2
 PULL = 'pull'  # the category of the settings that say what can be pulled
 
@@ -65,6 +66,11 @@ def records(cloth, mode, binds):
                     for mesh, level, vertices, triangle, weights, offset in binds]
 
 
+def net(body):
+    """The arrays of body.make's net of her body."""
+    return {'mesh': body['mesh'], 'corners': rows(CORNER, rest=body['points'], joints=body['joints'], weights=body['weights']), 'faces': rows(TRIANGLE, particles=body['faces'], flags=body['flags'])}
+
+
 def offer(root, out, appearance, garments, titles):
     """Gives each garment a setting in the table of the model's switches, by which the user lets it be pulled (0, as at first) or has it
     stay: one for all that one switch draws, `of` that switch, one for each of the others, `place` the limb it is on. A model without a table gets none, and
@@ -92,29 +98,30 @@ def remove(root, out):
 
 
 def stored(root):
-    """The garments of the other appearances a package already has, with their arrays in place of byte ranges."""
+    """What a package already has by appearance, with the arrays in place of byte ranges: {'garments': [...], 'body': {...}}, the body where it has one."""
     file = root/'interaction/garments.json'
     if not file.is_file():return {}
     document = json.loads(file.read_bytes()); data = (root/document['data']['file']).read_bytes()
     def take(entry):
-        return {k: np.frombuffer(data, ARRAYS[k], v[1], v[0]) if k in ARRAYS else [take(p) for p in v] if k == 'pieces' else v for k, v in entry.items()}
-    return {name: [take(one) for one in a['garments']] for name, a in document['appearances'].items()}
+        return {k: np.frombuffer(data, ARRAYS[k], v[1], v[0]) if k in ARRAYS else [take(p) for p in v] if k in ('pieces', 'garments') else take(v) if k == 'body' else v for k, v in entry.items()}
+    return {name: take(one) for name, one in document['appearances'].items()}
 
 
 def write(root, appearances, materials):
-    """The two files for {appearance: garments}, or none where no appearance has a garment."""
-    appearances = {name: garments for name, garments in appearances.items() if garments}; data = bytearray(); folder = root/'interaction'
+    """The two files for what stored returns, or none where no appearance has a garment."""
+    appearances = {name: one for name, one in appearances.items() if one['garments']}; data = bytearray(); folder = root/'interaction'
     if not appearances:
         for name in ('garments.json', 'garments.bin'):(folder/name).unlink(missing_ok=True)
         return
     def put(entry):
         out = {}
         for key, value in entry.items():
-            if key == 'pieces':out[key] = [put(p) for p in value]
+            if key in ('pieces', 'garments'):out[key] = [put(p) for p in value]
+            elif key == 'body':out[key] = put(value)
             elif key in ARRAYS:data.extend(bytes(-len(data) % 16)); out[key] = [len(data), len(value)]; data.extend(value.tobytes())
             else:out[key] = value
         return out
-    document = {'data': {'file': 'interaction/garments.bin'}, 'materials': {}, 'appearances': {name: {'garments': [put(one) for one in garments]} for name, garments in appearances.items()}}
-    document['materials'] = {name: materials[name] for name in sorted({one['material'] for garments in appearances.values() for one in garments})}
+    document = {'data': {'file': 'interaction/garments.bin'}, 'materials': {}, 'appearances': {name: put(one) for name, one in appearances.items()}}
+    document['materials'] = {name: materials[name] for name in sorted({one['material'] for look in appearances.values() for one in look['garments']})}
     folder.mkdir(exist_ok=True); (folder/'garments.bin').write_bytes(data)
     (folder/'garments.json').write_text(json.dumps(document, indent=1)+'\n', encoding='utf-8')
