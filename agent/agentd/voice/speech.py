@@ -16,7 +16,7 @@ from character.feed import Feed
 from infra.platform import connect_tcp
 from traces.trace_store import new_trace_id
 from voice.providers.base import ENGINE_INFO, AudioChunk, ClauseRequest, EngineError
-from voice.providers.c2_writer import SAMPLE_RATE, C2Writer, c2_items
+from voice.providers.c2_writer import SAMPLE_RATE, TAPS, C2Writer, c2_items
 from voice import pacing
 from voice.reasons_generated import (BAD_STREAM, CONNECTION_LOST, EMPTY_STREAM, ENGINE_BROKE, UNREACHABLE,
                                      UNSUPPORTED_NO_REFERENCE)
@@ -67,15 +67,31 @@ class _Replay:
         return True
 
 
+def _cuts(requests, rate, pace):
+    return pacing.Cuts([pacing.sounding(r.text) for r in requests],
+                       [pacing.inner_marks(r.text) for r in requests], rate, pace)
+
+
 class _Lateness:
     """How long playback had to wait for a request's audio at worst, the first of it or the rest: seconds."""
 
     def __init__(self, due=None):
         """due: clock time the audio before the request plays to, None when its first audio is not waited for."""
         self.seconds, self.end, self.kept = 0.0, due, 0.0  # end: clock time the audio that came plays to
+        self.last = None
+
+    def need(self, now):
+        """Seconds to release now, allowing the engine's next piece to take twice as long as this one."""
+        if self.last is None:
+            self.begun, self.last = max(now, self.end or now), now
+        last, self.last = self.last, now
+        left = self.begun + self.kept - now
+        return pacing.SPARE_S + 2.2 * (now - last) - left
 
     def came(self, now, kept):
-        """kept: seconds all the request's audio so far plays."""
+        """kept: seconds of the request released to the player so far."""
+        if kept == self.kept:
+            return
         if self.end is not None:
             self.seconds = max(self.seconds, now - self.end)
         self.end, self.kept = max(self.end or now, now) + kept - self.kept, kept
@@ -928,7 +944,9 @@ class SpeechRelay:
         first = group[0]
         voice = self._clause_request(first)
         voicing = self._voicing(voice)
-        pace_key = repr((voicing, voice.text_language))
+        tuning, clip = voicing or (None, None)
+        # A removed clip's path and modification time no longer resolve. Keep neither its path nor its words.
+        pace_key = hash((repr(tuning), clip and clip[:2], voice.text_language))
         pace = self._paces.get(pace_key, pacing.PACE)
         while first.prepared is None and len(group) > 1 and pace / pacing.PACE \
                 * sum(self._estimated_samples(c.text) for c in group) > pacing.GROUP_S * SAMPLE_RATE:
@@ -950,6 +968,7 @@ class SpeechRelay:
                 self._wake.wait()
             if queue and queue[0].prepared:
                 return
+        due = None
         while True:
             with self._wake:
                 while queue and self._held():
@@ -964,9 +983,9 @@ class SpeechRelay:
                     clauses = clauses[len(run):]
             if group is None:
                 return
-            self._make_group(utterance, group)
+            due = self._make_group(utterance, group, due)
 
-    def _make_group(self, utterance, group):
+    def _make_group(self, utterance, group, due):
         """Has a group's request made, a second time when the first failed or likely lost words or ran on: the take
         nearer her usual pace becomes the prepared audio of the group's first clause. None is asked for a third time."""
         first, best, failure = group[0], None, None
@@ -975,8 +994,9 @@ class SpeechRelay:
         except (OSError, ValueError, KeyError) as e:
             group, failure = [first], _why(e)
         for _ in range(0 if failure else 2):
+            late = _Lateness(None if due is None else min(due, self.clock() + pacing.PACE_S))
             try:
-                chunks, cuts = self._take(utterance, first, request, requests, pace)
+                chunks, cuts = self._take(utterance, first, request, requests, pace, late)
             except (EngineError, OSError, ValueError, KeyError) as e:
                 failure = _why(e)
                 continue
@@ -985,7 +1005,7 @@ class SpeechRelay:
             heard = cuts.heard_pace()
             off = abs(math.log(max(0.01, heard) / pace)) if pace_key in self._paces else 0.0
             if best is None or off < best[0]:
-                best = off, chunks, heard
+                best = off, chunks, heard, (late.end or self.clock()) + cuts.kept() - late.kept  # no end: it gave no samples
             if off < math.log(pacing.OFF_PACE):
                 break
         with self._lock:
@@ -997,6 +1017,7 @@ class SpeechRelay:
                 return
             first.prepared = _Prepared(request, best[1], voicing, len(group))
         self._learn_pace(group, pace_key, pace, best[2])
+        return best[3] + pacing.pause_s(group[-1].text)
 
     def _learn_pace(self, group, pace_key, pace, heard):
         """Takes the pace a request was heard at into her usual one, and tells when it was far off that."""
@@ -1004,11 +1025,8 @@ class SpeechRelay:
             self.on_event("speech.off_pace", group[-1].speech_id, {"ratio": round(heard / pace, 2), "clauses": len(group)})
         _remember(self._paces, pace_key, min(2.0, max(0.5, 0.7 * pace + 0.3 * heard)))
 
-    def _take(self, utterance, first, request, requests, pace):
-        """(all the engine's chunks for request, the Cuts of them as one clause); the chunks None once the clause first
-        was cut. requests, pace: as _requests gave them."""
-        # A request after the first is made while PACE_S of audio plays; the first may wait for the model to load.
-        late = _Lateness(None if first.after is None else self.clock() + pacing.PACE_S)
+    def _take(self, utterance, first, request, requests, pace, late):
+        """The request's chunks and Cuts, timing what could have streamed. None for both once first was cut."""
         stream = self.engine.synthesize_clause(request)
         with self._lock:
             utterance.making = stream
@@ -1019,14 +1037,20 @@ class SpeechRelay:
                     return None, None
                 if not isinstance(chunk, AudioChunk) or chunks and chunk.sample_rate != chunks[0].sample_rate:
                     raise ValueError("not audio at one rate")
-                cuts = cuts or pacing.Cuts([sum(pacing.sounding(r.text) for r in requests)], [0], chunk.sample_rate, pace)
-                cuts.feed(chunk.pcm)
-                late.came(self.clock(), cuts.kept())
+                if cuts is None:
+                    cuts = _cuts(requests, chunk.sample_rate, pace)
+                    # C2Writer holds the last taps of Breeze's 24 kHz PCM until the next piece or finish.
+                    pending = 0 if chunk.sample_rate == SAMPLE_RATE else TAPS
+                now = self.clock()
+                if cuts.feed(chunk.pcm, late.need(now)):
+                    late.came(now, (cuts.given - pending) / chunk.sample_rate)
                 chunks.append(chunk)
             if self._superseded(first):
                 return None, None
             if not chunks:
                 raise EngineError(EMPTY_STREAM)
+            if cuts.held:
+                late.came(self.clock(), cuts.kept())
             self._dry.append(late.seconds > DRY_S)
             return chunks, cuts
         finally:
@@ -1074,6 +1098,8 @@ class SpeechRelay:
                     continue
                 if self._superseded(speech) or not put(write.feed(AudioChunk(pcm, rate))):
                     return False
+            if not made and pieces:
+                late.came(self.clock(), sum(c.sent_samples for c in group) / SAMPLE_RATE)
             return True
 
         try:
@@ -1082,29 +1108,21 @@ class SpeechRelay:
             write = C2Writer(requests[0], self.engine)
             made = isinstance(stream, _Replay)
             before = first.after.playback_end if first.after is not None else None
-            going, late = True, _Lateness(before if before is not None and dispatched < before else None)
+            going, late = True, _Lateness(max(before, first.enqueued) if before is not None else None)
             for item in stream:
                 if not isinstance(item, AudioChunk) or rate not in (None, item.sample_rate):
                     raise ValueError("not audio at one rate")
                 if cuts is None:
                     rate = item.sample_rate
-                    cuts = pacing.Cuts([pacing.sounding(r.text) for r in requests],
-                                       [pacing.inner_marks(r.text) for r in requests], rate, pace)
-                    came = self.clock()
-                    begun = max(came, before or 0)
-                now, last = self.clock(), came
-                came = now
-                left = begun + sum(c.sent_samples for c in group) / SAMPLE_RATE - now
-                # The engine's pieces grow, and on a busy machine the next may take twice as long as this one did.
+                    cuts = _cuts(requests, rate, pace)
                 # Audio made ahead is all there: where to cut it is decided at its end.
-                pieces = cuts.feed(item.pcm, 0.0 if made else pacing.SPARE_S + 2.2 * (now - last) - left)
-                late.came(now, cuts.kept())
+                pieces = cuts.feed(item.pcm, 0.0 if made else late.need(self.clock()))
                 going = deliver(pieces)
                 if not going:
                     break
-            if going and cuts is not None and not made:
-                self._dry.append(late.seconds > DRY_S)
             if going and cuts is not None and not self._superseded(speech) and deliver(cuts.end()):
+                if not made:
+                    self._dry.append(late.seconds > DRY_S)
                 with self._lock:
                     over = utterance.closed and not utterance.queue
                 pause = write.silence(round(pacing.pause_s(speech.text) * rate)) \
