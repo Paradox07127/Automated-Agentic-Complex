@@ -21,6 +21,7 @@ TICK = .25
 WAITS = 60  # seconds what it says of its own accord waits for her to be free
 CQ = re.compile(r"\[CQ:[^\]]*\]")
 ESCAPED = (("&#91;", "["), ("&#93;", "]"), ("&#44;", ","), ("&amp;", "&"))
+_RESTS = {}  # (bot id, address, user) -> its _stale and _latest when it was let go: an old answer can come to the next connection
 
 
 def words(message):
@@ -50,6 +51,8 @@ class OneBot(Pilot):
         self._own = []  # (what it said of its own accord, when, the turn it was last sent): also a part that came after QUIET
         self._turn = None  # the turn that takes its messages
         self._sent = None  # the last turn whose words it was sent
+        self._saying = None  # the turn the _own message being handed to _say came from
+        self._apart = {}  # line_id -> the turn that _own line came from
         self._question = None  # the event with the user's words, until it is sent
         self._asked = self._last = 0.0  # when they were sent, and when its last message came; 0.0 before that
         self._stale = 0.0  # until when its messages are the rest of an answer the user cut; the next question waits for that
@@ -81,6 +84,7 @@ class OneBot(Pilot):
         return None
 
     def begin(self):
+        self._stale, self._latest = _RESTS.pop(self._whose(), (0.0, 0.0))
         for run in (self._read, self._write):
             threading.Thread(target=run, daemon=True).start()
 
@@ -97,13 +101,19 @@ class OneBot(Pilot):
 
     def cut(self, turn, heard):
         with self._cv:
-            if self._turn == turn:
-                self._abandon()
-            rest = [own for own in self._own if own[2] != turn]
-            if len(rest) < len(self._own):
-                self._own = rest
-                if self._sent == turn:
-                    self._rest(time.monotonic() + QUIET)
+            self._cut_turn(turn)
+
+    def cut_apart(self, line_id):
+        with self._cv:
+            self._cut_turn(self._apart.get(line_id, self._saying))
+
+    def _cut_turn(self, turn):
+        """Under _cv: drop queued parts of turn and ignore any that still arrive."""
+        self._own = [own for own in self._own if own[2] != turn]
+        if turn is not None and self._turn == turn:
+            self._abandon()
+        elif self._sent == turn:
+            self._rest(time.monotonic() + QUIET)
 
     def _abandon(self):
         """Under _cv: nobody waits for the answer to the last question any more, but it can still come."""
@@ -112,7 +122,10 @@ class OneBot(Pilot):
         self._turn = self._question = None
 
     def _rest(self, until):
-        self._stale, self._latest = until, max(until, self._latest)
+        self._stale, self._latest = max(until, self._stale), max(until, self._latest)
+
+    def _whose(self):
+        return self.bot["id"], self._url, self._user
 
     def over(self, turn):
         with self._cv:
@@ -131,8 +144,13 @@ class OneBot(Pilot):
     def left(self):
         super().left()
         with self._cv:
+            self._abandon()
+            if self._own:
+                self._rest(time.monotonic() + QUIET)
             self._stopped, self._question = True, None
             self._own.clear()
+            _RESTS[self._whose()] = self._stale, self._latest
+            self._cv.notify_all()
         threading.Thread(target=self._ws.close, daemon=True).start()  # it waits for the framework
 
     def _send(self, event):
@@ -162,10 +180,16 @@ class OneBot(Pilot):
                 free = not self._busy()  # outside _cv: it takes the daemon's locks, under which cut() runs
                 if own is not None and (free or time.monotonic() - own[1] > WAITS):
                     with self._cv:
-                        if not self._own or self._own[0] is not own:
+                        if self._stopped or not self._own or self._own[0] is not own:
                             continue
                         self._own.pop(0)
-                    self._say(own[0])
+                        self._saying = own[2]
+                    line_id = self._say(own[0])
+                    if isinstance(line_id, str):
+                        with self._cv:
+                            self._apart[line_id] = own[2]
+                            if len(self._apart) > 16:
+                                self._apart.pop(next(iter(self._apart)))
         except ConnectionClosed:
             pass
 

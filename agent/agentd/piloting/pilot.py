@@ -40,6 +40,7 @@ class Pilot:
         self._lock = threading.RLock()
         self._turns = {}  # turn id -> its _Turn, from when it is accepted until it is over or the program drives her no more
         self._cut = (None, None)  # the last turn the user cut, and what they had heard of it
+        self._cut_apart = None  # the last unasked line of its own the user cut
 
     @property
     def talk(self):
@@ -58,6 +59,9 @@ class Pilot:
 
     def cut(self, turn, heard):
         """The user stopped it, or spoke over it. It can come again once more is known to have been heard."""
+
+    def cut_apart(self, line_id):
+        """The user stopped a line it had her say unasked."""
 
     def begin(self):
         """It drives her now."""
@@ -130,8 +134,12 @@ class Pilot:
         finally:
             self._turns.pop(line.line_id, None)
 
-    def was_cut(self, turn, heard):
-        if self._cut != (turn, heard):
+    def was_cut(self, turn, heard, *, apart=False):
+        if apart:
+            if self._cut_apart != turn:
+                self._cut_apart = turn
+                self.cut_apart(turn)
+        elif self._cut != (turn, heard):
             self._cut = turn, heard
             self.cut(turn, heard)
 

@@ -57,7 +57,7 @@ def _pilot(server, bot, key):
         def say(text):
             with server._switch_lock:
                 if server.boarded is pilot:
-                    say_as_written(server, bot["name"], text, by=pilot, written=text)
+                    return say_as_written(server, bot["name"], text, by=pilot, written=text).get("line_id")
         pilot = OneBot(bot, key, say=say, busy=server._occupied, gone=server.outside.release)
         return pilot
 

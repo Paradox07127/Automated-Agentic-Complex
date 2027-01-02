@@ -76,7 +76,7 @@ class Framework:
 
 class OneBotMessagesTest(unittest.TestCase):
     def test_who_it_asks_about_is_who_it_is_told_about(self):
-        pilot = onebot.OneBot({"name": "b", "url": "ws://localhost", "user_id": 1002}, "", say=None, busy=None, gone=None)
+        pilot = onebot.OneBot({"id": "b", "name": "b", "url": "ws://localhost", "user_id": 1002}, "", say=None, busy=None, gone=None)
         for user in (1001, 1002, 77):
             self.assertEqual(pilot._do("get_stranger_info", {"user_id": user})["user_id"], user)
 
@@ -88,7 +88,7 @@ class OneBotMessagesTest(unittest.TestCase):
             pilot._said("该喝水了。")
             pilot._ws.close_code = 1000
             return False
-        pilot = onebot.OneBot({"name": "b", "url": "ws://localhost", "user_id": 1002}, "", say=said.append, busy=busy, gone=None)
+        pilot = onebot.OneBot({"id": "b", "name": "b", "url": "ws://localhost", "user_id": 1002}, "", say=said.append, busy=busy, gone=None)
         pilot._ws = SimpleNamespace(close_code=None, send=lambda frame: None)
         pilot._sent = "first"
         pilot._said("故事的结尾。")
@@ -153,7 +153,7 @@ class OneBotTest(BotCase):
     def test_it_does_not_say_its_own_words_over_a_line_that_began_while_it_waited(self):
         """Her line and the words come at the same time: between the look at her and the wait's end."""
         began = threading.Event()
-        pilot = onebot.OneBot({"name": "b", "url": self.framework.url, "user_id": "", "key_ref": "k"}, "secret", say=(said := []).append,
+        pilot = onebot.OneBot({"id": "b", "name": "b", "url": self.framework.url, "user_id": "", "key_ref": "k"}, "secret", say=(said := []).append,
                               busy=began.is_set, gone=lambda pilot: None)
         wait_for = pilot._cv.wait_for
 
@@ -289,6 +289,58 @@ class OneBotTest(BotCase):
                 self.framework.message(self, "该喝水了。", "5")
                 support.until(self, lambda: "喝水" in self.spoken())
                 self.request("POST", "/pilots/take-back")
+
+    def test_a_part_that_arrives_after_stopping_a_finished_turn_is_not_said(self):
+        self.server.mouth, self.server.gate.enabled = None, True
+        self.drive(self.bot)
+        self.say("讲个故事")
+        self.framework.heard(self)
+        self.framework.message(self, "从前有座山。")
+        support.until(self, lambda: not self.server._live_lines)
+        self.requested()
+        self.receipt(self.tts.bodies[0][1]["speech_id"], "started")
+        with patch.object(onebot, "QUIET", 1.5):
+            self.server.stop_turn("stop")
+            self.framework.message(self, "山里有座庙。", "2")
+            time.sleep(.6)
+        self.assertNotIn("庙", self.spoken())
+
+    def test_stopping_a_later_part_drops_the_parts_waiting_behind_it(self):
+        self.server.mouth, self.server.gate.enabled = None, True
+        self.drive(self.bot)
+        self.say("讲个故事")
+        self.framework.heard(self)
+        self.framework.message(self, "从前有座山。")
+        support.until(self, lambda: not self.server._live_lines)
+        self.requested()
+        self.receipt(self.tts.bodies[0][1]["speech_id"], "ended", 2 * HALF)
+        self.framework.message(self, "山里有座庙。", "2")
+        support.until(self, lambda: len(self.tts.bodies) >= 2 and not self.server._live_lines)
+        self.requested()
+        self.receipt(self.tts.bodies[1][1]["speech_id"], "started")
+        self.framework.message(self, "庙里有个和尚。", "3")
+        with patch.object(onebot, "QUIET", 1.5):
+            self.server.stop_turn("stop")
+            self.framework.message(self, "老和尚在讲故事。", "4")
+            time.sleep(.6)
+        self.assertNotIn("和尚", self.spoken())
+
+    def test_an_old_answer_does_not_attach_to_a_new_question_after_reconnecting(self):
+        self.server.mouth, self.server.gate.enabled = None, True
+        self.drive(self.bot)
+        self.say("讲个故事")
+        self.framework.heard(self)
+        self.request("POST", "/pilots/take-back")
+        self.assertEqual(self.drive(self.bot), {"accepted": True})
+        self.say("几点了")
+        support.until(self, lambda: self.server.boarded._turn is not None)
+        time.sleep(.2)
+        self.framework.message(self, "从前有座山。")
+        self.framework.heard(self, 2)
+        self.framework.message(self, "三点。", "2")
+        support.until(self, lambda: not self.server._live_lines)
+        self.assertEqual(self.rows()[-1][:3], ("pilot", "几点了", "三点。"))
+        self.assertNotIn("从前", self.spoken())
 
     def test_words_that_were_not_sent_yet_stay_here_after_a_stop_and_after_it_is_let_go(self):
         def stop():

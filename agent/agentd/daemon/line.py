@@ -601,8 +601,8 @@ class Line(threading.Event):
                 daemon._cancel_acked(trace)
         finally:
             self.state, self.error = state, error
-            if self.pilot is not None and self.is_set():
-                self.pilot.was_cut(self.line_id, self.told())
+            if self.is_set():
+                self._pilot_cut()
             if shown is not None:
                 daemon._text_line(line_id, generation, trace["trace_id"], shown)
             trace["done"] = True
@@ -658,8 +658,14 @@ class Line(threading.Event):
                 part.cut = part.cut or part.utterance_id == utterance_id
             if self.recorded or self.history_event is not None:
                 self._keep()
-        if self.pilot is not None and self.state is not None:
+        if self.state is not None:
+            self._pilot_cut()
+
+    def _pilot_cut(self):
+        if self.pilot is not None:
             self.pilot.was_cut(self.line_id, self.told())
+        elif self.apart is not None:
+            self.apart.was_cut(self.line_id, self.told(), apart=True)
 
     def read_on(self):
         """The user silenced it and reads on: what the voice had still to say is read."""
