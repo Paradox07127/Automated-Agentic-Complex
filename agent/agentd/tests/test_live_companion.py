@@ -833,11 +833,16 @@ class PicturesTest(Companion):
                      "画面に映っているものを見ないでください", "不用屏幕，直接告诉我", "不要上传截图，点保存", "只要不看屏幕，怎么答都行", "画面を使わずに保存して",
                      "不要看我现在的屏幕", "I don't want you to look at my screen", "画面を読まずに答えて",
                      "Summarize my notes without capturing or sharing my screen", "No need to look at the screen. Make this sentence shorter",
-                     "请勿看我的屏幕", "切勿截屏", "勿读取屏幕内容", "Don't look at my screens. What is 12 times 8?", "Don't use my displays", "ignore what's on my screens"):
-            self.assertTrue(no_view(text), text)
+                     "请勿看我的屏幕", "切勿截屏", "勿读取屏幕内容", "Don't look at my screens. What is 12 times 8?", "Don't use my displays", "ignore what's on my screens",
+                     "don't look at either of my screens", "don't look at my windows", "Ignore either of the windows", "勿看显示器", "请勿查看我的显示器",
+                     "画面を確認しないで", "画面を見ないで", "画面を使わないで", "画面を読まないで", "画面を読み取らないで", "画面を共有しないで",
+                     "画面を撮らないで", "画面をとらないで", "画面をキャプチャしないで"):
+            with self.subTest(text):
+                self.assertTrue(no_view(text), text)
         for text in ("Read the screen, don't share it", "Why is there no content on my screen?", "不要保存，读一下屏幕上的内容", "保存しないで、画面の内容を読んで",
                      "要不要看屏幕右边那个", "I don't see the window, bring it back", "看看我的屏幕", "看我现在的屏幕", "Don't look away from my screen", "I want you to look at my screen",
-                     "Don't close this window", "Don't use Windows shortcuts", "请勿关闭屏幕", "请勿打扰，看一下屏幕"):
+                     "Don't close this window", "Don't use Windows shortcuts", "请勿关闭屏幕", "请勿打扰，看一下屏幕",
+                     "what do my windows look like", "看看我的显示器", "画面を確認して", "I don't see my windows"):
             self.assertFalse(no_view(text), text)
 
     def test_what_the_user_just_did_is_told_masked_and_in_the_pixels_of_the_picture(self):
