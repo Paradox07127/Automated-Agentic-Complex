@@ -1,5 +1,6 @@
 """Which parts of the meshes are one garment. A part is triangles that hang together, joined over seams."""
 import json, re
+from functools import cached_property
 from pathlib import Path
 import numpy as np
 from . import geometry as g
@@ -37,7 +38,12 @@ class Part:
 
     def moves_with(self, other):
         """Whether the human bones that move this part move the other one too. A bracelet under a sleeve does not."""
-        return self.shares.mean(0)@[other.share([slot]).max() for slot in self.slots] > .5
+        return self.held[0]@[other.held[1].get(slot, 0) for slot in self.slots] > .5
+
+    @cached_property
+    def held(self):
+        """(the mean share of each of slots, {human bone: its largest share in a vertex})."""
+        return self.shares.mean(0), {slot: self.share([slot]).max() for slot in {*self.slots}}
 
     def share(self, slots):return self.shares[:, np.isin(self.slots, slots)].sum(1)
 

@@ -367,7 +367,7 @@ def report(model, scale, chosen, decisions):
                 pieces=[dict(mesh=model.meshes[d.mesh].name, reason=d.reason) for d in decisions])
 
 
-def write(base, model, character, name, card, out, version='1.0.0', had=(), lore=None, voice=None, worn=False, materials=False, garments=False, tell=lambda stage: None):
+def write(base, model, character, name, card, out, version='1.0.0', had=(), lore=None, voice=None, worn=False, materials=False, garments=False, tell=lambda stage, part=0: None):
     """Write the package of `model` from the Package `base` to the file `out`; returns the report: what each piece was taken for, and why.
     had: switches.read()'s; lore: its lore file's content, None for none; voice: the voice component of `base` it speaks with; worn: it is a look of `base`, not a character of its own;
     materials: its pieces take the materials of `base`'s that are painted with the same textures; garments: her clothes can be pulled off, which
@@ -415,7 +415,7 @@ def write(base, model, character, name, card, out, version='1.0.0', had=(), lore
         for n in sewn:(work.stage/n).unlink(missing_ok=True)
         if garments:
             authored = {(name, block): model.materials[p.material].name for p, name, block in drawn}; authored.update({(name, file): authored[name, block] for (name, file), block in outlined.items()})
-            model.left_out += dress(work.root, work.stage, {(names[name], block): said for (name, block), said in authored.items()})
+            model.left_out += dress(work.root, work.stage, {(names[name], block): said for (name, block), said in authored.items()}, lambda part:tell('package', .1+.8*part))
         files = package_format.package_files(work.root)
         if not (work.stage/sewn[0]).is_file():files -= {*sewn}
         container.write(out, {n: p if (p := work.stage/n).is_file() else (work.root/n).read_bytes() for n in files})

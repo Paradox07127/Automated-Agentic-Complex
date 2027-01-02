@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import unittest.mock
 import numpy as np
 
@@ -137,6 +138,19 @@ class Garments(unittest.TestCase):
     def test_a_table_that_is_full_gets_no_more_settings(self):
         full = [('cloth0', k, 1, {f's{k}': [0]}) for k in range(63)]; garments = self.build([SLEEVES], switches=[*full, ('cloth0', 63, len(SLEEVES[1])-63, {'sleeves': [0]})])
         self.assertEqual(len(self.settings), 64); self.assertTrue(all('pull' not in g for g in garments.values()))
+
+    def test_garments_made_by_several_processes_are_the_same_as_by_one(self):
+        from agentic_complex_build.garments import workers
+        self.build([SLEEVES]); one = self.contents(); told = []
+        with mock.patch.object(workers, 'WORTH_IT', 0):build(self.root, 'default', confirmed_adult=True, tell=told.append)
+        self.assertEqual((self.contents() == one, told == sorted(told), len(told)), (True, True, 4))
+
+    def test_the_nearest_triangle_is_the_same_as_when_every_one_is_measured(self):
+        dice = np.random.default_rng(7); corners = dice.random((300, 1, 3))+dice.normal(0, .05, (300, 3, 3)); points = dice.random((400, 3))*1.4-.2; may = dice.random((400, 300)) < .1
+        every = geometry.nearest_pairs(np.repeat(points, 300, 0), np.tile(corners, (400, 1, 1)))[0].reshape(400, 300)
+        for allowed, far in ((None, every), (lambda rows:may[rows], np.where(may, every, np.inf))):
+            found, _, distance = geometry.nearest(points, corners, allowed); self.assertEqual((found.tolist(), distance.tolist()), (far.argmin(1).tolist(), np.sqrt(far.min(1)).tolist()))
+        point, triangle, _ = geometry.within(points, corners, .1); self.assertEqual({*zip(point.tolist(), triangle.tolist())}, {*zip(*(k.tolist() for k in np.nonzero(np.sqrt(every) <= .1)))})
 
     def test_a_switch_for_all_she_wears_is_none_of_a_sleeve(self):
         vest = fx.tube(-.1, .13, .055); garments = self.build([fx.joined(SLEEVES, vest)], switches=[('cloth0', 0, len(SLEEVES[1]), {'sleeves': [0], 'all': [0]}), ('cloth0', len(SLEEVES[1]), len(vest[1]), {'vest': [0], 'all': [0]})])

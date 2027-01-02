@@ -61,16 +61,47 @@ def nearest_pairs(points, corners):
     return distance, best
 
 
+def groups(points, count):
+    """The numbers of points, count at a time, those of a group near each other."""
+    order = np.lexsort(np.floor(points/.04).T); return [order[k:k+count] for k in range(0, len(order), count)]
+
+
+def apart(points, low, high):
+    """The squared distance of each point from each box."""
+    return sum(np.maximum(0, np.maximum(low[None, :, k]-points[:, None, k], points[:, None, k]-high[None, :, k]))**2 for k in range(3))
+
+
+def within(points, corners, reach):
+    """(point, triangle, distance) of each pair no more than reach apart."""
+    low, high = corners.min(1), corners.max(1); found = [(np.zeros(0, int), np.zeros(0, int), np.zeros(0))]
+    for rows in groups(points, 128):
+        part = points[rows]; near = np.flatnonzero(((low <= part.max(0)+reach) & (high >= part.min(0)-reach)).all(1))
+        i, j = np.nonzero(apart(part, low[near], high[near]) <= (reach+1e-9)**2); distance = np.sqrt(nearest_pairs(part[i], corners[near[j]])[0])
+        close = distance <= reach; found.append((rows[i[close]], near[j[close]], distance[close]))
+    return tuple(np.concatenate(c) for c in zip(*found))
+
+
 def nearest(points, corners, allowed=None):
     """(triangle, weights of its corners, distance) of the nearest point on triangles for each point.
-    allowed(rows) gives for a slice of the points which triangles each may take."""
+    allowed(rows) gives for the numbers of some points which triangles each may take."""
     found, weights, distance = np.zeros(len(points), int), np.zeros((len(points), 3)), np.full(len(points), np.inf)
-    step = max(1, 400000//max(len(corners), 1))
-    for start in range(0, len(points), step):
-        rows = slice(start, start+step); part = points[rows]; n, m = len(part), len(corners)
-        d, b = nearest_pairs(np.repeat(part, m, 0), np.tile(corners, (n, 1, 1))); d = d.reshape(n, m)
-        if allowed is not None:d = np.where(allowed(rows), d, np.inf)
-        k = d.argmin(1); i = np.arange(n); found[rows], weights[rows], distance[rows] = k, b.reshape(n, m, 3)[i, k], np.sqrt(d[i, k])
+    if not len(corners):return found, weights, distance
+    low, high, middle = corners.min(1), corners.max(1), corners.mean(1); size = np.sqrt(((corners-middle[:, None])**2).sum(2).max(1))
+    for rows in groups(points, 128):
+        part = points[rows]; near = np.arange(len(corners)); may = None
+        if allowed is None:
+            # No triangle is farther than its middle and its size, and none nearer than the box round it.
+            centre = part.mean(0); around = np.sqrt(((part-centre)**2).sum(1).max()); far = (np.sqrt(((middle-centre)**2).sum(1))+size).min()+around+1e-9
+            near = np.flatnonzero((np.maximum(0, np.maximum(low-part.max(0), part.min(0)-high))**2).sum(1) <= far**2)
+        else:may = allowed(rows)
+        far = np.sqrt(sum((part[:, None, k]-middle[None, near, k])**2 for k in range(3)))+size[near]
+        if may is not None:far = np.where(may, far, np.inf)
+        close = apart(part, low[near], high[near]) <= ((far.min(1)+1e-9)**2)[:, None]
+        if may is not None:close &= may
+        i, j = np.nonzero(close); d, b = nearest_pairs(part[i], corners[near[j]])
+        # The first of those as near, as the pairs of a point come in the order of the triangles.
+        order = np.lexsort((d, i)); first = order[np.unique(i[order], return_index=True)[1]]; at = rows[i[first]]
+        found[at], weights[at], distance[at] = near[j[first]], b[first], np.sqrt(d[first])
     return found, weights, distance
 
 
@@ -87,14 +118,14 @@ def cast(start, end, corners, before):
     """(ray, face, place on it, whether the face is met from outside) for all faces on the lines from start to end. The
     place is 0 at start and 1 at end; a line begins before (one number for each) ahead of its start."""
     found = [(np.zeros(0, int), np.zeros(0, int), np.zeros(0), np.zeros(0, bool))]; low, high = corners.min(1), corners.max(1); start0 = start-before[:, None]*(end-start)
-    order = np.lexsort(np.floor(end/.04).T)
-    for rows in np.array_split(order, len(order)//64+1):
-        if not len(rows):continue
-        box = np.concatenate([start0[rows], end[rows]]); near = np.flatnonzero((low <= box.max(0)).all(1) & (high >= box.min(0)).all(1))
-        o, d, c = start[rows][:, None], (end-start)[rows][:, None], corners[near][None]; u, v = c[:, :, 1]-c[:, :, 0], c[:, :, 2]-c[:, :, 0]; n = np.cross(u, v)
-        slope = (n*d).sum(2); safe = np.where(np.abs(slope) > 1e-14, slope, np.inf); t = ((c[:, :, 0]-o)*n).sum(2)/safe; q = np.cross(o-c[:, :, 0], d)
-        a, b = -(v*q).sum(2)/safe, (u*q).sum(2)/safe; ray, face = np.nonzero((a >= 0) & (b >= 0) & (a+b <= 1) & (t <= 1) & (t >= -before[rows][:, None]) & np.isfinite(safe))
-        found.append((rows[ray], near[face], t[ray, face], slope[ray, face] < 0))
+    least, most = np.minimum(start0, end), np.maximum(start0, end)
+    for rows in groups(start, 64):
+        near = np.flatnonzero((low <= most[rows].max(0)).all(1) & (high >= least[rows].min(0)).all(1))
+        i, k = np.nonzero((low[None, near] <= most[rows][:, None]).all(2) & (high[None, near] >= least[rows][:, None]).all(2)); ray, face = rows[i], near[k]
+        o, d, c = start[ray], (end-start)[ray], corners[face]; u, v = c[:, 1]-c[:, 0], c[:, 2]-c[:, 0]; n = np.cross(u, v)
+        slope = (n*d).sum(1); safe = np.where(np.abs(slope) > 1e-14, slope, np.inf); t = ((c[:, 0]-o)*n).sum(1)/safe; q = np.cross(o-c[:, 0], d)
+        a, b = -(v*q).sum(1)/safe, (u*q).sum(1)/safe; met = (a >= 0) & (b >= 0) & (a+b <= 1) & (t <= 1) & (t >= -before[ray]) & np.isfinite(safe)
+        found.append((ray[met], face[met], t[met], slope[met] < 0))
     return tuple(np.concatenate(c) for c in zip(*found))
 
 

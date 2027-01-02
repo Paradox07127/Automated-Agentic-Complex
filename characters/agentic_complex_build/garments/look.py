@@ -1,4 +1,5 @@
 """Looks at every place a garment covers with the garment taken away: is something missing there, does bare skin show."""
+from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from . import geometry as g
 from .parts import LIMBS, LIMITS
@@ -64,7 +65,8 @@ def judge(package, garments, base, scene):
     and no covered skin of the trunk or the upper legs becomes bare; where the trunk does, it has no mode. What is behind it
     is what its switch the other way draws, with all other switches as they are at first. Of a garment with a switch only the
     trunk is asked: who made the switch made what is under it."""
-    looks = {one: Look(package, one, base, scene) for one in garments}
+    # NumPy lets the other threads run while it works on arrays as large as these.
+    with ThreadPoolExecutor(4) as pool:looks = dict(zip(garments, pool.map(lambda one:Look(package, one, base, scene), garments)))
     for one in garments:
         state = {**package.state, **dict([one.switch] if one.switch else ())}; others = [o for o in garments if o is not one and (not o.switch or state[o.switch[0]] == o.switch[1])]
         one.direct = [o for o in others if looks[o].share(state, one) > max(LIMITS['covers'], looks[one].share(state, o))]

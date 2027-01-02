@@ -22,11 +22,10 @@ def neighbours(faces):
 def front(points, faces, wall):
     """Which faces make the front of a part: all of them for a single sheet, one side for a part with two walls."""
     normal, area = g.normals(points, faces); centre = points[faces].mean(1); behind = np.full(len(faces), -1)
+    one, two, distance = g.within(centre, points[faces], wall); past = ((centre[two]-centre[one])*normal[one]).sum(1)
     for sign in (1, -1):
-        def facing(rows):
-            opposite = normal[rows]@normal.T < -.5
-            return opposite & (((centre[None]-centre[rows][:, None])*normal[rows][:, None]).sum(2)*sign < 1e-4)
-        found, _, distance = g.nearest(centre, points[faces], facing); found = np.where(distance < wall, found, -1)
+        rows = np.flatnonzero(((normal[one]*normal[two]).sum(1) < -.5) & (past*sign < 1e-4) & (distance < wall)); rows = rows[np.lexsort((two[rows], distance[rows], one[rows]))]
+        face, first = np.unique(one[rows], return_index=True); found = np.full(len(faces), -1); found[face] = two[rows[first]]
         if area[found >= 0].sum() > area[behind >= 0].sum():behind = found
     if area[behind >= 0].sum() < .5*area.sum():return np.ones(len(faces), bool)
     # Smooth patches, then a side for each: patches behind each other lie on two sides, patches that only fold share one.

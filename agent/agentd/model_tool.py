@@ -315,7 +315,7 @@ def convert(library, args, folder, source, member, name, base, character, versio
     if replaces is not None:
         with suppress(*BAD_PACKAGE), zipfile.ZipFile(library.root / replaces) as old: had = json.loads(old.read("interaction/mod-settings.json"))["appearances"]["default"]["settings"]
     part = folder / ("package" + SUFFIX)
-    tell = lambda stage: progress(stage, 0)  # noqa: E731
+    tell = lambda stage, part=0: progress(stage, part)  # noqa: E731
     if package is None: report = content_module("model_import.own_build").write(model, character, name, named(CARD, name), part, version=version, had=had, garments=garments, tell=tell)
     else:
         card, lore = (package.card(), read_json(package.resolve(package.lore_ref))) if "persona" in copies else (CARD, None)
