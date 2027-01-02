@@ -56,10 +56,11 @@ class MemoryMixin:
                     return 400, {"error": "unknown_character"}
                 if kind in ("name", "birthday"):
                     return 400, {"error": "invalid_kind"}
-            fact_id = memory.known(text, kind, source, owner)
-            if fact_id is not None:
-                return 200, {"fact_id": fact_id, "known": True}
-            return 201, {"fact_id": memory.add(text, source, kind=kind, owner=owner)}
+            with memory.lock:
+                fact_id = memory.known(text, kind, source, owner)
+                if fact_id is not None:
+                    return 200, {"fact_id": fact_id, "known": True}
+                return 201, {"fact_id": memory.add(text, source, kind=kind, owner=owner)}
 
     def _fact_quiet_put(self, fact_id):
         memory, body = self.server.memory, self.body()

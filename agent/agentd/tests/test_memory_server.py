@@ -158,6 +158,13 @@ class ManualFactTest(MemoryServerCase):
         self.assertEqual(view("character%3Abirch"), {"只给她"})
         self.assertEqual(view("character%3Aaster"), set())
         self.assertEqual(view("shared"), {"大家都知道"})
+        own = {"text": "大家都知道", "owner": "character:birch"}
+        status, saved = self.request("POST", "/memory/facts", own)
+        self.assertEqual(status, 201)
+        self.assertEqual(self.request("POST", "/memory/facts", own), (200, {**saved, "known": True}))
+        exported = self.request("GET", "/memory/export?owner=character%3Abirch")[1]["facts"]
+        self.assertEqual({f["text"] for f in exported}, {"只给她", "大家都知道"})
+        self.assertEqual(view("shared"), {"大家都知道"})
         for owner in ("character:nobody", "character:", "birch", "shared", "character:Birch", 7):
             self.assertEqual(self.request("POST", "/memory/facts", {"text": "x", "owner": owner})[0], 400, owner)
         self.assertNotIn("x", {f["text"] for f in self.facts()})

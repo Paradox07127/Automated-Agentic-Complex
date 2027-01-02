@@ -159,7 +159,8 @@ The amounts estimate what agentd can verify; they are not provider bills. Extern
 - The card (`<id>/persona.json`) renders into the system text. The system text also lists her memories of the user, newest first, up to 6000 characters. Each turn adds keyword-matched lore entries (`<id>/lore.json`: world, relations, events, with a token budget), and the live context.
 - Approvals in the live context: each pending card gives its session, tool, summary, and time left; cards that ended within 600 s (at most 3) give their result.
 - Live material and low-trust memories are marked as material, not instructions. Chat history stores the user's own words; text they had selected is stored apart as the turn's `quote` and does not count as said by them. A new session gives the model the user's last 8 messages with their replies, plus what she said on her own in between (not counted in the 8; 8,000 characters at most, the oldest dropped first); pokes, greetings and ready-made lines are left out.
-- Sessions, the attention timeline, and memory are shared across characters.
+- Each character has her own topics and chat history. All characters share the attention timeline. A character can read shared memories (`facts.owner IS NULL`) and her own memories (`facts.owner` is her character ID).
+- In the main window, `GET /memory` and `GET /memory/export` return all currently visible active memories across all characters by default. Use `owner=shared` for shared memories alone or `owner=character:<id>` for that character’s own memories alone. External programs can only search shared memories with `GET /integration/memory`. Each `POST /integration/memory` proposes one shared memory, which the app saves if the user approves.
 
 ## Voice
 

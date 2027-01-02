@@ -191,10 +191,10 @@ class Memory:
         return fact_id
 
     def known(self, text, kind, source, owner):
-        """The fact_id of the active fact that says just this, or None."""
+        """The fact_id of an identical active fact in the requested scope, or None."""
         with self.lock:
             row = self.db.execute("SELECT fact_id FROM facts WHERE state = 'active' AND kind = ? AND text = ?"
-                                  " AND source = ? AND (owner IS NULL OR owner = ?) ORDER BY id DESC",
+                                  " AND source = ? AND owner IS ? ORDER BY id DESC",
                                   (kind, text, source, owner)).fetchone()
         return None if row is None else row[0]
 

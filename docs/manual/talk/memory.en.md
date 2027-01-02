@@ -8,13 +8,13 @@ target: {"page":"memory"}
 related: ai-chat, local-data, usage-cap
 ---
 
-She remembers what you like to be called, your birthday, your preferences and the promises you made each other, even across topics and Operators. The [Memory](app:memory) page lays it all out for you, and you decide what stays.
+She can remember a promise you made even when you change topics. When you switch Operators, shared memories such as your name and birthday follow you. Each Operator keeps her own memories. You can view and edit both kinds on the [Memory](app:memory) page.
 
 ## Have her remember something
 
 There are two ways:
 
-- **Write it yourself**, and it is sure to be kept: open [Memory](app:memory), click “Add” under “Profile”, write it down, choose a category, and click “Save”.
+- **Write it yourself**. Open [Memory](app:memory), click “Add” under “Profile”, write it down, choose a category and click “Save”. Entries added here are shared. For a memory only one Operator should know, open her own memories first as described under “Which Operators know” below.
 - **Tell her**: “Remember, I have no meetings on Friday afternoons.” She decides whether to keep it. Afterwards, check “Profile”.
 
 To have her call you by another name, tell her “Call me Kobayashi”. She uses that name from her next reply.
@@ -59,9 +59,22 @@ A memory you locked in an earlier version stays that way: she neither changes no
 
 ## Which Operators know
 
-All Operators know things about you. Things only between you and one Operator, such as nicknames and jokes, are known only to that Operator.
+- **For all Operators**. Open “Profile” directly from [Memory](app:memory). It shows shared memories and each Operator’s own memories. Anything you add here with “Add” is shared.
+- **For one Operator**. Right-click her portrait at the top of [Chat](app:chat) and choose the “Own Memories” option with her name. Check that the note on the left says it’s showing only her memories, then click “Add”. Shared memories are hidden here. Use the main Profile to enter your name and birthday.
+
+You can save the same memory in both places. Adding an Operator’s own copy leaves the shared entry available to everyone. To stop sharing it, handle the original separately. If the two entries are identical, reword the Operator’s own copy first. Then return to [Memory](app:memory), check which entry is shared and delete that one.
 
 When you chat or she does a task, the app sends your name and the memories about you to the model you chose, newest first, up to about 6000 characters; she looks up older ones when she needs them, by meaning, so she finds them even when you word it differently. When what you say is close in meaning to a moment in Recap, the closest one goes to the model with your message, so she can recall it without you saying "last time". The lookup runs on your computer. A phone number or email address you told her goes as it is, so she can use it; one she noted from the screen is masked. Labeled passwords and keys are always masked. With a local model, they do not leave your computer.
+
+## Bring memories over from another chat
+
+The app can’t import another bot’s chat history or read back its own memory exports yet. To pick up where you left off, turn on [AI Chat](app:features/plugins.light_ai), choose a few details from your old records and add them by hand.
+
+1. Select the Operator and open [Operator › Persona](app:character/persona). Under “Relationship”, describe how you know each other, such as “We’ve been close friends for three years.” Click another field’s label in the right pane to save.
+2. Open her own memories from [Chat](app:chat). Click “Add” for each memory, write it down, choose a category and click “Save”. For example, file “We burnt the cake on the first birthday we spent together” under “Experiences” and “We agreed to bake a cake together every birthday” under “Agreements”.
+3. Search her own memories for “cake” and check that both entries appear. Keep the original chat separately if you need the exact words, dates or speakers. Adding a memory saves only what you enter here. It won’t recreate the original topic.
+
+The app may send persona details and memories to your chosen model. Only include what you’re comfortable sharing. Leave out passwords and other people’s private information.
 
 ## Projects and Recap
 
@@ -72,10 +85,16 @@ For how to view them, how long they are kept and how to delete them, see [Recap 
 
 ## Export and clear
 
-Click “Manage” at the right of the bottom bar in “Profile”:
+Click “Manage” at the right of the bottom bar in “Profile”. Check whether the export option names an Operator. Searching or choosing a category does not narrow what you export or clear.
 
-- **Export All Memories**: saves them as a JSON file. There is no matching import. It cannot be clicked when nothing is remembered.
-- **Clear Memories**: type the word shown in the dialog (“DELETE” in English) to confirm. This cannot be undone. Your name and birthday are kept. When there are no memories besides your name and birthday, this item is not in the menu.
+| Menu option | What the export includes | What “Clear Memories” removes |
+| --- | --- | --- |
+| Export All Memories | All currently visible shared and Operator-specific memories | All memories except your name and birthday |
+| Export an Operator’s Memories | Only that Operator’s currently visible own memories | Only that Operator’s own memories |
+
+Export is disabled when there’s nothing to export. “Clear Memories” appears only when there’s something to clear. Type “DELETE” to confirm. Clearing can’t be undone.
+
+The JSON file is unencrypted and may include quotes and memories marked “Don’t Mention”. Keep it private. Deleting memories in the app leaves earlier exports intact. The file doesn’t include full conversations or the Operator’s persona. The app also keeps an [automatic local backup](../privacy/local-data.en.md) to recover from damage to the data file.
 
 ## Make her stop remembering
 
