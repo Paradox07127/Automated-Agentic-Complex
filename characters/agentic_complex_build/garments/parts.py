@@ -13,15 +13,24 @@ LIMBS = {side+'_'+name: [side+bone for bone in bones] for side in ('left', 'righ
 
 class Part:
     """Connected triangles of one mesh. faces name points; vertices are the numbers in the mesh, rest the place of each
-    and of its point, which is the same but rounded. group is the number of the garment or sheet it belongs to, -1 for none."""
-    def __init__(self, mesh, level, points, faces, vertices, rest, of, slots, shares, skin):
+    and of its point, which is the same but rounded. when is the condition it is drawn under, {setting: the values}. group is the
+    number of the garment or sheet it belongs to, -1 for none."""
+    def __init__(self, mesh, level, points, faces, vertices, rest, of, slots, shares, skin, when):
         self.mesh, self.level, self.points, self.faces, self.vertices, self.rest, self.of = mesh, level, points, faces, vertices, rest, of
-        self.slots, self.shares, self.skin, self.group = slots, shares, skin, -1  # human bones, and the share of each in each vertex
+        self.slots, self.shares, self.skin, self.when, self.group = slots, shares, skin, when, -1  # human bones, and the share of each in each vertex
         self.low, self.high, self.area = points.min(0), points.max(0), g.normals(points, faces)[1].sum()
+
+    def drawn(self, state):return all(state[setting] in values for setting, values in self.when.items())
 
     def near(self, other):
         """The corners of the faces of another part that may lie within touch of this one."""
         corners = other.points[other.faces]; return corners[((corners.min(1) < self.high+LIMITS['touch']) & (corners.max(1) > self.low-LIMITS['touch'])).all(1)]
+
+    def touches(self, other):
+        for one, two in ((self, other), (other, self)):
+            corners = one.near(two); points = one.points[((one.points < two.high+LIMITS['touch']) & (one.points > two.low-LIMITS['touch'])).all(1)]
+            if len(corners) and len(points) and g.nearest(points, corners)[2].min() < LIMITS['touch']:return True
+        return False
 
     def moves_with(self, other):
         """Whether the human bones that move this part move the other one too. A bracelet under a sleeve does not."""
@@ -31,15 +40,18 @@ class Part:
 
 
 def parts_of(package, mesh, level, matrix):
-    """The connected parts of one level of a mesh, moved by matrix."""
+    """The connected parts of one level of a mesh, moved by matrix, each with one condition. A face that is there again, turned
+    round to be seen from both sides, is one face as it comes first, but its vertices are all there."""
     data = package.load(mesh, level); places, of = g.weld(data.points); faces = of[data.faces]
-    label = g.components(len(places), faces)[faces[:, 0]]; slots, slot = np.unique(package.slots[mesh], return_inverse=True)
+    nodes, node = np.unique(data.when[:, None]*len(places)+faces, return_inverse=True); node = node.reshape(-1, 3); label = g.components(len(nodes), node)[node[:, 0]]
+    once = np.zeros(len(faces), bool); once[np.unique(np.column_stack([data.when, np.sort(faces, 1)]), axis=0, return_index=True)[1]] = True; slots, slot = np.unique(package.slots[mesh], return_inverse=True)
     shares = np.zeros((len(data.points), len(slots))); skin = re.search(RULES['skinNames'], mesh+' '+package.materials[mesh], re.I) is not None
     for k in range(4):np.add.at(shares, (np.arange(len(shares)), slot[data.joints[:, k]]), data.weights[:, k])
     places, exact = move(matrix, places), move(matrix, data.points); found = []
     for one in np.unique(label):
         mine = label == one; vertices = np.unique(data.faces[mine]); used, local = np.unique(of[vertices], return_inverse=True)
-        found.append(Part(mesh, level, places[used], np.searchsorted(used, faces[mine]), vertices, exact[vertices], local.reshape(-1), slots, shares[vertices], skin))
+        found.append(Part(mesh, level, places[used], np.searchsorted(used, faces[mine & once]), vertices, exact[vertices], local.reshape(-1), slots, shares[vertices], skin,
+                          package.conditions[data.when[mine.argmax()]]))
     return found
 
 
@@ -76,8 +88,12 @@ def goes_round(limb, points, faces, step=.02, ways=16):
 
 
 class Garment:
-    """parts, the largest one a limb passes through first; limbs pass through them; all in the space of the frame mesh."""
-    def __init__(self, number, parts, limbs, frame):self.number, self.parts, self.limbs, self.frame = number, parts, limbs, frame
+    """parts, the largest one a limb passes through first; limbs pass through them; all in the space of the frame mesh. switch
+    is (a setting, its value with the garment on) where the model has one for it, own the parts that are not in the switch of
+    a smaller thing too: a coat has the sleeves as well, but what lies under a sleeve waits for the sleeve."""
+    def __init__(self, parts, through, limbs, frame, switch=None, own=None):
+        names = {name for p in parts for name in through[id(p)]}; self.parts = sorted(parts, key=lambda p:(not through[id(p)], -p.area))
+        self.limbs, self.frame, self.switch = [limb for limb in limbs if limb.name in names], frame, switch; self.own = parts if own is None else own
 
 
 def find(package):
@@ -87,7 +103,7 @@ def find(package):
         matrix = package.into(mesh, base)
         if matrix is not None:scene += parts_of(package, mesh, 1, matrix)
     limbs = [Limb(package, name, base) for name in LIMBS if package.joint(LIMBS[name][1], base) is not None]
-    cloth = sorted((p for p in scene if not p.skin and p.share(['head', 'neck', 'leftEye', 'rightEye', 'jaw']).mean() < .5), key=lambda p:-p.area)
+    cloth = sorted((p for p in scene if not p.skin and not p.when and p.share(['head', 'neck', 'leftEye', 'rightEye', 'jaw']).mean() < .5), key=lambda p:-p.area)
     through = {id(p): [limb.name for limb in limbs if goes_round(limb, p.points, p.faces)] for p in cloth}
     sheets = [p for p in cloth if p.area > LIMITS['sheet'] or through[id(p)]]
     for number, sheet in enumerate(sheets):sheet.group = number
@@ -121,11 +137,30 @@ def find(package):
                 hanging.remove(n); new += groups[n]
                 for p in groups[n]:p.group = number
                 groups[n] = []
-    garments = []
-    for number in range(len(sheets)):
-        mine = [p for p in cloth if p.group == number]; names = {n for p in mine for n in through[id(p)]}
-        if names:mine.sort(key=lambda p:(not through[id(p)], -p.area)); garments.append(Garment(number, mine, [limb for limb in limbs if limb.name in names], base))
-    return scene, base, garments
+    groups = [[p for p in cloth if p.group == number] for number in range(len(sheets))]
+    return scene, base, [Garment(mine, through, limbs, base) for mine in groups if any(through[id(p)] for p in mine)]+switched(package, scene, limbs, base)
+
+
+def switched(package, scene, limbs, base):
+    """The garments the model has a switch for: the cloth that is drawn with the switch one way alone and that a limb passes
+    through. What touches and moves together is one garment, so the halves of a pair are two."""
+    found = []; cloth = [p for p in scene if not p.skin]; size = {setting: sum(setting in p.when for p in cloth) for setting in package.values}
+    for setting, values in package.values.items():
+        if len(values) != 2:continue
+        for worn in sorted(values, key=lambda v:v != package.state[setting]):
+            mine = [p for p in cloth if p.when.get(setting) == [worn] and p.drawn({**package.state, setting: worn})]
+            through = {id(p): [limb.name for limb in limbs if goes_round(limb, p.points, p.faces)] for p in mine}; groups = []
+            if not any(through.values()):continue
+            for p in mine:
+                touched = [one for one in groups if any((p.moves_with(q) or q.moves_with(p)) and p.touches(q) for q in one)]
+                groups = [one for one in groups if one not in touched]+[sum(touched, [p])]
+            halves = [one for one in groups if any(through[id(p)] for p in one)]; whole = [list(one) for one in halves]
+            # A loose piece goes with the nearest half it moves with. One that moves with none is not on the limb of this garment.
+            for one in (one for one in groups if one not in halves):
+                points = np.concatenate([p.points for p in one]); near = [k for k, half in enumerate(halves) if any(p.moves_with(q) for p in one for q in half)]
+                if near:whole[min(near, key=lambda k:g.nearest(points, np.concatenate([q.points[q.faces] for q in halves[k]]))[2].min())] += one
+            found += [Garment(one, through, limbs, base, (setting, worn), [p for p in one if min(p.when, key=size.get) == setting]) for one in whole]; break
+    return found
 
 
 def lower_parts(package, garment):

@@ -16,19 +16,26 @@ SLEEVE = fx.tube(.13, .5, .055); SLEEVES = fx.both(SLEEVE); DRESS = fx.upright(f
 PANEL = fx.upright(fx.flat((.0585, .25), (-.05, .05), lambda x, y:0*x), .4)  # hangs from the sleeve at x .4
 
 
-def coat():
-    """A trunk with an armhole on each side, and sleeves whose ends lie on it."""
+def coat(sleeves=fx.both):
+    """A trunk with an armhole on each side, and sleeves whose ends lie on it: both, or the one the argument makes."""
     points, faces = fx.tube(0, .5, .055); root = points[:, 0] < 1e-6; points[root, 0] = np.sqrt(.13**2-points[root, 1]**2); points[~root, 0] += .13*(1-points[~root, 0]/.5)
     trunk, sides = fx.upright(fx.tube(-.09, .45, .13, around=32)); middle = trunk[sides].mean(1)
-    return fx.joined((trunk, sides[np.hypot(middle[:, 1], middle[:, 2]) > .05]), fx.both((points, faces)))
+    return fx.joined((trunk, sides[np.hypot(middle[:, 1], middle[:, 2]) > .05]), sleeves((points, faces)))
 
 
 class Garments(unittest.TestCase):
-    def build(self, *cloth, skin=None, twist=None):
-        """cloth: the levels of each mesh of cloth."""
+    def build(self, *cloth, skin=None, twist=None, switches=None, confirmed=True):
+        """cloth: the levels of each mesh of cloth. switches makes it an imported model: [(mesh, first face, how many, {switch: the
+        states it is drawn in})], each switch 0 at first."""
         folder = tempfile.TemporaryDirectory(); self.addCleanup(folder.cleanup); self.root = Path(folder.name); self.levels = cloth
-        fx.write(self.root, {'body': ('skin', [skin or fx.body()]), **{f'cloth{k}': ('cloth', levels) for k, levels in enumerate(cloth)}}, twist); before = self.contents()
-        self.notes = '\n'.join(build(self.root, 'default')); after = self.contents()
+        fx.write(self.root, {'body': ('skin', [skin or fx.body()]), **{f'cloth{k}': ('cloth', levels) for k, levels in enumerate(cloth)}}, twist)
+        if switches is not None:
+            (self.root/'character.json').write_text(json.dumps({'id': 'someone', 'origin': {'kind': 'model'}}), encoding='utf-8')
+            table = {'settings': [{'id': name, 'default': 0, 'values': [{'value': 0}, {'value': 1}]} for name in sorted({k for *_, when in switches for k in when})],
+                     'segments': [{'mesh': mesh, 'indices': f'source/{mesh}_1_i.u16', 'first': 3*first, 'count': 3*count, 'visible_when': when} for mesh, first, count, when in switches]}
+            (self.root/'interaction').mkdir(); (self.root/'interaction/mod-settings.json').write_text(json.dumps({'appearances': {'default': table}}), encoding='utf-8')
+        before = self.contents()
+        self.notes = '\n'.join(build(self.root, 'default', **({} if switches is None else {'confirmed_adult': confirmed}))); after = self.contents()
         self.assertEqual({k: v for k, v in after.items() if 'garments' not in k}, before)
         if 'interaction/garments.json' not in after:return {}
         document = json.loads(after['interaction/garments.json']); self.data = after[document['data']['file']]
@@ -73,13 +80,46 @@ class Garments(unittest.TestCase):
         garments = self.build([fx.both(fx.upright(fx.tube(.6, .9, .07), .1))])
         self.assertEqual({k: g['mode'] for k, g in garments.items()}, {s+'_leg_1': 'pull' for s in ('left', 'right')})
 
-    def test_a_coat_over_cloth_comes_off_and_over_bare_skin_does_not(self):
-        for name, under, wanted in (('over a dress', [[DRESS]], 'off'), ('over skin', [], 'pull')):
+    def test_a_coat_over_cloth_comes_off_and_over_bare_skin_gets_no_data(self):
+        garments = self.build([coat()], [DRESS], skin=fx.body(trunk=False)); self.assertEqual({k: g['mode'] for k, g in garments.items()}, {'left_arm_1': 'off'}, self.notes)
+        limbs, rings = garments['left_arm_1']['limbs'], self.array('rings', garments['left_arm_1']['rings'])
+        self.assertEqual([l['bones'][0] for l in limbs], ['leftUpperArm', 'rightUpperArm']); self.assertEqual([l['rings'][0] for l in limbs], [0, limbs[0]['rings'][1]])
+        self.assertEqual(sum(l['rings'][1] for l in limbs), rings['ring'].max()+1); self.assertLess(self.bound(garments['left_arm_1'])[2].max(), 1e-6)
+        for name, switches in (('without a switch', None), ('with one sleeve and a switch', [('cloth0', 0, 10**5, {'coat': [0]})])):
             with self.subTest(name):
-                garments = self.build([coat()], *under, skin=fx.body(trunk=not under)); self.assertEqual({k: g['mode'] for k, g in garments.items()}, {'left_arm_1': wanted}, self.notes)
-                limbs, rings = garments['left_arm_1']['limbs'], self.array('rings', garments['left_arm_1']['rings'])
-                self.assertEqual([l['bones'][0] for l in limbs], ['leftUpperArm', 'rightUpperArm']); self.assertEqual([l['rings'][0] for l in limbs], [0, limbs[0]['rings'][1]])
-                self.assertEqual(sum(l['rings'][1] for l in limbs), rings['ring'].max()+1); self.assertLess(self.bound(garments['left_arm_1'])[2].max(), 1e-6)
+                self.assertEqual(self.build([coat(lambda sleeve:sleeve) if switches else coat()], switches=switches), {}); self.assertIn('bare skin of the trunk', self.notes)
+
+    def test_a_switched_sleeve_takes_only_what_its_switch_draws(self):
+        vest, buckle = fx.tube(-.1, .13, .055), fx.box([.3, 0, .06], [.03, .02, .01])  # the vest ends in the points the left sleeve starts with
+        garments = self.build([fx.joined(SLEEVES, vest, buckle)], switches=[('cloth0', 0, len(SLEEVES[1]), {'sleeves': [0]})])
+        self.assertEqual({k: (g['mode'], g['switch']) for k, g in garments.items()}, {k: ('off', {'id': 'sleeves', 'worn': 0}) for k in ('left_arm_1', 'right_arm_1')})
+        for side, garment in enumerate(garments[k] for k in ('left_arm_1', 'right_arm_1')):
+            vertices, _, away = self.bound(garment); self.assertEqual(vertices.tolist(), list(range(side*len(SLEEVE[0]), (side+1)*len(SLEEVE[0])))); self.assertLess(away.max(), 1e-6)
+
+    def test_what_the_other_state_draws_lies_under_a_switched_garment(self):
+        arm = fx.tube(.28, .36, .04, .01); gap = fx.body(lambda m:.3 < m[0] < .34); sleeve = ('cloth0', 0, len(SLEEVE[1]), {'sleeve': [0]})
+        for name, when, wanted in (('the arm is there', {'sleeve': [1]}, 'off'), ('another switch draws it', {'arm': [1]}, 'pull')):
+            with self.subTest(name):
+                garments = self.build([SLEEVE], [arm], skin=gap, switches=[sleeve, ('cloth1', 0, len(arm[1]), when)]); self.assertEqual(garments['left_arm_1']['mode'], wanted, self.notes)
+
+    def test_what_lies_under_a_sleeve_waits_for_the_sleeve_and_not_for_its_coat(self):
+        whole = coat(lambda sleeve:fx.both((sleeve[0]*[1, 1.5, 1.5], sleeve[1]))); trunk = len(whole[1])-len(fx.both(fx.tube(0, .5, .055))[1]); glove = fx.tube(.34, .52, .045)
+        garments = self.build([whole], [glove], switches=[('cloth0', 0, trunk, {'coat': [0]}), ('cloth0', trunk, len(whole[1])-trunk, {'coat': [0], 'sleeves': [0]})])
+        glove, = [g for g in garments.values() if 'switch' not in g]; self.assertEqual((glove['mode'], [garments[k]['switch']['id'] for k in glove['first']]), ('off', ['sleeves']), self.notes)
+
+    def test_skin_seen_from_both_sides_and_cloth_that_reaches_into_her_leave_no_hole(self):
+        points, faces = fx.body(); insole = fx.flat((.3, .42), (-.05, .05), lambda x, y:.012)
+        for name, sleeve, skin in (('both sides', SLEEVE, (np.concatenate([points, points]), np.concatenate([faces, faces[:, ::-1]+len(points)]))), ('reaches in', fx.joined(SLEEVE, insole), None)):
+            with self.subTest(name):self.assertEqual({k: g['mode'] for k, g in self.build([sleeve], skin=skin).items()}, {'left_arm_1': 'off'})
+
+    def test_an_imported_model_nobody_confirmed_as_an_adult_gets_no_file(self):
+        self.assertEqual(self.build([SLEEVES], switches=[], confirmed=False), {}); self.assertIn('nobody confirmed', self.notes)
+
+    def test_a_package_whose_bones_have_no_paths_is_left_out(self):
+        self.build([SLEEVES]); file = self.root/'animation/palette-contract.json'; document = json.loads(file.read_text(encoding='utf-8')); before = self.contents()
+        for mesh in document['meshes']:mesh['bones'] = [{k: v for k, v in bone.items() if k != 'path'} for bone in mesh['bones']]
+        file.write_text(json.dumps(document), encoding='utf-8'); notes = build(self.root, 'default')
+        self.assertIn('have no paths', notes[0]); self.assertEqual({k: v for k, v in self.contents().items() if 'palette' not in k}, {k: v for k, v in before.items() if 'palette' not in k})
 
     def test_what_lies_under_a_garment_comes_off_after_it(self):
         garments = self.build([SLEEVES], [fx.both(fx.tube(.15, .52, .075))]); left = [g for k, g in garments.items() if k.startswith('left')]

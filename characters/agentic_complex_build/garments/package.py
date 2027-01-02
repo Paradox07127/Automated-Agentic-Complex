@@ -5,13 +5,17 @@ import numpy as np
 
 
 class Mesh:
-    """One level of a mesh: points, weights and joints of its vertices, faces of all its draws."""
-    def __init__(self, root, entry, indices):
+    """One level of a mesh: points, weights and joints of its vertices, faces of all its draws, the number of the condition
+    each face is drawn under. segments: {file of indices: [(first index, how many, number of a condition)]}."""
+    def __init__(self, root, entry, indices, segments):
         channel = {a['source_channel']: a['file'] for a in entry['attributes']}
         self.points = np.fromfile(root/channel[0], '<f4').reshape(-1, 3).astype(float)
         self.weights = np.fromfile(root/channel[12], '<f4').reshape(-1, 4).astype(float)
         self.joints = np.fromfile(root/channel[13], '<u4').reshape(-1, 4).astype(int)
-        self.faces = np.concatenate([np.fromfile(root/file, f'<u{size}') for file, size in dict.fromkeys(indices)]).reshape(-1, 3).astype(int)
+        blocks = {file: np.fromfile(root/file, f'<u{size}').reshape(-1, 3).astype(int) for file, size in indices}; whens = {file: np.zeros(len(faces), int) for file, faces in blocks.items()}
+        for file in blocks:
+            for first, count, number in segments.get(file, ()):whens[file][first//3:(first+count)//3] = number
+        self.faces, self.when = np.concatenate(list(blocks.values())), np.concatenate(list(whens.values()))
 
 
 class Package:
@@ -30,6 +34,13 @@ class Package:
             self.binds[name] = np.array([bone['bindpose_row_major'] for bone in mesh['bones']], float).reshape(-1, 4, 4)
             self.materials[name] = ' '.join(d['material'] for d in self.manifest['draws'] if d['mesh'] == name)
         self.bones = {slot: path for path, slot in slots.items()}; self.loaded = {}
+        switches = self.root/'interaction/mod-settings.json'; table = json.loads(switches.read_bytes())['appearances'].get(appearance) if switches.is_file() else None
+        table = table or {'settings': [], 'segments': []}
+        self.values = {s['id']: [v['value'] for v in s['values']] for s in table['settings']}; self.state = {s['id']: s['default'] for s in table['settings']}
+        self.conditions, self.segments = [{}], {}
+        for s in table['segments']:
+            if s['visible_when'] not in self.conditions:self.conditions.append(s['visible_when'])
+            self.segments.setdefault(s['mesh'], {}).setdefault(s['indices'], []).append((s['first'], s['count'], self.conditions.index(s['visible_when'])))
 
     @staticmethod
     def slot(path, slots):
@@ -48,7 +59,7 @@ class Package:
             else:
                 entry = next(e for e in self.manifest['lower_meshes'] if e['mesh'] == mesh and e['level'] == level)
                 indices = [(i['file'], 2) for i in entry['indices']]
-            self.loaded[mesh, level] = Mesh(self.root, entry, indices)
+            self.loaded[mesh, level] = Mesh(self.root, entry, indices, self.segments.get(mesh, {}))
         return self.loaded[mesh, level]
 
     def into(self, mesh, frame):
