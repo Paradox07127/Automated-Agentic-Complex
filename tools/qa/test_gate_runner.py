@@ -1,5 +1,6 @@
 """gate.py against stub trees: a copy of the runner with a suites.json of stub suites."""
 import contextlib
+import io
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,8 @@ from unittest import mock
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'tools/release'))
 import gate
+import land
+import line_budget
 import source_fingerprint
 
 RUNNER_FILES = ['tools/qa/gate.py', 'tools/release/gate_receipt.py', 'tools/release/source_fingerprint.py',
@@ -52,9 +55,7 @@ SUITES = {
 }
 
 
-def tree(root):
-    """A git checkout at main with the runner files, the stub suites, every fingerprint extra file and two passing
-    unit modules."""
+def runner_files(root):
     for relative in source_fingerprint.EXTRA_FILES:
         write(root / relative, 'stub\n')
     for relative in RUNNER_FILES:
@@ -64,9 +65,67 @@ def tree(root):
     write(root / 'agent/agentd/tests/test_b.py', unit_module(1))
     write(root / 'private/gate-suites.json', '{"suites": {}}')
     write(root / '.gitignore', '/.local/\n/private/gate-suites.json\n__pycache__/\n')
+
+
+def tree(root):
+    """A git checkout at main with the runner files, the stub suites, every fingerprint extra file and two passing
+    unit modules."""
+    runner_files(root)
     for args in (['init', '-q', '-b', 'main'], ['add', '-A'],
                  ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'stub']):
         subprocess.run(['git', '-C', str(root), *args], check=True, capture_output=True)
+
+
+class StubGit(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        runner_files(self.root)
+        self.enterContext(mock.patch.dict(os.environ, PATH=f'{self.root}:{os.environ["PATH"]}', AGENTD_PYTHON=sys.executable))
+        write(self.root / 'git', r"""#!/bin/bash
+case " $* " in
+    *' status '*) echo dirty; exit ;;
+    *' rev-parse '*) exit ;;
+    *' --numstat '*) printf '3\t1\t' ;;
+esac
+[[ " $* " == *' --others '* ]] && prefix=new/
+if [[ " $* " == *' -z '* ]]; then printf '%s文 件.py\0' "$prefix"; else printf '"%s\\346\\226\\207 \\344\\273\\266.py"\n' "$prefix"; fi
+""", mode=0o755)
+
+    def test_stop_exits_even_when_storing_results_raises(self):
+        # Killing the first module leaves the second waiting for STARTING.
+        suite = dict(SUITES['suites']['unit'], jobs=1, run=['bash', '-c', 'kill -TERM "$PPID"; sleep 30'])
+        write(self.root / 'tools/qa/suites.json', json.dumps({'suites': {'unit': suite}}))
+        script = """import sys
+sys.path.insert(0, 'tools/qa')
+import gate
+gate.toolchain = dict
+def fail(*args):
+    print('store_results: disk full', flush=True)
+    raise OSError('disk full')
+gate.store_results = fail
+gate.main(['--profile', 'p', '--logs', 'logs'])
+"""
+        try:
+            run = subprocess.run([sys.executable, '-I', '-c', script], cwd=self.root, stdout=subprocess.PIPE, encoding='utf-8', timeout=10)
+        except subprocess.TimeoutExpired as error:
+            self.fail(f'gate still running after 10 seconds: {error.stdout}')
+        self.assertIn('store_results: disk full', run.stdout)
+        self.assertEqual(run.returncode, 128 + signal.SIGTERM)
+
+    def test_git_names_survive_in_receipts_conflicts_and_line_counts(self):
+        name = '文 件.py'
+        write(self.root / name, 'a\nb\nc\n')
+        output = io.StringIO()
+        with self.subTest('receipt'), mock.patch.object(gate, 'on_stop'), mock.patch.object(gate, 'toolchain', dict), \
+                mock.patch.object(gate, 'load_suites', return_value={'suites': {'a': shell('a', 'true', id='a')}}):
+            gate.main(['--checkout', str(self.root), '--profile', 'dev', '--logs', str(self.root)])
+            receipt = json.loads((self.root / 'gate-receipt.json').read_text(encoding='utf-8'))
+            self.assertEqual(receipt['dirty_other'], ['new/' + name, name])
+        with self.subTest('conflicts'):
+            self.assertEqual(land.conflicts(self.root), [name])
+        with self.subTest('counts'), mock.patch.object(line_budget, 'ROOT', self.root), contextlib.redirect_stdout(output):
+            line_budget.main(['line_budget.py', 'HEAD'])
+            self.assertIn('文 件.py product 3 +2', ' '.join(output.getvalue().split()))
 
 
 class StubTree(unittest.TestCase):

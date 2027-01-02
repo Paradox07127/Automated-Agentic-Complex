@@ -64,7 +64,7 @@ def rev(where, name):
 
 
 def conflicts(where):
-    return git(where, 'diff', '--name-only', '--diff-filter=U').stdout.split()
+    return git(where, 'diff', '--name-only', '-z', '--diff-filter=U').stdout.split('\0')[:-1]
 
 
 def through(where, main_checkout, verb, *args):

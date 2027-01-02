@@ -25,18 +25,18 @@ def cell(path):
 
 
 def git(root, *args):
-    return subprocess.run(['git', '-C', str(root), *args], capture_output=True, text=True, check=True).stdout
+    return subprocess.run(['git', '-C', str(root), *args], capture_output=True, encoding='utf-8', check=True).stdout
 
 
 def main(argv):
     base = argv[1] if len(argv) > 1 else git(ROOT, 'describe', '--tags', '--abbrev=0').strip()
     now, change = collections.Counter(), collections.Counter()
-    for path in git(ROOT, 'ls-files').splitlines():
+    for path in git(ROOT, 'ls-files', '-z').split('\0')[:-1]:
         key, file = cell(path), ROOT / path
         if key and file.is_file():
             now[key] += file.read_bytes().count(b'\n')
-    for line in git(ROOT, 'diff', '--numstat', '--no-renames', base).splitlines():
-        added, removed, path = line.split('\t')
+    for line in git(ROOT, 'diff', '--numstat', '-z', '--no-renames', base).split('\0')[:-1]:
+        added, removed, path = line.split('\t', 2)
         if added != '-' and (key := cell(path)):
             change[key] += int(added) - int(removed)
     for area, kind in sorted(now):

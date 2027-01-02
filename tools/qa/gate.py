@@ -386,8 +386,10 @@ def kill_running():
 
 
 def stopped(signum, _frame):
-    kill_running()
-    os._exit(128 + signum)
+    try:
+        kill_running()
+    finally:
+        os._exit(128 + signum)
 
 
 def on_stop(handler):
@@ -682,7 +684,7 @@ def run_suites(suites, ctx, hits=None, finished=lambda result: None, passed=None
 
 def git(root, *args):
     return subprocess.run(['git', '-C', str(root), *args], capture_output=True, text=True,
-                          encoding='utf-8', errors='replace').stdout.strip()
+                          encoding='utf-8', errors='replace').stdout.rstrip()
 
 
 def is_worktree(root, checkout):
@@ -981,18 +983,21 @@ def main(argv=None):
         started = datetime.datetime.now(datetime.timezone.utc)
         files, f0 = source_fingerprint.compute(repo, digests=digests)
         guard = release.source_state(repo)
-        changed = set(git(repo, 'diff', '--name-only', 'HEAD').splitlines()) | set(
-            git(repo, 'ls-files', '--others', '--exclude-standard').splitlines())
+        changed = {path for output in (git(repo, 'diff', '--name-only', '-z', 'HEAD'),
+                                       git(repo, 'ls-files', '-z', '--others', '--exclude-standard'))
+                   for path in output.split('\0') if path}
         origin = dict(checkout=str(repo), started_at=utc(started), head=guard['head'], profile=args.profile)
         ended = []
 
         def stopped_keeping(signum, frame):
             # The runner stops a mac run when somebody uses this Mac: what passed is not run again when it goes on.
-            kill_running()
-            if source_fingerprint.compute(repo)[1] == f0:
-                now = cache_keys(doc, suites, repo, ctx, tools, index=clean_index(repo))
-                store_results(ended, keys, folder, origin, {sid for sid, key in keys.items() if now.get(sid) == key})
-            os._exit(128 + signum)
+            try:
+                kill_running()
+                if source_fingerprint.compute(repo)[1] == f0:
+                    now = cache_keys(doc, suites, repo, ctx, tools, index=clean_index(repo))
+                    store_results(ended, keys, folder, origin, {sid for sid, key in keys.items() if now.get(sid) == key})
+            finally:
+                os._exit(128 + signum)
         on_stop(stopped_keeping)
         found, unmet = run_suites(suites, ctx, hits, ended.append, kept)
         on_stop(stopped)
