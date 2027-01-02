@@ -4,8 +4,6 @@
 #include <audiopolicy.h>
 #include <mmdeviceapi.h>
 #include <objbase.h>
-#include <pdh.h>
-#include <pdhmsg.h>
 #include <roapi.h>
 #include <shellapi.h>
 #include <shobjidl.h>
@@ -108,7 +106,7 @@ uint64_t message_tick(uint64_t now) {
     return now - static_cast<LONG>(static_cast<DWORD>(now) - static_cast<DWORD>(GetMessageTime()));
 }
 
-// sent: the tick of the last event of a throttled kind.
+// now: the tick of the input. sent: that of the last event of a throttled kind.
 void activity(const char* kind, uint64_t* sent, uint64_t now, const char* motion = nullptr, bool escape = false, int button = -1) {
     if (!g_input || (g_presses_only && std::strncmp(kind, "mouse_", 6) != 0)) return;
     if (sent) {
@@ -122,7 +120,7 @@ void activity(const char* kind, uint64_t* sent, uint64_t now, const char* motion
     if (std::strcmp(kind, "mouse_down") == 0) {
         data.set("x", json::integer(point.x));
         data.set("y", json::integer(point.y));
-        data.set("at", json::number(static_cast<double>(message_tick(now)) / 1000.0));
+        data.set("at", json::number(static_cast<double>(now) / 1000.0));
     }
     if (escape) {
         data.set("key", json::str("escape"));
@@ -223,7 +221,7 @@ void pointer_motion(const RAWMOUSE& mouse, uint64_t now, bool dragging) {
     }
 }
 
-// Counts only whether a key went down, never which one.
+// Counts only whether a key went down, never which one. now: the tick of the input.
 void count_input(const RAWINPUT& raw, uint64_t now, bool dragging) {
     static uint64_t watch = 0;
     const uint64_t current_watch = g_input_watch;
@@ -231,7 +229,6 @@ void count_input(const RAWINPUT& raw, uint64_t now, bool dragging) {
         watch = current_watch;
         g_scroll_sent = g_key_sent = 0;
     }
-    bool synthetic = raw.header.hDevice == nullptr;
     if (raw.header.dwType == RIM_TYPEKEYBOARD) {
         // control.act's own keys (SendInput's dwExtraInfo) are no user's.
         if (raw.data.keyboard.ExtraInformation == kInputMarker) return;
@@ -239,10 +236,10 @@ void count_input(const RAWINPUT& raw, uint64_t now, bool dragging) {
         bool escape = g_escape && raw.data.keyboard.VKey == VK_ESCAPE && !(raw.data.keyboard.Flags & RI_KEY_BREAK) &&
                       !g_down[VK_ESCAPE];
         const bool modifier = track_modifiers(raw.data.keyboard);
-        if (ptt_key(raw.data.keyboard.VKey, raw.data.keyboard.Flags, modifier, g_modifiers, message_tick(now))) {
+        if (ptt_key(raw.data.keyboard.VKey, raw.data.keyboard.Flags, modifier, g_modifiers, now)) {
             SetTimer(g_window, kHoldTimer, kHoldMs, nullptr);
         }
-        key_action(raw.data.keyboard, modifier, synthetic);
+        key_action(raw.data.keyboard, modifier, raw.header.hDevice == nullptr);
         if (raw.data.keyboard.Flags & RI_KEY_BREAK) return;
         ++g_keys;
         g_last_key = now;
@@ -279,7 +276,7 @@ void count_input(const RAWINPUT& raw, uint64_t now, bool dragging) {
         g_last_scroll = now;
         activity("scroll", &g_scroll_sent, now);
     }
-    if ((buttons & (RI_MOUSE_LEFT_BUTTON_UP | RI_MOUSE_RIGHT_BUTTON_DOWN)) && !synthetic && uia::actions_on()) {
+    if ((buttons & (RI_MOUSE_LEFT_BUTTON_UP | RI_MOUSE_RIGHT_BUTTON_DOWN)) && uia::actions_on()) {
         const POINT at = message_point();
         if (buttons & RI_MOUSE_LEFT_BUTTON_UP) uia::click_action(at, false);
         if (buttons & RI_MOUSE_RIGHT_BUTTON_DOWN) uia::click_action(at, true);
@@ -292,7 +289,7 @@ void raw_input(HRAWINPUT handle) {
     if (GetRawInputData(handle, RID_INPUT, &raw, &size, sizeof(RAWINPUTHEADER)) == static_cast<UINT>(-1)) return;
     bool dragging = g_input && !g_presses_only && raw.header.dwType == RIM_TYPEMOUSE &&
                     (key_down(VK_LBUTTON) || key_down(VK_RBUTTON) || key_down(VK_MBUTTON));
-    count_input(raw, GetTickCount64(), dragging);
+    count_input(raw, message_tick(GetTickCount64()), dragging);
 }
 
 // The replay's switch: virtual keys (negative: released), mouse, wheel, X,Y (a click), lock, own (control.act's input).
@@ -329,7 +326,7 @@ void probe_input() {
             key.VKey = static_cast<USHORT>(vkey == VK_RMENU ? VK_MENU : vkey);
             key.ExtraInformation = extra;
         }
-        count_input(raw, GetTickCount64(), false);
+        count_input(raw, message_tick(GetTickCount64()), false);
     }
 }
 
@@ -642,12 +639,8 @@ bool front_covers_display() {
     if (IsZoomed(root) && (GetWindowLongPtrW(root, GWL_STYLE) & WS_CAPTION) == WS_CAPTION) return false;
     MONITORINFO monitor{};
     monitor.cbSize = sizeof monitor;
-    RECT r{};
-    if (!GetMonitorInfoW(MonitorFromWindow(root, MONITOR_DEFAULTTONEAREST), &monitor) ||
-        FAILED(DwmGetWindowAttribute(root, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof r))) {
-        return false;
-    }
-    const RECT& m = monitor.rcMonitor;
+    if (!GetMonitorInfoW(MonitorFromWindow(root, MONITOR_DEFAULTTONEAREST), &monitor)) return false;
+    const RECT r = win32::frame_rect(root), &m = monitor.rcMonitor;
     return r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom;
 }
 
@@ -671,17 +664,21 @@ json::Value screen_mode() {
     }
 }
 
+// The last reading when Windows gives none: no unlock that nobody saw.
 bool session_locked() {
+    static std::atomic<bool> locked{false};
     BOOL saver = FALSE;
     if (SystemParametersInfoW(SPI_GETSCREENSAVERRUNNING, 0, &saver, 0) && saver) return true;
     WTSINFOEXW* info = nullptr;
     DWORD bytes = 0;
-    if (!WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, WTSSessionInfoEx,
-                                     reinterpret_cast<LPWSTR*>(&info), &bytes)) {
-        return false;
+    if (WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, WTSSessionInfoEx,
+                                    reinterpret_cast<LPWSTR*>(&info), &bytes)) {
+        const LONG flags = info->Data.WTSInfoExLevel1.SessionFlags;
+        if (info->Level == 1 && (flags == WTS_SESSIONSTATE_LOCK || flags == WTS_SESSIONSTATE_UNLOCK)) {
+            locked = flags == WTS_SESSIONSTATE_LOCK;
+        }
+        WTSFreeMemory(info);
     }
-    bool locked = info->Level == 1 && info->Data.WTSInfoExLevel1.SessionFlags == WTS_SESSIONSTATE_LOCK;
-    WTSFreeMemory(info);
     return locked;
 }
 
@@ -718,12 +715,11 @@ bool consent_in_use(HKEY key) {
     for (DWORD k = 0;; ++k) {
         wchar_t name[256];
         DWORD length = 256;
-        LSTATUS status = RegEnumKeyExW(key, k, name, &length, nullptr, nullptr, nullptr, nullptr);
-        if (status == ERROR_NO_MORE_ITEMS) return false;
+        // The end of the list, or a key that is gone.
+        if (RegEnumKeyExW(key, k, name, &length, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS) return false;
         uint64_t start = 0, stop = 0;
         DWORD bytes = sizeof start;
-        if (status != ERROR_SUCCESS ||
-            RegGetValueW(key, name, L"LastUsedTimeStart", RRF_RT_REG_QWORD, nullptr, &start, &bytes) != ERROR_SUCCESS) {
+        if (RegGetValueW(key, name, L"LastUsedTimeStart", RRF_RT_REG_QWORD, nullptr, &start, &bytes) != ERROR_SUCCESS) {
             continue;
         }
         bytes = sizeof stop;
@@ -791,8 +787,12 @@ json::Value input_idles() {
 bool keyboard_watched() { return g_counting; }
 
 void start_watches() {
-    uint64_t now = GetTickCount64();
-    for (std::atomic<uint64_t>* last : {&g_last_key, &g_last_pointer, &g_last_scroll, &g_last_click}) *last = now;
+    // No kind of input came after the system's last one.
+    uint64_t at = GetTickCount64();
+    LASTINPUTINFO input{};
+    input.cbSize = sizeof input;
+    if (GetLastInputInfo(&input)) at -= static_cast<DWORD>(GetTickCount() - input.dwTime);
+    for (std::atomic<uint64_t>* last : {&g_last_key, &g_last_pointer, &g_last_scroll, &g_last_click}) *last = at;
     std::promise<void> started;
     std::future<void> up = started.get_future();
     std::thread(watch_thread, std::move(started)).detach();
