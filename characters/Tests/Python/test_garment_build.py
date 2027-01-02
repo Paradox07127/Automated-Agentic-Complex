@@ -122,11 +122,11 @@ class Garments(unittest.TestCase):
 
     def test_cloth_that_cannot_be_made_leaves_the_other_garments(self):
         from agentic_complex_build.garments import cloth as cloths
-        def sew(pieces, up, made=cloths.sew):
-            if pieces[0].points[:, 0].mean() > 0:raise cloths.Unmade('a part of the garment hangs from nothing')
-            return made(pieces, up)
+        def sew(pieces, up, spacing, made=cloths.sew):
+            if pieces[0].points[:, 0].mean() > 0:raise cloths.Unmade('its cloth goes round no limb')
+            return made(pieces, up, spacing)
         with unittest.mock.patch.object(cloths, 'sew', sew):self.assertEqual(list(self.build([SLEEVES])), ['right_arm_1'])
-        self.assertIn('left_arm_1: no data, a part of the garment hangs from nothing', self.notes)
+        self.assertIn('left_arm_1: no data, its cloth goes round no limb', self.notes)
 
     def test_the_user_has_a_setting_for_each_garment_whether_it_can_be_pulled(self):
         ring = fx.joined(SLEEVES, fx.upright(fx.tube(.65, .95, .07), .1)); garments = self.build([ring], switches=[('cloth0', 0, len(SLEEVES[1]), {'sleeves': [0]})])
@@ -166,6 +166,24 @@ class Garments(unittest.TestCase):
         self.assertEqual((garment['mode'], garment['material'], garment['switch']['id']), ('off', 'sole', 'band'), self.notes); self.assertGreater(garment['limbs'][0]['rings'][1], 0)
         vertices, _, away = self.bound(garment); self.assertEqual(len(vertices), len(band[0])); self.assertLess(away.max(), 1e-6)
 
+    def test_a_switched_shoe_of_pieces_comes_off_as_one(self):
+        """The sole lies before the strap over it, and neither goes round the foot."""
+        foot, toes = (fx.BONES['left'+slot][1] for slot in ('Foot', 'Toes')); way = (toes-foot)/np.linalg.norm(toes-foot); axes = np.array([way, [1, 0, 0], np.cross(way, [1, 0, 0])])
+        def half(start, end, side):
+            points, faces = fx.tube(start, end, .05); used, mine = np.unique(faces[points[faces].mean(1)[:, 2]*side > 0], return_inverse=True); return foot+points[used]@axes, mine.reshape(-1, 3)
+        for name, strap, wanted in (('touching', (.05, .13), ['sole']), ('apart', (.1, .18), [])):
+            with self.subTest(name):
+                shoe = fx.joined(half(-.02, .06, -1), half(*strap, 1)); garments = self.build([shoe], switches=[('cloth0', 0, len(shoe[1]), {'shoe': [0]})]); self.assertEqual([g['material'] for g in garments.values()], wanted, self.notes)
+                for garment in garments.values():
+                    vertices, _, away = self.bound(garment); self.assertEqual((garment['mode'], len(vertices)), ('off', len(shoe[0]))); self.assertLess(away.max(), 1e-6)
+                    self.assertGreater(self.array('particles', garment['particles'])['rest'][:, 2].min(), shoe[0][:, 2].min()-1e-6)
+
+    def test_what_cannot_be_sewn_to_a_sleeve_goes_along_stiff(self):
+        """A closed piece inside it has no edge to sew it by."""
+        loose = fx.box([.3, 0, -.015], [.14, .03, .03]); garment = self.build([fx.joined(SLEEVE, loose)], switches=[('cloth0', 0, len(SLEEVE[1])+12, {'sleeve': [0]})])['left_arm_1']
+        vertices, binds, away = self.bound(garment); mine = vertices >= len(SLEEVE[0]); self.assertEqual(mine.sum(), 8); self.assertLess(away.max(), 1e-6)
+        self.assertEqual(len(np.unique(np.column_stack([binds['triangle'], binds['bary']])[mine], axis=0)), 1)
+
     def test_what_lies_under_a_sleeve_waits_for_the_sleeve_and_not_for_its_coat(self):
         whole = coat(lambda sleeve:fx.both((sleeve[0]*[1, 1.5, 1.5], sleeve[1]))); trunk = len(whole[1])-len(fx.both(fx.tube(0, .5, .055))[1]); glove = fx.tube(.34, .52, .045)
         garments = self.build([whole], [glove], switches=[('cloth0', 0, trunk, {'coat': [0]}), ('cloth0', trunk, len(whole[1])-trunk, {'coat': [0], 'sleeves': [0]})])
@@ -179,6 +197,16 @@ class Garments(unittest.TestCase):
     def test_an_imported_model_nobody_confirmed_as_an_adult_gets_no_file(self):
         self.assertEqual(self.build([SLEEVES], switches=[], confirmed=False), {}); self.assertIn('nobody confirmed', self.notes)
 
+    def test_a_model_on_a_base_who_looks_young_has_no_garments_and_loses_those_it_had(self):
+        self.assertEqual(len(self.build([SLEEVES], switches=[('cloth0', 0, len(SLEEVES[1]), {'sleeves': [0]})])), 2); kept = [s for s in self.settings if s.get('category') != 'pull']; self.assertLess(len(kept), len(self.settings))
+        for base in ('kay', 'tangtang', 'rossi'):
+            with self.subTest(base):
+                build(self.root, 'default', confirmed_adult=True); self.assertIn('interaction/garments.json', self.contents()); document = json.loads((self.root/'character.json').read_text(encoding='utf-8'))
+                (self.root/'character.json').write_text(json.dumps({**document, 'origin': {'kind': 'model', 'base': base}}), encoding='utf-8')
+                self.assertIn('looks young', '\n'.join(build(self.root, 'default', confirmed_adult=True))); left = self.contents()
+                self.assertFalse({'interaction/garments.json', 'interaction/garments.bin'} & {*left}); self.assertEqual(json.loads(left['interaction/mod-settings.json'])['appearances']['default']['settings'], kept)
+                (self.root/'character.json').write_text(json.dumps(document), encoding='utf-8')
+
     def test_a_model_with_a_look_of_its_own_has_garments_too(self):
         garments = self.build([fx.joined(SLEEVES, fx.both(PANEL))], switches=[], plain=True); self.assertEqual({k: g['mode'] for k, g in garments.items()}, {'left_arm_1': 'off', 'right_arm_1': 'off'}, self.notes)
         for garment in garments.values():self.assertEqual(garment['limbs'][0]['bones'][1][-8:], 'LowerArm'); self.assertLess(self.bound(garment)[2].max(), 1e-6)
@@ -190,6 +218,15 @@ class Garments(unittest.TestCase):
                 garments = self.build(*([leg] for leg in legs), switches=[], plain=True, names=('长裤', shoe)); left = {tuple(p['mesh'] for p in g['pieces']): g['mode'] for k, g in garments.items() if k.startswith('left')}
                 self.assertEqual(sorted(map(list, left)), wanted, self.notes); self.assertEqual(left.get(('cloth1',), 'off'), 'off')
                 self.assertEqual({g['material'] for k, g in garments.items() if [p['mesh'] for p in g['pieces']] == ['cloth1']}, {'sole'} if len(wanted) == 2 else set())
+
+    def test_a_sock_is_knit_in_a_finer_net(self):
+        for name, sock, names, switch in (('by its material', (1.1, 1.32), ('袜子',), None), ('by its switch', (1.1, 1.32), (), '襪子'), ('a long one', (.7, 1.32), ('袜子',), None)):
+            with self.subTest(name):
+                mesh = fx.both(fx.upright(fx.tube(*sock, .063), .1)); garments = self.build([mesh], switches=[('cloth0', 0, len(mesh[1]), {switch: [0]})] if switch else [], plain=bool(names), names=names)
+                self.assertEqual([g['material'] for g in garments.values()], ['sock', 'sock'], self.notes); self.assertEqual(json.loads(self.contents()['interaction/garments.json'])['materials']['sock']['tight'], .14)
+                garment = garments['left_leg_1']; rest = self.array('particles', garment['particles'])['rest']; edge = geometry.edges(self.array('triangles', garment['triangles'])['particles'].astype(int))[0]
+                length = np.median(np.linalg.norm(rest[edge[:, 0]]-rest[edge[:, 1]], axis=1)); self.assertTrue(500 < len(rest) <= 900, len(rest))
+                self.assertTrue(.012 < length < .022 if name == 'a long one' else .009 < length < .013, length)
 
     def test_what_lies_under_a_garment_comes_off_after_it(self):
         garments = self.build([SLEEVES], [fx.both(fx.tube(.15, .52, .075))]); left = [g for k, g in garments.items() if k.startswith('left')]

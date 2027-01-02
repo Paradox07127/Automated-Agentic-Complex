@@ -206,7 +206,7 @@ def switched(package, scene, limbs, base):
             through = {id(p): [limb.name for limb in limbs if goes_round(limb, p.points, p.faces)] for p in mine}; groups = []
             # Pieces that only together go round a limb, or a strip too short for cloth.
             strips = {limb.name: [p for p in mine if p.share(limb.slots).mean() > .5] for limb in limbs if not any(limb.name in names for names in through.values())}
-            strips = [limb for limb in limbs if strips.get(limb.name) and is_band(limb, strips[limb.name])]
+            strips = [limb for limb in limbs if strips.get(limb.name) and together(limb, strips[limb.name])]
             if not strips and not any(through.values()):continue
             for p in mine:
                 touched = [one for one in groups if any((p.moves_with(q) or q.moves_with(p)) and p.touches(q) for q in one)]
@@ -214,7 +214,7 @@ def switched(package, scene, limbs, base):
             bands = []
             for limb in strips:
                 pieces = [p for one in groups if not any(through[id(q)] for q in one) for p in one if p.share(limb.slots).mean() > .5]
-                if not pieces or not is_band(limb, pieces):continue
+                if not pieces or not together(limb, pieces):continue
                 band = [p for one in groups if any(p in pieces for p in one) for p in one]; groups = [one for one in groups if not any(p in pieces for p in one)]+[band]; bands.append(band)
                 for p in pieces:through[id(p)] = [limb.name]
             halves = [one for one in groups if any(through[id(p)] for p in one)]; whole = [list(one) for one in halves]; forms = [[] for _ in halves]
@@ -240,6 +240,17 @@ def switched(package, scene, limbs, base):
 def is_band(limb, parts):
     """Whether parts make one short ring round a limb. What is wound along the whole of it is none."""
     points, faces = joined(parts); return np.ptp(limb.place(points)[0]) < LIMITS['clothLength'] and goes_round(limb, points, faces, shortest=LIMITS['band']) is not None
+
+
+def is_shoe(limb, parts):
+    """Whether parts that touch go round a foot together. The strap over it and the sole under it may lie at different places of it."""
+    points, faces = joined(parts); feet = [slot for slot in limb.slots if slot.endswith(('Foot', 'Toes'))]; new, rest = parts[:1], parts[1:]
+    if np.concatenate([p.share(feet) for p in parts]).mean() < .5 or goes_round(limb, points, faces, LIMITS['clothLength']/2) is None:return False
+    while new:one = new.pop(); near = [p for p in rest if p.touches(one)]; rest = [p for p in rest if p not in near]; new += near
+    return not rest
+
+
+def together(limb, parts):return is_band(limb, parts) or is_shoe(limb, parts)
 
 
 def joined(parts):

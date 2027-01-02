@@ -84,6 +84,13 @@ def offer(root, out, appearance, garments, titles):
     table['settings'] = list(rows.values()); (out/'interaction').mkdir(exist_ok=True); (out/name).write_text(json.dumps(document, ensure_ascii=False, indent=1)+'\n', encoding='utf-8')
 
 
+def remove(root, out):
+    """Takes the garments of all appearances, and their settings, out of a package."""
+    table = root/'interaction/mod-settings.json'
+    for appearance in json.loads(table.read_bytes())['appearances'] if table.is_file() else ():offer(out if (out/'interaction/mod-settings.json').is_file() else root, out, appearance, [], {})
+    write(out, {}, {})
+
+
 def stored(root):
     """The garments of the other appearances a package already has, with their arrays in place of byte ranges."""
     file = root/'interaction/garments.json'

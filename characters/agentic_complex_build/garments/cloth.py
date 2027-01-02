@@ -2,7 +2,7 @@
 import os.path
 import numpy as np
 from . import geometry as g, remesh, sheets
-from .parts import LIMITS, goes_round
+from .parts import LIMITS, RULES, goes_round
 
 
 class Unmade(ValueError):
@@ -18,7 +18,7 @@ class Piece:
 
 class Cloth:
     """All pieces as one mesh. layer is the piece of each face, pieces the parts by piece, role what becomes of each part:
-    'cloth' and 'trim' follow point by point, 'hard' as one; order the pieces as they were sewn on."""
+    'cloth' and 'trim' follow point by point, 'hard' as one; order the pieces as they were sewn on, without those that could not be."""
 
 
 def skinning(package, garment, part, points):
@@ -43,7 +43,7 @@ def skinning(package, garment, part, points):
     return np.where(weights > 0, top, 0), weights/weights.sum(1, keepdims=True)
 
 
-def sheet_pieces(package, garment, number, around):
+def sheet_pieces(package, garment, number, around, spacing):
     part = garment.parts[number]; points, faces = sheets.clean(part.points, part.faces)
     faces = faces[sheets.front(points, faces, LIMITS['wall'])]; label = g.components(len(points), faces)[faces[:, 0]]
     size = np.bincount(label, g.normals(points, faces)[1])
@@ -51,7 +51,7 @@ def sheet_pieces(package, garment, number, around):
         used, mine = np.unique(faces[label == one], return_inverse=True); mine = mine.reshape(-1, 3); own = points[used]
         edge = g.open_edges(mine); border = np.linalg.norm(own[edge[:, 0]]-own[edge[:, 1]], axis=1).sum()
         width = 2*size[one]/border if border else np.inf
-        new, mesh = remesh.even(own, mine, min(LIMITS['spacing'], 3*width), LIMITS['thinnest'])
+        new, mesh = remesh.even(own, mine, min(spacing, 3*width), LIMITS['thinnest'])
         yield Piece(new, mesh, number, around, skinning(package, garment, part, new))
 
 
@@ -62,22 +62,26 @@ def band(package, garment):
     far = np.abs((angle[None]-turn[:, None]+np.pi) % (2*np.pi)-np.pi); near = [np.median(radius[one < max(one.min()+1e-6, np.pi/around)]) for one in far]
     k = min(np.searchsorted(limb.starts, np.median(along), 'right')-1, len(limb.axes)-1); at = np.linspace(along.min(), along.max(), rows)-limb.starts[k]
     tube = np.array([limb.joints[k]+limb.axes[k]*t+r*(np.cos(a)*limb.sides[k]+np.sin(a)*limb.ups[k]) for t in at for r, a in zip(near, turn)])
+    if limb.slots[k].endswith(('Foot', 'Toes')):tube[:, package.up] = np.maximum(tube[:, package.up], points[:, package.up].min())  # a shoe stands on it
     faces = np.array([f for i in range(rows-1) for j in range(around) for a, b in [(i*around+j, i*around+(j+1) % around)] for f in ((a, b, a+around), (b, b+around, a+around))])
     return Piece(tube, faces, 0, limb, skinning(package, garment, garment.parts[0], tube))
 
 
 def make(package, garment):
-    """The Cloth of a garment."""
-    cloth = banded(package, garment) if garment.band else sewn(package, garment); cloth.rings, cloth.limbs = rings(garment, cloth, LIMITS['band' if garment.band else 'shortest'])
+    """The Cloth of a garment, its net as fine as its fabric asks for and the most particles allow."""
+    spacing = RULES['materials'][garment.material].get('spacing', LIMITS['spacing']); cloth = banded(package, garment) if garment.band else sewn(package, garment, spacing)
+    while len(cloth.points) > LIMITS['particles'] and spacing < LIMITS['spacing']:
+        spacing = min(LIMITS['spacing'], spacing*max(1.05, (len(cloth.points)/LIMITS['particles'])**.5)); cloth = sewn(package, garment, spacing)
+    cloth.rings, cloth.limbs = rings(garment, cloth, spacing, LIMITS['band' if garment.band else 'shortest'])
     if not cloth.rings:raise Unmade('its cloth goes round no limb')
     return cloth
 
 
 def banded(package, garment):
-    cloth = sew([band(package, garment)], package.up); cloth.role = dict.fromkeys(range(len(garment.parts)), 'trim'); return cloth
+    cloth = sew([band(package, garment)], package.up, LIMITS['spacing']); cloth.role = dict.fromkeys(range(len(garment.parts)), 'trim'); return cloth
 
 
-def sewn(package, garment):
+def sewn(package, garment, spacing):
     parts, role, pieces = garment.parts, {}, []
     off = lambda points:np.min([g.nearest(points, p.points[p.faces])[2] for p in pieces], 0)
     for number, part in sorted(enumerate(parts), key=lambda one:(one[0] != 0, -one[1].area)):
@@ -87,26 +91,28 @@ def sewn(package, garment):
             away = off(part.points)
             if (away < LIMITS['trim' if around else 'wall']).mean() > .9:role[number] = 'trim';continue
             if away.min() > 2*LIMITS['touch']:role[number] = 'hard';continue
-        role[number] = 'cloth'; pieces += sheet_pieces(package, garment, number, around)
-    cloth = sew(pieces, package.up); cloth.role = role; return cloth
+        role[number] = 'cloth'; pieces += sheet_pieces(package, garment, number, around, spacing)
+    cloth = sew(pieces, package.up, spacing); cloth.role = role; held = {cloth.pieces[k] for k in cloth.order}
+    for number in {*cloth.pieces}-held:role[number] = 'hard'
+    return cloth
 
 
-def sew(pieces, up):
+def sew(pieces, up, spacing):
     """One mesh of all pieces: each is sewn to the nearest one already in it, at the end a limb comes in
-    by, or at the top, along the axis up, where no limb passes through."""
+    by, or at the top, along the axis up, where no limb passes through. One with no edge to sew it by stays out."""
     cloth = Cloth(); cloth.pieces, cloth.around = [p.part for p in pieces], [p.around for p in pieces]; first, left = pieces[0], list(range(1, len(pieces))); cloth.order = [0]
     points, faces, layer = first.points, first.faces, np.zeros(len(first.faces), int); skin = [first.joints, first.weights]
     while left:
-        number = min(left, key=lambda k:g.nearest(pieces[k].points, points[faces])[2].min()); left.remove(number); cloth.order.append(number); piece = pieces[number]
+        number = min(left, key=lambda k:g.nearest(pieces[k].points, points[faces])[2].min()); left.remove(number); piece = pieces[number]
         away = g.nearest(piece.points, points[faces])[2]; close = np.flatnonzero(away < max(LIMITS['touch'], away.min()+.005))
         if piece.around:
             along = piece.around.place(piece.points)[0]; edge = np.unique(g.open_edges(piece.faces)); close = np.intersect1d(close, edge[along[edge] < along.mean()])
-        else:close = close[piece.points[close, up] > piece.points[close, up].max()-2*LIMITS['spacing']]
+        else:close = close[piece.points[close, up] > piece.points[close, up].max()-2*spacing]
         base = len(points); joined = piece.points.copy(); same = {}
         length = np.linalg.norm(piece.points[close][:, None]-points[None], axis=2)
         for k in np.argsort(length, axis=None):
             i, j = divmod(k, len(points)); mine = close[i]
-            if length[i, j] > .8*LIMITS['spacing']:break
+            if length[i, j] > .8*spacing:break
             if mine in same or j in same.values():continue
             old = joined[mine].copy(); joined[mine] = points[j]; round_it = piece.faces[(piece.faces == mine).any(1)]
             kept = (g.normals(joined, round_it)[0]*g.normals(piece.points, round_it)[0]).sum(1) > .5
@@ -115,29 +121,30 @@ def sew(pieces, up):
         new = np.setdiff1d(np.arange(len(joined)), list(same)); number_of = np.zeros(len(joined), int); number_of[new] = base+np.arange(len(new))
         for mine, j in same.items():number_of[mine] = j
         added = number_of[piece.faces]; points = np.concatenate([points, joined[new]])
-        skin = [np.concatenate([a, b[new]]) for a, b in zip(skin, (piece.joints, piece.weights))]
-        if len(same) < 2:added = np.concatenate([added, bridge(points, faces, added)])
+        if len(same) < 2:
+            if (between := bridge(points, faces, added)) is None:points = points[:base];continue
+            added = np.concatenate([added, between])
+        skin = [np.concatenate([a, b[new]]) for a, b in zip(skin, (piece.joints, piece.weights))]; cloth.order.append(number)
         faces = np.concatenate([faces, added]); layer = np.concatenate([layer, np.full(len(added), number)])
     cloth.points, cloth.faces, cloth.layer, (cloth.joints, cloth.weights) = points, faces, layer, skin
     return cloth
 
 
 def bridge(points, faces, added):
-    """Two faces from an open edge of the added ones to the nearest edge of the others that gives them a fair shape."""
+    """Two faces from an open edge of the added ones to the nearest edge of the others that gives them a fair shape; None without one."""
     a = g.open_edges(added); b = np.unique(g.edges(faces)[0], axis=0); b = np.concatenate([b, b[:, ::-1]])
     far = np.linalg.norm(points[a[:, 0]][:, None]-points[b[:, 0]], axis=2)+np.linalg.norm(points[a[:, 1]][:, None]-points[b[:, 1]], axis=2)
     for k in np.argsort(far, axis=None):
         (p, q), (r, s) = a[k//len(b)], b[k % len(b)]; new = np.array([[p, q, r], [q, s, r]])
         if len({p, q, r, s}) == 4 and g.thinness(points, new).min() > LIMITS['thinnest']:return new
-    raise Unmade('a part of the garment hangs from nothing')
 
 
-def rings(garment, cloth, shortest=LIMITS['shortest']):
+def rings(garment, cloth, step, shortest):
     """([(particle, ring, angle, metres from the root of the limb)] of the particles that go round a limb, limb by limb
     and ring by ring, [(limb, its first ring, how many)])."""
-    step, found, limbs = LIMITS['spacing'], [], []
+    found, limbs = [], []
     for limb in garment.limbs:
-        begin = len(found); spans = [(np.unique(faces), goes_round(limb, cloth.points, faces, shortest=shortest)) for faces in (cloth.faces[cloth.layer == k] for k in range(len(cloth.pieces)))]
+        begin = len(found); spans = [(np.unique(faces), goes_round(limb, cloth.points, faces, shortest=shortest)) for faces in (cloth.faces[cloth.layer == k] for k in sorted(cloth.order))]
         spans = [(limb.place(cloth.points[used]), used, span) for used, span in spans if span]
         for start in np.arange(min((span[0] for *_, span in spans), default=0), max((span[1] for *_, span in spans), default=0), step):
             best = None
