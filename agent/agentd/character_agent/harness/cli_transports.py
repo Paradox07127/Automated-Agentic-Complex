@@ -108,6 +108,11 @@ class ManagedAcpSession(EngineSession):
                 self.close()
             raise
 
+    def _ensure(self, *args, **kwargs):
+        ready = super()._ensure(*args, **kwargs)
+        self.on_auth(True)
+        return ready
+
     def prewarm(self, *args):
         with self._sign_in_seen():
             super().prewarm(*args)
@@ -118,7 +123,4 @@ class ManagedAcpSession(EngineSession):
 
     def stream(self, *args, **kwargs):
         with self._sign_in_seen():
-            for event in super().stream(*args, **kwargs):
-                if event["type"] == "ready":
-                    self.on_auth(True)
-                yield event
+            yield from super().stream(*args, **kwargs)

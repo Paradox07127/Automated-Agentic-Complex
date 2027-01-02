@@ -129,6 +129,8 @@ async def _auth_call(command, env, method, params, timeout, cancel):
         async with initialized_agent(command, env, 10, ".agentic-complex-acp-auth-") as (agent, init):
             if method == "logout" and "logout" not in ((init.get("agentCapabilities") or {}).get("auth") or {}):
                 return ""
+            if cancel is not None and cancel.is_set():
+                return ""
             call = asyncio.ensure_future(agent.request(method, params, timeout=timeout))
             while not call.done():
                 await asyncio.wait({call}, timeout=0.5)
