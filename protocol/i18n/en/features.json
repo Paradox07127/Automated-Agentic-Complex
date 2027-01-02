@@ -248,7 +248,8 @@
       "bad_names": "The archive has files with the same name, or names the system doesn’t allow. Unpack it first, then select the whole folder",
       "busy": "Another appearance import is still running; try again shortly",
       "validate_failed": "The import didn’t pass the Operator’s checks; the Operator was not changed. Try another mod or wait for a later version",
-      "not_imported": "This appearance wasn’t imported by you"
+      "not_imported": "This appearance wasn’t imported by you",
+      "no_source": "The original files of this outfit were not kept. Import it again"
     },
     "outfitImportUnknown": "This mod couldn’t be imported and the reason isn’t known; the Operator was not changed. Try another mod, or copy the diagnostics and report it",
     "outfitImportNamed": {

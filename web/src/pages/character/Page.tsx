@@ -327,6 +327,7 @@ export function CharacterPage() {
           onImportPackage={packages.start}
           importPicking={packages.picking}
           onRebuild={packages.rebuild}
+          onRebuildAll={packages.rebuildAll}
           onRemovePackage={removePackages}
           onExportPackage={(c) => void exportPackage(c)}
           undo={undo}

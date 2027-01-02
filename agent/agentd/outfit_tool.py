@@ -1,4 +1,4 @@
-"""Import and remove EFMI mod appearances of an installed character; the shell runs it by script path.
+"""Import, rebuild and remove EFMI mod appearances of an installed character; the shell runs it by script path.
 
 On success stdout ends with one JSON result line, after import's progress lines; on failure the last stderr line is
 {"ok": false, "reason", "detail"}. A mod is a folder or a ZIP of one; the library keeps a copy of its folder, from which a later package gets the outfit.
@@ -344,6 +344,30 @@ def run_import(args):
                 appearance=dict(id=record["appearance"], name=record["name"]), warnings=warnings)
 
 
+def run_rebuild(args):
+    """Make an outfit again, in its place among her looks, from the mod folder kept of it."""
+    progress = Progress().span(STAGES); progress("read", 0)
+    library = Library(args.library)
+    with library.staging() as stages:
+        package = find(library, args.character)
+        record = next((entry for entry in library.read_imports(package.id, "outfit")["imports"] if entry["appearance"] == args.appearance), None)
+        if args.appearance not in imported(package): fail("not_imported", args.appearance)
+        source = source_dir(library, package.id, args.appearance)
+        if record is None or not source.is_dir(): fail("no_source", args.appearance)
+        pack = package.native_entry["presentation"]["file"]; before = read_json(package.root / pack)["appearances"]
+        with publishing(library, package, stages) as (staged, _):
+            unimport(staged, [args.appearance])
+            try: warnings = make(staged, source, record, progress)["warnings"]
+            except ValueError as error: refused(error)
+            document, order = read_json(staged.root / pack), {row["id"]: n for n, row in enumerate(before)}
+            document["appearances"].sort(key=lambda row: order[row["id"]]); n = order[args.appearance]
+            document["appearances"][n]["source"]["imported_at"] = before[n]["source"]["imported_at"]
+            write_json(staged.overlay / pack, document)
+            progress("publish", 0)
+    progress("publish", 1)
+    return dict(ok=True, character=package.id, version=package.version, appearance=dict(id=args.appearance, name=record["name"]), warnings=warnings)
+
+
 def reclaim(library, character):
     """Delete the folders of outfits character's records do not name; the caller holds the lock of the library, without which an
     undo loses what it puts back."""
@@ -378,11 +402,12 @@ def main():
     for name in ("library", "source"): sub.add_argument("--" + name, type=Path, required=True)
     sub.add_argument("--character", required=True)
     sub.add_argument("--appearance", help="the outfit of the user this is the folder of")
-    sub = commands.add_parser("remove")
-    sub.add_argument("--library", type=Path, required=True)
-    sub.add_argument("--character", required=True); sub.add_argument("--appearance", required=True)
+    for command in ("rebuild", "remove"):
+        sub = commands.add_parser(command)
+        sub.add_argument("--library", type=Path, required=True)
+        sub.add_argument("--character", required=True); sub.add_argument("--appearance", required=True)
     args = parser.parse_args()
-    return tool_main(lambda: {"import": run_import, "remove": run_remove}[args.command](args))
+    return tool_main(lambda: {"import": run_import, "rebuild": run_rebuild, "remove": run_remove}[args.command](args))
 
 
 if __name__ == "__main__":

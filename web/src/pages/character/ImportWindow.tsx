@@ -581,21 +581,22 @@ function RowName({ name, art, sub, onOpen }: { name: string; art?: string | unde
   ) : <span className={styles.rowWho}>{face}</span>;
 }
 
-export function RunningWindow({ name, rebuild, onHide }: { name: string; rebuild: boolean; onHide: () => void }) {
+/** `nth`: which of how many. */
+export function RunningWindow({ name, rebuild, nth, onHide }: { name: string; rebuild: boolean; nth?: readonly [number, number] | undefined; onHide: () => void }) {
   const { t } = useTranslation('character');
   const state = useImportState();
   const { task, stopping } = useConversion();
   return (
     <Pop
       open
-      title={t(rebuild ? 'importer.rebuilding' : 'importer.running', { name })}
+      title={nth ? t('importer.rebuildingMany', { name, at: nth[0], of: nth[1] }) : t(rebuild ? 'importer.rebuilding' : 'importer.running', { name })}
       width={540}
       keepOnScrim
       onClose={onHide}
       actions={
         task !== null && (
           <Btn variant="secondary" minWidth={132} tail="close" loading={stopping} disabled={installing(state)} disabledReason={t('importer.installing')} onClick={cancelConversion}>
-            {t('importer.cancel')}
+            {t(rebuild ? 'importer.cancelRebuild' : 'importer.cancel')}
           </Btn>
         )
       }

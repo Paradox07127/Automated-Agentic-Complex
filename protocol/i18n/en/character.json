@@ -438,7 +438,11 @@
       "imported": "Undo import: {{name}} (uses {{size}}, kept until {{date}})",
       "removed": "Undo uninstall: {{name}} (uses {{size}}, kept until {{date}})",
       "edited": "Undo appearance or motion change: {{name}} (uses {{size}}, kept until {{date}})"
-    }
+    },
+    "pickFirstRebuild": "Tick the Operators to rebuild first",
+    "nothingToRebuild": "None of these has a model or outfit mod you imported",
+    "rebuildPicked_one": "Rebuild {{count}} Item",
+    "rebuildPicked_other": "Rebuild {{count}} Items"
   },
   "mods": {
     "adjusted": {
@@ -1042,7 +1046,9 @@
       "texture_layer": "Layered textures: only the first layer is used"
     },
     "lost": "“{{name}}” couldn’t be carried over and is kept for you",
-    "gone": "“{{name}}” couldn’t be carried over and its files are incomplete; choose its original mod folder under Appearance"
+    "gone": "“{{name}}” couldn’t be carried over and its files are incomplete; choose its original mod folder under Appearance",
+    "rebuildingMany": "Rebuilding {{at}} of {{of}}: “{{name}}”",
+    "cancelRebuild": "Cancel Rebuild"
   },
   "update": {
     "title": "{{name}} is now on {{version}}",

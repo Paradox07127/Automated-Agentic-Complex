@@ -18,12 +18,14 @@ import type { NewOutfit } from './useOutfitImport';
 
 /** `look`: a model someone wears as a look, no character. */
 export type Rebuild = Pick<CharacterProfile, 'id' | 'name' | 'head'> & { look?: boolean };
+/** One thing to make again as it was imported: a model of the user's, or with `appearance` that outfit of `character`. */
+export interface Again { character: string; appearance?: string; name: string; look?: boolean }
 interface Confirm { at: 'confirm'; held: Held; choices: Choices; rebuild: Rebuild | null; failure: ImportFailure | null; reading: boolean }
 type Desk = 'current' | 'hidden' | 'visible' | null;
 type Phase =
   | { at: 'reading' }
   | Confirm
-  | { at: 'running'; name: string; rebuild: boolean }
+  | { at: 'running'; name: string; rebuild: boolean; nth?: readonly [number, number] }
   | { at: 'made'; made: Made; desk: Desk; engine: boolean };
 
 interface Tally { installed: string[]; done: number; skipped: number; failed: string[]; notes: string[]; lost: string[]; gone: string[] }
@@ -94,6 +96,7 @@ export interface PackageImport {
   drop: (files: File[], look?: boolean) => void;
   take: (token: string) => void;
   rebuild: (c: Rebuild) => void;
+  rebuildAll: (list: Again[]) => void;
   picking: 'files' | 'folder' | null;
   node: ReactNode;
 }
@@ -409,6 +412,32 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
     if (dances.length > 0) openDance(held.task, dances);
   };
 
+  const rebuildAll = async (list: readonly Again[]) => {
+    const t: Tally = { installed: [], done: 0, skipped: 0, failed: [], notes: [], lost: [], gone: [] };
+    const detail = (name: string, reason: string) => i18next.t('character:packages.sum.detail', { name, reason });
+    reads.current++;
+    setPhase((shown.current = { at: 'running', name: list[0]!.name, rebuild: true }));
+    for (const [at, { character, appearance, name, look }] of list.entries()) {
+      if (shown.current !== null) setPhase((shown.current = { at: 'running', name, rebuild: true, nth: [at + 1, list.length] }));
+      const task = crypto.randomUUID();
+      const r = await converting(task, () => getBridge().character.import({ step: 'rebuild', task, character, ...(appearance !== undefined && { appearance }) }));
+      if (r.ok) {
+        t.done++;
+        t.lost.push(...(r.notCarriedOver ?? []));
+        t.gone.push(...(r.notKept ?? []));
+        const undone = r.leftOut.filter((code) => code.startsWith('garments'));
+        if (undone.length > 0) t.notes.push(detail(name, leftOutGroups(undone).map((g) => g.what).join('')));
+        page.current.onChanged(appearance === undefined && !look ? [r.id] : []);
+      } else if (r.reason === 'cancelled') {
+        t.skipped = list.length - at;
+        break;
+      } else t.failed.push(detail(name, inLine(failed(r.reason, r.detail, appearance === undefined ? undefined : 'outfit'))));
+    }
+    setPhase(null);
+    const sum = i18next.t('character:packages.sum.text', { installed: t.done, skipped: t.skipped, failed: t.failed.length, details: [...t.failed, ...t.notes].join(''), lost: lostText(t) });
+    toast(sum, t.failed.length > 0 ? { severity: 'danger' } : t.notes.length + t.lost.length + t.gone.length > 0 ? { severity: 'warning' } : undefined);
+  };
+
   const confirm = phase?.at === 'confirm' ? phase : null;
   let node: ReactNode = null;
   if (confirm)
@@ -439,7 +468,7 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
       />
     );
   else if (phase?.at === 'reading') node = <ReadingWindow onClose={close} />;
-  else if (phase?.at === 'running') node = <RunningWindow name={phase.name} rebuild={phase.rebuild} onHide={() => setPhase(null)} />;
+  else if (phase?.at === 'running') node = <RunningWindow name={phase.name} rebuild={phase.rebuild} nth={phase.nth} onHide={() => setPhase(null)} />;
   else if (phase?.at === 'made') {
     const { made, desk, engine } = phase;
     const to = desk ? null : switchTo(made);
@@ -455,6 +484,16 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
       read({ step: 'inspect', drop: token });
     },
     rebuild: (c) => read({ step: 'inspect', rebuild: c.id }, undefined, { rebuild: c }),
+    rebuildAll: (list) => {
+      if (importFlow.busy) return toast(i18next.t('character:heads.importing'), { severity: 'warning' });
+      importFlow.busy = true;
+      void rebuildAll(list)
+        .catch((e: unknown) => {
+          setPhase(null);
+          say(thrown(e));
+        })
+        .finally(() => (importFlow.busy = false));
+    },
     picking,
     node,
   };

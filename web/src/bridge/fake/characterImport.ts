@@ -97,7 +97,7 @@ export function fakeCharacterImport({ progressed, importMotion }: ReturnType<typ
       return reason === null ? { ...base, outcome: 'installed' } : { ...base, outcome: 'error' in c ? 'failed' : 'skipped', reason };
     }) };
   };
-  type Request = { step: string; task?: string; rebuild?: string; folder?: boolean; name?: string; items?: { index: number; replace: boolean }[];
+  type Request = { step: string; task?: string; character?: string; appearance?: string; rebuild?: string; folder?: boolean; name?: string; items?: { index: number; replace: boolean }[];
     index?: number; as?: string; look?: boolean; base?: string; music?: boolean; takes?: number[] };
   const run = async (r: Request, files?: File[]) => {
     if (r.step === 'cancel') {
@@ -110,6 +110,12 @@ export function fakeCharacterImport({ progressed, importMotion }: ReturnType<typ
       if (files) return inspected({ files: dropped(files), packages: [] });
       const again = mine.find((c) => c.id === r.rebuild) ?? outfit.models.find((m) => m.id === r.rebuild);
       return again ? inspected({ files: [SOURCE], packages: [] }, again.id) : inspected({ files: [], packages: PACKAGES });
+    }
+    if (r.step === 'rebuild') {
+      const { character, appearance } = r, conversion = (converting = { task: r.task!, stopped: false });
+      return progressed(appearance === undefined ? 'package' : 'outfit', appearance ?? character!, still ? 0 : 4000,
+        () => (conversion.stopped ? refuse('cancelled') : { ok: true, id: appearance ?? character!, name: appearance ?? character!, leftOut: [] }), () => conversion.stopped)
+        .catch(busyReply).finally(() => (converting = null));
     }
     if (last === null || last.task !== r.task) return refuse('scan_gone', '识别结果已失效，请重新导入');
     const { packages, rebuild } = last;

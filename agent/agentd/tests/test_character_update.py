@@ -270,6 +270,19 @@ class CharacterUpdateTests(unittest.TestCase):
         self.assertTrue(self.run_tool("remove", "--appearance", "mod_outfit")["ok"])
         self.assertEqual(tree(self.index.parent), ["imports.json", "rain_coat", "rain_coat/cloth.dds"])
 
+    def test_an_outfit_is_rebuilt_in_its_place_from_the_folder_kept_with_it_or_stays_as_it_was(self):
+        for folder in ("Rain", "Snow"): self.assertTrue(self.run_tool("import", "--source", self.mod(folder, folder.encode()))["ok"])
+        shutil.rmtree(self.root / "下载"); records = self.records()
+        def cloth(): return [(self.library.package("fixture").root / ("outfits/mod_%s/cloth.tex" % name)).read_bytes() for name in ("rain", "snow")]
+        (outfit_tool.source_dir(self.library, "fixture", "mod_rain") / "cloth.dds").write_bytes(b"made by a later version")
+        self.assertEqual((self.run_tool("rebuild", "--appearance", "mod_rain")["ok"], self.worn(), self.records()), (True, ["mod_rain", "mod_snow"], records))
+        self.assertEqual(cloth(), [b"made by a later version", b"Snow"])
+        (outfit_tool.source_dir(self.library, "fixture", "mod_rain") / "cloth.dds").unlink()
+        self.assertFalse(self.run_tool("rebuild", "--appearance", "mod_rain")["ok"])
+        shutil.rmtree(outfit_tool.source_dir(self.library, "fixture", "mod_snow"))
+        self.assertEqual(self.run_tool("rebuild", "--appearance", "mod_snow")["reason"], "no_source")
+        self.assertEqual((self.worn(), cloth()), (["mod_rain", "mod_snow"], [b"made by a later version", b"Snow"]))
+
     def killed_again(self):
         """Make killed/main the library as an import of the outfit mod_rain again from the folder new leaves it, killed before its catalog."""
         def killed(library, *args, **more):

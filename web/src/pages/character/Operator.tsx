@@ -43,7 +43,7 @@ import type { MotionLibrary } from '../../features/character/useMotionLibrary';
 import type { ImportState } from '../../../../protocol/ui-bridge/motion.mts';
 import { useWeapon } from './useWeapon';
 import { useLook, useRosterFollowsLook } from '../../features/character/useLook';
-import type { Rebuild } from './PackageImport';
+import type { Again, Rebuild } from './PackageImport';
 import { type NewOutfit, useOutfitImport } from './useOutfitImport';
 import { useSectionSwitch } from './useSectionSwitch';
 import { pendingHead, type SwitchState } from './useSwitch';
@@ -72,6 +72,7 @@ export interface OperatorProps {
   onImportPackage: (folder?: boolean, look?: boolean) => void;
   importPicking: 'files' | 'folder' | null;
   onRebuild: (c: Rebuild) => void;
+  onRebuildAll: (list: Again[]) => void;
   onRemovePackage: (cs: CharacterProfile[]) => void;
   onExportPackage: (c: CharacterProfile) => void;
   undo?: PackActions['undo'];
@@ -459,7 +460,7 @@ export function Operator(p: OperatorProps) {
         <CharKeys {...who} onManage={() => go({ pane: 'manage' })} run={packageRun} bare={isBare} onBare={canRender ? setBare : undefined} name={ch?.name} en={ch?.en} />
       )}
       {manage && (
-        <Manage {...who} onBack={() => go({})} backoff={p.backoff} hidden={hidden} failure={p.avatarFailure ?? null} onRestart={wake.onClick} onImport={p.onImportPackage} picking={p.importPicking} onRebuild={p.onRebuild} onRemove={p.onRemovePackage} onExport={p.onExportPackage} run={packageRun} unloadable={cantLoad} />
+        <Manage {...who} onBack={() => go({})} backoff={p.backoff} hidden={hidden} failure={p.avatarFailure ?? null} onRestart={wake.onClick} onImport={p.onImportPackage} picking={p.importPicking} onRebuild={p.onRebuild} onRebuildAll={p.onRebuildAll} onRemove={p.onRemovePackage} onExport={p.onExportPackage} run={packageRun} unloadable={cantLoad} />
       )}
       <div ref={midRef} className={styles.mid} data-character-preview="">
         <Stage

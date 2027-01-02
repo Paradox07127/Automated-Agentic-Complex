@@ -1351,6 +1351,31 @@ over('a rebuilt model installs once no switch is under way, cannot be cancelled 
   assert.deepEqual([meanwhile, f.restarts, f.rosters, f.switcher.held, readdirSync(MODELS(f))], [[true, false], ['reload held=true'], 1, false, []]);
 });
 
+over('a model and an outfit are rebuilt as they were imported, each stopped by the task of the page', async (f) => {
+  catalog(f, ['si']);
+  const kept = join(f.library, 'user', 'si', 'imports', 'model');
+  mkdirSync(kept, { recursive: true });
+  writeFileSync(join(kept, 'imports.json'), JSON.stringify({ name: 'Box', member: 'Box.vrm', base: { id: 'cedar' }, physics: true, garments: true }));
+  let stopped: unknown;
+  f.tool = async (script, args, _progress, signal) => {
+    if (args[0] === 'install') return done({ revision: 2, ids: ['si'] });
+    if (script === 'model_tool.py') return done({ ok: true, character: 'si', name: 'Box', package: arg(args, '--out'), model: '/m', left_out: [] });
+    if (arg(args, '--appearance') === 'mod_slow') {
+      stopped = f.import({ step: 'cancel', task: 'b' });
+      await until(5, () => signal!.aborted);
+      return { last: '', status: 1, stderr: '' };
+    }
+    return done({ ok: true, appearance: { id: 'mod_rain', name: '雨衣' }, warnings: [] });
+  };
+  assert.deepEqual(await f.import({ step: 'rebuild', task: 'a', character: 'si' }), { ok: true, id: 'si', name: 'Box', leftOut: [] });
+  const [model] = f.ran('rebuild');
+  assert.deepEqual([model!.includes('--base=cedar'), model!.some((a) => a.endsWith('physics') || a.endsWith('garments'))], [true, false]);
+  assert.equal((await f.import({ step: 'rebuild', task: 'a', character: 'si', appearance: 'mod_rain' })).ok, true);
+  assert.deepEqual([f.ran('rebuild')[1]!.slice(0, 2), arg(f.ran('rebuild')[1]!, '--appearance')], [['outfit_tool.py', 'rebuild'], 'mod_rain']);
+  assert.deepEqual([(await f.import({ step: 'rebuild', task: 'b', character: 'si', appearance: 'mod_slow' })).reason, await stopped, f.switcher.held], ['cancelled', { ok: true }, false]);
+  for (const bad of [{ character: '../elsewhere' }, { character: 'si', appearance: '../rain' }]) await assert.rejects(f.import({ step: 'rebuild', task: 'c', ...bad }), /bad_args/);
+});
+
 over('the files picked for an import come back as a token before any of them is read', async (f) => {
   catalog(f, ['si']);
   f.picks = [['/Box.vrm'], null];

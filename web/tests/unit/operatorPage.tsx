@@ -27,7 +27,7 @@ export function OperatorPage(over: Partial<OperatorProps>) {
       onImportPackage={noop}
       onRemovePackage={noop}
       onExportPackage={noop}
-      onRebuild={noop}
+      onRebuild={noop} onRebuildAll={noop}
       importPicking={null}
       toast={noop}
       ask={(spec) => spec.onConfirm()}

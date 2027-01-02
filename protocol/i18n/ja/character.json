@@ -431,7 +431,10 @@
       "imported": "インポートを元に戻す：{{name}}（{{size}} 使用、{{date}} まで保持）",
       "removed": "アンインストールを元に戻す：{{name}}（{{size}} 使用、{{date}} まで保持）",
       "edited": "外見またはモーションの変更を元に戻す：{{name}}（{{size}} 使用、{{date}} まで保持）"
-    }
+    },
+    "pickFirstRebuild": "作り直すオペレーターを選んでください",
+    "nothingToRebuild": "選んだ中に、自分で取り込んだモデルや衣装MODはありません",
+    "rebuildPicked_other": "{{count}}件を作り直す"
   },
   "mods": {
     "adjusted": {
@@ -1020,7 +1023,9 @@
       "texture_layer": "重ねたテクスチャ：最初の一枚だけを使います"
     },
     "lost": "「{{name}}」は引き継げませんでしたが、保存してあります",
-    "gone": "「{{name}}」は引き継げず、ファイルも揃っていません。「外見」で元の MOD フォルダを選んでください"
+    "gone": "「{{name}}」は引き継げず、ファイルも揃っていません。「外見」で元の MOD フォルダを選んでください",
+    "rebuildingMany": "作り直し中 {{at}}/{{of}}「{{name}}」",
+    "cancelRebuild": "作り直しを中止"
   },
   "update": {
     "title": "{{name}}を {{version}} に更新しました",

@@ -239,6 +239,8 @@ export type CharacterOps = ImportStateOps & {
   import(request: { step: 'start'; task: string; index: number; as: 'outfit'; character: string }): Promise<OutfitImportResult | Refused>;
   /** The files `indices` handed to the dance page together as `drop`. */
   import(request: { step: 'start'; task: string; indices: number[]; as: 'dance' }): Promise<{ ok: true; drop: string } | Refused>;
+  /** Makes the user's model `character`, a look too, or the outfit `appearance` of `character` again from what is kept of it, as it was imported; `task`, the page's own, stops it. */
+  import(request: { step: 'rebuild'; task: string; character: string; appearance?: string }): Promise<ModelImportResult>;
   /** Stops a model's conversion and answers once it is gone; false once it installs. */
   import(request: { step: 'cancel'; task: string }): Promise<{ ok: boolean }>;
   /** Uninstalls a package. `forget`: what she remembers and the user's imports for her go too, her memories first; rejects, with the

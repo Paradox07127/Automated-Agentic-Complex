@@ -7,6 +7,7 @@ import { ImportRun } from '../../features/character/ImportRun';
 import { Btn, CharacterArt, Fraction, Pill } from '../../ui';
 import { FormationMark, headState, PickBar, RoundKey } from '../../ui/game';
 import { packBusy } from './HeadStrip';
+import type { Again } from './PackageImport';
 import { sizeText } from '../../domain/components';
 import styles from './Manage.module.css';
 import { PkgHead, PkgRow } from './PkgRow';
@@ -31,6 +32,7 @@ export interface ManageProps {
   onImport: (folder?: boolean) => void;
   picking: 'files' | 'folder' | null;
   onRebuild: (c: CharacterProfile) => void;
+  onRebuildAll: (list: Again[]) => void;
   onRemove: (cs: CharacterProfile[]) => void;
   onExport: (c: CharacterProfile) => void;
   run: ImportState | null;
@@ -57,6 +59,12 @@ export function freedOf(cs: readonly CharacterProfile[]): number | null {
   const bytes = bytesOf(cs);
   return bytes === null ? null : bytes - cs.reduce((n, c) => n + (c.damaged ? 0 : c.keptBytes ?? 0), 0);
 }
+
+/** What of them can be made again: the user's models, those worn as looks too, and outfit mods. */
+const againOf = (cs: readonly CharacterEntry[]): Again[] => cs.flatMap((c) => [
+  ...(c.origin || c.outdated === 'rebuild' ? [{ character: c.id, name: c.name }] : []),
+  ...c.appearances.filter((a) => a.kind === 'imported').map((a) => (a.ownModel ? { character: a.id, name: a.name, look: true } : { character: c.id, appearance: a.id, name: a.name })),
+]);
 
 export function Manage(p: ManageProps) {
   const { t } = useTranslation('character');
@@ -100,6 +108,7 @@ export function Manage(p: ManageProps) {
   const away = otherThan(p.roster, p.current);
   const total = bytesOf(p.roster);
   const freed = freedOf(chosen);
+  const again = againOf(chosen);
   const toggle = (id: string) =>
     setPicked((s) => {
       const n = new Set(s);
@@ -164,6 +173,17 @@ export function Manage(p: ManageProps) {
                 </Btn>
                 <Btn ref={cancelKey} variant="text" size="sm" onClick={leave}>
                   {t('manage.leave')}
+                </Btn>
+                <Btn
+                  size="sm"
+                  disabled={again.length === 0 || busy != null}
+                  disabledReason={busy ?? t(chosen.length === 0 ? 'manage.pickFirstRebuild' : 'manage.nothingToRebuild')}
+                  onClick={() => {
+                    leave();
+                    p.onRebuildAll(again);
+                  }}
+                >
+                  {again.length > 0 ? t('manage.rebuildPicked', { count: again.length }) : t('manage.rebuild')}
                 </Btn>
                 <Btn variant="danger" size="sm" disabled={chosen.length === 0 || busy != null} disabledReason={busy ?? t('manage.pickFirst')} onClick={() => p.onRemove(chosen)}>
                   {t('manage.removePicked')}

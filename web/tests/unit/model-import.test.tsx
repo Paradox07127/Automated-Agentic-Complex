@@ -361,3 +361,31 @@ it('offers 重做 and no 导出 for a character of the user\'s own model, and ke
   await press(pane.getByRole('button', { name: '重做 大肥鱼' }));
   expect(within(await screen.findByRole('dialog', { name: '重做「大肥鱼」' })).queryByRole('textbox')).toBeNull();
 });
+
+it('rebuilds the models and outfit mods of the ticked characters in turn, goes on after one that fails and stops when cancelled', async () => {
+  window.location.hash = '#/character?still=1&own=1';
+  bridge = createFakeBridge({ surface: 'main', still: true });
+  window.agenticComplex = bridge;
+  await press(await page('/character?still=1&own=1'));
+  await press(within(screen.getByRole('dialog', { name: '全部角色' })).getByRole('button', { name: '管理' }));
+  const pane = within(await screen.findByRole('region', { name: '角色管理' }));
+  const answers: unknown[] = [{ ok: false, reason: 'no_source', detail: 'imported_summer' }, { ok: true, id: 'imported_field', name: '野外装', leftOut: [] }, { ok: true, id: 'whale', name: '大肥鱼', leftOut: ['garments:x'] }];
+  const calls = vi.spyOn(bridge.character, 'import').mockImplementation((async () => answers.shift() ?? { ok: false, reason: 'cancelled' }) as never);
+  const again = async (...names: string[]) => {
+    await press(pane.getByRole('button', { name: '多选' }));
+    for (const name of names) await press(pane.getByRole('checkbox', { name }));
+  };
+  await again();
+  expect(pane.getByRole('button', { name: '重做' }).getAttribute('aria-disabled')).toBe('true');
+  for (const name of ['祀', '大肥鱼']) await press(pane.getByRole('checkbox', { name }));
+  await press(pane.getByRole('button', { name: '重做 3 项' }));
+  expect(calls.mock.calls.map(([r]) => [(r as { step: string }).step, (r as { character?: string }).character, (r as { appearance?: string }).appearance]))
+    .toEqual(expect.arrayContaining([['rebuild', 'si', 'imported_summer'], ['rebuild', 'si', 'imported_field'], ['rebuild', 'whale', undefined]]));
+  const said = await screen.findByText(/成功 2、跳过 0、失败 1/);
+  expect(said.textContent).toContain('没有留下这套外观的原文件');
+  expect(said.textContent).toContain('没有做出来');
+  await again('祀', '大肥鱼');
+  await press(pane.getByRole('button', { name: '重做 3 项' }));
+  await screen.findByText(/成功 0、跳过 3、失败 0/);
+  expect(calls).toHaveBeenCalledTimes(4);
+});

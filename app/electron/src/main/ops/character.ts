@@ -385,6 +385,26 @@ async function outfitFrom(ctx: OpsContext, library: string, character: string, s
   return { ok: true, appearance: { id: appearance.id, name: appearance.name }, warnings: (line.warnings ?? []) as string[] };
 }
 
+/** Makes `character`'s outfit again from the mod folder kept of it; she loads her package again when it is the one she shows. */
+function rebuildOutfit(ctx: OpsContext, library: string, character: string, appearance: string, conversion: Conversion): Promise<Json> {
+  const signal = AbortSignal.any([conversion.stop.signal, quitting.signal]);
+  const name = ownLooks(ctx.library.roster.of(character)).find((a) => a.id === appearance)?.name ?? appearance;
+  return imports(ctx).run('outfit', name, (progress) => changing(ctx, async () => {
+    signal.throwIfAborted();
+    const { appearance: made, warnings } = await run(ctx, 'outfit_tool', ['rebuild', ...forHer(library, character), '--appearance', appearance], (p) => {
+      conversion.installing = p.stage === 'publish';
+      progress(p);
+    }, signal);
+    progress(RELOADING);
+    if (ctx.avatar.currentCharacter === character) await reloadAvatar(ctx);
+    else ctx.preview?.packagesChanged();
+    return { ok: true, id: appearance, name: (made as { name: string }).name, leftOut: [], warnings };
+  }, signal)).catch((e: unknown) => {
+    if (signal.aborted && !conversion.installing) throw fail('cancelled');
+    throw e;
+  });
+}
+
 /** outfit_tool's import of the mod folder `choose` answers (null: cancelled) into the current character (`expected`: editing). */
 function importOutfit(ctx: OpsContext, choose: () => Promise<string | null>, expected: string, more: string[] = []): Promise<OpAnswer<'character.outfitFolder'>> {
   return onOutfit(choosing(ctx, expected, choose, (source, library, character) => outfitFrom(ctx, library, character, source, more)));
@@ -853,6 +873,17 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     }
   }
 
+  /** `character.import`'s rebuild of one thing with the choices it was imported with: the user's model `character`, or `character`'s outfit `appearance`. */
+  async function rebuildAsIs(library: string, request: Json): Promise<Json | null> {
+    const { task, character, appearance } = request;
+    if (typeof task !== 'string' || typeof character !== 'string' || !/^[a-z0-9_]+$/.test(character) || (appearance !== undefined && !(typeof appearance === 'string' && /^mod_[a-z0-9_-]+$/.test(appearance)))) return null;
+    return stoppable(task, (conversion) => {
+      if (appearance !== undefined) return rebuildOutfit(ctx, library, character, appearance as string, conversion);
+      const { name, base } = keptModel(library, character);
+      return importModel(library, conversion, name, base ?? '', { rebuild: character, more: [] });
+    });
+  }
+
   /** Stops the import `task` and answers once its processes and files are gone; false once it installs, or when none runs. */
   async function cancelImport(task: string): Promise<{ ok: boolean }> {
     if (converting === null || converting.task !== task || converting.installing) return { ok: false };
@@ -1039,7 +1070,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     },
     /** `inspect` tells what each file holds, by a panel (`folder`), a drop on her (`drop`, its token), a drop on the page (`paths`,
      *  from the preload), the source kept of an installed character (`rebuild`, its id) or another model file of an inspected one
-     *  (`task`, `index`, `member`). `music` picks a motion's music. `start` imports: startImport. `cancel` stops a model's conversion. */
+     *  (`task`, `index`, `member`). `music` picks a motion's music. `start` imports: startImport. `rebuild`: rebuildAsIs. `cancel` stops a model's conversion. */
     'character.import': async ([request, paths], page) => {
       const bad = new BridgeFailure('bad_args', 'character.import');
       if (!isObject(request)) throw bad;
@@ -1048,7 +1079,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         const catalog = ctx.library.catalog;
         if (!catalog) throw fail('failed', NO_LIBRARY());
         return request.step === 'inspect' ? inspectImport(dirname(catalog), request, paths, page)
-          : request.step === 'music' ? chooseMusic(request) : request.step === 'start' ? startImport(catalog, request) : null;
+          : request.step === 'music' ? chooseMusic(request) : request.step === 'start' ? startImport(catalog, request) : request.step === 'rebuild' ? rebuildAsIs(dirname(catalog), request) : null;
       });
       if (reply === null) throw bad;
       return reply;

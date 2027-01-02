@@ -431,7 +431,10 @@
       "imported": "撤销导入：{{name}}（占用 {{size}}，保留到 {{date}}）",
       "removed": "撤销卸载：{{name}}（占用 {{size}}，保留到 {{date}}）",
       "edited": "撤销外观或动作改动：{{name}}（占用 {{size}}，保留到 {{date}}）"
-    }
+    },
+    "pickFirstRebuild": "请先勾选要重做的角色",
+    "nothingToRebuild": "所选角色里没有自己导入的模型或外观模组",
+    "rebuildPicked_other": "重做 {{count}} 项"
   },
   "mods": {
     "adjusted": {
@@ -1020,7 +1023,9 @@
       "texture_layer": "叠了多层的贴图：只用了第一层"
     },
     "lost": "「{{name}}」没能带过来，已为你保留",
-    "gone": "「{{name}}」没能带过来，它的文件也不全；请在「外观」里选它原来的模组文件夹"
+    "gone": "「{{name}}」没能带过来，它的文件也不全；请在「外观」里选它原来的模组文件夹",
+    "rebuildingMany": "正在重做 {{at}}/{{of}}「{{name}}」",
+    "cancelRebuild": "取消重做"
   },
   "update": {
     "title": "{{name}} 已更新到 {{version}}",

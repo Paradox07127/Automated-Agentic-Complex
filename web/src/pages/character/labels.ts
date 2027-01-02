@@ -21,6 +21,7 @@ const OUTFIT_IMPORT_REASON: Record<string, string> = labelTable(
     'duplicate_submesh', 'skin_matrices_layout', 'texture_size', 'mod_too_large', 'encrypted', 'bad_zip', 'bad_names',
     'busy', 'validate_failed',
     'not_imported',
+    'no_source',
   ] as const,
   (id) => i18next.t(`features:character.outfitImport.${id}`),
 );
