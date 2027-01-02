@@ -568,7 +568,7 @@ json::Value caret(IUIAutomationElement* element, const Info& info, Reads& reads)
 }
 
 struct Asked {
-    bool selected = false, value = false;
+    bool selected = false, value = false, length = true;
 };
 
 // A password control, or what is under one, gives its roles, window title and key only.
@@ -585,7 +585,8 @@ json::Value element_json(IUIAutomation* automation, IUIAutomationElement* elemen
     v.set("label", i.secure || label.empty() ? json::null() : json::str(label));
     bool cut = false;
     json::Value read = json::null();
-    if (i.type != UIA_DocumentControlTypeId || page_clear(automation, element, i, reads)) {
+    if ((asked.value || asked.length) &&
+        (i.type != UIA_DocumentControlTypeId || page_clear(automation, element, i, reads))) {
         read = value_text(element, i, kMaxTextUnits, reads, &cut);
     }
     bool counted = read.type == json::Type::Str && !cut;
@@ -757,7 +758,8 @@ json::Value watch_element(IUIAutomation* automation, const Watch& watch) {
     Reads reads{watch.pid};
     ComPtr<IUIAutomationElement> element = focused(automation, watch.pid, reads);
     if (!element) return json::null();
-    return element_json(automation, element.Get(), front_window(watch.pid), {watch.selected, watch.value}, reads);
+    return element_json(automation, element.Get(), front_window(watch.pid),
+                        {watch.selected, watch.value, watch.kinds[kValue]}, reads);
 }
 
 // Windows has no document path.

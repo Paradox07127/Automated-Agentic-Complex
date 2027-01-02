@@ -79,7 +79,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     axWatch.event('ax.notification', { pid: 702, notification, element: el, ...over });
   };
   return {
-    recorder, helper, posts, logs, workspace, notify,
+    recorder, helper, posts, logs, workspace, axWatch, notify,
     get policyReads() { return policyReads; },
     /** The text area gets the focus and then this text, and the text is selected. */
     type(text: string) {
@@ -174,37 +174,37 @@ const mail = page('Inbox', 'mail.example.com'), vault = page('Vault', 'vault.exa
 const browser = () => setup({ policy: { ...ON, allowText: false }, blacklist: parseBlacklist({ domains: ['vault.example.com'], titles: ['Payroll'] }),
   helper: { 'attention.sample': frontOf({ pid: chrome.pid, name: chrome.app, app_id: chrome.bundleId }) } });
 
-test('typing requests the field and selection only while the sampled window is allowed', async () => {
+test('typing watches only while the sampled window is allowed, and keeps counts in an allowed window without typed text', async () => {
   const t = browser();
   await t.start(null);
-  const reads = () => {
-    const w = t.ops('ax.watch').at(-1)!;
-    return [w.read_value, w.read_selected_text];
+  const watch = () => {
+    const w = t.ops('ax.watch').at(-1);
+    return [w?.pid ?? null, w?.read_value, w?.read_selected_text];
   };
-  const off = [undefined, undefined], on = [true, true];
-  const initial = reads();
+  const off = [null, undefined, undefined], on = [chrome.pid, true, true];
+  const initial = watch();
   t.show(hidden(true));
-  const incognito = reads();
+  const incognito = watch();
   t.show(vault);
-  assert.deepEqual({ initial, incognito, excluded: reads() }, { initial: off, incognito: off, excluded: off });
+  assert.deepEqual({ initial, incognito, excluded: watch() }, { initial: off, incognito: off, excluded: off });
   for (const blocked of [hidden(true), hidden(null), page('Inbox', 'vault.example.com'), page('Payroll', 'mail.example.com'),
     page(null, 'mail.example.com'), page('Inbox', null), { ...mail, secureInput: true }, { ...mail, locked: true },
     { ...mail, asleep: true }, attentionSample({ front: null }), attentionSample({ front: NOTES })]) {
     t.show(mail);
-    assert.deepEqual(reads(), on);
+    assert.deepEqual(watch(), on);
     t.show(blocked);
-    assert.deepEqual(reads(), off, JSON.stringify(blocked.front));
+    assert.deepEqual(watch(), off, JSON.stringify(blocked.front));
   }
   t.show(mail);
   await t.run(100);
   t.notify('window', null);
-  assert.deepEqual(reads(), off);
+  assert.deepEqual(watch(), off);
   await settle(20);
-  t.notify('focus', area({ window_title: 'Inbox' }));
-  t.notify('selection', area({ window_title: 'Inbox' }));
   const reading = later<FakeAnswer>();
   t.helper['ax.watch'] = p => p.read_value ? reading.promise : ok({ pid: p.pid, watching: true });
   t.show(mail);
+  t.notify('focus', area({ window_title: 'Inbox' }));
+  t.notify('selection', area({ window_title: 'Inbox' }));
   t.notify('value', area({ window_title: 'Inbox', value_length: 4 }));
   await t.run(1000);
   reading.resolve(ok({ pid: chrome.pid, watching: true, element: area({ window_title: 'Inbox', value_length: 4,
@@ -220,10 +220,32 @@ test('typing requests the field and selection only while the sampled window is a
   assert.equal(t.ops('ax.watch').length, watches);
   assert.deepEqual(t.records().map(r => r.text).filter(Boolean), ['ilk', 'milk', 'bread']);
   t.notify('focus', area({ window_title: 'Payroll' }));
-  assert.deepEqual(reads(), off);
+  assert.deepEqual(watch(), off);
   t.show(mail);
   t.notify('title', null, { window: { title: 'Payroll' } });
-  assert.deepEqual(reads(), off);
+  assert.deepEqual(watch(), off);
+
+  // With only counts on and attention sharing ax.watch, an allowed window keeps value notifications and counts; blocked ones drop them.
+  t.helper['ax.watch'] = p => ok({ watching: p.pid !== null, pid: p.pid });
+  await t.axWatch.set('attention', { pid: chrome.pid, notifications: ['focus', 'window', 'title', 'geometry'], onNotification: () => {} });
+  t.policy = { ...ON, allowText: false, allowTypedText: false };
+  t.recorder.settingsChanged();
+  t.posts.length = 0;
+  t.show(mail);
+  await settle(20);
+  assert.deepEqual(t.ops('ax.watch').at(-1), { pid: chrome.pid, notifications: ['focus', 'geometry', 'selection', 'title', 'value', 'window'] });
+  t.notify('focus', area({ window_title: 'Inbox' }));
+  t.notify('value', area({ window_title: 'Inbox', value_length: 6 }));
+  await t.run(6000);
+  assert.deepEqual(t.records().filter(r => r.kind === 'text_input').map(r => [r.text, r.value_len]), [[null, 6]]);
+  for (const blocked of [hidden(true), vault]) {
+    t.show(blocked);
+    await settle(20);
+    assert.deepEqual(t.ops('ax.watch').at(-1), { pid: chrome.pid, notifications: ['focus', 'geometry', 'title', 'window'] });
+    t.show(mail);
+    await settle(20);
+    assert.deepEqual(t.ops('ax.watch').at(-1), { pid: chrome.pid, notifications: ['focus', 'geometry', 'selection', 'title', 'value', 'window'] });
+  }
 });
 
 test('what was typed goes with the page it was typed on, and not at all when that is not clear', async () => {
@@ -246,7 +268,7 @@ test('what was typed goes with the page it was typed on, and not at all when tha
     ['an excluded site seen late, title unread', mail, null, mail, [], { late: vault }],
     ['a new title the samples did not show', page('Public', 'docs.example.com'), 'Payroll', notes, [], { was: 'Public' }],
     ['a new excluded title', page('Public', 'docs.example.com'), 'Payroll', page('Payroll', 'docs.example.com'), [], { was: 'Public' }],
-    ['a new title, excluded before', page('Payroll', 'docs.example.com'), 'Public', page('Public', 'docs.example.com'), ['docs.example.com'], { was: 'Payroll' }],
+    ['a new title, excluded before', page('Payroll', 'docs.example.com'), 'Public', page('Public', 'docs.example.com'), [], { was: 'Payroll' }],
     ['an excluded title on the same site, title unread', page('Payroll', 'docs.example.com'), null, page('Public', 'docs.example.com'), []],
   ];
   for (const [name, on, title, then, hosts, { late, was = title } = {}] of rows) {
@@ -331,11 +353,11 @@ test('a change of the typing switch while the app that came to the front is bein
   t.recorder.settingsChanged();
   front.resolve(frontOf({ ...TEXTEDIT, pid: 703 }));
   await settle(20);
-  assert.deepEqual([t.ops('ax.watch').at(-1)!.pid, t.ops('ax.watch').at(-1)!.read_value], [703, undefined]);
+  assert.deepEqual([t.ops('ax.watch').at(-1)!.pid, t.ops('ax.watch').at(-1)!.read_value], [null, undefined]);
   const sample = attentionSample();
   sample.front!.pid = 703;
   t.show(sample);
-  assert.equal(t.ops('ax.watch').at(-1)!.read_value, true);
+  assert.deepEqual([t.ops('ax.watch').at(-1)!.pid, t.ops('ax.watch').at(-1)!.read_value], [703, true]);
 });
 
 test('revoking counts keeps the text but removes lengths, including a pending selection', async () => {

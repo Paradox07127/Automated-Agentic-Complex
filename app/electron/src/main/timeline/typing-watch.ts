@@ -143,11 +143,21 @@ export class TypingWatch {
     const front = this.target;
     if (!front) return;
     const s = this.sample, f = s?.front;
-    const selected = !!s && !this.away && f?.pid === front.pid && f.bundleId === front.app_id && f.windowId !== null
-      && !!f.title && (!!f.urlHost || !mayBePrivate(f.bundleId, f.exe)) && this.ports.policy().allowTypedText
+    const allowed = !!s && !this.away && f?.pid === front.pid && f.bundleId === front.app_id && f.windowId !== null
+      && !!f.title && (!!f.urlHost || !mayBePrivate(f.bundleId, f.exe))
       && captureBlockReason({ window: f, incognito: s.frontIncognito, secureInput: s.secureInput },
         this.ports.blacklist(), this.ports.ownPids()) === null;
-    if (!selected) this.pending = f ? null : {};
+    if (!allowed) {
+      this.pending = null;
+      this.focusedKey = null;
+      if (this.watched === null) return;
+      this.generation += 1;
+      this.watched = null;
+      void this.ports.axWatch.set(WATCH_ID, null);
+      return;
+    }
+    const selected = this.ports.policy().allowTypedText;
+    if (!selected) this.pending = null;
     if (selected === this.watched) return;
     if (selected) this.pending ??= {};
     this.watched = selected;
@@ -185,7 +195,7 @@ export class TypingWatch {
   private checkTitle(title: string | null): void {
     const f = this.sample?.front;
     if (!f || f.title === title) return;
-    if (!this.watched || !title || hides(this.ports.blacklist(), { ...f, title }, this.ports.ownPids())) {
+    if (this.watched === null || !title || hides(this.ports.blacklist(), { ...f, title }, this.ports.ownPids())) {
       this.sample = null;
       void this.watch();
     }
@@ -193,12 +203,14 @@ export class TypingWatch {
 
   private windowChanged(target: Front, title: string | null, doc: string | null, now: number): void {
     this.checkTitle(title);
+    if (this.watched === null) return;
     this.coalescer.place({ pid: target.pid, app: target.name, bundleId: target.app_id, windowTitle: title || null, doc }, now);
   }
 
   private focusChanged(element: FocusedField | null, now: number): void {
     if (!element) return;
     if (element.windowTitle) this.checkTitle(element.windowTitle);
+    if (this.watched === null) return;
     this.focusedKey = element.key;
     this.coalescer.focus({ ...element, windowTitle: element.windowTitle || null }, now);
   }
@@ -240,6 +252,7 @@ export class TypingWatch {
         const source = str(data.source_key);
         if (!element || element.key !== this.focusedKey || (source !== null && source !== element.key)) return;
         if (element.windowTitle) this.checkTitle(element.windowTitle);
+        if (this.watched === null) return;
         const policy = this.ports.policy(), typed = this.watched && policy.allowTypedText;
         element.windowTitle ||= null;
         if (this.pending && policy.allowTypedText) this.pending[data.notification] = element;

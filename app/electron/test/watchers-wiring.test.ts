@@ -48,6 +48,7 @@ test('nothing is watched without screen awareness, before agentd first answers o
     assert.deepEqual(await watched(), [null, false], 'no answer yet');
     for (const reading of [true, false, true]) {
       recorders.intake(reading);
+      if (reading) recorders.sampled(attentionSample());
       assert.deepEqual(await watched(), [reading ? 702 : null, reading], `reading ${reading}`);
     }
     screen_awareness = false;
