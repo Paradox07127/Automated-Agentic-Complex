@@ -3,6 +3,7 @@
 // `connected` with a JSON event and a 64x32 frame, and echoes every JSON it receives. Its message box is on test/native/alert-watch.m.
 import assert from 'node:assert/strict';
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -67,6 +68,14 @@ async function connectedTo(got: Got[]): Promise<void> {
   assert.equal(frame.surface.handle.length, 8);
   assert.equal(got[0]!.surface, null);
 }
+
+// Test the byte limit before any host connects. Child exit can precede the addon's Mach dead-name notification.
+test('a message of more than 8192 bytes is refused, also when a character lies across that byte', { skip: !mac && 'the macOS preview addon runs on macOS only' }, () => {
+  addon.start(() => {});
+  const json = (bytes: number) => `{"op":"${'x'.repeat(bytes - 9)}"}`;
+  assert.deepEqual([addon.send(json(8192)), addon.send(json(8193)), addon.send(`${'x'.repeat(8191)}界`)], [true, false, false]);
+  addon.stop();
+});
 
 let host: Host;
 let got: Got[] = [];
@@ -143,15 +152,7 @@ test('a connection whose first messages the host does not take ends with one dis
   assert.deepEqual([addon.send('{"op":"resume"}'), full.exit], [false, null]);
   addon.stop();
   full.child.kill('SIGKILL');
-  // Until it is gone the next test's start finds its full queue.
-  await until(3, () => full.exit !== null);
-});
-
-test('a message of more than 8192 bytes is refused, also when a character lies across that byte', { skip: !mac && 'the macOS preview addon runs on macOS only' }, async () => {
-  addon.start(() => {});
-  const json = (bytes: number) => `{"op":"${'x'.repeat(bytes - 9)}"}`;
-  assert.deepEqual([addon.send(json(8192)), addon.send(json(8193)), addon.send(`${'x'.repeat(8191)}界`)], [true, false, false]);
-  addon.stop();
+  await once(full.child, 'exit');
 });
 
 test('a message box asks for the keyboard as it comes, and Return and Esc answer it', { skip: !mac && 'the macOS preview addon runs on macOS only' }, async () => {

@@ -238,6 +238,7 @@ e2e('[recovery] agentd starts as the configured character and rebinds the same p
   assert.equal((await health(stack.port)).kind, 'ready');
 });
 
+// Keep chat off here. Its engine can still hold its working directory when we quit as soon as agentd is ready.
 e2e('a port held by another process is checked again and agentd starts once it is free', 150, async (stack) => {
   const holder: Server = createServer();
   await new Promise<void>((ok, bad) => holder.once('error', bad).listen({ host: '127.0.0.1', port: stack.port, exclusive: true }, ok));
@@ -252,7 +253,7 @@ e2e('a port held by another process is checked again and agentd starts once it i
   }
   assert.ok(await stack.waitRunning(), `agentd not running after the port's release: ${stack.states}`);
   assert.equal(stack.agentdLaunches, 1);
-});
+}, { config: { plugins: { screen_awareness: false, light_ai: false } } });
 
 e2e('[shutdown] a switch changes the renderer and agentd in the same processes; quit stops the renderer before agentd', 120, async (stack) => {
   stack.start();

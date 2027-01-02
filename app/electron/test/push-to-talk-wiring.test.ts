@@ -90,10 +90,8 @@ test('ptt.down → hold, mic.start, speech.started → barge-in, ptt.up → mic.
       return { status: r.status, body: r.body.toString('utf8') };
     },
     stopSpeech: (g) => stops.push(g), onHint: (h) => hints.push(h), locale: async () => 'zh-CN',
-    now: Date.now, after: (ms, fn) => {
-      const t = setTimeout(fn, ms);
-      return () => clearTimeout(t);
-    },
+    // This press gets its hold reply before mic.start. The timeout path has its own clock test.
+    now: Date.now, after: () => () => {},
     log: (line) => logs.push(line),
     platform: 'mac',
     senseVoice: false,
