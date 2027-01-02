@@ -9,7 +9,7 @@ import type { WireRuntimePublic } from '../../domain/wire';
 import type { ConfirmSpec } from '../../shell/feedback';
 import type { CapabilitiesResponse } from '../../bridge/agentd-routes.generated';
 import i18next from '../../i18n';
-import { settled, type ToastOptions } from '../../shell/toast';
+import { settled, toast as pushToast, type ToastOptions } from '../../shell/toast';
 import { failure, saveModels, saveRuntime } from './api';
 import { modelsBody, modelVals, runtimeBody, runtimeVals, targetOf, type Handles, type Target, type Vals } from './fields';
 import type { Native } from './native';
@@ -49,8 +49,13 @@ function deleteConfirm(ids: string[], answer: Pick<ConfirmSpec, 'onConfirm' | 'o
   };
 }
 
-interface Saved { saved: boolean; notApplied: boolean; changed: Vals }
+interface SaveResult { saved: boolean; notApplied: boolean }
+interface Saved extends SaveResult { changed: Vals }
 const NO_VALUES: Vals = {};
+
+function notify({ message, ...opts }: ToastSpec): void {
+  pushToast(message, opts);
+}
 
 export function useSettingsModel(src: Sources) {
   const bridge = getBridge();
@@ -63,7 +68,6 @@ export function useSettingsModel(src: Sources) {
   const [reloading, setReloading] = useState<Readonly<Record<string, boolean>>>({});
   const [ok, setOk] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
-  const [toast, setToast] = useState<ToastSpec | null>(null);
   const s = useRef(src);
   s.current = src;
   const now = useRef(vals);
@@ -96,18 +100,18 @@ export function useSettingsModel(src: Sources) {
       try {
         res = await writeSettings(qc, changes);
       } catch (e) {
-        setToast({ message: i18next.t('settings:model.notSaved', { what, reason: shellReason(e) }), severity: 'danger', about });
+        notify({ message: i18next.t('settings:model.notSaved', { what, reason: shellReason(e) }), severity: 'danger', about });
         return failed;
       }
       if (res.error) {
-        setToast({ message: i18next.t('settings:model.notSaved', { what, reason: saveRefused(res) }), severity: 'danger', about });
+        notify({ message: i18next.t('settings:model.notSaved', { what, reason: saveRefused(res) }), severity: 'danger', about });
         return failed;
       }
       settled(about);
       const changed = Object.fromEntries(Object.entries(res.values).filter(([id, v]) => before[id] !== v));
       const redraws = Object.keys(changed).filter((id) => rows[id]?.restart === 'avatar');
       if (redraws.length) setReloading((r) => ({ ...r, ...Object.fromEntries(redraws.map((id) => [id, !drawn.current])) }));
-      if (res.notApplied.length) setToast({ message: i18next.t('settings:model.savedNeedsRestart', { list: res.notApplied.map(labelOf).join(i18next.t('settings:listSep')) }), severity: 'warning' });
+      if (res.notApplied.length) notify({ message: i18next.t('settings:model.savedNeedsRestart', { list: res.notApplied.map(labelOf).join(i18next.t('settings:listSep')) }), severity: 'warning' });
       return { saved: true, notApplied: res.notApplied.length > 0, changed };
     },
     [qc],
@@ -123,7 +127,7 @@ export function useSettingsModel(src: Sources) {
       if (t) by[t] = { ...by[t], [id]: v };
     }
     const refuse = (reason: string) => {
-      setToast({ message: i18next.t('settings:model.notSaved', { what, reason }), severity: 'danger', about: Object.keys(changes) });
+      notify({ message: i18next.t('settings:model.notSaved', { what, reason }), severity: 'danger', about: Object.keys(changes) });
       return false;
     };
     const send = async () => {
@@ -193,10 +197,10 @@ export function useSettingsModel(src: Sources) {
           const left = Object.entries({ ...all, ...r.changed });
           const undo = () => {
             const held: Vals = { ...now.current, ...writing.current };
-            if (left.some(([k, x]) => k in held && JSON.stringify(held[k]) !== JSON.stringify(x))) return setToast({ message: i18next.t('settings:model.changedAgain', { label: labelOf(id) }) });
+            if (left.some(([k, x]) => k in held && JSON.stringify(held[k]) !== JSON.stringify(x))) return notify({ message: i18next.t('settings:model.changedAgain', { label: labelOf(id) }) });
             void set(id, old ?? null, Object.fromEntries(others.map((k) => [k, before[k] ?? null])));
           };
-          setToast({ message: i18next.t('settings:model.changed', { label: labelOf(id) }), ...(!answered && { action: { label: i18next.t('common:actions.undo'), onClick: undo } }) });
+          notify({ message: i18next.t('settings:model.changed', { label: labelOf(id) }), ...(!answered && { action: { label: i18next.t('common:actions.undo'), onClick: undo } }) });
         }
         return true;
       };
@@ -239,9 +243,11 @@ export function useSettingsModel(src: Sources) {
 
   /** 恢复默认: the schema defaults of these rows. */
   const resetTo = useCallback(
-    async (defaults: Vals): Promise<boolean> => {
+    async (defaults: Vals): Promise<SaveResult> => {
       const changes = Object.fromEntries(Object.entries(defaults).filter(([id, v]) => vals[id] !== v));
-      return Object.keys(changes).length === 0 || (await saveNative(changes, i18next.t('settings:model.defaults'))).saved;
+      if (Object.keys(changes).length === 0) return { saved: true, notApplied: false };
+      const { saved, notApplied } = await saveNative(changes, i18next.t('settings:model.defaults'));
+      return { saved, notApplied };
     },
     [vals, saveNative],
   );
@@ -254,15 +260,15 @@ export function useSettingsModel(src: Sources) {
     restartWaits: rt?.restart_waits ?? [],
     ok,
     confirm,
-    toast,
     value,
     set,
     flash,
     setHandle,
+    commit,
     save,
     resetTo,
     ask: setConfirm,
-    notify: setToast,
+    notify,
   };
 }
 

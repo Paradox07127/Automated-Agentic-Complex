@@ -133,7 +133,8 @@ export function CharGroup({ tab }: { tab: CharTab }) {
     // A row of the quality tiers takes the tier with it.
     const tier = ids.some((id) => id in QUALITY_ROWS) ? ['rnd.quality'] : [];
     const was = Object.fromEntries([...ids, ...tier].map((id) => [id, n.saved[id]!]));
-    if (!(await model.resetTo(Object.fromEntries(ids.map((id) => [id, n.rows[id]!.default]))))) return;
+    const res = await model.resetTo(Object.fromEntries(ids.map((id) => [id, n.rows[id]!.default])));
+    if (!res.saved || res.notApplied) return;
     toast(t('character.toGame'), { action: { label: t('common:actions.undo'), onClick: () => void model.save(was, i18next.t('character:sections.render.effects')) } });
   };
   const pending = new Set(Object.keys(model.reloading));

@@ -11,7 +11,13 @@ import { effortOptions, runtimeBody, type Vals } from '../../src/pages/settings/
 import { useSettingsModel } from '../../src/pages/settings/model';
 import { labelOf, rowInUse } from '../../src/pages/settings/registry';
 import { SettingsOverlays } from '../../src/pages/settings/SettingsOverlays';
-import { ToastHost } from '../../src/shell/toast';
+import { settled, ToastHost, type PushToast } from '../../src/shell/toast';
+
+const pushed = vi.hoisted(() => vi.fn<PushToast>());
+vi.mock('../../src/shell/toast', async (original) => {
+  const mod = await original<typeof import('../../src/shell/toast')>();
+  return { ...mod, toast: ((...args: Parameters<PushToast>) => { pushed(...args); return mod.toast(...args); }) as PushToast };
+});
 
 /** The model over the bridge's saved settings, read. */
 async function savedModel(client = createQueryClient()) {
@@ -24,6 +30,7 @@ async function savedModel(client = createQueryClient()) {
 afterEach(() => {
   cleanup();
   delete window.agenticComplex;
+  pushed.mockClear();
   vi.restoreAllMocks();
 });
 
@@ -79,10 +86,10 @@ it('one value saved shows on its row alone; several offer 撤销, which puts all
   const result = await savedModel();
   await act(async () => void (await result.current.set('switchTitle', false)));
   expect(result.current.ok).toBe('switchTitle');
-  expect(result.current.toast).toBeNull();
+  expect(pushed).not.toHaveBeenCalled();
   await act(async () => void (await result.current.set('n_done', 'silent', { n_err: 'silent' })));
   const save = vi.spyOn(bridge.settings, 'save');
-  await act(async () => result.current.toast!.action!.onClick());
+  await act(async () => pushed.mock.lastCall![1]!.action!.onClick!());
   expect(save.mock.calls).toEqual([[{ n_done: 'card', n_err: 'sound' }]]);
 });
 
@@ -96,7 +103,7 @@ it('an answer to a switch not answered yet offers no 撤销: there is no value t
   });
   const result = await savedModel();
   await act(async () => void (await result.current.set('wintext', true, { bgshot: true })));
-  expect(result.current.toast).toEqual({ message: `已更改「${labelOf('wintext')}」` });
+  expect(pushed.mock.lastCall).toEqual([`已更改「${labelOf('wintext')}」`, {}]);
 });
 
 it('撤销 puts nothing back and says so once a row it would write has changed again, here or elsewhere', async () => {
@@ -104,12 +111,12 @@ it('撤销 puts nothing back and says so once a row it would write has changed a
   window.agenticComplex = bridge;
   const client = createQueryClient();
   const result = await savedModel(client);
-  const undo = async () => {
+  const undo = async (onClick = pushed.mock.lastCall![1]!.action!.onClick!) => {
     const save = vi.spyOn(bridge.settings, 'save');
-    await act(async () => result.current.toast!.action!.onClick());
+    await act(async () => onClick());
     const sent = save.mock.calls.length;
     save.mockRestore();
-    return [sent, result.current.toast!.message];
+    return [sent, pushed.mock.lastCall![0]];
   };
   await act(async () => void (await result.current.set('n_done', 'silent', { n_err: 'silent' })));
   await bridge.settings.save({ n_err: 'card' });
@@ -119,11 +126,10 @@ it('撤销 puts nothing back and says so once a row it would write has changed a
   expect((await bridge.settings.read()).saved).toMatchObject({ n_done: 'silent', n_err: 'card' });
 
   await act(async () => void (await result.current.set('rnd.quality', 'medium')));
-  const back = result.current.toast!;
+  const back = pushed.mock.lastCall![1]!.action!.onClick!;
   await act(async () => void (await result.current.set('rnd.bloom', false)));
   await act(async () => void (await result.current.set('rnd.bloom', true)));
-  act(() => result.current.notify(back));
-  expect(await undo()).toEqual([0, `「${labelOf('rnd.quality')}」已被再次修改，未执行撤销`]);
+  expect(await undo(back)).toEqual([0, `「${labelOf('rnd.quality')}」已被再次修改，未执行撤销`]);
 });
 
 it('her voice output going on asks first where it would be slow, 语音 itself does not', async () => {
@@ -152,7 +158,8 @@ it('a change the shell refuses keeps the old value and says it was not saved', a
   const result = await savedModel();
   await act(async () => void result.current.set('glassAlpha', 70));
   expect(result.current.value('glassAlpha')).toBe(55);
-  expect(result.current.toast).toMatchObject({ severity: 'danger' });
+  expect(pushed.mock.lastCall?.[1]).toMatchObject({ severity: 'danger' });
+  settled(['glassAlpha']);
 });
 
 it('the notice of a failed save stays until that row is saved, and no other save takes it down', async () => {
@@ -172,4 +179,22 @@ it('the notice of a failed save stays until that row is saved, and no other save
   expect(screen.queryByRole('alert')).not.toBeNull();
   await act(async () => void (await model.set('glassAlpha', 60)));
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('keeps both notices when two are sent before the next render commit', async () => {
+  const bridge = createFakeBridge({ surface: 'main', still: true });
+  window.agenticComplex = bridge;
+  let model!: ReturnType<typeof useSettingsModel>;
+  function Page() {
+    model = useSettingsModel({ native: useNative().data ?? null });
+    return createElement(SettingsOverlays, { model });
+  }
+  render(createElement(QueryClientProvider, { client: createQueryClient() }, createElement(Page), createElement(ToastHost)));
+  await waitFor(() => expect(model.value('glassAlpha')).toBe(55));
+  act(() => {
+    model.notify({ message: '未实时生效，需要重启应用', severity: 'warning' });
+    model.notify({ message: '后续提示', severity: 'success' });
+  });
+  expect(screen.getByText('未实时生效，需要重启应用')).toBeTruthy();
+  expect(screen.getByText('后续提示')).toBeTruthy();
 });

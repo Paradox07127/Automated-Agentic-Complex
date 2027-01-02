@@ -470,3 +470,14 @@ it('恢复默认 whose first read fails says that nothing was put back', async (
   expect(screen.queryByRole('alertdialog')).toBeNull();
   expect(save).not.toHaveBeenCalled();
 });
+
+it('恢复默认 keeps the restart warning instead of a success notice when a reset setting did not apply live', async () => {
+  const origSave = window.agenticComplex!.settings.save.bind(window.agenticComplex!.settings);
+  vi.spyOn(window.agenticComplex!.settings, 'save').mockImplementation(async (changes) => ({ ...(await origSave(changes)), notApplied: ['rnd.bloom'] }));
+  request.mockResolvedValue({ status: 200, body: { rows: [] } } as never);
+  render(<Harness d={{ ...d, native: { ...d.native, saved: { ...d.native.saved, 'rnd.bloom': false } } }}><ResetRow /></Harness>);
+  await click(screen.getByRole('button', { name: '恢复默认' }));
+  await click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '恢复默认' }));
+  expect(screen.queryByText(/须重启 Agentic Complex 后生效/)).not.toBeNull();
+  expect(screen.queryByText('已恢复全部默认设置')).toBeNull();
+});

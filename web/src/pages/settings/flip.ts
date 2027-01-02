@@ -58,9 +58,9 @@ export function pluginFlip({ model, goRow }: Pick<SettingsCtxValue, 'model' | 'g
       if (Object.keys(changes).length === 0) return Promise.resolve(true);
       const old = Object.fromEntries(Object.keys(changes).map((k) => [k, model.vals[k] ?? null]));
       const what = labelOf(pluginKey('light_ai'));
-      return model.save(changes, what).then((ok) => {
-        if (ok) model.notify({ message: i18next.t('settings:model.changed', { label: what }), action: { label: i18next.t('common:actions.undo'), onClick: () => void model.save(old, what) } });
-        return ok;
+      return model.commit(changes, what).then(({ saved, notApplied }) => {
+        if (saved && !notApplied) model.notify({ message: i18next.t('settings:model.changed', { label: what }), action: { label: i18next.t('common:actions.undo'), onClick: () => void model.save(old, what) } });
+        return saved;
       });
     }
     const extra: Vals = Object.assign({}, id === 'coding_sessions' ? { agent_sessions: next } : undefined, prereqs);

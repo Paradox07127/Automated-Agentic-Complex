@@ -1,21 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Confirm, type ConfirmSpec } from '../../shell/feedback';
-import { toast as pushToast } from '../../shell/toast';
 import { failure } from './api';
 import type { SettingsModel } from './model';
 
-/** The model's confirms; `model.notify` toasts go to the shell's queue. */
+/** The model's confirms. */
 export function SettingsOverlays({ model }: { model: SettingsModel }) {
-  const { confirm, toast, notify } = model;
-
-  useEffect(() => {
-    if (!toast) return;
-    const { message, ...opts } = toast;
-    pushToast(message, opts);
-    notify(null);
-  }, [toast, notify]);
-
+  const { confirm, notify } = model;
   // Closes only the confirm it was opened for.
   return confirm && <Asked key={confirm.title} spec={confirm} notify={notify} onClose={() => model.ask((c) => (c?.title === confirm.title ? null : c))} />;
 }

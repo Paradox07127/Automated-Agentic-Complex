@@ -170,7 +170,8 @@ export function ResetRow() {
       onConfirm: async () => {
         // agentd first: a saved plug-in switch restarts it.
         const agentd = plain.length === 0 || (await saveReset().then(() => (reload('runtime'), true), (e) => (failed(e), false)));
-        if ((await model.resetTo(defaults)) && agentd) model.notify({ message: t('data.reset.done'), severity: 'success' });
+        const res = await model.resetTo(defaults);
+        if (res.saved && !res.notApplied && agentd) model.notify({ message: t('data.reset.done'), severity: 'success' });
       },
     });
   };
