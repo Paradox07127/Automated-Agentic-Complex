@@ -57,6 +57,7 @@
     "avatar.setActionSwitches": {"on": ["main"]},
     "avatar.setAppearance": {"on": ["main"]},
     "avatar.setWeapon": {"on": ["main"]},
+    "avatar.putOn": {"on": ["main", "stack"]},
     "avatar.preview.show": {"on": ["main"]},
     "avatar.preview.hide": {"on": ["main"]},
     "avatar.preview.sequence": {"on": ["main"]},

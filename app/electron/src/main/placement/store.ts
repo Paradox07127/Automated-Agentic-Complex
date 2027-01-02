@@ -1,5 +1,6 @@
 import { access } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { type ModValues, modValues } from '../../common/looks.ts';
 import { decodePlaces, type SavedPlace, type SavedPlaces } from '../../common/placement.ts';
 import { isObject } from '../../common/json.ts';
 import { readJson, writeJson } from '../files.ts';
@@ -32,6 +33,12 @@ export const forgetAppearance = (supportDir: string, character: string) =>
   savePerCharacter(supportDir, character, { last_appearance: undefined });
 export const saveHiddenLayers = (supportDir: string, character: string, hidden: string[]) =>
   savePerCharacter(supportDir, character, { hidden_layers: hidden });
+/** The switches the user last turned by pulling a garment off her or putting it back on, by look, each with the value that gave it. */
+export const pulledSwitches = (supportDir: string, character: string): Record<string, ModValues> =>
+  Object.fromEntries(Object.entries(asObject(asObject(readState(supportDir).pulled_switches)?.[character]) ?? {})
+    .flatMap(([look, v]) => { const values = modValues(v); return values === null ? [] : [[look, values]]; }));
+export const savePulledSwitches = (supportDir: string, character: string, pulled: Record<string, ModValues>) =>
+  savePerCharacter(supportDir, character, { pulled_switches: pulled });
 /** Points above the bottom of the visible frame; below it under 0. */
 export const saveGround = (supportDir: string, character: string, ground: number) =>
   savePerCharacter(supportDir, character, { ground });

@@ -57,7 +57,7 @@ test('a renderer that connects again is hidden, paused and dressed as the one be
   const reports = rendererReports({ agentd: { request: async (_m, path, json) => {
     if (path === '/behavior/capabilities') puts.push(json);
     return { status: 200, body: Buffer.from('{"switches":{},"links":{},"motion_overrides":{"blend_in":{}}}') };
-  } }, agentdRunning: () => true, withBodyState: (put) => put(null), weaponHidden: () => false, settings: () => ({ touch_regions: false }), log: () => {}, dressed: (c) => c, motionEdits: () => {} });
+  } }, agentdRunning: () => true, withBodyState: (put) => put(null), weaponHidden: () => false, settings: () => ({ touch_regions: false, plugins: { garment_pull: false } }), log: () => {}, dressed: (c) => c, motionEdits: () => {} });
   reports.agentdCharacter('aster');
   const remembered = { hiddenLayers: () => null, modSettings: () => ({ default: { tail: 1 } }), switches: () => ({ wave: false }) };
   await withLink({ ...reports.options, remembered }, async (link) => {
@@ -75,6 +75,7 @@ test('a renderer that connects again is hidden, paused and dressed as the one be
       assert.equal(a.last('set_visible')!.visible, false);
       assert.equal(a.last('fps_tier')!.tier, 'paused');
       assert.equal(a.last('touch_settings')!.pat, false);
+      assert.equal(a.last('touch_settings')!.garment_pull, false);
       assert.deepEqual(a.last('set_mod_settings')?.values, pid === 100 ? { tail: 1 } : undefined);
       assert.deepEqual(a.last('set_action_switches')!.switches, { wave: false });
       a.close();

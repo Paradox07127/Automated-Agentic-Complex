@@ -57,6 +57,9 @@ export async function runCmdAction(item: RunItem, state: RunState, switching: bo
       case 'gift':
         await desktop.action('gift', ...(item.gift === undefined ? [] : [item.gift]));
         return;
+      case 'putOn':
+        await avatar.putOn();
+        return desktop.notice(t('surfaces:ring.receipt.putOn'), true);
       case 'quietFor': {
         const until = item.minutes == null ? nextMorning(Date.now()) : Date.now() + item.minutes * MINUTE;
         await setQuiet(until);

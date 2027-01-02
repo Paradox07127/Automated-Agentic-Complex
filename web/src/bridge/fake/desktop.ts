@@ -100,6 +100,7 @@ export function createFakeDesktop(
       pips: { voice: 'on' },
       plugins: PLUGINS.filter((p) => pluginState(demoPlugins(query().get('plugins')))[p.id]).map((p) => p.id),
       capture: true,
+      garments: true,
       waiting: presence().pending.waiting,
       unread: null,
       watch: watch(),

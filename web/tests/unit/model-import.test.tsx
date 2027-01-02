@@ -129,7 +129,7 @@ it('starts a PMX that has physics of its own with them unless the user turns the
 
 it('makes clothes come off only when the user says so, and keeps what a character made before has', async () => {
   const start = { step: 'start', task: 't1', index: 0, as: 'model', name: '方块', base: 'cedar' };
-  const own = () => screen.getByRole('switch', { name: '衣服可以拖下来' });
+  const own = () => screen.getByRole('switch', { name: '启用衣装互动' });
   const { calls } = await open(held());
   expect(own().getAttribute('aria-checked')).toBe('false');
   await press(own());

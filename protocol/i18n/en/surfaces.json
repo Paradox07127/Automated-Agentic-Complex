@@ -320,6 +320,8 @@
     "gift": "Give Gift",
     "giftDesc": "Play the gift motion",
     "giftPick": "Pick a gift for this Operator",
+    "putOn": "Restore Outfit",
+    "putOnDesc": "Return every garment to its place",
     "receipt": {
       "quietOn": "Do Not Disturb on │ Ends at {{time}}",
       "quietOnUntilEnded": "Do Not Disturb on │ Until you end it",
@@ -327,6 +329,7 @@
       "roamOff": "Free Roam off",
       "roamOn": "Free Roam on",
       "stopped": "Motion stopped",
+      "putOn": "Outfit restored",
       "danceFailed": "Couldn't play {{name}}: {{reason}}",
       "notInQueue": "This dance isn't in the queue",
       "noResponse": "The Operator didn't respond to the play request",

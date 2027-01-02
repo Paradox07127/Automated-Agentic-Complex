@@ -487,6 +487,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         mine(c);
         weaponHidden[shown ? 'delete' : 'add'](c);
       },
+      putOn: done,
       // A browser has no live preview: the stage keeps its art.
       preview: { show: async () => false, hide: done, sequence: async () => false, onProgress: () => none, view: done, look: done,
         onPosition: () => none, facial: async () => false, playGenerated: async () => false, control: done },

@@ -304,8 +304,7 @@ describe('CharGroup', () => {
     cleanup();
     view('behavior');
     const held = (name: string) => screen.getByRole('switch', { name }).getAttribute('aria-disabled');
-    await waitFor(() => expect(held('风的起伏')).toBe('true'));
-    expect([held('脸部的小动作'), held('头发与衣物物理模拟')]).toEqual([null, null]);
+    await waitFor(() => expect([held('风的起伏'), held('脸部的小动作'), held('头发与衣物物理模拟')]).toEqual([null, null, null]));
   });
 
   it('undoes 画质总档 with every row the tier wrote, and a row of a tier with the tier it broke', async () => {

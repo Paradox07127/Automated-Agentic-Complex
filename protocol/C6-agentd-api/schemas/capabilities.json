@@ -46,6 +46,9 @@
         "water_play": {
           "type": "boolean"
         },
+        "garment_pull": {
+          "type": "boolean"
+        },
         "game_dailies": {
           "type": "boolean"
         },
@@ -71,6 +74,7 @@
         "dance",
         "card_game",
         "water_play",
+        "garment_pull",
         "game_dailies",
         "screen_live",
         "watch_together"
@@ -155,6 +159,7 @@
         "dance": true,
         "card_game": false,
         "water_play": false,
+        "garment_pull": false,
         "game_dailies": false,
         "screen_live": false,
         "watch_together": false

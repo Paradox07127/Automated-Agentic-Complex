@@ -78,6 +78,8 @@ export type AvatarOps = MotionAvatarOps & {
   setAppearance(id: string): Promise<void>;
   /** Shows or hides the weapon some motions put in her hands; main surface only. */
   setWeapon(character: string, shown: boolean): Promise<void>;
+  /** 恢复着装: what the mouse pulled off her goes back on, its switch with it; what the user hid by its switch stays hidden. */
+  putOn(): Promise<void>;
   preview: PreviewOps;
   /** The last sample, then each new reading. A lost renderer clears the readings. */
   onStats(cb: (s: RenderSample | null) => void): Unsubscribe;

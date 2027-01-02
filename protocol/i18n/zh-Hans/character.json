@@ -452,6 +452,9 @@
     "fail": "「{{name}}」未能更改：{{reason}}，已还原为「{{value}}」",
     "resetDone": "「{{title}}」已恢复默认",
     "resetFail": "「{{title}}」未能恢复默认：{{reason}}",
+    "putOn": "$t(surfaces:ring.putOn)",
+    "putOnDone": "$t(surfaces:ring.receipt.putOn)",
+    "putOnFail": "没能全部恢复：{{reason}}",
     "label": "模组设置",
     "resetAll": "全部恢复默认",
     "atDefault": "已是默认",
@@ -461,8 +464,8 @@
       "shown": "显示",
       "hidden": "隐藏",
       "option": "选项 {{n}}",
-      "pulls": "能拖",
-      "stays": "不能拖"
+      "pulls": "可互动",
+      "stays": "不可互动"
     },
     "place": {
       "left_arm": "左手臂上的衣物",
@@ -470,7 +473,7 @@
       "left_leg": "左腿上的衣物",
       "right_leg": "右腿上的衣物"
     },
-    "pull": "用鼠标拖拽"
+    "pull": "衣装互动"
   },
   "motionTable": {
     "noPlay": "由行为触发 │ 不支持单独预览",

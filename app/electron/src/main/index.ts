@@ -20,6 +20,7 @@ import { type ActionPlayed, type Box, boxContains, type UserFps } from '../commo
 import { DesktopPlay, dictation, mainDesktopAction } from '../common/desktop-action.ts';
 import { avatarHovered } from '../common/desktop-hover.ts';
 import type { KeepClearRect } from '../common/keepclear.ts';
+import type { CharacterModSettingsResponse } from '../../../../web/src/bridge/agentd-routes.generated.ts';
 import { packageSettings } from '../common/looks.ts';
 import { type Point, WEAPON } from '../common/placement.ts';
 import {
@@ -513,6 +514,11 @@ const looks = new AvatarLooks({ link: hostLink, supportDir, configPath,
   worn: (character) => config.worn.filter((w) => w.by === character),
   own: (character) => ownLooks(roster.of(character)),
   reload: () => reloadAvatar({ switcher, preview }), held: () => switcher.held,
+  switchesOf: async (character) => {
+    const reply = await agentdClient.json('GET', `/characters/${character}/mod-settings`).catch(() => null);
+    return reply?.status === 200 ? (reply.body as unknown as CharacterModSettingsResponse).appearances : null;
+  },
+  garmentsChanged: () => desktop?.pushState(),
   // The pages read what is saved again.
   turned: () => settingsChanges.send({ ids: [] }),
   log: companionLog });
@@ -863,6 +869,7 @@ function rosterRead(): void {
   });
   if (!switcher.busy) runtime.set(genderOf(switcher.current ?? launched));
   desktop?.pushState();
+  void looks.readGarments();
 }
 /** Her pronoun, in the shell's text and the pages'. */
 const genderOf = (id: string | null) => {
@@ -941,6 +948,7 @@ function settingsKeysChanged(keys: string[]): void {
   if (keys.includes('switch_title') && peekObject().switch_title === false) titleOverlay.stop();
   if (keys.includes('desktop_visitor')) overlays.visitor?.changed();
   if (keys.includes('plugins.water_play')) overlays.water?.changed();
+  if (keys.includes('plugins.garment_pull')) hostLink.touchSettingsChanged();
   if (keys.includes('dance_volume')) {
     preview?.setVolume(danceVolume());
   }
@@ -1684,7 +1692,7 @@ function desktopState(): Record<string, unknown> {
     ...(companion && { watch: companion.shown() }),
     plugins: PLUGIN_IDS.filter((id) => on[id]),
     playing: play.id, poses: desktopPoses(camera.poses, s.framing === 'bust'), playback: reports.playback(), downloads: downloads.running,
-    capture: hostLink.capabilities.includes('capture') === true,
+    capture: hostLink.capabilities.includes('capture') === true, garments: looks.hasGarments,
     blur: blurs,
   };
 }

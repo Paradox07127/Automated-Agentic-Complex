@@ -90,7 +90,7 @@ export interface OpsContext {
   /** The shell's ProcessHistory, one for every surface. */
   processHistory: ProcessHistory;
   /** Her appearance, weapon and mod settings. */
-  looks: Pick<AvatarLooks, 'setAppearance' | 'setWeapon' | 'modSettings' | 'saveModSettings'>;
+  looks: Pick<AvatarLooks, 'setAppearance' | 'setWeapon' | 'modSettings' | 'saveModSettings' | 'putOn'>;
   /** The character switch, its hold and the import under way; one for every surface. */
   switcher: Pick<CharacterSwitch, 'taken' | 'current' | 'hold' | 'switchOutcome' | 'prepare' | 'reload' | 'imports'> &
     Partial<Pick<CharacterSwitch, 'emptied'>>;

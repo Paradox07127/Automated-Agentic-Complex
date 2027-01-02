@@ -36,6 +36,7 @@ export const MOD_SETTINGS: Record<string, ModSettingsTable['appearances']> = {
       ],
     },
     imported_field: {
+      garments: { jacket: 0, gloves: 0 },
       settings: [
         { id: 'glow', name: 'glow', default: 0, values: [{ value: 0, name: '选项 1' }, { value: 1, name: '选项 2' }] },
         { id: 'tint', name: 'Hair Color', category: 'color', default: 0, values: [{ value: 0, name: 'Black' }, { value: 1, name: 'Red' }, { value: 2, name: 'Silver' }] },

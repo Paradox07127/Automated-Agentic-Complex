@@ -34,6 +34,10 @@
         "option",
         "shift"
       ]
+    },
+    "garment_pull": {
+      "type": "boolean",
+      "description": "Whether the mouse takes garments off her. False: each is worn as its switch says, and a pull stretches the cloth. Absent: true."
     }
   },
   "required": [
@@ -56,6 +60,17 @@
       "greet": true,
       "camera_key": "command",
       "rise_key": "shift"
+    },
+    {
+      "v": 1,
+      "type": "touch_settings",
+      "regions": true,
+      "pat": true,
+      "pinch": false,
+      "greet": true,
+      "camera_key": "command",
+      "rise_key": "shift",
+      "garment_pull": false
     }
   ]
 }

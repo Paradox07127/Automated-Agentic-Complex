@@ -10,6 +10,7 @@ import type { OperatorProps } from '../../src/pages/character/Operator';
 import { toast as pushToast, ToastHost } from '../../src/shell/toast';
 import { OperatorPage } from './operatorPage';
 import { isDisabled, whyOff } from './dom';
+import { pluginsReset, setPlugins } from './plugins';
 import { WithQuery } from './withQuery';
 
 let bridge: AgenticComplexBridge;
@@ -20,6 +21,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  pluginsReset();
   delete window.agenticComplex;
   delete (Element.prototype as Partial<Element>).scrollIntoView;
   window.location.hash = '';
@@ -118,13 +120,32 @@ describe('角色页 · 模组设置', () => {
     const toast = vi.fn();
     await wear('imported_field', toast);
     const clothes = within(within(mods()).getByRole('region', { name: '衣服' }));
-    const lit = (name: string) => clothes.getByRole('button', { name: `${name} · 用鼠标拖拽` }).getAttribute('aria-pressed');
+    const lit = (name: string) => clothes.getByRole('button', { name: `${name} · 衣装互动` }).getAttribute('aria-pressed');
     expect(clothes.getAllByRole('group').map((row) => row.textContent)).toHaveLength(4);
     expect(['外套', '手套', '左手臂上的衣物', '左手臂上的衣物 2'].map(lit)).toEqual(['true', 'true', 'true', 'true']);
-    fireEvent.click(within(clothes.getByRole('group', { name: '外套' })).getByRole('button', { name: '外套 · 用鼠标拖拽' }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('「外套」已调整为「不能拖」'));
+    fireEvent.click(within(clothes.getByRole('group', { name: '外套' })).getByRole('button', { name: '外套 · 衣装互动' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('「外套」已调整为「不可互动」'));
     expect(set.mock.calls[0]?.[0].values).toMatchObject({ pull_jacket: 1, pull_gloves: 0, jacket: 0 });
     expect([lit('外套'), lit('手套'), showing('外套')]).toEqual(['false', 'true', true]);
+    act(() => setPlugins({ 'plugins.garment_pull': false }));
+    const hand = clothes.getByRole('button', { name: '手套 · 衣装互动' });
+    expect([isDisabled(hand), whyOff(hand)]).toEqual([true, '已关闭：请在「功能」开启「衣装互动」']);
+  });
+
+  it('puts all back on from the top and reads the switches again, only where the look has garments', async () => {
+    const putOn = vi.spyOn(bridge.avatar, 'putOn').mockImplementation(async () => {
+      await bridge.avatar.modSettings.set({ character: 'si', appearance: 'imported_field', values: { jacket: 0 } });
+    });
+    await bridge.avatar.modSettings.set({ character: 'si', appearance: 'imported_field', values: { jacket: 1 } });
+    const toast = vi.fn();
+    await wear('imported_field', toast);
+    await waitFor(() => expect(showing('外套')).toBe(false));
+    fireEvent.click(within(mods()).getByRole('button', { name: '恢复着装' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('着装已恢复'));
+    expect([putOn.mock.calls.length, showing('外套')]).toEqual([1, true]);
+    cleanup();
+    await wear('imported_summer');
+    expect(within(mods()).queryByRole('button', { name: '恢复着装' })).toBeNull();
   });
 
   it('marks the group whose setting is off its default', async () => {

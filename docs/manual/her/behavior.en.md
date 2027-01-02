@@ -65,7 +65,7 @@ All in [Settings › Operator](app:settings/behavior/beh.mouse). They apply to e
 
 **Changing Wind**, **Enhanced Physics** and **Swing of a Model’s Own Physics** need **Hair and Clothing Physics** turned on first, and **Clothing Lightness** needs **Enhanced Physics**. When you change **Expressions Synced with Voice** or **Hair and Clothing Physics**, the Operator loads again once. It is normal for her to disappear for a few seconds.
 
-A model you imported yourself has no **Changing Wind** unless it borrows an Operator's drawing style, and that row is greyed out. For such a model **Small Face Movements** covers only the slight movements of the eyes.
+On a model you imported yourself that does not borrow an Operator's drawing style, **Changing Wind** works only while it uses its own physics, and **Small Face Movements** covers only the slight movements of the eyes. A model imported earlier needs "Rebuild" before the wind moves its hair and clothes.
 
 ## She gets tired too
 

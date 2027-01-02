@@ -473,6 +473,7 @@ export interface C2a {
   };
   present: { v: 1; type: 'present'; token: string; side: 'left' | 'right'; phase: 'open' | 'close' };
   preview: { v: 1; type: 'preview'; message: Record<string, unknown> };
+  put_on: { v: 1; type: 'put_on'; req: number };
   quit: { v: 1; type: 'quit'; reason: string };
   room: { v: 1; type: 'room'; req: number; open?: true; close?: true; landlord?: boolean };
   set_action_switches: { v: 1; type: 'set_action_switches'; req: number; character: string; switches: Record<string, boolean> };
@@ -621,6 +622,7 @@ export interface C2a {
     greet: boolean;
     camera_key: 'command' | 'option' | 'shift';
     rise_key: 'command' | 'option' | 'shift';
+    garment_pull?: boolean;
   };
   window_hit: { v: 1; type: 'window_hit'; window_id: number; from: 'left' | 'right'; fast: boolean };
   window_play: {

@@ -374,6 +374,7 @@ export function Operator(p: OperatorProps) {
           weaponShown={weaponShown}
           onWeapon={(shown) => setWeapon(p.current, shown)}
           mods={mods}
+          garments={modTable.garments.includes(lookId)}
           modsUnreadable={modTable.unreadable}
           modsFailed={modTable.failed}
           ro={p.offline ? t('commit.offline') : switching ? t('operator.switching') : null}

@@ -123,6 +123,7 @@ const REPORT: Readonly<Record<Feature, ((r: Reads, d: DiagStateResponse) => Read
   dance: null,
   card_game: null,
   water_play: null,
+  garment_pull: null,
   game_dailies: null,
   watch_together: null,
   screen_reading: (_, { observation: { recent } }) => {

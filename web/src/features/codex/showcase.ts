@@ -28,6 +28,9 @@ const SHOWCASE_META: Record<PluginId, ShowcaseMeta> = {
   water_play: {
     docId: 'water-play',
   },
+  garment_pull: {
+    docId: 'look-and-motion',
+  },
   screen_reading: {
     docId: 'screen-reading',
   },

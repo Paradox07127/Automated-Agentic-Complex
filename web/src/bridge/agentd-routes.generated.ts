@@ -637,6 +637,7 @@ export interface CharacterModSettingsResponse {
       default: number;
       icon?: string;
     }>;
+    garments?: Record<string, number>;
   }>;
 }
 
@@ -1537,6 +1538,7 @@ export interface CapabilitiesResponse {
     dance: boolean;
     card_game: boolean;
     water_play: boolean;
+    garment_pull: boolean;
     game_dailies: boolean;
     screen_live: boolean;
     watch_together: boolean;

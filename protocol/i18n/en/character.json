@@ -460,6 +460,9 @@
     "fail": "Couldn’t change “{{name}}”: {{reason}}. Restored to “{{value}}”",
     "resetDone": "Reset “{{title}}” to default",
     "resetFail": "Couldn’t reset “{{title}}” to default: {{reason}}",
+    "putOn": "$t(surfaces:ring.putOn)",
+    "putOnDone": "$t(surfaces:ring.receipt.putOn)",
+    "putOnFail": "Could not restore the outfit: {{reason}}",
     "label": "Mod settings",
     "resetAll": "Reset All",
     "atDefault": "Already at default",
@@ -469,8 +472,8 @@
       "shown": "Shown",
       "hidden": "Hidden",
       "option": "Option {{n}}",
-      "pulls": "Can be pulled off",
-      "stays": "Stays on"
+      "pulls": "Interactive",
+      "stays": "Not interactive"
     },
     "place": {
       "left_arm": "On the left arm",
@@ -478,7 +481,7 @@
       "left_leg": "On the left leg",
       "right_leg": "On the right leg"
     },
-    "pull": "Drag With the Mouse"
+    "pull": "Outfit Interaction"
   },
   "motionTable": {
     "noPlay": "Triggered by behavior │ Can’t be previewed alone",

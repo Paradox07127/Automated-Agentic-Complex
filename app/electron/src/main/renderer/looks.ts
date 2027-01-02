@@ -10,11 +10,12 @@ import { savedAppearance, savedHiddenLayers, WEAPON } from '../../common/placeme
 import { agentdSwitchPorts, type SwitchPorts } from '../../common/switch.ts';
 import { configStore } from '../config-store.ts';
 import { recordError } from '../log.ts';
-import { forgetAppearance, lastCharacter, readState, saveHiddenLayers, saveLastAppearance, saveLastCharacter } from '../placement/store.ts';
+import { forgetAppearance, lastCharacter, pulledSwitches, readState, saveHiddenLayers, saveLastAppearance, saveLastCharacter, savePulledSwitches } from '../placement/store.ts';
+import type { CharacterModSettingsResponse } from '../../../../../web/src/bridge/agentd-routes.generated.ts';
 import { ActionFailure, type HostLink, type LinkEvent, type Remembered } from './link.ts';
 
 type LooksLink = Pick<HostLink, 'on' | 'currentCharacter' | 'currentAppearance' | 'appearances' | 'layers' | 'hiddenLayers'
-  | 'appearanceSwitching' | 'layersSwitching' | 'sendSetAppearance' | 'sendSetLayers' | 'setModSettings'>;
+  | 'appearanceSwitching' | 'layersSwitching' | 'sendSetAppearance' | 'sendSetLayers' | 'setModSettings' | 'putOn'>;
 
 const failed = (text: string) => new ActionFailure('failed', text);
 /** What the user reads for the code `reason` of a look or a split that failed. */
@@ -76,6 +77,10 @@ export interface LooksOptions {
   own(character: string): AppearanceOption[];
   /** She loads the package of her remembered look; returns once she shows one. */
   reload(): Promise<void>;
+  /** Each look's switches and garments, as agentd reads them from her package; null when it does not answer. */
+  switchesOf(character: string): Promise<CharacterModSettingsResponse['appearances'] | null>;
+  /** `hasGarments` changed. */
+  garmentsChanged(): void;
   /** The saved switches changed away from the pages. */
   turned(): void;
   /** An import holds her. */
@@ -86,6 +91,9 @@ export interface LooksOptions {
 export class AvatarLooks {
   private readonly o: LooksOptions;
   private unsubscribe: (() => void) | null = null;
+  /** The looks of `garmentsOf` whose garments the mouse can pull. */
+  private garmentLooks: readonly string[] = [];
+  private garmentsOf: string | null = null;
 
   constructor(options: LooksOptions) {
     this.o = options;
@@ -100,11 +108,29 @@ export class AvatarLooks {
     this.unsubscribe = null;
   }
 
+  /** The look she wears has garments the mouse can pull. */
+  get hasGarments(): boolean {
+    const { currentCharacter: character, currentAppearance: look } = this.o.link;
+    return character !== null && character === this.garmentsOf && look !== null && this.garmentLooks.includes(look);
+  }
+
+  /** Reads which looks of hers have garments: at a new character, and when agentd starts or her package changes. */
+  async readGarments(): Promise<void> {
+    const character = this.o.link.currentCharacter;
+    if (character === null) return;
+    const table = await this.o.switchesOf(character);
+    if (table === null || this.o.link.currentCharacter !== character) return;
+    this.garmentsOf = character;
+    this.garmentLooks = Object.keys(table).filter((look) => table[look]!.garments !== undefined);
+    this.o.garmentsChanged();
+  }
+
   private event(e: LinkEvent): void {
     const { link, supportDir } = this.o;
     if (e.kind === 'appearance') {
       const a = e.event;
       if (a.kind === 'list') {
+        void this.readGarments();
         const remembered = lastAppearance(supportDir, a.character), has = a.options.some((x) => x.id === remembered);
         if (a.atHello && remembered !== null && remembered !== a.current && has) {
           this.o.log(`AVATAR hello appearance=${a.current ?? '-'} differs from remembered ${remembered}`);
@@ -125,6 +151,8 @@ export class AvatarLooks {
         const stored = storedModSettings(doc, character);
         return withModSettings(doc, character, { ...stored, [appearance]: { ...stored[appearance], ...values } });
       });
+      const pulled = pulledSwitches(supportDir, character);
+      savePulledSwitches(supportDir, character, { ...pulled, [appearance]: { ...pulled[appearance], ...values } });
       this.o.turned();
       return;
     }
@@ -195,6 +223,7 @@ export class AvatarLooks {
    *  lacks it for now, stays as it was, as long as the character's sets still fit one line. */
   async saveModSettings(character: string, appearance: string, values: ModValues): Promise<ModReceipt> {
     const receipt = await this.o.link.setModSettings(character, appearance, values);
+    const before = this.modSettings(receipt.character)[receipt.appearance] ?? {};
     configStore.update(this.o.configPath, (doc) => {
       const stored = storedModSettings(doc, receipt.character), sets = (set: ModValues) => ({ ...stored, [receipt.appearance]: set });
       let set = receipt.values;
@@ -205,6 +234,27 @@ export class AvatarLooks {
       }
       return withModSettings(doc, receipt.character, sets(set));
     });
+    // A switch turned here is no longer as a pull left it.
+    const { supportDir } = this.o, pulled = pulledSwitches(supportDir, receipt.character), mine = Object.entries(pulled[receipt.appearance] ?? {});
+    const kept = mine.filter(([id]) => (receipt.values[id] ?? before[id]) === before[id]);
+    if (kept.length < mine.length) savePulledSwitches(supportDir, receipt.character, { ...pulled, [receipt.appearance]: Object.fromEntries(kept) });
     return receipt;
+  }
+
+  /** 恢复着装: what was pulled off her goes back on, its switch with it; what the user hid by its switch stays hidden. */
+  async putOn(): Promise<void> {
+    const { link, supportDir } = this.o, character = link.currentCharacter, look = link.currentAppearance;
+    const table = character === null ? null : await this.o.switchesOf(character);
+    if (character === null || look === null || table === null) throw failed(i18n.t('appMain:shared.disconnected'));
+    const { garments = {}, settings } = table[look] ?? { settings: [] }, pulled = pulledSwitches(supportDir, character)[look] ?? {};
+    // Only what her package has now: saveModSettings keeps the rest.
+    const now = Object.fromEntries(Object.entries(this.modSettings(character)[look] ?? {})
+      .filter(([id, value]) => settings.some((s) => s.id === id && s.values.some((v) => v.value === value))));
+    const back = Object.entries(garments).filter(([id, worn]) => now[id] !== undefined && now[id] !== worn && now[id] === pulled[id]);
+    if (back.length > 0) {
+      await this.saveModSettings(character, look, { ...now, ...Object.fromEntries(back) });
+      this.o.turned();
+    }
+    await link.putOn();
   }
 }

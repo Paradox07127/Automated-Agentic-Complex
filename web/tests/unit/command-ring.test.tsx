@@ -196,6 +196,21 @@ describe('her wheel', () => {
     expect(action).not.toHaveBeenCalled();
   });
 
+  it('恢复着装 is in 动作 only while 衣装互动 is on and her look has garments', async () => {
+    const { bridge, notice, press, push } = await wheelOn({ plugins: ['garment_pull'], garments: true });
+    const putOn = vi.spyOn(bridge.avatar, 'putOn');
+    await press('1');
+    expect(labels()).toEqual(['1 姿态', '2 送礼物', '3 恢复着装']);
+    await push({ ...STATE, plugins: ['garment_pull'] });
+    expect(labels()).toHaveLength(2);
+    await push({ ...STATE, plugins: [], garments: true });
+    expect(labels()).toHaveLength(2);
+    await push({ ...STATE, plugins: ['garment_pull'], garments: true });
+    await press('3');
+    expect(putOn).toHaveBeenCalledTimes(1);
+    expect(notice).toHaveBeenLastCalledWith('着装已恢复', true);
+  });
+
   it('opens with a move of the held button that comes right after the command', async () => {
     const { command, wheel } = await wheelOn();
     await command({ kind: 'close' });

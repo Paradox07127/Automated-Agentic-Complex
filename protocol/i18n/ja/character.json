@@ -452,6 +452,9 @@
     "fail": "「{{name}}」を変更できませんでした：{{reason}}。「{{value}}」に戻しました",
     "resetDone": "「{{title}}」をデフォルトに戻しました",
     "resetFail": "「{{title}}」をデフォルトに戻せませんでした：{{reason}}",
+    "putOn": "$t(surfaces:ring.putOn)",
+    "putOnDone": "$t(surfaces:ring.receipt.putOn)",
+    "putOnFail": "衣装を元に戻せませんでした：{{reason}}",
     "label": "MOD設定",
     "resetAll": "すべてリセット",
     "atDefault": "デフォルトのままです",
@@ -461,8 +464,8 @@
       "shown": "表示",
       "hidden": "非表示",
       "option": "オプション {{n}}",
-      "pulls": "脱がせる",
-      "stays": "脱がせない"
+      "pulls": "操作できる",
+      "stays": "操作できない"
     },
     "place": {
       "left_arm": "左腕の衣類",
@@ -470,7 +473,7 @@
       "left_leg": "左脚の衣類",
       "right_leg": "右脚の衣類"
     },
-    "pull": "マウスで引っぱる"
+    "pull": "衣装インタラクション"
   },
   "motionTable": {
     "noPlay": "行動で発生 │ 単独ではプレビューできません",

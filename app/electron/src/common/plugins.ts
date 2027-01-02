@@ -32,7 +32,8 @@ export function oneChatSwitch(config: Readonly<Record<string, unknown>>): Record
  */
 export type Subsystem = typeof PLUGINS[number]['shell']['subsystems'][number];
 
-const savedOn = (id: PluginId, saved: Record<string, unknown> | null): boolean => (saved?.[id] ?? DEFAULT_PLUGINS[id]) === true;
+/** What config.json's `plugins` (`saved`) says of it. */
+export const savedOn = (id: PluginId, saved: Record<string, unknown> | null): boolean => (saved?.[id] ?? DEFAULT_PLUGINS[id]) === true;
 
 /** What agentd runs with once it has read config.json's `plugins` (`saved`) again: the switches that need no restart as saved. */
 export const followed = (running: Plugins, saved: Record<string, unknown> | null): Plugins =>

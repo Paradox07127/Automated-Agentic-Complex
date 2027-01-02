@@ -51,6 +51,19 @@ class ModSettingsRouteTest(BindingCase):
         with patch.object(self.server.shell, "ask", return_value=None):
             self.assertEqual(Looks(self.server).outfits()["mod_settings"], listed)
 
+    def test_a_look_with_garments_names_the_switches_that_draw_them(self):
+        source, garments = self.state_dir / "source", [{"id": "left_arm_1", "switch": {"id": "coat", "worn": 1}}, {"id": "left_leg_1"}]
+        modded(source)
+        write_json(source / "interaction/garments.json", {"appearances": {"mod_a": {"garments": garments}, "default": {"garments": garments[1:]}}})
+        self.library = self.state_dir / "library"
+        Library(self.library).install(support.pack(source))
+        self.server.characters = Repository(self.library / "current.json")
+        self.assertEqual(fetch(self.server, "GET", "/characters/fixture/mod-settings")[1]["appearances"],
+                         {"mod_a": {"settings": SETTINGS, "garments": {"coat": 1}}, "default": {"settings": [], "garments": {}}})
+        self.server.character = "fixture"
+        with patch.object(self.server.shell, "ask", return_value=None):
+            self.assertEqual(Looks(self.server).outfits()["mod_settings"], {"mod_a": {"settings": SETTINGS}})
+
     def test_a_program_changes_a_mod_s_switches_from_the_command_line(self):
         self.install(TABLE)
         self.server.character, self.server.avatar["visible"], self.server.integration_token = "fixture", True, "it"

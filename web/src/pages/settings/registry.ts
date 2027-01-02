@@ -126,6 +126,7 @@ const RAW: (string | Raw)[] = [
   ['maaAddress', 'features', 'act'],
   ['plugins.card_game', 'features', 'act', 'plugins:card_game'],
   ['plugins.water_play', 'features', 'act', 'plugins:water_play'],
+  ['plugins.garment_pull', 'features', 'act', 'plugins:garment_pull'],
   ['plugins.motion_generation', 'features', 'create', 'plugins:motion_generation'],
   ['plugins.motion_capture', 'features', 'create', 'plugins:motion_capture'],
   ['plugins.dance', 'features', 'create', 'plugins:dance'],

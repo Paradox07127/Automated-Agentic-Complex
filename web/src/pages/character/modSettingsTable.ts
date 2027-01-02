@@ -19,5 +19,5 @@ const unnamed = (row: ModSettingRow): ModSettingRow => {
 
 export const readModSettings = async (character: string): Promise<ModSettingsTable> => {
   const table = await get<ModSettingsTable>(`/characters/${seg(character)}/mod-settings`);
-  return { ...table, appearances: Object.fromEntries(Object.entries(table.appearances).map(([id, a]) => [id, { settings: a.settings.map(unnamed) }])) };
+  return { ...table, appearances: Object.fromEntries(Object.entries(table.appearances).map(([id, a]) => [id, { ...a, settings: a.settings.map(unnamed) }])) };
 };

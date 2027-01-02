@@ -63,7 +63,7 @@ def change_binding(h, cid):
 
 
 def mod_settings_of(package):
-    """(presentation document, None for a text-only package; {schema, appearances}); PackageError when unreadable."""
+    """(presentation document, None for a text-only package; {schema, appearances}, each with its garments, if any, as {switch id: its value with the garment on}); PackageError when unreadable."""
     table = dict(schema=MOD_SCHEMA, appearances={})
     if package.native_entry is None:
         return None, table
@@ -78,6 +78,11 @@ def mod_settings_of(package):
             appearance: {"settings": [{k: s[k] for k in MOD_FIELDS if k in s} for s in settings if isinstance(s, dict)]}
             for appearance, entry in (appearances.items() if isinstance(appearances, dict) else ())
             if isinstance(entry, dict) and isinstance(settings := entry.get("settings", []), list)})
+    garments = package.named("interaction", "garments.json")
+    if garments.is_file():
+        for appearance, entry in read_json(garments)["appearances"].items():
+            table["appearances"].setdefault(appearance, {"settings": []})["garments"] = {
+                s["id"]: s["worn"] for s in (garment.get("switch") for garment in entry["garments"]) if s}
     return pack, table
 
 

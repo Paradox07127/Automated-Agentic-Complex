@@ -79,7 +79,7 @@ class Looks:
                 "appearances": package_appearances(pack or {})
                 + [{"id": worn.id, "name": worn.name, "kind": "imported"} for worn in server.characters.worn(package.id)],
                 # What the mouse can take off her is for the user to say.
-                "mod_settings": {look: {"settings": [s for s in entry["settings"] if s.get("category") != "pull"]} for look, entry in table["appearances"].items()}}
+                "mod_settings": {look: {"settings": [s for s in entry["settings"] if s.get("category") != "pull"]} for look, entry in table["appearances"].items() if entry["settings"]}}
 
     def change(self, args):
         change = {key: args[name] for name, key in (("appearance", "appearance"), ("mods", "mod_settings")) if name in args}

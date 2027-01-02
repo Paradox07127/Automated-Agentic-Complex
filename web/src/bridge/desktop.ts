@@ -130,6 +130,8 @@ export interface DesktopState {
   blur?: boolean;
   /** Both her renderer and this app list C3 `capture` (拍照's shutter). */
   capture?: boolean;
+  /** The look she wears has garments the mouse can pull. */
+  garments?: boolean;
   /** Her voice in the latest utterances, by the utterance_id the `/feed` line carries: `playing` from a clause's started,
    *  `ended` at its ended, `stopped` at interrupted or failed. */
   playback?: Record<string, 'playing' | 'ended' | 'stopped'>;

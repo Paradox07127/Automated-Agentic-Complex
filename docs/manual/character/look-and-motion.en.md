@@ -63,7 +63,15 @@ When she wears a mod with switches, there is a "Mod Switches" tab. The options a
 
 There is no save button; changes are saved as you make them. When a change fails, the reason is shown and the old value comes back.
 
-On your own model, a garment you can take off with the mouse and its switch are the same thing: take it off and the switch turns off, put it back on and the switch turns on. A pair of shoes counts as off once both are off. The switch also puts back on what lies on the floor.
+On your own model, a garment you can interact with and its switch are the same thing: changing it turns the switch off, restoring it turns the switch on. A pair of shoes counts as off once both are changed. The switch also restores a garment.
+
+## Outfit Interaction
+
+Hold a garment and drag it outward to change it. Return it to its place to restore it.
+
+- **Which ones**: under "Mod Switches", click the hand button in a garment's row. Lit means you can interact with it.
+- **Restore the outfit**: right-click her to open the [Quick Wheel](../her/wheel.en.md), go to "Motions" and choose "Restore Outfit", or click "Restore Outfit" at the bottom of "Mod Switches". Garments you turned off with their switch stay off. An outfit with nothing to interact with has no such button.
+- **Turn the feature off**: turn off "Outfit Interaction" in [Features](app:features/plugins.garment_pull). Dragging then only moves the cloth, garments without a switch return to their place, and the others show as their switch says.
 
 ## Delete an appearance
 
@@ -91,5 +99,7 @@ If she is wearing it, she changes back to the default outfit.
 | The mod files are over the import size limit | One file can be at most 256 MB, the whole mod at most 1 GB |
 
 **A button can't be clicked**: she isn't running, Operators are switching, or another import isn't finished yet.
+
+**The hand buttons are grey**: "Outfit Interaction" is off. Turn it on in [Features](app:features/plugins.garment_pull).
 
 **Textures look a little blurry from far away, or the lighting differs from the original**: this happens when the mod is missing some data. The import notes say so.

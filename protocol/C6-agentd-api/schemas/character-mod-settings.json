@@ -85,6 +85,13 @@
                 "default"
               ]
             }
+          },
+          "garments": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Present where the mouse can pull her garments: each setting that draws one, and its value with the garment on."
           }
         },
         "required": [

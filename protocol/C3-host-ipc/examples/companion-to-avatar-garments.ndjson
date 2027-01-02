@@ -1,0 +1,4 @@
+{"v":1,"type":"hello","role":"companion","pid":4243,"protocol":3,"capabilities":[]}
+{"v":1,"type":"touch_settings","regions":true,"pat":true,"pinch":false,"greet":false,"camera_key":"command","rise_key":"shift","garment_pull":false}
+{"v":1,"type":"touch_settings","regions":true,"pat":true,"pinch":false,"greet":false,"camera_key":"command","rise_key":"shift","garment_pull":true}
+{"v":1,"type":"put_on","req":1}

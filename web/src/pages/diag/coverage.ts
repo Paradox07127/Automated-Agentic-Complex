@@ -48,6 +48,7 @@ export const ROWS = {
   dance: { group: 'feature', icon: 'dance', name: plugin('dance') },
   card_game: { group: 'feature', icon: 'cards', name: plugin('card_game') },
   water_play: { group: 'feature', icon: 'drone', name: plugin('water_play') },
+  garment_pull: { group: 'feature', icon: 'hand', name: plugin('garment_pull') },
   game_dailies: { group: 'feature', icon: 'dailies', name: plugin('game_dailies') },
 } satisfies Record<string, RowSpec>;
 
@@ -94,6 +95,7 @@ export const PLUGIN_ROW: Readonly<Record<PluginId, RowId>> = {
   dance: 'dance',
   card_game: 'card_game',
   water_play: 'water_play',
+  garment_pull: 'garment_pull',
   game_dailies: 'game_dailies',
   coding_sessions: 'coding_sessions',
   external_access: 'external_access',

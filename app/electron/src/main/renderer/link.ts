@@ -1355,6 +1355,15 @@ export class HostLink {
     return { ...m, appearance, adjusted: m.adjusted ?? [] };
   }
 
+  /** Each garment pulled off her goes back on, but for one that its switch hides. */
+  putOn(): Promise<void> {
+    const c = this.conn;
+    if (c === null) return Promise.reject(disconnected());
+    return new Promise((resolve, reject) => {
+      this.command(c, { v: 1, type: 'put_on' }, (r) => (r.ok ? resolve() : reject(refusal(r.reason, i18n.t('appMain:link.modBusy'), i18n.t('appMain:link.modRefused')))));
+    });
+  }
+
   /** Stops the play shown, or `playId` when it is a play sent or the one she plays; does nothing otherwise. Plays sent and
    *  not started yet, every one when no `playId` is given, are given up instead; the one she plays then stays shown. */
   stopAction(playId?: string): void {

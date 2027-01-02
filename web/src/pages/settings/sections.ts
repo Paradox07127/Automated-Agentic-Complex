@@ -50,7 +50,7 @@ export const CUSTOM_ROWS: { section: SectionId; rows: Readonly<Record<string, Im
 };
 
 /** What a model drawn with the app's own shaders (`drawnPlain`) has none of: these take no change while she shows one. */
-export const NOT_PLAIN: ReadonlySet<string> = new Set(['rnd.lineWidth', 'rnd.highlight', 'rnd.eyeHighlight', 'rnd.emission', 'rnd.materialEffects', 'rnd.rim', 'rnd.rimShadow', 'rnd.lights', 'rnd.shadeColor', 'rnd.shade', 'rnd.selfShadow', 'rnd.faceShadow', 'rnd.footShade', 'rnd.grading', 'rnd.glow', 'rnd.bloom', 'rnd.outfield', 'rnd.outfieldClock', 'beh.wind']);
+export const NOT_PLAIN: ReadonlySet<string> = new Set(['rnd.lineWidth', 'rnd.highlight', 'rnd.eyeHighlight', 'rnd.emission', 'rnd.materialEffects', 'rnd.rim', 'rnd.rimShadow', 'rnd.lights', 'rnd.shadeColor', 'rnd.shade', 'rnd.selfShadow', 'rnd.faceShadow', 'rnd.footShade', 'rnd.grading', 'rnd.glow', 'rnd.bloom', 'rnd.outfield', 'rnd.outfieldClock']);
 
 /** What an app without the game's art has none of. */
 export const PICTURE_ROWS: ReadonlySet<string> = new Set(['rnd.outfield', 'rnd.outfieldClock', 'rnd.filter']);

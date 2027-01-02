@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "description": "Each garment that was pulled off her goes back on, but for one that its switch hides. An ack answers.",
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "type": {
+      "const": "put_on"
+    },
+    "req": {
+      "$ref": "../req.json"
+    }
+  },
+  "required": [
+    "v",
+    "type",
+    "req"
+  ],
+  "examples": [
+    {
+      "v": 1,
+      "type": "put_on",
+      "req": 1
+    }
+  ]
+}

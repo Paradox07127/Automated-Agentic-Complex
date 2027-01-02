@@ -303,6 +303,30 @@ export const PLUGINS = [
     }
   },
   {
+    "id": "garment_pull",
+    "default": true,
+    "restart": "none",
+    "icon": "hand",
+    "section": "create",
+    "entries": [
+      "operator.switches",
+      "ring.ring"
+    ],
+    "permissions": [],
+    "asks_permissions": [],
+    "required_services": [],
+    "requires": [],
+    "works_with": [],
+    "cost": "none",
+    "outbound": [],
+    "shell": {
+      "subsystems": []
+    },
+    "web": {
+      "settings": []
+    }
+  },
+  {
     "id": "game_dailies",
     "default": false,
     "restart": "none",

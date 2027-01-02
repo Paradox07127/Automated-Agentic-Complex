@@ -314,6 +314,8 @@
     "gift": "送礼物",
     "giftDesc": "播放{{ta}}收礼动作",
     "giftPick": "挑一件礼物送给{{ta}}",
+    "putOn": "恢复着装",
+    "putOnDesc": "把换下的衣物都恢复原样",
     "receipt": {
       "quietOn": "免打扰已开启 │ {{time}} 恢复",
       "quietOnUntilEnded": "免打扰已开启 │ 直到你结束",
@@ -321,6 +323,7 @@
       "roamOff": "已关闭自由活动",
       "roamOn": "已开启自由活动",
       "stopped": "动作已停止",
+      "putOn": "着装已恢复",
       "danceFailed": "{{name}} 未能播放：{{reason}}",
       "notInQueue": "播放队列中不含该舞蹈",
       "noResponse": "{{ta}}未响应播放请求",

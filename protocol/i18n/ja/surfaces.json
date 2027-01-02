@@ -314,6 +314,8 @@
     "gift": "プレゼント",
     "giftDesc": "受け取りモーションを再生",
     "giftPick": "贈る品を選ぶ",
+    "putOn": "衣装を整える",
+    "putOnDesc": "衣装をすべて元の状態に戻す",
     "receipt": {
       "quietOn": "サイレントON │ {{time}} に解除",
       "quietOnUntilEnded": "サイレントON │ 終了するまで",
@@ -321,6 +323,7 @@
       "roamOff": "自由行動をOFFにしました",
       "roamOn": "自由行動をONにしました",
       "stopped": "モーションを停止しました",
+      "putOn": "衣装を整えました",
       "danceFailed": "{{name}} を再生できません：{{reason}}",
       "notInQueue": "このダンスは再生キューにありません",
       "noResponse": "オペレーターが再生リクエストに応答しません",

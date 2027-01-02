@@ -340,10 +340,10 @@
       "timeout": "This took too long and was stopped. Shrink the textures or reduce the polygon count, then try again",
       "not_permitted": "The author doesn’t allow changes to this model. Continue only if it’s yours or the author agrees",
       "garments": {
-        "title": "Clothes Can Be Pulled Off",
-        "info": "For adult characters only: turning this on confirms that the character is an adult. Underwear, and clothes that would bare the body, stay as they are",
-        "none": "This model’s clothes can’t be told from its skin",
-        "left": "Clothes that can be pulled off: none could be made; the rest was imported"
+        "title": "Use Outfit Interaction",
+        "info": "For adult characters only; turning this on is your confirmation. You can change it at any time",
+        "none": "This model’s garments could not be identified",
+        "left": "Outfit Interaction: could not be made; the rest was imported"
       },
       "base": {
         "no_material": "This Operator has no {{kind}} material",

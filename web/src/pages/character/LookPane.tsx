@@ -32,6 +32,8 @@ interface LookPaneProps {
   weaponShown: boolean | undefined;
   onWeapon: (shown: boolean) => void;
   mods: ModSettingRow[] | undefined;
+  /** The mouse can pull garments of the worn look. */
+  garments: boolean;
   modsUnreadable: boolean;
   modsFailed: string | null;
   /** Why it is read only (角色未运行, 切换中); null when it is not. */
@@ -49,26 +51,27 @@ interface LookPaneProps {
 }
 
 type ModLooks = Readonly<Record<string, ModSettingRow[]>>;
+interface ModTable { looks: ModLooks; /** The looks with garments the mouse can pull. */ garments: readonly string[] }
 
-const NONE: ModLooks = {};
+const NONE: ModTable = { looks: {}, garments: [] };
 
 /** agentd answers 409 for any installed file it cannot read: changed, missing, or a disk error. */
 const changedOnDisk = (e: unknown) => e instanceof AgentdCallError && e.status === 409;
 
-export function useModTable(character: string, on: boolean): { looks: ModLooks; unreadable: boolean; failed: string | null; reload: () => Promise<ModLooks> } {
-  const [read, setRead] = useState<{ character: string; looks: ModLooks; unreadable: boolean }>();
+export function useModTable(character: string, on: boolean): ModTable & { unreadable: boolean; failed: string | null; reload: () => Promise<ModLooks> } {
+  const [read, setRead] = useState<ModTable & { character: string; unreadable: boolean }>();
   // A failed read keeps the last table it had: an appearance it lacks offers 模组设置 with why.
   const [failedOf, setFailedOf] = useState<{ character: string; why: string } | null>(null);
   // Only the latest read lands; an older one finishing later does not replace it.
   const last = useRef(0);
   const have = read?.character === character;
-  const landed = (looks: ModLooks) => {
-    setRead({ character, looks, unreadable: false });
+  const landed = (table: ModTable) => {
+    setRead({ character, ...table, unreadable: false });
     setFailedOf(null);
   };
   const missed = (e: unknown) => {
     if (!changedOnDisk(e)) return setFailedOf({ character, why: explain(e).text });
-    setRead({ character, looks: NONE, unreadable: true });
+    setRead({ character, ...NONE, unreadable: true });
     setFailedOf(null);
   };
   const reload = () => {
@@ -76,12 +79,12 @@ export function useModTable(character: string, on: boolean): { looks: ModLooks; 
     return readModSettings(character).then(
       (t): ModLooks => {
         const looks = Object.fromEntries(Object.entries(t.appearances).filter(([, a]) => a.settings.length > 0).map(([id, a]) => [id, a.settings]));
-        if (n === last.current) landed(looks);
+        if (n === last.current) landed({ looks, garments: Object.keys(t.appearances).filter((id) => t.appearances[id]!.garments !== undefined) });
         return looks;
       },
       (e: unknown) => {
         if (n === last.current) missed(e);
-        return NONE;
+        return NONE.looks;
       },
     );
   };
@@ -89,7 +92,7 @@ export function useModTable(character: string, on: boolean): { looks: ModLooks; 
   useEffect(() => {
     if (on && character && !settled) void reload();
   }, [character, on, settled]);
-  return { looks: have ? read.looks : NONE, unreadable: have && read.unreadable, failed: failedOf?.character === character ? failedOf.why : null, reload };
+  return { ...(have ? { looks: read.looks, garments: read.garments } : NONE), unreadable: have && read.unreadable, failed: failedOf?.character === character ? failedOf.why : null, reload };
 }
 
 function Landed({ outfit: l, switches, onDismiss }: { outfit: NewOutfit; switches: number | undefined; onDismiss: () => void }) {
@@ -288,7 +291,7 @@ export function LookPane(p: LookPaneProps) {
       {p.tab === 'mod' && p.mods && (
         <>
           {landed && landedOnMod && <Landed outfit={landed} switches={p.mods.filter((s) => !s.of).length} onDismiss={p.onDismiss} />}
-          <ModSettings character={p.character} appearance={p.lookId} settings={p.mods} ro={p.ro} toast={p.toast} />
+          <ModSettings character={p.character} appearance={p.lookId} settings={p.mods} garments={p.garments} ro={p.ro} toast={p.toast} />
         </>
       )}
       {p.tab === 'mod' && !p.mods && p.modsFailed != null && <ErrBar message={t('look.modsFailed', { error: p.modsFailed })} />}

@@ -171,6 +171,7 @@ export function FeatureSettings({ plugin, services, components }: FeatureSetting
     case 'external_access':
     case 'card_game':
     case 'water_play':
+    case 'garment_pull':
       return null;
   }
 }

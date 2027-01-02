@@ -10,7 +10,7 @@ import type { GameWheelItem } from '../../../ui/game/GameWheel';
 
 export type CmdActionId =
   | 'goChat' | 'quiet' | 'quietEnd' | 'hide' | 'show' | 'photo' | 'home' | 'view' | 'roam' | 'actions' | 'stop'
-  | 'dances' | 'dance' | 'playlist' | 'goMmd' | 'goGenerate' | 'goMocap' | 'playCards' | 'water' | 'goFeatures' | 'play' | 'poses' | 'gift' | 'pose'
+  | 'dances' | 'dance' | 'playlist' | 'goMmd' | 'goGenerate' | 'goMocap' | 'playCards' | 'water' | 'goFeatures' | 'play' | 'poses' | 'gift' | 'putOn' | 'pose'
   | 'framing' | 'frame' | 'switch' | 'who' | 'goCharacter' | 'goWindow' | 'adjustCamera' | 'quietFor' | 'quietCustom'
   | 'collaborate' | 'stopShare' | 'goWatch' | 'stopWatch';
 
@@ -172,11 +172,12 @@ export function actionItems(s: DesktopState | null, queue: readonly string[] | '
   const t = i18next.t;
   const gift: CmdItem = { id: 'gift', label: t('surfaces:ring.gift'), icon: 'redeem', desc: t(picks ? 'surfaces:ring.giftPick' : 'surfaces:ring.giftDesc'), ...(giftWhy != null && { off: giftWhy }) };
   const poses: CmdItem = { id: 'poses', label: t('surfaces:ring.poses'), icon: 'figure', ...(s?.poses ? { deeper: true } : { off: t('surfaces:ring.noPoses') }) };
-  if (s && !s.plugins.includes('dance')) return [poses, gift];
+  const putOn: CmdItem[] = s?.garments && s.plugins.includes('garment_pull') ? [{ id: 'putOn', label: t('surfaces:ring.putOn'), icon: 'outfit', desc: t('surfaces:ring.putOnDesc') }] : [];
+  if (s && !s.plugins.includes('dance')) return [poses, gift, ...putOn];
   const unread = { off: t('surfaces:ring.actionsUnread') };
   const dances: CmdItem = { id: 'dances', label: t('surfaces:ring.dances'), icon: 'dance', ...(songs === 'unread' ? unread : { deeper: true }) };
   const playlist = { id: 'playlist', label: t('surfaces:ring.playlist'), icon: 'radio', desc: t('surfaces:ring.playlistDesc') } satisfies CmdItem;
-  if (songs === 'unread' || queue === 'unread') return [dances, { ...playlist, ...unread }, poses, gift];
+  if (songs === 'unread' || queue === 'unread') return [dances, { ...playlist, ...unread }, poses, gift, ...putOn];
   const available = new Set(songs.map((e) => e.id));
   const listed = queue.filter((id) => available.has(id));
   const left = resume === null ? -1 : listed.indexOf(resume);
@@ -187,6 +188,7 @@ export function actionItems(s: DesktopState | null, queue: readonly string[] | '
       : { id: 'playlist', label: t('surfaces:ring.playlistGoOn'), icon: 'radio', desc: t('surfaces:ring.playlistGoOnDesc', { n: left + 1 }), resume: true },
     poses,
     gift,
+    ...putOn,
   ];
 }
 

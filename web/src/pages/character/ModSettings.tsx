@@ -5,6 +5,8 @@ import { getBridge, type ModSettingValues } from '../../bridge';
 import { Btn, Chips, IconBtn, ReadIssue, SecHead, SRow } from '../../ui';
 import { FootBar } from '../../ui/game';
 import type { Toast } from '../../shell/feedback';
+import { usePlugins } from '../../shell/plugins';
+import { offReason } from '../../shell/switches';
 import { settled } from '../../shell/toast';
 import { shellReason } from '../../domain/errorText';
 import type { ModSettingRow } from './modSettingsTable';
@@ -18,6 +20,8 @@ interface ModSettingsProps {
   character: string;
   appearance: string;
   settings: ModSettingRow[];
+  /** The mouse can pull garments of this look. */
+  garments: boolean;
   /** Why it is read only (角色未运行, 切换中); null when it is not. */
   ro: string | null;
   toast: Toast;
@@ -54,9 +58,10 @@ const valuesQuery = (character: string) => ({
   gcTime: 0,
 });
 
-export function ModSettings({ character, appearance, settings, ro, toast }: ModSettingsProps) {
+export function ModSettings({ character, appearance, settings, garments, ro, toast }: ModSettingsProps) {
   const { t } = useTranslation(['character', 'common']);
   const qc = useQueryClient();
+  const pulls = usePlugins().garment_pull;
   const stored = useQuery(valuesQuery(character));
   useEffect(
     () => getBridge().settings.onChange(() => void qc.invalidateQueries({ queryKey: valuesQuery(character).queryKey }).then(previewLookChanged)),
@@ -89,6 +94,17 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
       const lost = c.settings.filter((s) => s.id in c.values && c.values[s.id] !== (saved?.[s.id] ?? s.default));
       toast(c.fail(shellReason(e)), { severity: 'danger', about: lost.map((s) => rowOf(c, s.id)) });
     },
+  });
+  const putOn = useMutation({
+    // After the changes asked before it: the shell saves over what they left.
+    scope: { id: 'mod-settings' },
+    mutationFn: () => getBridge().avatar.putOn(),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: valuesQuery(character).queryKey });
+      previewLookChanged();
+      toast(t('mods.putOnDone'));
+    },
+    onError: (e) => toast(t('mods.putOnFail', { reason: shellReason(e) }), { severity: 'danger' }),
   });
   const pending = useMutationState({ filters: { mutationKey: CHANGE, status: 'pending' }, select: (m) => m.state.variables as Change });
   const [at, setAt] = useState<string>();
@@ -132,6 +148,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
 
   /** Lit: the mouse can take the garment off her. */
   const pull = (s: ModSettingRow) => {
+    const why = lockWhy ?? (pulls ? undefined : offReason('garment_pull'));
     const two = onOff(s)!;
     const on = value(s) === two.on;
     const said = (pulls: boolean) => t(pulls ? 'mods.value.pulls' : 'mods.value.stays');
@@ -142,8 +159,8 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
           shape="disc"
           label={`${nameOfRow(s)} · ${t('mods.pull')}`}
           pressed={on}
-          disabled={off}
-          disabledReason={lockWhy ?? undefined}
+          disabled={why !== undefined}
+          disabledReason={why}
           onClick={() =>
             void send({
               values: { [s.id]: on ? two.off : two.on },
@@ -236,7 +253,19 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
           </section>
         ))}
       </div>
-      <FootBar label={t('look.actions')} actions={reset(t('mods.allSwitches'), settings)} />
+      <FootBar
+        label={t('look.actions')}
+        actions={
+          <>
+            {garments && (
+              <Btn size="sm" icon="outfit" disabled={off || putOn.isPending} disabledReason={lockWhy ?? undefined} onClick={() => putOn.mutate()}>
+                {t('mods.putOn')}
+              </Btn>
+            )}
+            {reset(t('mods.allSwitches'), settings)}
+          </>
+        }
+      />
     </div>
   );
 }

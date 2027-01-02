@@ -735,6 +735,10 @@ export function avatarOps(ctx: OpsContext): PageOps {
         return { switches, adjusted: adjusted.map(({ key, reason }) => ({ id: key, reason })) as OpAnswer<'avatar.setActionSwitches'>['adjusted'] };
       });
     },
+    'avatar.putOn': () => bridged(async () => {
+      await looks.putOn();
+      return null;
+    }),
     'avatar.modSettings.get': ([o]) => {
       const character = asObject(o)?.character;
       if (typeof character !== 'string' || character === '') throw new BridgeFailure('invalid_args', '{character}');
