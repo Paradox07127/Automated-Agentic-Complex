@@ -248,7 +248,6 @@ class AttentionStore:
                 self._open[bucket] = [rowid, start, ts - start, previous, True]
                 if previous == data:
                     return
-                self._flush_bucket(bucket)
         self._insert(bucket, ts, 0.0, data)
 
     def _afk(self, ts, idle, afk):
@@ -258,15 +257,10 @@ class AttentionStore:
         if last is not None and last[3] == data and ts <= last[1] + last[2] + PULSE:
             self._open["afk"] = [last[0], last[1], max(last[2], ts - last[1]), data, True]
             return
-        start = ts - idle if last is not None and ts - (last[1] + last[2]) <= PULSE else ts
-        if last is not None and last[3] != data:
-            start = max(start, last[1])
-        if last is not None and last[1] + last[2] > start:
-            if last[3] == data:
-                start = last[1] + last[2]
-            else:
-                self._open["afk"] = [last[0], last[1], max(0.0, start - last[1]), last[3], True]
-                self._flush_bucket("afk")
+        start = ts
+        if last is not None and ts <= last[1] + last[2] + PULSE:  # an active run: it lasts until the latest input
+            start = max(ts - idle, last[1])
+            self._open["afk"] = [last[0], last[1], start - last[1], last[3], True]
         self._insert("afk", start, ts - start, data)
 
     def _insert(self, bucket, start, duration, data):

@@ -208,14 +208,22 @@ class WindowsTerminalTest(unittest.TestCase):
                 self.assertIn("claude:a", result["related_session_ids"])
                 self.assertEqual(result["subject"], subject)
 
+    def test_a_newer_look_still_under_way_hides_no_text_already_read(self):
+        scene = inputs({"app": "Code", "bundle_id": "com.microsoft.VSCode", "title": "main.py"},
+                       [{"display_session": "claude:z", "source": "claude", "cwd": "/work/payroll", "state": "running"}])
+        read = {"window_id": 2, "requested_at": T0 - 2, "status": "ready", "text": "/work/payroll"}
+        scene["observations"] = [read, {**read, "requested_at": T0 - 1, "status": "pending", "text": None}]
+        self.assertEqual(assemble(scene, UserNow().snapshot())["subject"], "payroll")
+
     def test_the_title_names_the_session_by_its_folder_alone_with_either_separator(self):
-        for root, sep in (("C:\\Users\\alice\\src", "\\"), ("/Users/alice/src", "/")):
-            with self.subTest(sep=sep):
+        for root, sep, folder in (("C:\\Users\\alice\\src", "\\", "payroll"), ("/Users/alice/src", "/", "payroll"),
+                                  ("/Users/alice/src", "/", "Pay-Roll v2")):
+            with self.subTest(sep=sep, folder=folder):
                 origin = {"kind": "unknown", "term_program": "windowsterminal.exe", "bundle_id": None}
-                named = {"display_session": "claude:pay", "source": "claude", "cwd": root + sep + "payroll" + sep,
+                named = {"display_session": "claude:pay", "source": "claude", "cwd": root + sep + folder + sep,
                          "state": "running", "origin": origin}
                 other = {**named, "display_session": "claude:led", "cwd": root + sep + "ledger"}
                 result = assemble(inputs({"app": "Terminal", "bundle_id": "WindowsTerminal.exe",
-                                          "title": "payroll - Windows Terminal"}, sessions=[other, named]), UserNow().snapshot())
+                                          "title": f"{folder} - Windows Terminal"}, sessions=[other, named]), UserNow().snapshot())
                 self.assertEqual(result["related_session_ids"], ["claude:pay"])
                 self.assertFalse(any("alice" in fact for fact in result["facts"]), result["facts"])

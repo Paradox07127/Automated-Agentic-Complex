@@ -73,6 +73,12 @@ class AttentionTest(unittest.TestCase):
         # Once AFK is seen, the time since the last input counts as AFK too.
         self.assertLessEqual(self.items()["Safari"], 21.0)
 
+    def test_active_time_lasts_until_the_last_input_also_between_two_beats(self):
+        for ts, idle, absent in ((0, 0, False), (5, 0, False), (8, 1, True)):
+            self.now = T0 + ts
+            self.store.ingest(beat(self.now, SAFARI, idle=idle), absent=absent)
+        self.assertEqual(list(self.store.afk_runs(T0, T0 + 8)), [(T0, T0 + 7, "not-afk"), (T0 + 7, T0 + 8, "afk")])
+
     def test_a_read_from_any_time_gives_the_spans_that_reach_it(self):
         rng, spans, at = random.Random(7), [], T0
         for i in range(120):

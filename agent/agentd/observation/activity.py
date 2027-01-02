@@ -117,8 +117,8 @@ class _Scene:
         self.observation = max(mine, key=lambda o: o.get("requested_at") or 0.0, default=None)
         self.readable = []  # the texts the rules may match; none while the window is withheld
         if self.focus is not None and not self.secure and not self.withheld:
-            readable = [inputs["window_text"], self.observation if self.observation
-                        and self.observation["status"] == "ready" else None]
+            read = max((o for o in mine if o["status"] == "ready"), key=lambda o: o.get("requested_at") or 0.0, default=None)
+            readable = [inputs["window_text"], read]
             self.readable = [r["text"] for r in readable if r and r.get("text")]
         self.facts, self.related = [], {s["id"] for s in self.sessions if s["state"] == "awaiting_approval"}
         self.project = None
@@ -150,16 +150,16 @@ def _relate(scene):
     if focus is None or scene.withheld:
         return
     title = focus.get("title") or ""
-    tokens = {t.casefold() for t in TITLE_TOKENS.split(title) if t}
+    words = lambda text: " %s " % " ".join(t for t in TITLE_TOKENS.split(text.casefold()) if t)
+    titled = lambda project: bool(project) and words(project) in words(title)
     terminals = [s for s in scene.sessions if _runs_in(s["origin"], focus.get("bundle_id"))]
     if len(terminals) > 1:
-        terminals = [s for s in terminals if (_project(s["cwd"]) or "").casefold() in tokens]
+        terminals = [s for s in terminals if titled(_project(s["cwd"]))]
     scene.related.update(s["id"] for s in terminals)
     scene.related.update(s["id"] for s in scene.sessions if _host_in(scene.host, SERVICE_HOSTS.get(s["source"], ())))
     matched = []
     for s in scene.sessions:
-        project = _project(s["cwd"])
-        if project and project.casefold() in tokens or s["cwd"] and any(s["cwd"] in text for text in (title, *scene.readable)):
+        if titled(_project(s["cwd"])) or s["cwd"] and any(s["cwd"] in text for text in (title, *scene.readable)):
             scene.related.add(s["id"])
             matched.append(s)
     if scene.kind in FAILURE_FOCUS:
