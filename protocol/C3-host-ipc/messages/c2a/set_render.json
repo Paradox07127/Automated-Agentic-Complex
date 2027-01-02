@@ -229,6 +229,10 @@
       "type": "boolean",
       "description": "Her ears follow her expression, and her resting face and eyes move a little now and then."
     },
+    "desktop_depth": {
+      "type": "boolean",
+      "description": "Whether the desktop floor allows walking into and out of the screen; false keeps her on the front line."
+    },
     "weather": {
       "enum": [
         "clear",
@@ -370,6 +374,11 @@
     {
       "required": [
         "face_life"
+      ]
+    },
+    {
+      "required": [
+        "desktop_depth"
       ]
     },
     {

@@ -98,6 +98,7 @@
       "face": "While speaking, the face follows the mood of the words",
       "stay": "With Stay in Place, the Operator does not walk, or step aside when in your way",
       "framing": "Upper Body stays at the bottom of the screen: no walking and no sitting on windows",
+      "depth": "Lets the Operator walk closer and further with perspective scaling; off keeps the Operator on the front line with no depth movement",
       "rail": "Icons beside the Operator: mood, current activity and what waits for you",
       "mood": "A small face bubble overhead when the Operator speaks, works or changes mood",
       "visitor": "A little dragon sometimes visits an Operator who paints in ink; click it and it leaves",

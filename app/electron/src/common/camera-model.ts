@@ -201,6 +201,7 @@ export function launchLook(v: Record<string, SettingValue>): Record<string, unkn
       head: v.bust_head, size: v.bust_size, rise: v.bust_rise, cover: v.bust_cover_taskbar, edge: v.bust_edge,
       window: v.bust_window, scene: v.bust_window_scene, depth: v.bust_window_depth, turn: v.bust_window_turn, body: v.bust_window_body, reach: v.bust_window_reach, hand: v.bust_window_hand },
     facing: v.render_facing_mode,
+    desktop_depth: v.desktop_depth,
     steps: { gain: v.step_sounds ? v.step_sounds_volume : 0, ground: v.step_sounds_ground },
     music: { gain: v.dance_volume },
     weather: v.render_weather,

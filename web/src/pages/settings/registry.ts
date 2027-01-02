@@ -206,7 +206,7 @@ const RAW: (string | Raw)[] = [
   ['devparams', 'about', 'troubleshooting'],
   ['look-scale', 'render', 'quality', 'settingsGroups:character.size'],
   ['look-ground', 'render', 'quality', 'settingsGroups:character.ground'],
-  'beh.stay', 'beh.framing', 'avatar_click', 'rnd.fps', 'beh.window', 'beh.inertia', 'beh.watch', 'beh.mouse', 'beh.touch',
+  'beh.stay', 'beh.framing', 'beh.depth', 'avatar_click', 'rnd.fps', 'beh.window', 'beh.inertia', 'beh.watch', 'beh.mouse', 'beh.touch',
   'beh.pinch', 'beh.greet', 'beh.moods', 'beh.face', 'beh.faceLife', 'beh.fanStickers', 'beh.rail', 'beh.mood', 'beh.visitor', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint', 'beh.danceBar', 'rnd.yaw', 'rnd.pitch',
   'rnd.lightYaw', 'rnd.lightPitch', 'rnd.lightStrength', 'rnd.outfield', 'rnd.outfieldClock', 'rnd.line', 'rnd.lineWidth', 'rnd.outline', 'rnd.highlight', 'rnd.eyeHighlight', 'rnd.rim', 'rnd.rimShadow', 'rnd.footShade', 'rnd.shadeColor', 'rnd.shade', 'rnd.grading', 'rnd.emission', 'rnd.glow', 'rnd.materialEffects', 'rnd.filter', 'rnd.faceShadow', 'rnd.ground', 'rnd.weather', 'rnd.batt', 'rnd.scale', 'rnd.autoScale', 'rnd.detail',
   'rnd.texLimit', 'rnd.selfShadow', 'rnd.lights', 'rnd.bloom', 'rnd.particles', 'rnd.aa', 'rnd.shadow', 'rnd.texture', 'rnd.quality', 'rnd.sharpen',

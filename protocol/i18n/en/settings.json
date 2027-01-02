@@ -742,6 +742,7 @@
     "beh": {
       "stay": "behavior stay in place idle free roam",
       "framing": "graphics camera upper body fixed bust full body framing view",
+      "depth": "desktop depth perspective near far front line forward back scale",
       "window": "behavior window sit perch top push drag edge lean hold behind peek dodge",
       "inertia": "drag sway",
       "watch": "facing turn sideways turn around face gaze",

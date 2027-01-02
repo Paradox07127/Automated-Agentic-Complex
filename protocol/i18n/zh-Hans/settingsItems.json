@@ -17,6 +17,7 @@
     "dev_mode": "开发者模式",
     "stay_mode": "活动模式",
     "framing": "展示方式",
+    "desktop_depth": "桌面纵深",
     "window_interaction": "窗口互动",
     "look_at_cursor": "鼠标视线跟随",
     "drag_inertia": "拖动惯性",

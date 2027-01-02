@@ -36,6 +36,7 @@ When you right-click her, **Free Roam** under **Camera & Spot** is the same swit
 - For a longer way she turns as she sets off, walks there and turns back to you. For a few steps she walks sideways and keeps facing you.
 - When you call her over, or a window or the box you type in is in her way, she runs if the way is long enough.
 - On a very long way, such as to another screen, she sometimes sprints; some Operators have a sprint of their own. Some also have a walking habit of their own, which you will often see on a way that is not too short.
+- [Desktop Depth](app:settings/desktop/beh.depth) is off by default, keeping her on the front line with no depth movement. Turn it on to let her walk closer and further with perspective scaling. It is not used in upper-body framing.
 
 ## Motion sounds
 

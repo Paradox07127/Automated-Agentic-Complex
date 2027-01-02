@@ -27,7 +27,7 @@ export const CHAR_SECTIONS: readonly CharSection[] = [
   section('behavior', 'behavior/touch', ['avatar_click', 'beh.touch', 'beh.pinch', 'beh.greet', 'beh.mouse']),
   section('behavior', 'behavior/show', ['beh.moods', 'beh.watch', 'beh.inertia', 'beh.physics', 'beh.wind', 'beh.importedPhysics', 'beh.clothLightness', 'beh.mmdSwing', 'beh.face', 'beh.faceLife', 'beh.fanStickers'], 'behavior/expression'),
   section('behavior', 'behavior/sound', ['soundOutput', 'beh.steps', 'beh.stepsVolume', 'beh.stepsGround', 'cardSounds', 'cardMusic', 'cardVolume', 'waterVolume']),
-  section('desktop', 'desktop/common', ['beh.stay', 'beh.framing', 'beh.window', 'capHide']),
+  section('desktop', 'desktop/common', ['beh.stay', 'beh.framing', 'beh.depth', 'beh.window', 'capHide']),
   section('desktop', 'desktop/overlay', ['beh.rail', 'beh.mood', 'beh.visitor', 'beh.bubble', 'beh.bubbleOpacity', 'beh.hint', 'beh.danceBar', 'switchTitle'], 'desktop/overlays'),
   section('render', 'render/quality', ['rnd.quality', 'rnd.fps', 'rnd.batt', 'rnd.scale', 'rnd.autoScale', 'rnd.aa', 'rnd.detail', 'rnd.texLimit', 'rnd.bloom', 'rnd.particles', 'rnd.ground',
     'rnd.shadow', 'rnd.texture', 'rnd.sharpen']),
@@ -97,6 +97,7 @@ const outfield = (saved: Readonly<Record<string, unknown>>) => saved['rnd.outfie
  *  and 自带物理的晃动幅度 need 头发与衣物物理模拟, and 衣物轻盈度 both. */
 export const OFF_WHEN: Readonly<Record<string, (saved: Readonly<Record<string, unknown>>) => string | false>> = {
   'beh.stay': (saved) => bust(saved) && 'beh.framing',
+  'beh.depth': (saved) => bust(saved) && 'beh.framing',
   'rnd.lineWidth': firstOff('rnd.line'),
   // The rim lights are among the extra lights, and the outfield light has neither them nor a colour in the shade.
   'rnd.rim': (saved) => outfield(saved) || firstOff('rnd.lights')(saved),

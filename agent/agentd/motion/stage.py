@@ -35,7 +35,9 @@ def way_for(stage, path, text):
     """path turned and shortened, the nearest to it that stays on the stage all along, or None. text: what was asked
     for."""
     turns = TURNS[:1] if _DIRECTED.search(text) else TURNS
-    tight = {**stage, "near": stage["near"] + WAY_MARGIN_M, "far": stage["far"] - WAY_MARGIN_M,
+    mid = (stage["near"] + stage["far"]) / 2
+    tight = {**stage, "near": min(stage["near"] + WAY_MARGIN_M, mid),
+             "far": max(stage["far"] - WAY_MARGIN_M, mid),
              "width": stage["width"] - 2 * WAY_MARGIN_M}
     for turned in turns:
         c, s = math.cos(math.radians(turned)), math.sin(math.radians(turned))

@@ -272,6 +272,7 @@ SETTINGS = [{'key': 'mute', 'kind': 'toggle', 'default': False, 'restart': 'none
   'default': 'full',
   'restart': 'none',
   'live': 'agentd'},
+ {'key': 'desktop_depth', 'kind': 'toggle', 'default': False, 'restart': 'none', 'live': 'renderer'},
  {'key': 'render_fps',
   'kind': 'dropdown',
   'options': ['120', '60', '45', '30'],

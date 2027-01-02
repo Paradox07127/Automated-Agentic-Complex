@@ -52,7 +52,7 @@ test('a start in a model she wears names that package, with its own switches and
 test('every setting of how she is drawn reaches her at a start with the value a save sends her, and the ones the preview shows reach it', () => {
   const drawn = SETTINGS.filter((s) => s.live === 'renderer' || (s.restart === 'avatar' && s.key !== 'speech_expressions'));
   // The preview takes the dance volume by itself (PreviewSession.setVolume).
-  const DESKTOP_ONLY = /camera|^bust_|facing|^step_|weather|^dance_volume/;
+  const DESKTOP_ONLY = /camera|^bust_|facing|^step_|weather|^dance_volume|^desktop_depth/;
   for (const platform of ['mac', 'windows'] as const) {
     for (const row of drawn) {
       const view = { framing: row.key.startsWith('bust_') ? 'bust' : 'full' }, shown = previewLook(renderSettings(view, platform));

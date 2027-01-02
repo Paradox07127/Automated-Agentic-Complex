@@ -542,6 +542,7 @@ export interface C2a {
     music?: { gain?: number };
     cloth?: { enhanced?: boolean; lightness?: number; swing?: number; wind?: boolean };
     face_life?: boolean;
+    desktop_depth?: boolean;
     weather?: 'clear' | 'rain' | 'snow';
     effects?: {
       outline?: boolean;

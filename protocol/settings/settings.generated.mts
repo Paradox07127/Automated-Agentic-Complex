@@ -1216,6 +1216,15 @@ const TABLE = [
     "live": "agentd"
   },
   {
+    "key": "desktop_depth",
+    "id": "beh.depth",
+    "page": "desktop/common",
+    "kind": "toggle",
+    "default": false,
+    "restart": "none",
+    "live": "renderer"
+  },
+  {
     "key": "render_fps",
     "id": "rnd.fps",
     "page": "render/quality",

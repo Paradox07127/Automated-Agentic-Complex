@@ -106,6 +106,21 @@ class StageTest(unittest.TestCase):
         self.assertTrue(0 < x < 1 and z == 0)
         self.assertIsNotNone(stage.way_for(room, [[0, 0], [2, 0]], "walk"))
 
+    def test_a_flat_stage_keeps_motions_and_moves_on_the_front_line(self):
+        from motion.performer import move_spec
+        flat = {"x": 0, "depth": 0, "near": 0, "far": 0, "width": 3.0, "z0": 5, "least": 0.2}
+        self.assertIsNone(stage.way_for(flat, [[0, 0], [0, 1]], "walk forward"))
+        x, z = stage.way_for(flat, [[0, 0], [1, 0]], "向左走")[-1]
+        self.assertTrue(0 < x <= 1 and z == 0)
+        turned = stage.way_for(flat, [[0, 0], [0, 1]], "walk")
+        self.assertIsNotNone(turned)
+        self.assertTrue(all(abs(point[1]) < 1e-6 for point in turned))
+        for where in ("closer", "farther", "back"):
+            self.assertIsNone(move_spec(where, flat, 1, "t", {}, True))
+        walk = move_spec("left", flat, 1, "t", {}, True)
+        self.assertIsNotNone(walk)
+        self.assertEqual(walk["type"], "short_walk")
+
 
 class MotionCase(unittest.TestCase):
     def setUp(self):
