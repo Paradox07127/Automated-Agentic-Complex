@@ -50,10 +50,10 @@ export const CUSTOM_ROWS: { section: SectionId; rows: Readonly<Record<string, Im
 };
 
 /** What a model drawn with the app's own shaders (`drawnPlain`) has none of: these take no change while she shows one. */
-export const NOT_PLAIN: ReadonlySet<string> = new Set(['rnd.lineWidth', 'rnd.highlight', 'rnd.eyeHighlight', 'rnd.emission', 'rnd.materialEffects', 'rnd.rim', 'rnd.rimShadow', 'rnd.lights', 'rnd.shadeColor', 'rnd.shade', 'rnd.selfShadow', 'rnd.faceShadow', 'rnd.footShade', 'rnd.grading', 'rnd.glow', 'rnd.bloom', 'rnd.outfield', 'rnd.outfieldClock']);
+export const NOT_PLAIN: ReadonlySet<string> = new Set(['rnd.lineWidth', 'rnd.highlight', 'rnd.eyeHighlight', 'rnd.emission', 'rnd.materialEffects', 'rnd.rim', 'rnd.rimShadow', 'rnd.lights', 'rnd.shadeColor', 'rnd.shade', 'rnd.selfShadow', 'rnd.faceShadow', 'rnd.footShade', 'rnd.grading', 'rnd.glow', 'rnd.bloom', 'rnd.outfield', 'rnd.outfieldClock', 'rnd.weather', 'rnd.particles', 'rnd.detail']);
 
 /** What an app without the game's art has none of. */
-export const PICTURE_ROWS: ReadonlySet<string> = new Set(['rnd.outfield', 'rnd.outfieldClock', 'rnd.filter']);
+export const PICTURE_ROWS: ReadonlySet<string> = new Set(['rnd.outfield', 'rnd.outfieldClock', 'rnd.filter', 'waterVolume']);
 
 /** Shut in their section's 更多 until opened, or until search or a link lands on one. */
 export const MORE_ROWS: ReadonlySet<string> = new Set(['rnd.bustDepth', 'rnd.bustHand', 'rnd.bustFov', 'rnd.bustHead', 'rnd.bustSize', 'rnd.bustRise', 'rnd.bustCover', 'rnd.bustEdge']);

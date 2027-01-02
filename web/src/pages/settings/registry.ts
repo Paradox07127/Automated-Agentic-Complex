@@ -3,6 +3,7 @@ import { SettingsCtx } from './ctx';
 import type { Vals } from './fields';
 import type { PermRow } from './perms';
 import type { RuntimeService } from '../../bridge/runtimeSnapshot';
+import type { DailiesResponse } from '../../bridge/agentd-routes.generated';
 import { voiceInterface, VOICES } from '../../../../protocol/ui-bridge/services.mts';
 import { getBridge } from '../../bridge';
 import { hasCardMemory } from '../../bridge/platformText';
@@ -124,9 +125,9 @@ const RAW: (string | Raw)[] = [
   ['maaServer', 'features', 'act'],
   ['maaConnection', 'features', 'act'],
   ['maaAddress', 'features', 'act'],
-  ['plugins.card_game', 'features', 'act', 'plugins:card_game'],
-  ['plugins.water_play', 'features', 'act', 'plugins:water_play'],
-  ['plugins.garment_pull', 'features', 'act', 'plugins:garment_pull'],
+  ['plugins.card_game', 'features', 'create', 'plugins:card_game'],
+  ['plugins.water_play', 'features', 'create', 'plugins:water_play'],
+  ['plugins.garment_pull', 'features', 'create', 'plugins:garment_pull'],
   ['plugins.motion_generation', 'features', 'create', 'plugins:motion_generation'],
   ['plugins.motion_capture', 'features', 'create', 'plugins:motion_capture'],
   ['plugins.dance', 'features', 'create', 'plugins:dance'],
@@ -225,14 +226,6 @@ const TABLE: ReadonlyMap<string, Raw> = new Map(SETTINGS.flatMap((s): [string, R
 
 const DELETES = new Set([...SETTINGS.filter((s) => s.revoke).map((s) => s.id), 'delrecent', 'delact', 'delall']);
 
-/** Rows a plug-in owns: the `<group>.<row>` entries of its `web.settings` in protocol/plugins/plugins.json (a dotless entry names a group), and those of other groups that work for it alone. */
-const ROW_PLUGIN: Readonly<Record<string, PluginId>> = {
-  ...Object.fromEntries(['acpAgent', 'acct', 'kernelLogin', 'personaQuestions', 'mainModel', 'mainEffort', 'background', 'backgroundModel'].map((id) => [id, 'light_ai' as const])),
-  ...Object.fromEntries(SETTINGS.filter((s) => s.page === 'keys/dance' || s.id.startsWith('hk_song_')).map((s) => [s.id, 'dance' as const])),
-  'beh.danceBar': 'dance', cardSounds: 'card_game', cardMusic: 'card_game', cardVolume: 'card_game', waterVolume: 'water_play', voiceOwnSounds: 'voice',
-  ...Object.fromEntries(PLUGINS.flatMap((p) => (p.web.settings as readonly string[]).flatMap((s) => (s.includes('.') ? [[s.slice(s.indexOf('.') + 1), p.id]] : [])))),
-};
-
 /** Troubleshooting tools and how the AI engine is wired up. A row whose effect the user sees, hears or pays for is not one of them. */
 export const DEV_ROWS: ReadonlySet<string> = new Set(['piTools', 'agentd', 'devparams', 'runsrc', 'exe', 'apiBase', 'logdir']);
 
@@ -313,9 +306,18 @@ const CARD_ROWS: Readonly<Partial<Record<PluginId, readonly string[]>>> = {
   game_dailies: ['dailiesGame', 'dailiesProgress', 'dailiesEndfield', 'dailiesFolder', 'dailiesConfig', 'dailiesArknights', 'maaProgram', 'maaConfig', 'maaTasks', 'maaStage', 'maaServer', 'maaConnection', 'maaAddress'],
 };
 
+/** Rows a plug-in owns: its card's rows, the `<group>.<row>` entries of its `web.settings` in protocol/plugins/plugins.json (a dotless entry names a group), and those of other groups that work for it alone. */
+const ROW_PLUGIN: Readonly<Record<string, PluginId>> = {
+  ...Object.fromEntries(Object.entries(CARD_ROWS).reverse().flatMap(([p, rows]) => (rows ?? []).map((id) => [id, p as PluginId]))),
+  ...Object.fromEntries(['acpAgent', 'acct', 'kernelLogin', 'personaQuestions', 'mainModel', 'mainEffort', 'background', 'backgroundModel'].map((id) => [id, 'light_ai' as const])),
+  ...Object.fromEntries(SETTINGS.filter((s) => s.page === 'keys/dance' || s.id.startsWith('hk_song_')).map((s) => [s.id, 'dance' as const])),
+  'beh.danceBar': 'dance', cardSounds: 'card_game', cardMusic: 'card_game', cardVolume: 'card_game', waterVolume: 'water_play',
+  ...Object.fromEntries(PLUGINS.flatMap((p) => (p.web.settings as readonly string[]).flatMap((s) => (s.includes('.') ? [[s.slice(s.indexOf('.') + 1), p.id]] : [])))),
+};
+
 /** A plug-in's own rows without its switch: those under its card, then the rest plugins.json gives it. */
 export function featureRows(p: PluginId): string[] {
-  const elsewhere = Object.entries(ROW_PLUGIN).filter(([id, owner]) => owner === p && groupOf(id) != null).map(([id]) => id);
+  const elsewhere = Object.entries(ROW_PLUGIN).filter(([id, owner]) => owner === p && !(id in WRITTEN_BY) && groupOf(id) != null).map(([id]) => id);
   return [...new Set([...(CARD_ROWS[p] ?? []), ...elsewhere])];
 }
 
@@ -373,8 +375,13 @@ export function matchingSettings(q: string): RegEntry[] {
 
 type ServiceModes = Record<'motion' | 'mocap', Pick<RuntimeService, 'mode'>>;
 
+const ENDFIELD_ROWS: ReadonlySet<string> = new Set(['dailiesEndfield', 'dailiesFolder', 'dailiesConfig']);
+const ARKNIGHTS_ROWS: ReadonlySet<string> = new Set(['dailiesArknights', 'maaProgram', 'maaConfig', 'maaTasks', 'maaStage', 'maaServer', 'maaConnection', 'maaAddress']);
+const MAA_STANDARD_ROWS: ReadonlySet<string> = new Set(['maaTasks', 'maaStage', 'maaServer']);
+const MAA_WITH_ADDRESS: ReadonlySet<string> = new Set(['PlayCover', 'ADB']);
+
 /** A disabled card and search list only the settings its chosen service will draw. */
-export function featureRowShown(id: string, vals: Vals, services: ServiceModes | undefined): boolean {
+export function featureRowShown(id: string, vals: Vals, services: ServiceModes | undefined, dailies?: DailiesResponse): boolean {
   if (id === 'voiceUnload') return vals.voiceProvider === VOICES.breeze.builtin || vals.voiceProvider === VOICES.gsv.builtin;
   if (id === 'voiceSaveMemory') return vals.voiceProvider === VOICES.breeze.builtin && hasCardMemory();
   if (id === 'voiceInlineSounds' || id === 'voicePhrasing') return voiceInterface(vals.voiceProvider) === 'breeze';
@@ -382,13 +389,27 @@ export function featureRowShown(id: string, vals: Vals, services: ServiceModes |
     const mode = services?.[id === 'motionToken' ? 'motion' : 'mocap'].mode;
     return mode === 'url' || mode === 'local';
   }
-  return ROW_PLUGIN[id] !== 'motion_generation' || services?.motion.mode !== 'off';
+  if (dailies) {
+    if (ENDFIELD_ROWS.has(id)) return dailies.game === 'endfield';
+    if (ARKNIGHTS_ROWS.has(id)) {
+      if (dailies.game !== 'arknights') return false;
+      if (MAA_STANDARD_ROWS.has(id)) return !dailies.arknights.config;
+      if (id === 'maaAddress') return MAA_WITH_ADDRESS.has(dailies.arknights.connection);
+    }
+  }
+  return id === 'svc_motion' || ROW_PLUGIN[id] !== 'motion_generation' || services?.motion.mode !== 'off';
 }
 
-export function searchSettings(rows: RegEntry[], vals: Vals, plugins: PluginState, dev: (id: string) => boolean, perms: readonly PermRow[], services: ServiceModes | undefined): RegEntry[] {
+export interface SearchState {
+  errorReports?: boolean;
+  dailies?: DailiesResponse;
+}
+
+export function searchSettings(rows: RegEntry[], vals: Vals, plugins: PluginState, dev: (id: string) => boolean, perms: readonly PermRow[], services: ServiceModes | undefined, state?: SearchState): RegEntry[] {
   const hidden = vals.kernel === 'pi' ? NOT_PI_ROWS : PI_ONLY_ROWS;
   return rows.filter(({ id, group, permission }) => SHOWN_WHEN[id]?.(vals) !== false && DRAWN_WHEN[id]?.(vals) !== false
-    && (group !== 'features' || featureRowShown(id, vals, services))
+    && (id !== 'errorReports' || state?.errorReports !== false)
+    && (group !== 'features' || featureRowShown(id, vals, services, state?.dailies))
     && !hidden.has(id) && (vals.kernel || !NOT_PI_ROWS.has(id)) && rowShown(id, plugins, dev(id))
     && (!permission || perms.some((p) => p.kind === id && p.state !== 'loading' && p.state !== 'unsupported')));
 }

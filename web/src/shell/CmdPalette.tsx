@@ -24,10 +24,10 @@ import { PLUGIN_TABLE_KEY, pluginActions, readPluginTable } from './pluginTable'
 import { failedOp, look, lookTarget, openQuickInput, quiet, quietEnd, stopSpeech } from './desktopOps';
 import { dealCards } from '../surfaces/desktop/cards/deal';
 import { runtimeProblem } from '../pages/settings/runtimeProblem';
-import { MODELS_QUERY } from '../pages/settings/api';
+import { DAILIES_QUERY, MODELS_QUERY } from '../pages/settings/api';
 import { modelVals, runtimeVals } from '../pages/settings/fields';
 import { usePerms } from '../pages/settings/perms';
-import { matchingSettings, pluginsSavedOn, searchSettings } from '../pages/settings/registry';
+import { cardOf, matchingSettings, pluginsSavedOn, searchSettings } from '../pages/settings/registry';
 import { openTaskChat } from './chatInput';
 import { useDevMode } from './devMode';
 import { navigate } from './nav';
@@ -144,14 +144,17 @@ export function CmdPalette({ routes, onClose, onFlip }: { routes: PageRoute[]; o
   const memory = useMemory({ enabled: searching, staleTime: 30_000 });
   const topics = useDeskConversations({ enabled: searching && chatOn, staleTime: 30_000 });
   const matches = useMemo(() => matchingSettings(query), [query, t]);
+  const pluginsOn = useMemo(() => (saved ? pluginsSavedOn(plugins, saved) : plugins), [plugins, saved]);
   const { perms } = usePerms(getBridge(), matches.some((r) => r.permission));
   const engine = chatOn && saved != null && saved[pluginKey('light_ai')] !== false && matches.some((r) => r.group === 'kernel');
   const runtime = useRuntimePublic({ enabled: engine, select: runtimeVals }).data;
   const models = useQuery({ ...MODELS_QUERY, enabled: engine && runtime?.kernel === 'pi', select: modelVals }).data;
+  const errorReports = useQuery({ queryKey: ['app', 'errorReports'], queryFn: () => getBridge().app.errorReports(), enabled: matches.some((r) => r.id === 'errorReports'), staleTime: Number.POSITIVE_INFINITY }).data?.available ?? false;
+  const dailies = useQuery({ ...DAILIES_QUERY, enabled: pluginsOn.game_dailies && matches.some((r) => r.id !== pluginKey('game_dailies') && cardOf(r.id) === 'game_dailies') }).data;
   const services = useRuntimeSnapshot()?.services;
   const settings = useMemo(() => saved && matches.length
-    ? searchSettings(matches, { ...saved, ...runtime, ...models }, pluginsSavedOn(plugins, saved), () => dev, perms, services)
-    : [], [matches, saved, runtime, models, plugins, dev, perms, services]);
+    ? searchSettings(matches, { ...saved, ...runtime, ...models }, pluginsOn, () => dev, perms, services, { errorReports, dailies })
+    : [], [matches, saved, runtime, models, pluginsOn, dev, perms, services, errorReports, dailies]);
   // Rows' hover moves the selection; the list is built again only when what it lists changes.
   const hits = useMemo(
     () => paletteItems(query, routes, { tasks: tasks.data?.tasks ?? [], facts: memory.data?.facts ?? [], conversations: (chatOn && topics.data) || [], settings }, keys, plugins, { dev, saved: saved ?? null, quietOn }, pluginActions(table.data), manual),

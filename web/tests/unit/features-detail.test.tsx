@@ -247,3 +247,13 @@ it.each([['native', '用你自己的账号和额度', '按模型用量计费'], 
   await mount('&item=plugins.computer_use');
   expect((await screen.findByRole('complementary')).textContent).not.toContain(says);
 });
+
+it('disabled coding_sessions card does not repeat its own switch as a setting row', async () => {
+  setPlugins({ [pluginKey('coding_sessions')]: false });
+  await mount('&item=plugins.coding_sessions');
+  const panel = within(await screen.findByRole('complementary'));
+  fireEvent.click(await panel.findByRole('radio', { name: '设置' }));
+  await panel.findByText('Claude Code 桌面审批');
+  const rowIds = [...screen.getByRole('complementary').querySelectorAll('[data-row]')].map((el) => el.getAttribute('data-row'));
+  expect(rowIds).toEqual(['hooks']);
+});

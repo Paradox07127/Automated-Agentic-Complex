@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { demoNative } from '../../src/mock/settings';
 import { SettingRows } from '../../src/pages/settings/SettingRows';
@@ -35,5 +35,21 @@ describe('SettingRows', () => {
     fireEvent.change(screen.getByRole('spinbutton', { name: '俯仰（-60–60）' }), { target: { value: '5' } });
     fireEvent.keyDown(screen.getByRole('spinbutton', { name: '俯仰（-60–60）' }), { key: 'Escape' });
     expect(setMany).toHaveBeenCalledTimes(2);
+  });
+
+  it('disables waterVolume when game art is absent and disables unsupported render rows for plain models', async () => {
+    const n = await demoNative();
+    draw(n, 'behavior');
+    const water = document.getElementById('set-waterVolume')!;
+    expect(water.getAttribute('aria-disabled')).toBe('true');
+    await waitFor(() => expect(water.getAttribute('title')).toContain('画面素材'));
+    cleanup();
+
+    draw(n, 'render', { plain: true });
+    for (const id of ['rnd.weather', 'rnd.particles', 'rnd.detail']) {
+      const el = document.getElementById(`set-${id}`)!;
+      expect(el.getAttribute('aria-disabled'), id).toBe('true');
+      expect(el.getAttribute('title'), id).toContain('自带的画法');
+    }
   });
 });

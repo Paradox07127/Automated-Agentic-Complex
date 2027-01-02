@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
@@ -20,7 +20,7 @@ import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { Banner, BtnSizeCtx, ReadIssue, Region, SRowFootScope, useKeepFocus } from '../../ui';
 import { Ground, PageMark } from '../../ui/game';
 import { startClip } from '../../ui/fx/ToggleClip';
-import { SCOPES_QUERY } from './api';
+import { DAILIES_QUERY, SCOPES_QUERY } from './api';
 import { ApplyBar } from './ApplyBar';
 import { runtimeView, SettingsCtx, type PageReset, type Reloadable, type SettingsCtxValue } from './ctx';
 import type { Target } from './fields';
@@ -34,7 +34,7 @@ import { KeysGroup } from './groups/Keys';
 import { SeeGroup } from './groups/See';
 import { useSettingsModel } from './model';
 import { permUsers, usePerms } from './perms';
-import { DEFAULT_GROUP, entryTarget, groupLabel, groupOf, labelOf, isGroup, matchingSettings, NATIVE_GROUPS, NEEDS_AGENTD, pluginsSavedOn, rowInUse, rowOf, searchSettings, type RegEntry, type RowGroup } from './registry';
+import { cardOf, DEFAULT_GROUP, entryTarget, groupLabel, groupOf, labelOf, isGroup, matchingSettings, NATIVE_GROUPS, NEEDS_AGENTD, pluginsSavedOn, rowInUse, rowOf, searchSettings, type RegEntry, type RowGroup } from './registry';
 import type { GroupId } from '../../domain/pageTabs';
 import { SearchResults } from './SearchResults';
 import { SetNav, SetSearch } from './SetNav';
@@ -280,7 +280,10 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     pageReset,
     setPageReset,
   };
-  const results = !features && q.trim() ? searchSettings(matchingSettings(q), model.vals, pluginsOn, (id) => devMode || id === item, perms, shell?.services) : null;
+  const matches = useMemo(() => (!features && q.trim() ? matchingSettings(q) : []), [features, q, t]);
+  const errorReports = useQuery({ queryKey: ['app', 'errorReports'], queryFn: () => bridge.app.errorReports(), enabled: matches.some((r) => r.id === 'errorReports'), staleTime: Number.POSITIVE_INFINITY }).data?.available ?? false;
+  const dailies = useQuery({ ...DAILIES_QUERY, enabled: pluginsOn.game_dailies && !agentdOff && matches.some((r) => r.id !== pluginKey('game_dailies') && cardOf(r.id) === 'game_dailies') }).data;
+  const results = !features && q.trim() ? searchSettings(matches, model.vals, pluginsOn, (id) => devMode || id === item, perms, shell?.services, { errorReports, dailies }) : null;
   const view = results ? 'search' : group;
 
   // settingIn on mount; settingChange on the list whenever another group or the search takes it.
