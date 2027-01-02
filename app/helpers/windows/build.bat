@@ -20,7 +20,7 @@ set /p VS=<"%OUT%\vs-path.txt"
 if not defined VS (echo build.bat: no Visual Studio with the C++ x64 tools & exit /b 1)
 call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul
 if errorlevel 1 (echo build.bat: vcvars64.bat failed & exit /b 1)
-pushd "%OUT%"
+pushd "%OUT%" || exit /b 1
 rem The manifest and version resource (ac-helper.rc); the linker makes no manifest of its own.
 rc /nologo /i "%~dp0." /fo ac-helper.res "%~dp0ac-helper.rc"
 if errorlevel 1 goto finish
