@@ -525,4 +525,4 @@ The UI bundles one font for its text (formulas use KaTeX's own, see `features/ma
 
 ## Route contract
 
-`npm --prefix web run check:routes` checks every method and path the web sends to agentd (the mock routes in `src/mock/*.ts`, and the literal paths of `agentd.request` and known wrappers in `src/`): each is in `protocol/ui-bridge/routes.json`, and the calling surface is in its `surfaces`. Any problem exits 1.
+`npm --prefix web run check:routes` checks every method and path the web sends to agentd (`agentd.request` and the functions that hand a path on to it in `src/`, and the mock routes): the bridge takes the path, it is in `protocol/ui-bridge/routes.json`, and every surface that reaches the call is in its `surfaces`. A path that cannot be read and a call that no surface reaches are problems too. Any problem exits 1.

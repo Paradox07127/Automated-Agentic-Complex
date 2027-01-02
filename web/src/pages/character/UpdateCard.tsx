@@ -42,10 +42,10 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 function takeBack<T extends object>(now: T, before: T, after: T): T {
   const out = { ...now } as Record<string, unknown>, was = before as Record<string, unknown>, made = after as Record<string, unknown>;
   for (const key of new Set([...Object.keys(was), ...Object.keys(made)])) {
-    const [at, old, put] = [out[key], was[key], made[key]];
-    if (same(old, put)) continue;
-    if (record(old) || record(put)) out[key] = takeBack(at ?? {}, old ?? {}, put ?? {});
-    else if (same(at, put)) {
+    const [at, old, next] = [out[key], was[key], made[key]];
+    if (same(old, next)) continue;
+    if (record(old) || record(next)) out[key] = takeBack(at ?? {}, old ?? {}, next ?? {});
+    else if (same(at, next)) {
       if (key in was) out[key] = old;
       else delete out[key];
     }

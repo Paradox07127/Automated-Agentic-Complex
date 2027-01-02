@@ -1,528 +1,283 @@
-// Checks every method + path the web sends to agentd against protocol/ui-bridge/routes.json: the route must exist,
-// and every surface that reaches the call must be in its `surfaces`.
-// Sources: the mock routes (src/mock/*.ts) and literal paths at agentd.request call sites (and known wrappers) in src/.
-// `node scripts/route-contract.ts` prints the issues and exits 1 on any issue, and on any call whose method or path it
-// cannot read.
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+// Checks every method + path the web sends to agentd against protocol/ui-bridge/routes.json: the bridge takes the path, the
+// route is there, and every surface that reaches the call is in its `surfaces`. A mock route must be there too.
+// `node scripts/route-contract.ts [web folder]` prints the faults and the calls it cannot read, and exits 1 on any.
+import { globSync, readFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseSync } from 'vite';
+import { checkRequest, RouteTable, type Route } from '../../app/electron/src/common/routes.ts';
 
-export interface RouteEntry {
-  method: string;
-  path: string;
-  surfaces: string[];
-}
-
-/** A method + path pattern (`:name` segments) sent from `module` (a file path relative to web). */
-export interface Request {
-  method: string;
-  path: string;
-  module: string;
-  line?: number;
-}
-
-export interface Issue {
-  method: string;
-  path: string;
-  module: string;
-  reason: string;
-}
-
-/** A call site whose method or path is not a literal. */
-export interface DynamicCall {
-  module: string;
-  line: number;
-  text: string;
-}
-
-const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const ROUTES_JSON = join(ROOT, '../protocol/ui-bridge/routes.json');
-
-const METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
-const SAMPLES = [
-  '0123456789ab', '0123456789abcdef0123456789abcdef', '01234567-89ab-cdef-0123-456789abcdef',
-  'own:0123456789ab', 'daily-2026-11-04',
-  'obs-0123456789abcdef0123456789abcdef', 'work-0123456789abcdef0123456789abcdef',
-  '1', 'x1', '2026-11-04', 'gm-0123456789abcdef',
-];
-const PARAM = /:[A-Za-z_]\w*/g;
-
-export function loadRoutes(file: string = ROUTES_JSON): RouteEntry[] {
-  return JSON.parse(readFileSync(file, 'utf8')) as RouteEntry[];
-}
-
-let defaultRoutes: RouteEntry[] | undefined;
-let defaultSurfaces: ((r: Request) => string[]) | undefined;
-
-/** The routes.json entry the bridge would match: literal paths first, then the `^` patterns in order (full match). */
-export function matchRoute(method: string, path: string, routes: RouteEntry[] = (defaultRoutes ??= loadRoutes())): RouteEntry | null {
-  if (path.includes(';')) return null;
-  const p = path.split('?')[0] ?? '';
-  const same = routes.filter((r) => r.method === method);
-  return (
-    same.find((r) => !r.path.startsWith('^') && r.path === p) ??
-    same.find((r) => r.path.startsWith('^') && new RegExp(`^(?:${r.path})$`).test(p)) ??
-    null
-  );
-}
-
-/** First sample filling of the `:name` segments that hits a route for `method`; null when none does. */
-function concretize(pattern: string, method: string, routes: RouteEntry[] = (defaultRoutes ??= loadRoutes())): string | null {
-  const parts = pattern.split(PARAM);
-  const slots = parts.length - 1;
-  for (let k = 0; k < SAMPLES.length ** slots; k += 1) {
-    let path = parts[0] ?? '';
-    for (let s = 0; s < slots; s += 1) {
-      path += SAMPLES[Math.floor(k / SAMPLES.length ** (slots - 1 - s)) % SAMPLES.length];
-      path += parts[s + 1];
-    }
-    if (matchRoute(method, path, routes)) return path;
-  }
-  return null;
-}
-
-const ENTRIES: Record<string, string> = { main: 'src/main.tsx', stack: 'src/stack.tsx', onboarding: 'src/pages/onboarding/Page.tsx' };
-const DECL = /^(export\s+)?(?:default\s+)?(?:async\s+)?(?:function\*?|const|let|class)\s+([A-Za-z_$][\w$]*)/gm;
-
-/** Module paths relative to web, with `.ts`/`.tsx`/`index` resolution; null outside src or not a source. */
-function resolveSpec(root: string, from: string, spec: string): string | null {
-  const base = join(dirname(join(root, from)), spec);
-  for (const c of [base, `${base}.ts`, `${base}.tsx`, join(base, 'index.ts'), join(base, 'index.tsx')]) {
-    if (/\.tsx?$/.test(c) && existsSync(c) && statSync(c).isFile()) return relative(root, c).split('\\').join('/');
-  }
-  return null;
-}
-
-/** import.meta.glob patterns: `*` within one path segment. */
-function globSpec(root: string, from: string, pattern: string): string[] {
-  const parts = relative(root, join(dirname(join(root, from)), pattern)).split('\\').join('/').split('/');
-  let found = [''];
-  for (const [k, part] of parts.entries()) {
-    const re = new RegExp(`^${part.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*')}$`);
-    found = found.flatMap((d) =>
-      existsSync(join(root, d))
-        ? readdirSync(join(root, d), { withFileTypes: true })
-            .filter((e) => re.test(e.name) && (k === parts.length - 1 ? e.isFile() : e.isDirectory()))
-            .map((e) => (d ? `${d}/${e.name}` : e.name))
-        : [],
-    );
-  }
-  return found;
-}
-
-/** A module's value imports: target module -> the names it takes, '*' for all. Type-only imports are left out. */
-function importsOf(root: string, file: string): Map<string, Set<string>> {
-  const src = readFileSync(join(root, file), 'utf8');
-  const out = new Map<string, Set<string>>();
-  const add = (spec: string, names: string[]) => {
-    const target = resolveSpec(root, file, spec);
-    if (target) out.set(target, new Set([...(out.get(target) ?? []), ...names]));
-  };
-  for (const m of src.matchAll(/(?:^|[;\n])\s*(import|export)\s+(type\s+)?([^'"`;]*?)\s*from\s*'(\.[^']+)'/g)) {
-    if (m[2]) continue;
-    const clause = m[3] ?? '';
-    const braces = /\{([^}]*)\}/.exec(clause)?.[1];
-    const names = braces === undefined ? ['*'] : braces.split(',').map((p) => p.trim()).filter((p) => p && !p.startsWith('type ')).map((p) => p.split(/\s+as\s+/)[0] ?? p);
-    // `import Default, { a }` and `import * as ns` take more than the braces.
-    if (/^\s*[\w$]+\s*(,|$)|\*/.test(clause)) names.push('*');
-    if (names.length > 0) add(m[4] ?? '', names);
-  }
-  for (const m of src.matchAll(/(?:^|[;\n])\s*import\s*'(\.[^']+)'/g)) add(m[1] ?? '', ['*']);
-  for (const m of src.matchAll(/\bimport\(\s*'(\.[^']+)'\s*\)/g)) add(m[1] ?? '', ['*']);
-  for (const m of src.matchAll(/import\.meta\.glob(?:<[^>]*>)?\(\s*(\[[^\]]*\]|'[^']*')/g)) {
-    for (const p of (m[1] ?? '').matchAll(/'([^']+)'/g)) {
-      if (!(p[1] ?? '').startsWith('!')) for (const g of globSpec(root, file, p[1] ?? '')) out.set(g, new Set(['*']));
-    }
-  }
-  return out;
-}
-
-/** The surfaces a request runs on: each entry whose import graph reaches the exported helper holding the call.
- * A call outside an exported declaration, or in one its own module also uses, goes with every surface reaching the module. */
-export function surfacesFor(root: string = ROOT): (r: Request) => string[] {
-  const graph = new Map<string, Map<string, Set<string>>>();
-  const edges = (m: string) => graph.get(m) ?? graph.set(m, importsOf(root, m)).get(m)!;
-  // surface -> module -> names its reached importers take
-  const used = new Map<string, Map<string, Set<string>>>();
-  for (const [surface, entry] of Object.entries(ENTRIES)) {
-    const names = new Map<string, Set<string>>([[entry, new Set(['*'])]]);
-    const todo = [entry];
-    while (todo.length > 0) {
-      for (const [target, taken] of edges(todo.pop()!)) {
-        if (!names.has(target)) todo.push(target);
-        names.set(target, new Set([...(names.get(target) ?? []), ...taken]));
-      }
-    }
-    used.set(surface, names);
-  }
-  const holders = new Map<string, Array<{ line: number; name: string | null }>>();
-  const holderOf = (r: Request) => {
-    if (!holders.has(r.module)) {
-      const src = readFileSync(join(root, r.module), 'utf8');
-      const decls = [...src.matchAll(DECL)].map((m) => ({ line: src.slice(0, m.index).split('\n').length, name: m[1] ? (m[2] ?? null) : null, end: (m.index ?? 0) + m[0].length }));
-      // An export the module also calls itself runs wherever the module does.
-      holders.set(r.module, decls.map((d) => ({ line: d.line, name: d.name !== null && !new RegExp(`(?<![\\w$.])${d.name}\\b`).test(src.slice(0, d.end - d.name.length) + src.slice(d.end)) ? d.name : null })));
-    }
-    return [...holders.get(r.module)!].reverse().find((d) => d.line <= (r.line ?? 0))?.name ?? null;
-  };
-  return (r) => {
-    if (r.module.startsWith('src/mock/')) return [r.module === 'src/mock/stack.ts' ? 'stack' : 'main'];
-    const name = r.line === undefined ? null : holderOf(r);
-    return [...used].filter(([, names]) => {
-      const taken = names.get(r.module);
-      return taken !== undefined && (name === null || taken.has('*') || taken.has(name));
-    }).map(([surface]) => surface);
-  };
-}
-
-const key = (i: Issue) => `${i.method} ${i.path} ${i.reason} ${i.module}`;
-
-function sortIssues(list: Issue[]): Issue[] {
-  const seen = new Map(list.map((i) => [key(i), i]));
-  return [...seen.values()].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
-}
-
-export function checkAll(requests: Request[], surfaces: (r: Request) => string[] = (defaultSurfaces ??= surfacesFor()), routes: RouteEntry[] = (defaultRoutes ??= loadRoutes())): Issue[] {
-  const out: Issue[] = [];
-  for (const r of requests) {
-    const base = { method: r.method, path: r.path, module: r.module };
-    const concrete = concretize(r.path, r.method, routes);
-    const hit = concrete === null ? null : matchRoute(r.method, concrete, routes);
-    if (!hit) out.push({ ...base, reason: 'missing' });
-    else for (const s of surfaces(r)) if (!hit.surfaces.includes(s)) out.push({ ...base, reason: `surface:${s}` });
-  }
-  return sortIssues(out);
-}
-
-// ---- static scan of src/ ----
-
-interface Wrapper {
+type Node = any;
+/** An identifier or `….agentd.request`, the call it is the callee of, and the functions around it, outermost first. */
+interface Mention { node: Node; call: Node | null; functions: Node[] }
+/** A top-level statement; `loads` are the modules it imports on demand. */
+interface Statement { mentions: Mention[]; loads: string[]; surfaces: Set<string> }
+/** An exported or imported name: one of another module ('*' for all of it), or of this one. */
+type Binding = { from: string; name: string } | { local: string };
+interface Module {
   file: string;
-  name: string;
-  /** Fixed method, or the index of the method argument. */
-  method: string | number;
-  path: number;
+  src: string;
+  imports: Map<string, { from: string; name: string }>;
+  exports: Map<string, Binding>;
+  /** `export * from` */
+  stars: string[];
+  locals: Map<string, Statement>;
+  /** The top-level functions' names. */
+  functions: Map<Node, string>;
+  statements: Statement[];
+  /** Those that run with the module. */
+  effects: Statement[];
+  sources: Set<string>;
+  mocks: Node[];
+}
+/** A function that hands its parameter `path` on to agentd; its `method` is fixed or a parameter as well. */
+interface Sender { method: string | number; path: number }
+
+const ROOT = resolve(process.argv[2] ?? fileURLToPath(new URL('..', import.meta.url)));
+const ENTRIES = { main: 'src/main.tsx', stack: 'src/stack.tsx', onboarding: 'src/pages/onboarding/Page.tsx' };
+/** The TypeScript nodes with code inside; the others are types. */
+const CASTS = new Set(['TSAsExpression', 'TSSatisfiesExpression', 'TSNonNullExpression']);
+const TYPE_KEYS = new Set(['typeAnnotation', 'typeArguments', 'typeParameters', 'returnType', 'superTypeArguments']);
+const FUNCTIONS = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
+/** A value in a path is its name between two NUL characters. */
+const VALUE = /\0(\w*)\0/g;
+
+const posix = (file: string) => relative(ROOT, file).split('\\').join('/');
+const FILES = new Set(globSync(join(ROOT, 'src/**/*.{ts,tsx}')).map(posix).filter((f) => !f.endsWith('.d.ts')).sort());
+
+/** The module under src that `from` imports as `spec`. */
+function resolveSpec(from: string, spec: string): string | undefined {
+  const base = posix(join(ROOT, dirname(from), spec));
+  return spec.startsWith('.') ? ['', '.ts', '.tsx', '/index.ts', '/index.tsx'].map((end) => base + end).find((f) => FILES.has(f)) : undefined;
 }
 
-/** Functions that pass their method/path straight to agentd.request. */
-const WRAPPERS: Wrapper[] = [
-  { file: 'src/bridge/agentd.ts', name: 'request', method: 0, path: 1 },
-  { file: 'src/bridge/agentd.ts', name: 'call', method: 0, path: 1 },
-  { file: 'src/bridge/agentd.ts', name: 'get', method: 'GET', path: 0 },
-  { file: 'src/bridge/agentd.ts', name: 'post', method: 'POST', path: 0 },
-  { file: 'src/bridge/agentd.ts', name: 'put', method: 'PUT', path: 0 },
-  { file: 'src/bridge/agentd.ts', name: 'patch', method: 'PATCH', path: 0 },
-  { file: 'src/bridge/agentd.ts', name: 'del', method: 'DELETE', path: 0 },
-  { file: 'src/data/tasksBase.ts', name: 'part', method: 'GET', path: 0 },
-];
+const unwrap = (node: Node): Node => (node && (CASTS.has(node.type) || node.type === 'ParenthesizedExpression') ? unwrap(node.expression) : node);
+const property = (object: Node, name: string): Node => object.properties.find((p: Node) => p.type === 'Property' && p.key.name === name)?.value;
 
-/** `code`: comments blanked; `bare`: comments and string/template text blanked (template `${…}` code kept). */
-function masks(src: string): { code: string; bare: string } {
-  const code = src.split('');
-  const bare = src.split('');
-  const n = src.length;
-  let i = 0;
-  const blank = (arr: string[], from: number, to: number) => {
-    for (let k = from; k < to; k += 1) if (arr[k] !== '\n') arr[k] = ' ';
+/** Calls `each` with every value node under `node`, its parent and the functions around it; names that refer to nothing are left out. */
+function walk(node: Node, each: (node: Node, parent: Node, functions: Node[]) => void, parent: Node = null, functions: Node[] = []): void {
+  if (Array.isArray(node)) return node.forEach((n) => walk(n, each, parent, functions));
+  if (typeof node?.type !== 'string' || (node.type.startsWith('TS') && !CASTS.has(node.type))) return;
+  each(node, parent, functions);
+  const inner = FUNCTIONS.has(node.type) ? [...functions, node] : functions;
+  for (const [k, v] of Object.entries(node)) {
+    const name = k === 'id' || (!node.computed && (k === 'key' || k === 'property')) || (k === 'name' && node.type === 'JSXAttribute');
+    if (!TYPE_KEYS.has(k) && !(name && (v as Node)?.type?.endsWith('Identifier'))) walk(v, each, node, inner);
+  }
+}
+
+function read(file: string): Module {
+  const src = readFileSync(join(ROOT, file), 'utf8');
+  const { program, errors } = parseSync(file, src);
+  if (errors[0]) throw new Error(`${file}: ${errors[0].message}`);
+  const module: Module = { file, src, imports: new Map(), exports: new Map(), stars: [], locals: new Map(), functions: new Map(), statements: [], effects: [], sources: new Set(), mocks: [] };
+  const source = (spec: string) => {
+    const from = resolveSpec(file, spec);
+    if (from) module.sources.add(from);
+    return from;
   };
-  const quoted = (q: string) => {
-    const start = i;
-    i += 1;
-    while (i < n && src[i] !== q && src[i] !== '\n') i += src[i] === '\\' ? 2 : 1;
-    blank(bare, start + 1, i);
-    i += 1;
-  };
-  const template = () => {
-    i += 1;
-    let from = i;
-    while (i < n && src[i] !== '`') {
-      if (src[i] === '\\') {
-        i += 2;
-        continue;
-      }
-      if (src[i] === '$' && src[i + 1] === '{') {
-        blank(bare, from, i);
-        i += 2;
-        scan(true);
-        from = i;
-        continue;
-      }
-      i += 1;
-    }
-    blank(bare, from, i);
-    i += 1;
-  };
-  const scan = (inExpr: boolean) => {
-    let depth = 0;
-    while (i < n) {
-      const c = src[i];
-      if (c === '/' && src[i + 1] === '/') {
-        const s = i;
-        while (i < n && src[i] !== '\n') i += 1;
-        blank(code, s, i);
-        blank(bare, s, i);
-        continue;
-      }
-      if (c === '/' && src[i + 1] === '*') {
-        const end = src.indexOf('*/', i + 2);
-        const stop = end < 0 ? n : end + 2;
-        blank(code, i, stop);
-        blank(bare, i, stop);
-        i = stop;
-        continue;
-      }
-      if (c === "'" || c === '"') {
-        quoted(c);
-        continue;
-      }
-      if (c === '`') {
-        template();
-        continue;
-      }
-      if (c === '{') depth += 1;
-      if (c === '}') {
-        if (inExpr && depth === 0) {
-          i += 1;
-          return;
+  const values = (top: Node): Node[] => top.specifiers.filter((s: Node) => s.importKind !== 'type' && s.exportKind !== 'type');
+  for (const top of program.body as Node[]) {
+    if (top.importKind === 'type' || top.exportKind === 'type') continue;
+    if (top.type === 'ImportDeclaration') {
+      const from = top.specifiers.length === 0 || values(top).length > 0 ? source(top.source.value) : null;
+      if (from) for (const s of values(top)) module.imports.set(s.local.name, { from, name: s.type === 'ImportNamespaceSpecifier' ? '*' : s.imported?.name ?? 'default' });
+    } else if (top.type === 'ExportAllDeclaration') {
+      const from = source(top.source.value);
+      if (from) module.stars.push(from);
+    } else if (top.type === 'ExportNamedDeclaration' && !top.declaration) {
+      const from = top.source && values(top).length > 0 ? source(top.source.value) : null;
+      for (const s of values(top)) if (from || !top.source) module.exports.set(s.exported.name, from ? { from, name: s.local.name } : { local: s.local.name });
+    } else {
+      const statement: Statement = { mentions: [], loads: [], surfaces: new Set() };
+      const body = top.type.startsWith('Export') ? top.declaration : top;
+      const names: string[] = [];
+      if (body.type === 'VariableDeclaration') {
+        for (const d of body.declarations) {
+          walk(d.id, (n) => n.type === 'Identifier' && names.push(n.name));
+          if (FUNCTIONS.has(unwrap(d.init)?.type)) module.functions.set(unwrap(d.init), d.id.name);
         }
-        depth -= 1;
+      } else if (body.id) {
+        names.push(body.id.name);
+        module.functions.set(body, body.id.name);
       }
-      i += 1;
-    }
-  };
-  scan(false);
-  return { code: code.join(''), bare: bare.join('') };
-}
-
-/** Top-level argument ranges of the call whose `(` is at `open`. */
-function args(bare: string, open: number): Array<[number, number]> {
-  const out: Array<[number, number]> = [];
-  let depth = 0;
-  let from = open + 1;
-  for (let i = open + 1; i < bare.length; i += 1) {
-    const c = bare[i];
-    if (c === '(' || c === '[' || c === '{') depth += 1;
-    else if (c === ')' || c === ']' || c === '}') {
-      if (depth === 0) {
-        if (bare.slice(from, i).trim()) out.push([from, i]);
-        return out;
+      if (top.type === 'ExportDefaultDeclaration') {
+        module.exports.set('default', { local: 'default' });
+        module.locals.set('default', statement);
       }
-      depth -= 1;
-    } else if (c === ',' && depth === 0) {
-      out.push([from, i]);
-      from = i + 1;
-    }
-  }
-  return out;
-}
-
-/** A string or template literal as a path pattern (`${…}` becomes a `:name` segment; a `${…}` that adds `?…` is dropped). */
-function literal(code: string, bare: string): string | null {
-  const c = code.trim();
-  const b = bare.trim();
-  const q = /^'([^'\\]*)'$/.exec(c) ?? /^"([^"\\]*)"$/.exec(c);
-  if (q) return q[1] ?? '';
-  if (!(b.startsWith('`') && b.endsWith('`'))) return null;
-  const lead = code.length - code.trimStart().length;
-  let out = '';
-  let i = 1;
-  while (i < b.length - 1) {
-    if (b[i] === '`') return null;
-    if (b[i] === '$' && b[i + 1] === '{') {
-      let depth = 0;
-      let j = i + 1;
-      for (; j < b.length; j += 1) {
-        if (b[j] === '{') depth += 1;
-        if (b[j] === '}' && --depth === 0) break;
+      for (const name of names) {
+        module.locals.set(name, statement);
+        if (top.type === 'ExportNamedDeclaration') module.exports.set(name, { local: name });
       }
-      const expr = code.slice(lead + i + 2, lead + j);
-      if (!/['"`]\?/.test(expr)) out += `:${/([A-Za-z_]\w*)\s*$/.exec(expr)?.[1] ?? 'x'}`;
-      i = j + 1;
-      continue;
-    }
-    out += c[i];
-    i += 1;
-  }
-  return out;
-}
-
-/** `literal`, or both branches of `cond ? <literal> : <literal>`. */
-function literals(code: string, bare: string): string[] | null {
-  const one = literal(code, bare);
-  if (one !== null) return [one];
-  let depth = 0;
-  let q = -1;
-  let colon = -1;
-  for (let i = 0; i < bare.length; i += 1) {
-    const c = bare[i] ?? '';
-    if ('([{'.includes(c)) depth += 1;
-    else if (')]}'.includes(c)) depth -= 1;
-    else if (depth > 0) continue;
-    else if (c === '?' && q < 0 && bare[i + 1] !== '?' && bare[i + 1] !== '.' && bare[i - 1] !== '?') q = i;
-    else if (c === ':' && q >= 0 && colon < 0) colon = i;
-  }
-  if (colon < 0) return null;
-  const a = literal(code.slice(q + 1, colon), bare.slice(q + 1, colon));
-  const b = literal(code.slice(colon + 1), bare.slice(colon + 1));
-  return a === null || b === null ? null : [a, b];
-}
-
-function importedWrappers(code: string, file: string): Array<Wrapper & { local: string }> {
-  const out: Array<Wrapper & { local: string }> = [];
-  for (const m of code.matchAll(/import\s+(?!type\b)\{([^}]*)\}\s*from\s*'([^']+)'/g)) {
-    const spec = m[2] ?? '';
-    if (!spec.startsWith('.')) continue;
-    const target = join(dirname(file), spec).split('\\').join('/');
-    for (const w of WRAPPERS) {
-      if (w.file.replace(/\.tsx?$/, '') !== target) continue;
-      for (const part of (m[1] ?? '').split(',')) {
-        const [name, alias] = part.trim().split(/\s+as\s+/);
-        if (name === w.name) out.push({ ...w, local: alias ?? name });
-      }
-    }
-  }
-  return out;
-}
-
-/** Literal method + path of each agentd.request / wrapper call in one file (both paths of a ternary of literals);
- *  other calls go to `dynamic`. */
-export function scanSource(src: string, file: string): { requests: Request[]; dynamic: DynamicCall[] } {
-  const { code, bare } = masks(src);
-  const requests: Request[] = [];
-  const dynamic: DynamicCall[] = [];
-  const lineOf = (at: number) => src.slice(0, at).split('\n').length;
-  const own = WRAPPERS.filter((w) => w.file === file).map((w) => ({ ...w, local: w.name }));
-  // Each own wrapper's definition, from its name to the next line that starts at column 0.
-  const bodies = own.flatMap((w) =>
-    [...bare.matchAll(new RegExp(`\\b(?:function|const)\\s+${w.name}\\b`, 'g'))].map((m) => {
-      const end = bare.slice(m.index ?? 0).search(/\n\S/);
-      return [m.index ?? 0, end < 0 ? bare.length : (m.index ?? 0) + end] as const;
-    }),
-  );
-  const callees: Array<{ re: RegExp; method: string | number; path: number; wrapper: boolean }> = [
-    { re: /agentd\s*\.\s*request\b/g, method: 0, path: 1, wrapper: false },
-    ...[...own, ...importedWrappers(code, file)].map((w) => ({ re: new RegExp(`(?<![\\w$.])${w.local}\\b`, 'g'), method: w.method, path: w.path, wrapper: true })),
-  ];
-  for (const callee of callees) {
-    for (const m of bare.matchAll(callee.re)) {
-      const at = m.index ?? 0;
-      if (callee.wrapper && /\bfunction\s*$/.test(bare.slice(0, at))) continue;
-      let i = at + m[0].length;
-      while (/\s/.test(bare[i] ?? '')) i += 1;
-      if (bare[i] === '<') {
-        let depth = 0;
-        for (; i < bare.length; i += 1) {
-          if (bare[i] === '<') depth += 1;
-          if (bare[i] === '>' && bare[i - 1] !== '=' && --depth === 0) break;
+      module.statements.push(statement);
+      if (names.length === 0 && top.type !== 'ExportDefaultDeclaration') module.effects.push(statement);
+      walk(body, (node, parent, functions) => {
+        const request = node.type === 'MemberExpression' && node.property.name === 'request' && [node.object.name, node.object.property?.name].includes('agentd');
+        if (request || node.type === 'Identifier' || node.type === 'JSXIdentifier') {
+          statement.mentions.push({ node, call: parent?.type === 'CallExpression' && parent.callee === node ? parent : null, functions });
         }
-        i += 1;
-        while (/\s/.test(bare[i] ?? '')) i += 1;
-      }
-      if (bare[i] !== '(') continue;
-      const list = args(bare, i);
-      const arg = (k: number) => {
-        const r = list[k];
-        return r ? { code: code.slice(r[0], r[1]), bare: bare.slice(r[0], r[1]) } : null;
-      };
-      const pathArg = arg(callee.path);
-      // The wrappers' own forwarding call; their callers are scanned instead.
-      if (pathArg?.code.trim() === 'path' && bodies.some(([a, b]) => at > a && at < b)) continue;
-      const methodArg = typeof callee.method === 'number' ? arg(callee.method) : null;
-      const method = typeof callee.method === 'string' ? callee.method : methodArg ? literal(methodArg.code, methodArg.bare) : null;
-      const paths = pathArg ? literals(pathArg.code, pathArg.bare) : null;
-      const line = lineOf(at);
-      if (method === null || !METHODS.has(method) || paths === null) {
-        dynamic.push({ module: file, line, text: code.slice(at, (list.at(-1)?.[1] ?? i) + 1).replace(/\s+/g, ' ').slice(0, 120) });
-        continue;
-      }
-      // A `;` anywhere (query included) is refused by the bridge, so keep it in the path to be judged.
-      for (const path of paths) requests.push({ method, path: path.includes(';') ? path : (path.split('?')[0] ?? ''), module: file, line });
+        if (node.type === 'ImportExpression') statement.loads.push(...[resolveSpec(file, node.source.value ?? '')].filter((t) => t !== undefined));
+        if (node.type === 'CallExpression' && src.startsWith('import.meta.glob', node.start)) {
+          const patterns = unwrap(node.arguments[0]).elements ?? [node.arguments[0]];
+          const wanted = patterns.map((p: Node) => String(p.value)).filter((p: string) => !p.startsWith('!') && /\.tsx?$/.test(p));
+          statement.loads.push(...wanted.flatMap((p: string) => globSync(join(ROOT, dirname(file), p)).map(posix)));
+        }
+        if (node.type === 'ObjectExpression' && ['method', 'path', 'handler'].every((k) => property(node, k))) module.mocks.push(node);
+      });
     }
   }
-  return { requests, dynamic };
+  return module;
 }
 
-function* walk(dir: string): Generator<string> {
-  for (const e of readdirSync(dir, { withFileTypes: true })) {
-    const p = join(dir, e.name);
-    if (e.isDirectory()) yield* walk(p);
-    else yield p;
+const modules = new Map([...FILES].map((f) => [f, read(f)]));
+
+/** `local` of `module`, or the name in the module that defines it, through imports and re-exports. */
+function definition(module: Module, name: string, exported = false): { module: Module; local: string } | null {
+  const binding = exported ? module.exports.get(name) : module.imports.get(name) ?? (module.locals.has(name) ? { local: name } : undefined);
+  if (binding && 'from' in binding) return binding.name === '*' ? null : definition(modules.get(binding.from)!, binding.name, true);
+  if (binding) return exported && module.imports.has(binding.local) ? definition(module, binding.local) : { module, local: binding.local };
+  for (const star of exported ? module.stars : []) {
+    const found = definition(modules.get(star)!, name, true);
+    if (found) return found;
   }
+  return null;
 }
 
-/** Scans src/ except src/mock. */
-export function scanStatic(root: string = ROOT): { files: number; requests: Request[]; dynamic: DynamicCall[] } {
-  const requests: Request[] = [];
-  const dynamic: DynamicCall[] = [];
-  let files = 0;
-  for (const path of walk(join(root, 'src'))) {
-    const file = relative(root, path).split('\\').join('/');
-    if (!/\.tsx?$/.test(file) || file.startsWith('src/mock/')) continue;
-    const r = scanSource(readFileSync(path, 'utf8'), file);
-    files += 1;
-    requests.push(...r.requests);
-    dynamic.push(...r.dynamic);
-  }
-  return { files, requests, dynamic };
-}
-
-/** WRAPPERS entries whose file no longer defines the function. */
-function staleWrappers(root: string = ROOT): Wrapper[] {
-  return WRAPPERS.filter((w) => {
-    const path = join(root, w.file);
-    return !existsSync(path) || !new RegExp(`\\b(?:function|const)\\s+${w.name}\\b`).test(masks(readFileSync(path, 'utf8')).bare);
-  });
-}
-
-/** `src/mock/*.ts` modules that export `routes`, in the order src/mock/index.ts collects them. */
-function mockFiles(root: string = ROOT): string[] {
-  return readdirSync(join(root, 'src/mock'))
-    .filter((f) => f.endsWith('.ts') && f !== 'index.ts' && f !== 'types.ts')
-    .sort()
-    .map((f) => `src/mock/${f}`);
-}
-
-async function loadMockRequests(): Promise<Request[]> {
-  const { createServer } = await import('vite');
-  const server = await createServer({ root: ROOT, configFile: false, logLevel: 'error', appType: 'custom', server: { middlewareMode: true, hmr: false, watch: null } });
-  try {
-    const out: Request[] = [];
-    for (const file of mockFiles()) {
-      const mod = (await server.ssrLoadModule(`/${file}`)) as { routes?: Array<{ method: string; path: string }> };
-      for (const r of mod.routes ?? []) out.push({ method: r.method, path: r.path, module: file });
+/** Marks each statement `surface` runs, from its entry on. */
+function mark(surface: string, entry: string): void {
+  const started = new Set<Module>();
+  const start = (file: string) => {
+    const module = modules.get(file)!;
+    if (started.has(module)) return;
+    started.add(module);
+    module.sources.forEach(start);
+    module.effects.forEach((s) => run(module, s));
+  };
+  const all = (file: string) => {
+    const module = modules.get(file)!;
+    start(file);
+    for (const name of module.exports.keys()) use(definition(module, name, true));
+    module.stars.forEach(all);
+  };
+  const use = (found: ReturnType<typeof definition>) => {
+    if (found) run(found.module, found.module.locals.get(found.local)!);
+  };
+  const run = (module: Module, statement: Statement) => {
+    if (statement.surfaces.has(surface)) return;
+    statement.surfaces.add(surface);
+    for (const { node } of statement.mentions) {
+      const whole = module.imports.get(node.name);
+      if (whole?.name === '*') all(whole.from);
+      else use(definition(module, node.name));
     }
-    return out;
-  } finally {
-    await server.close();
-  }
+    statement.loads.forEach(all);
+  };
+  all(entry);
+}
+for (const [surface, entry] of Object.entries(ENTRIES)) mark(surface, entry);
+
+/** A name for a value, for the report. */
+function nameOf(raw: Node): string {
+  const node = unwrap(raw);
+  if (node.type === 'Identifier') return node.name;
+  if (node.type === 'MemberExpression') return nameOf(node.property);
+  return node.type === 'CallExpression' && node.arguments.length > 0 ? nameOf(node.arguments[0]) : 'x';
 }
 
-async function main(): Promise<void> {
-  const mocks = await loadMockRequests();
-  const { files, requests, dynamic } = scanStatic();
-  const stale = staleWrappers();
-  const issues = checkAll([...mocks, ...requests]);
-  const lines = new Map<string, number[]>();
-  for (const r of requests) lines.set(`${r.method} ${r.path} ${r.module}`, [...(lines.get(`${r.method} ${r.path} ${r.module}`) ?? []), r.line ?? 0]);
+/** Every string `raw` can be, with a VALUE in place of each part that is not written out; null when none of it is. */
+function strings(raw: Node): string[] | null {
+  const node = unwrap(raw);
+  const part = (n: Node) => strings(n) ?? [`\0${nameOf(n)}\0`];
+  const join2 = (a: string[], b: string[]) => a.flatMap((x) => b.map((y) => x + y));
+  if (node?.type === 'Literal' && typeof node.value === 'string') return [node.value];
+  if (node?.type === 'TemplateLiteral') {
+    return node.quasis.reduce((out: string[], q: Node, i: number) => join2(i ? join2(out, part(node.expressions[i - 1])) : out, [q.value.cooked]), ['']);
+  }
+  if (node?.type === 'BinaryExpression' && node.operator === '+') return join2(part(node.left), part(node.right));
+  if (node?.type !== 'ConditionalExpression') return null;
+  const then = strings(node.consequent), other = strings(node.alternate);
+  return then && other && [...then, ...other];
+}
 
-  const byReason = new Map<string, Issue[]>();
-  for (const i of issues) byReason.set(i.reason, [...(byReason.get(i.reason) ?? []), i]);
-  console.log(`ROUTES: ${issues.length} issue(s)`);
-  for (const [reason, list] of [...byReason].sort()) console.log(`  ${reason.padEnd(18)} ${list.length}`);
-  for (const [reason, list] of [...byReason].sort()) {
-    console.log(`\n${reason}`);
-    for (const i of list) {
-      const at = lines.get(`${i.method} ${i.path} ${i.module}`);
-      console.log(`  ${i.method.padEnd(6)} ${i.path.padEnd(44)} ${i.module}${at ? `:${at.join(',')}` : ''}`);
+/** `module` and local name -> what it hands on. */
+const senders = new Map<string, Sender>();
+const DIRECT: Sender = { method: 0, path: 1 };
+const senderOf = (module: Module, node: Node): Sender | undefined => {
+  if (node.type === 'MemberExpression') return DIRECT;
+  const found = definition(module, node.name);
+  return found ? senders.get(`${found.module.file} ${found.local}`) : undefined;
+};
+
+/** The parameter of the top-level function around `mention` that `arg` names, or -1. */
+const parameter = (mention: Mention, arg: Node) => (arg?.type === 'Identifier' ? (mention.functions[0]?.params ?? []).findIndex((p: Node) => (p.left ?? p).name === arg.name) : -1);
+
+/** What the function around a call of `sender` hands on itself. */
+function forwards(module: Module, mention: Mention, sender: Sender): { name: string; sender: Sender } | null {
+  const name = module.functions.get(mention.functions[0]);
+  const args = mention.call?.arguments.map(unwrap) ?? [];
+  const path = parameter(mention, args[sender.path]);
+  const method = typeof sender.method === 'string' ? sender.method : strings(args[sender.method])?.[0] ?? parameter(mention, args[sender.method]);
+  return name === undefined || path < 0 || method === -1 ? null : { name, sender: { method, path } };
+}
+
+for (let known = -1; known < senders.size;) {
+  known = senders.size;
+  for (const module of modules.values()) {
+    for (const mention of module.statements.flatMap((s) => s.mentions)) {
+      const sender = mention.call && senderOf(module, mention.node);
+      const handed = sender && forwards(module, mention, sender);
+      if (handed) senders.set(`${module.file} ${handed.name}`, handed.sender);
     }
   }
-  console.log(`\nstatic: ${files} files scanned, ${requests.length} calls, ${dynamic.length} dynamic`);
-  console.log(`dynamic: ${dynamic.length} call(s) without a literal method/path`);
-  for (const d of dynamic) console.log(`  ${d.module}:${d.line}  ${d.text}`);
-  if (issues.length > 0) console.error(`\nROUTES FAIL: ${issues.length} issue(s); fix the call or the mock`);
-  if (dynamic.length > 0) console.error(`\nROUTES FAIL: ${dynamic.length} call(s) whose method or path is not a literal; write it as one`);
-  for (const w of stale) console.error(`\nROUTES FAIL: WRAPPERS lists ${w.name} in ${w.file}, which no longer defines it; delete the entry`);
-  if (issues.length > 0 || dynamic.length > 0 || stale.length > 0) process.exit(1);
 }
 
-if (import.meta.main) await main();
+const routes = JSON.parse(readFileSync(new URL('../../protocol/ui-bridge/routes.json', import.meta.url), 'utf8')) as Array<Route & { templates?: string[] }>;
+const table = new RouteTable(routes);
+const faults: string[] = [];
+let calls = 0;
+
+function check(module: Module, node: Node, method: string | undefined, paths: string[] | null, surfaces?: Set<string>): void {
+  const at = `${module.file}:${module.src.slice(0, node.start).split('\n').length}`;
+  if (method === undefined || paths === null) {
+    faults.push(`${at}  ${module.src.slice(node.start, node.end).replace(/\s+/g, ' ').slice(0, 120)}: its method or path is not written out here`);
+    return;
+  }
+  for (const path of paths) {
+    calls += 1;
+    const call = `${at}  ${method} ${path.replace(VALUE, ':$1')}`;
+    const parts = path.split('?')[0]!.split('/');
+    const fits = (template: string) => {
+      const t = template.split('/');
+      return t.length === parts.length && t.every((seg, i) => seg === parts[i] || (seg.startsWith(':') && parts[i] !== ''));
+    };
+    const route = path.split('?')[0]!.includes('\0') ? routes.find((r) => r.method === method && r.templates?.some(fits)) : table.match(method, parts.join('/'));
+    const sent = checkRequest(table, 'main', method, path.replace(VALUE, 'x'), null);
+    if (!sent.ok && sent.reply.error.code === 'invalid_path') faults.push(`${call}: the bridge refuses this path`);
+    else if (!route) faults.push(`${call}: no such route`);
+    else if (surfaces?.size === 0) faults.push(`${call}: no window reaches it`);
+    else for (const s of surfaces ?? []) if (!route.surfaces.includes(s)) faults.push(`${call}: not open to ${s}`);
+  }
+}
+
+for (const module of modules.values()) {
+  for (const mock of module.mocks) {
+    // A path that `tokenSettings` is given is a request of a page as well.
+    const paths = strings(property(mock, 'path'));
+    if (paths) check(module, mock, strings(property(mock, 'method'))?.[0], paths.map((p) => p.replace(/(?<=\/):(\w+)/g, '\0$1\0')));
+  }
+  for (const statement of module.statements) {
+    for (const mention of statement.mentions) {
+      const sender = senderOf(module, mention.node);
+      const whole = module.imports.get(mention.node.name);
+      if (whole?.name === '*' && [...senders.keys()].some((k) => k.startsWith(`${whole.from} `))) check(module, mention.node, undefined, null);
+      if (!sender || (mention.call && forwards(module, mention, sender))) continue;
+      const args = mention.call?.arguments ?? [];
+      const method = typeof sender.method === 'string' ? sender.method : strings(args[sender.method])?.[0];
+      check(module, mention.call ?? mention.node, method, strings(args[sender.path]), statement.surfaces);
+    }
+  }
+}
+
+for (const fault of new Set(faults)) console.log(fault);
+console.log(`ROUTES ${faults.length ? 'FAIL' : 'ok'}: ${modules.size} files, ${calls} calls and mocks, ${faults.length} fault(s)`);
+if (faults.length > 0) process.exit(1);
