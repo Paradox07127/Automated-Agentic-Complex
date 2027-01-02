@@ -1378,7 +1378,8 @@ class CharacterAgentController:
             heard = self._main_heard if main else self._embodied_heard if resident else None
             unheard = heard.start(line_id, turn_ids) if heard else set()
             card, own_card, motion, package = self._sheet(setting)
-            lore = mouth.pick_lore(text)
+            earlier = history[-1][0]["content"] if history and source in ("text", "voice") else ""
+            lore = mouth.pick_lore(text, "" if earlier.startswith("<event ") else earlier, source in ("text", "voice"))
         if self.reply_language.current(setting) != before:
             server.wake_voice(source)  # the turn began in a language her voice may not speak
         building = time.monotonic()

@@ -67,7 +67,7 @@ class RegistryOfferTests(integration.IntegrationFixture):
         start = lambda: {d['name'] for d in self.definitions[-1] if not d.get('deferred')}  # noqa: E731
         self.server.computer_control = ComputerControlConfig('/absent.sock')
         self.line('整理资料', scope_id=self.scope_id())
-        self.assertEqual(start(), {'knowledge_search', 'knowledge_read', 'memory_propose', 'timed', 'app_docs_search',
+        self.assertEqual(start(), {'knowledge_search', 'knowledge_read', 'lore_read', 'memory_propose', 'timed', 'app_docs_search',
                                    'app_config_change', 'avatar_move', 'ask_user', 'artifact_write', 'work_start', 'work_manage'})
         self.assertGreater(len(self.definitions[-1]), 25)
         self.controller.prepare('side-1', 'hello', Line(self.server), self.server.turn_generation, 'text',

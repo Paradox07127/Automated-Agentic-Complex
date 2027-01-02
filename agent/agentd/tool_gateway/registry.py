@@ -29,7 +29,7 @@ class ToolSpec:
 
 # A mode that is not named here has few tools, and its runs hold them all.
 STARTS = {
-    "actions": ("knowledge_search", "knowledge_read", "coding_sessions", "web_search", "web_fetch", "memory_propose", "timed",
+    "actions": ("knowledge_search", "knowledge_read", "lore_read", "coding_sessions", "web_search", "web_fetch", "memory_propose", "timed",
                 "app_docs_search", "app_config_change", "avatar_move", "ask_user", "work_start", "work_manage", "artifact_write"),
     "background": ("knowledge_search", "knowledge_read", "web_search", "web_fetch", "document_read", "artifact_write",
                    "artifact_read", "ask_user"),

@@ -11,6 +11,7 @@ import numpy
 from support import add_episode
 
 from brain.egress import EgressPolicy
+from brain.lorebook import Lorebook
 from character_agent.runtime import _added_lines
 from character_agent.services.knowledge import KNOWN_CHARS, NOTED_NOTE, SAID_NOTE, KnowledgeService
 from character_agent.services.memory_service import MemoryTurn
@@ -295,6 +296,21 @@ class KnowledgeTests(unittest.TestCase):
                 self.permissions[source] = True
                 forget(ident)
                 self.assertEqual(self.found(query), [])
+
+    def test_a_question_about_her_finds_her_lore_in_other_words_and_the_users_own_matters_do_not(self):
+        self.use_words(("车", "骑车", "摩托", "bike"), ("窗口", "桌面"))
+        file = self.root / "lore.json"
+        file.write_text(json.dumps({"budget_tokens": 500, "entries": [
+            {"id": "ride", "keys": ["兜风"], "tier": "official", "text": "她骑摩托。"},
+            {"id": "desk", "keys": ["这台电脑"], "tier": "fanon", "text": "她在桌面。"}]}), encoding="utf-8")
+        lore = Lorebook(file)
+        found = lambda *said: [(e["id"], e["reason"]) for e in lore.select(*said)]  # noqa: E731
+        for asked in ("你会骑车吗", "Do you own a bike?"):
+            self.assertEqual(found(asked, "", True), [("ride", "meaning")])
+        self.assertEqual(found("你去兜风吗", "", True), [("ride", "key:兜风")])
+        for other in ("骑车摔了", "你看我骑车帅吗", "你把窗口关掉"):
+            self.assertEqual(found(other, "", True), [], other)
+        self.assertEqual(found("你会骑车吗"), [])  # an event, not the user
 
     def test_a_row_with_every_word_comes_first_then_the_closest_sentence_of_a_long_one(self):
         self.use_words(("乐器", "吉他"), ("场地", "茶室"))
