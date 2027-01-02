@@ -269,7 +269,8 @@
     "noMatch": "No expressions match “{{q}}”",
     "holding": "Expression on the preview",
     "onPreview": "Showing on the preview",
-    "stopKey": "Stop Expression"
+    "stopKey": "Stop Expression",
+    "notReady": "The preview isn’t ready yet, so the expression can’t be shown"
   },
   "generate": {
     "reason": {

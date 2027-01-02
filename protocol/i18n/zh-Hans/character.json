@@ -267,7 +267,8 @@
     "noMatch": "未找到包含「{{q}}」的表情",
     "holding": "正在预览的表情",
     "onPreview": "正在页内预览",
-    "stopKey": "停止表情"
+    "stopKey": "停止表情",
+    "notReady": "预览尚未就绪，无法显示表情"
   },
   "generate": {
     "reason": {

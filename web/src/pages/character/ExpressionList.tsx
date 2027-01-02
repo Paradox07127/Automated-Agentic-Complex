@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { getBridge } from '../../bridge';
@@ -40,15 +40,26 @@ export function ExpressionList(p: ExpressionListProps) {
   const read = useQuery({ queryKey: ['character', 'expressions', p.character], queryFn: () => getBridge().character.expressions(), staleTime: Infinity });
   const [q, setQ] = useState('');
   const mine = read.data;
+  const req = useRef(0);
+  useEffect(() => () => { req.current += 1; }, [p.character]);
 
   const pick = (id: string) => {
     const next = p.playing === id ? null : id;
     const was = p.playing;
+    const seq = ++req.current;
     p.onPlaying(next);
-    getBridge().avatar.preview.facial(next).catch((e: unknown) => {
-      p.onPlaying(was);
-      failed(t(next ? 'expressions.play' : 'expressions.stop'), p.toast)(e);
-    });
+    getBridge().avatar.preview.facial(next).then(
+      (ok) => {
+        if (req.current !== seq || ok) return;
+        p.onPlaying(was);
+        p.toast(t('expressions.notReady'), { severity: 'warning' });
+      },
+      (e: unknown) => {
+        if (req.current !== seq) return;
+        p.onPlaying(was);
+        failed(t(next ? 'expressions.play' : 'expressions.stop'), p.toast)(e);
+      },
+    );
   };
 
   const word = q.trim().toLowerCase();

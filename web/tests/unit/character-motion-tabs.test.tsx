@@ -58,6 +58,7 @@ describe('a section switch', () => {
 describe('动作 tabs', () => {
   it('lets a held face go when the page goes', async () => {
     const { facial } = install();
+    facial.mockResolvedValue(true);
     const { unmount } = render(<OperatorPage />, { wrapper: WithQuery });
     await tab('表情');
     const list = await screen.findByRole('list', { name: '表情' });
@@ -65,6 +66,19 @@ describe('动作 tabs', () => {
     expect(facial).toHaveBeenLastCalledWith(expect.any(String));
     unmount();
     await waitFor(() => expect(facial).toHaveBeenLastCalledWith(null));
+  });
+
+  it('reverts the held expression and notifies the user when the preview is not ready', async () => {
+    install();
+    const toast = vi.fn();
+    render(<OperatorPage toast={toast} />, { wrapper: WithQuery });
+    await tab('表情');
+    const list = await screen.findByRole('list', { name: '表情' });
+    const row = within(list).getAllByRole('button')[0]!;
+    await act(async () => void fireEvent.click(row));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.any(String), { severity: 'warning' }));
+    expect(row.getAttribute('aria-pressed')).not.toBe('true');
+    expect(screen.queryByRole('button', { name: '停止表情' })).toBeNull();
   });
 });
 
