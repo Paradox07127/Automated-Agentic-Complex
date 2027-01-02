@@ -1,9 +1,13 @@
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 import support
 from daemon.agentd_server import AgentdServer
+from motion.performer import Performer
+from piloting.pilot import Pilot
 from support import fetch
+from test_spatial import BODY
 
 
 class ScriptedLinesTest(unittest.TestCase):
@@ -43,3 +47,22 @@ class ScriptedLinesTest(unittest.TestCase):
         self.assertEqual({first, second}, choices)
         self.assertEqual([c[2] for c in self.server.speech.calls if c[0] == "speak"], [first, second])
         self.assertEqual(self.server.mouth.calls, [])
+
+    def test_a_motion_a_program_asks_for_unasked_is_an_outside_motion(self):
+        support.enable_plugins(self, "external_access", "motion_generation")
+        server, pilot = self.server, Pilot("bot")
+        server.spatial.body_report(BODY)
+        server.motion = motion = Performer(SimpleNamespace(backend="generated"), server.registry.publish_event,
+                                           lambda: None, server.state_dir / "cache", offer=server.spatial.offer, service_url="unused")
+        motion._hers = lambda _: [({"id": "wave"}, 2)]
+        reply = "[emotion:happy][motion:wave|2]Hello.[sticker:smile]"
+        with patch.object(motion, "start") as generate:
+            with patch("api.integration._with_user", return_value=True):
+                server.start_line("integration-1", "", written=reply, apart=pilot)
+                self.assertEqual(self.delivered("integration-1"), "Hello.")
+            self.assertEqual((server.speech.emotions, server._line.sticker), (["happy"], "smile"))
+            self.assertFalse(server.spatial.active)
+            server.start_line("integration-2", "", written=reply, apart=pilot)
+            self.assertEqual(self.delivered("integration-2"), "Hello.")
+            generate.assert_not_called()
+            self.assertTrue(server.spatial.stop_outside())

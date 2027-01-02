@@ -6,6 +6,7 @@ import threading
 import time
 from dataclasses import dataclass
 
+from api import integration
 from brain.language import SUPPORTED, mismatch
 from brain.markers import CHAT, MarkerStream, Unsounded, unfelt, unsounded
 from brain.persona import recorded
@@ -502,11 +503,14 @@ class Line(threading.Event):
                         break
                     if len(markers.motions) > performed and not self.quiet:
                         motion = daemon.motion  # None: no performer, the marker is dropped
-                        driver = None if motion is None else effective(daemon)["motion"]["driver"]
-                        if driver in ("generated", "game"):
+                        if self.apart:  # a program has her say it unasked
+                            if motion is not None and integration._still(daemon) is None:
+                                for parts in markers.motions[performed:]:
+                                    motion.gesture(parts, generation, trace["trace_id"], False, offer=integration._offer(daemon))
+                        elif motion is not None and (driver := effective(daemon)["motion"]["driver"]) in ("generated", "game"):
                             play = motion.start if driver == "generated" and motion_service_available(daemon) else motion.gesture
                             for parts in markers.motions[performed:]:
-                                play(parts, generation, trace["trace_id"], trace["remember"] and self.pilot is None and not self.apart,
+                                play(parts, generation, trace["trace_id"], trace["remember"] and self.pilot is None,
                                      source in ("text", "voice"))
                         performed = len(markers.motions)
                     marks += [(sum(map(len, spoken)) + offset, intent) for offset, intent in at]
