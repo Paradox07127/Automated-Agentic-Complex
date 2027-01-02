@@ -93,7 +93,7 @@ Each request (one clause, or a group of them; see Clauses and inline sounds belo
   | `#12`, `①`, `【提醒】` at a line's start, `★★★☆` | `12号`, `1、`, `提醒，`, `3星` |
   | `getUserInfo()`, `src/main`, `v0.1.0-beta` | `get user info`, `src main`, `v0.1.0 beta` |
 
-  A sign between words, as in `iOS / Android` and `File > Open`, stays as it is. Card suits read 黑桃, 红桃, 梅花 and 方块, `★` and `☆` read 星 and a run reads N星, N being the filled ones.
+  A sign between words, as in `iOS / Android` and `File > Open`, stays as it is. A card suit beside its rank reads 黑桃, 红桃, 梅花 or 方块, one alone is an emoji and is left out; `★` and `☆` read 星 and a run reads N星, N being the filled ones.
 - `spoken_english` is for an English reply and an engine that reads English: it removes the same Markdown marks, emoji and faces, then puts what is read wrong in words by `EN_RULES`. `85%`, `1/3`, `16:9`, `#128`, `1,024` and `Ctrl+C` are sent as written, as words are read no better. So is a number with `s`, unless a word of time belongs to it: `wait 60s`, `30s left` and `the delay is 30s` are seconds, while `her 20s`, `the low 20s`, `iPhone 6s` and `a pair of 8s` stay as written. A card suit without a rank goes like an emoji.
 
   | Written | Sent to synthesis |
