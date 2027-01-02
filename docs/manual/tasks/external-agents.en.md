@@ -39,7 +39,7 @@ A local program you allow to drive her over WebSocket also receives the number a
 
 What you do yourself always comes first: while you drag her, play a dance or play cards with her, a motion from a program stops or is refused, and it cannot take the place of a motion you asked for that still waits. A program cannot have her dance while she talks to you or does what you asked. She does not speak while she dances; what a program has her say then shows as a card.
 
-When she is in Do Not Disturb, muted, hidden by you or keeping you company in a focus session, while you are in a meeting or use an app in full screen, and when Proactive Interaction is set to “Only When Asked” or no voice is available, messages passed on are not spoken. They become a card instead.
+When she is in Do Not Disturb, muted, hidden by you or keeping you company in a focus session, while you are in a meeting or use an app in full screen, and when Proactive Interaction is set to “Only When Asked” or no voice is available, messages passed on are not spoken. They become a card instead; while she is hidden they only go to the Mailbox.
 
 > [!WARNING]
 > Once it is on, connected programs can look up two things **directly**, without asking you again:

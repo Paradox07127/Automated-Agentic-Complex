@@ -155,6 +155,29 @@ class IntegrationRoutesTest(unittest.TestCase):
         told = support.until(self, lambda: [i["data"] for i in self.server.outside.feed.items if i["event"] == "said"])
         self.assertEqual([(t["line_id"], t["phase"]) for t in told], [(answer["line_id"], "cancelled")], "no player played it")
 
+    def test_notify_and_say_report_inbox_while_hidden_and_card_while_shown(self):
+        cases = (
+            (False, False, "hidden", "inbox", 0),
+            (False, True, "dnd", "inbox", 0),
+            (True, False, "muted", "card", 1),
+        )
+        for visible, dnd, reason, delivered, card_count in cases:
+            self.server.avatar["visible"] = visible
+            self.server.gate.dnd = dnd
+            self.server.muted = True
+            for path, text in (("/integration/notify", "构建完成"), ("/integration/say", "准备好了")):
+                with self.subTest(visible=visible, dnd=dnd, path=path):
+                    before = self.server.feed.seq
+                    status, answer = self.call("POST", path, {"text": text, "source": "ci"})
+                    self.assertEqual((status, answer), (200, {"delivered": delivered, "reason": reason}))
+                    [item] = [i["data"] for i in self.server.feed.since(before) if i["event"] == "announce"]
+                    self.server.stack_view.announce(item)
+                    cards = [c for c in self.server.stack_view.view()["cards"] if c["id"] == f"announce-{item['seq']}"]
+                    self.assertEqual(len(cards), card_count)
+                    if card_count:
+                        self.assertEqual(cards[0]["variant"], "brief")
+                    self.assertTrue(any(r["id"] == f"announce-{item['seq']}" for r in self.server.inbox.view()["recent"]))
+
     def test_stop_ends_a_program_s_line_and_neither_her_answer_nor_what_she_says_after_it(self):
         def says(line_id, end=False):
             relay = self.server.speech

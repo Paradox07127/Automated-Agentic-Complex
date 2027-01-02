@@ -80,9 +80,10 @@ def _recheck(server, kind):
 
 
 def _card(server, kind, source, text, reason):
+    visible = bool(server.avatar["visible"])
     server.announce({"ts": time.time(), "level": "P2", "kind": kind, "headline": f"[{source}] {text}",
                      "project": None, "session_id": None, "detail": None, "origin": None, "silent": True})
-    return {"delivered": "card", "reason": reason}
+    return {"delivered": "card" if visible else "inbox", "reason": reason}
 
 
 def _have_her_say(server, text, kind, source, **line):

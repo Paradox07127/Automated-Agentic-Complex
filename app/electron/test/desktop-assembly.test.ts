@@ -1226,6 +1226,34 @@ test('what the talk key has to say, a failure and a dropped file open a bubble n
   }
 });
 
+test('a brief notice from agentd opens a bubble not loaded yet or reaped, unless she is hidden', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const brief = (id: string) => ({ id, kind: 'notice', variant: 'brief', title: '[ci] done', at: Date.now(), presentation: { mode: 'card', system_note: false } });
+  for (const hidden of [false, true]) {
+    const kinds: string[] = [], cards: Record<string, unknown>[] = [brief('announce-1')], agentd = approvalsAgentd(cards);
+    const h = setup({ makeWindow: (kind) => kinds.push(kind), request: agentd.request, feed: agentd.feed, hidden: () => hidden });
+    h.desktop.start();
+    h.desktop.agentd(true);
+    await settle();
+    assert.equal(kinds.includes('bubble'), !hidden, `initial hidden=${hidden}`);
+    h.done();
+  }
+  let hidden = false;
+  const kinds: string[] = [], cards: Record<string, unknown>[] = [], agentd = approvalsAgentd(cards);
+  const h = setup({ makeWindow: (kind) => kinds.push(kind), request: agentd.request, feed: agentd.feed, hidden: () => hidden });
+  h.desktop.start();
+  h.desktop.agentd(true);
+  h.desktop.source.onPush(['a']);
+  assert.equal(kinds.filter((k) => k === 'bubble').length, 1);
+  hidden = true;
+  t.mock.timers.tick(12_001);
+  hidden = false;
+  cards.push(brief('announce-2'));
+  await agentd.reread();
+  assert.equal(kinds.filter((k) => k === 'bubble').length, 2, 'reaped bubble wakes for brief notice');
+  h.done();
+});
+
 test('desktop.say: 附上当前窗口 names the window 屏幕识读 would read; a refused one sends nothing and says why', async () => {
   const said: unknown[] = [];
   let target: Awaited<ReturnType<DesktopOptions['lookTarget']>> = { title: 'notes.txt',

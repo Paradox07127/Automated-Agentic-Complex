@@ -27,7 +27,7 @@ def notify(launcher, text):
             return {"status": "disabled"}
         if answer.get("error") == "agentd_unavailable":
             return {"status": "unavailable"}
-        if result.returncode == 0 and answer.get("delivered") in ("card", "voice"):
+        if result.returncode == 0 and answer.get("delivered") in ("card", "inbox", "voice"):
             return {"status": "accepted", "channel": answer["delivered"]}
     return {"status": "unknown"}
 
