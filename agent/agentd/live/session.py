@@ -742,7 +742,8 @@ class LiveSessions:
             self._report_jobs(live)
             if live.dormant or live.reopening:
                 return IDLE_SECONDS
-            if live.drafting or live.turn and not live.provisional():
+            waiting = live.turn and live.turn.waiting_for_words
+            if live.drafting or live.turn and not (live.provisional() or waiting):
                 live.active = now
                 return 1
             left = live.active + IDLE_SECONDS - now
@@ -752,7 +753,10 @@ class LiveSessions:
             live.dormant = True
             live.dormancies += 1
             live.reactor.rest()
-            if live.provisional():
+            if waiting:
+                live.draft_turn = live.turn  # keep context for a later edit, never release the old input
+                live.turn.frame = None
+            if live.provisional() or waiting:
                 self._interrupt(live, reason="idle")
             if live.notice and "transfer" in live.notice:
                 self._notice(live, "ready")

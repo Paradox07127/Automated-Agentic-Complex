@@ -41,14 +41,15 @@ ASTRAY = 4  # points from the place she aimed at that show: her mark and her loo
 NOW = "This is the screen now."
 GO_ON = " Go on, or write done if it shows what the user wanted."
 JOINED = ("\nWhat they had asked for, which stands where their new words do not change it: {goal}"
-          "\nNow they have said something more while you worked, and wait for your reply to that. A question: say the answer to it, taken from the "
-          "screen, before anything else. A change or something more: do it.\nUser: {words}")
+          "\nThey spoke while you worked. For a correction, keep the unchanged requirements and follow the new choice. "
+          "If they ask you to wait or leave a choice unfinished, end with done and wait for them. "
+          "Answer a side question before resuming. For a simple acknowledgement or speech to someone else, carry on without comment.\nUser: {words}")
 BEGUN = ("\n\n(Some of this was already done on the screen before it was handed to you. Look at what is there first, and do not do that part "
          "again.)")
 _WAKE = object()
 KINDS = ("did", "could_not", "ask", "answer")  # what the model can say a request came to
 # Why a request was cancelled: what it came to. Any other reason is an error that ended the collaboration.
-_CANCELLED = {"stopped": "stopped", "revoked": "stopped", "user_takeover": "taken_over"}
+_CANCELLED = {"stopped": "stopped", "revoked": "stopped", "idle": "stopped", "user_takeover": "taken_over"}
 # What ends a request; every other refusal is told to the model, which goes on another way.
 ENDING = ("stopped", "disabled", "computer_use_off", "ax_permission_required", "permission_denied", "screen_locked", "bridge_timeout",
           "bridge_unavailable", "bridge_protocol", "desktop_unavailable", "desktop_busy", "input_monitor_unavailable", "unavailable")
@@ -171,6 +172,7 @@ class Turn:
         self.doing = None  # what she is at or waits for, with the Unix seconds it began; None before she is first asked
         self._said = ""  # what stays readable while she acts
         self._words = []  # what the user said while she worked, not yet told
+        self.waiting_for_words = False  # a step is ready while a transcript is still being decided
         self._asked_more = False  # the user said more since the request began
         self._woken = None  # why the reply under way counts no more: words, user_input or connection
         self._touched = False  # the user went on since she last began to wait
@@ -629,6 +631,19 @@ class Turn:
                 self._notice()
             self._watch()
 
+    def _wait_for_words(self, *, countdown=False):
+        """Under the lock, immediately before dispatch. Merely opening the microphone leaves work alone
+        except at the end of a countdown. A submitted draft wakes the turn, a discarded one lets it proceed."""
+        if self.live.draft_id and (countdown or self.live.draft_words) and not self._broken():
+            self.waiting_for_words = True
+            try:
+                self._stage("user")
+                self.owner._frames.wait_for(lambda: self._broken() or not self.live.draft_id)
+            finally:
+                self.waiting_for_words = False
+            # A discarded draft can leave the same reply in charge on a different page.
+            self._moved_before = None
+
     def _input(self, command):
         started = time.monotonic()
         step = step_of(command, self.frame)
@@ -638,7 +653,8 @@ class Turn:
         parts = [{**step, "text": step["text"][i:i + CHUNK]} for i in range(0, len(step["text"]), CHUNK)] if command.op == "type" else [step]
         for n, part in enumerate(parts):
             with self._held():
-                if self._woken:
+                self._wait_for_words()
+                if self._broken():
                     self._short(n)
                     raise Refused("interrupted", False)
                 self._locate(command)
@@ -726,8 +742,11 @@ class Turn:
         self._begin()
         self._watch(aside=True)  # nothing else of it passes the shell, which knows of a stop and of the user's hands
         with self._held():
-            if self._woken:
+            self._wait_for_words()
+            if self._broken():
                 raise Refused("interrupted", False)
+            if not plugins.on("computer_use"):
+                raise Refused("computer_use_off", False)
             before = self.live.view_epoch
             self._last_input, self._last_op = (self.live.high_water, time.time()), "open"
             self.journal.dispatched(time.monotonic())
@@ -814,8 +833,7 @@ class Turn:
             self._counted = command
             self.live.reactor.hold(self.frame, x, y, HOLD)
             self.owner._frames.wait_for(self._broken, HOLD)
-            # What they are saying may be a no: it counts once it is said.
-            self.owner._frames.wait_for(lambda: self._broken() or not self.live.draft_id)
+            self._wait_for_words(countdown=True)
             broken = self._broken()
             self.journal.step("hold", ran_out=not broken)
             if self.current():
@@ -859,6 +877,10 @@ class Turn:
             return True
 
     def _handoff(self):
+        with self._held():
+            self._wait_for_words()
+            if self._broken():
+                raise Refused("interrupted", False)
         controller = self.owner._controller()
         if not controller or not plugins.on("personal_agent") or controller.jobs is None:
             raise Refused("background_off")

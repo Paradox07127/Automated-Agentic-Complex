@@ -698,6 +698,22 @@ class LifeTest(Companion):
         self.assertTrue(c.frame()[1]["taken"])
         self.assertFalse(c.talk.closed)
 
+    def test_editing_a_spoken_correction_does_not_keep_the_screen_or_the_old_click_alive(self):
+        c = self.open()
+        c.say("只存草稿", request_id="first")
+        until(lambda: c.talk.asked)
+        self.draft(c, "draft_begin")
+        self.draft(c, "draft_words", text="我想换")
+        c.talk.replies.append('["click",10,10]\n')
+        until(lambda: c.desktop.inputs or c.live.state().get("step", {}).get("stage") == "user")
+        self.draft(c, "draft_ready")
+        self.rest(c)
+        self.assertEqual(c.live.state()["phase"], "dormant")
+        c.say("换成第二个", DONE, draft_id="d")
+        c.over()
+        self.assertEqual(c.desktop.inputs, [])
+        self.assertIn("只存草稿", c.talk.asked[-1])
+
     def test_a_draft_left_on_the_bar_lets_her_sleep_and_can_still_be_sent(self):
         c = self.open()
         self.draft(c, "draft_begin")
@@ -859,6 +875,65 @@ class PicturesTest(Companion):
 
 
 class DraftTest(Companion):
+    def test_discarding_a_draft_does_not_release_a_click_into_a_different_window_after_typing(self):
+        c = Collaboration(self)
+
+        def typing(text, cancelled):
+            yield '["type","明天见"]\n'
+            until(lambda: c.desktop.inputs)
+            self.draft(c, "draft_begin")
+            self.draft(c, "draft_words", text="那还是")
+            yield '["click",20,20]\n'
+
+        c.say("填完再保存", typing, DONE)
+        until(lambda: c.live.state().get("step", {}).get("stage") == "user")
+        c.frame(window=8, pid=80)
+        self.draft(c, "draft_discard")
+        c.over(window=8, pid=80)
+        self.assertEqual([step["kind"] for step in c.desktop.inputs], ["text"])
+
+    @patch("live.turn.launch")
+    @patch("live.turn.launch_target", return_value=("https://example.com", True))
+    def test_turning_off_control_while_speaking_also_stops_a_pending_launch(self, resolve, launch):
+        c = Collaboration(self)
+        c.say("打开网站")
+        until(lambda: c.talk.asked)
+        self.draft(c, "draft_begin")
+        self.draft(c, "draft_words", text="我想")
+        c.talk.replies.append('["open","example.com"]\n')
+        until(lambda: c.live.state().get("step", {}).get("stage") == "user")
+        with patch.dict(plugins.resolved, computer_use=False):
+            self.draft(c, "draft_discard")
+            c.over()
+        launch.assert_not_called()
+        self.assertEqual(c.live.state()["need"], "computer_use")
+
+    def test_the_next_click_waits_for_a_correction_or_runs_if_the_recording_is_discarded(self):
+        for finish in ("text", "draft_discard"):
+            with self.subTest(finish):
+                c = Collaboration(self)
+                c.say("选最便宜的直达车")
+                until(lambda: c.talk.asked)
+                self.draft(c, "draft_begin")
+                self.draft(c, "draft_words", text="我更在意")
+                c.talk.replies.append('["click",10,10]\n')
+                until(lambda: c.desktop.inputs or c.live.state().get("step", {}).get("stage") == "user")
+                self.draft(c, "draft_words", text="我更在意到达时间")
+                self.draft(c, "draft_ready")
+                self.assertEqual(c.desktop.inputs, [])
+                self.assertEqual(len(c.talk.asked), 1)
+                if finish == "text":
+                    c.say("改选最早到的", '["click",90,10]\n', DONE, draft_id="d")
+                else:
+                    c.talk.replies.append(DONE)
+                    self.draft(c, "draft_discard")
+                c.over()
+                self.assertEqual([s["x"] for s in c.desktop.inputs], [180 if finish == "text" else 20])
+                self.assertNotIn("我更在意", c.talk.asked[1])
+                if finish == "text":
+                    self.assertIn("直达车", c.talk.asked[1])
+                    self.assertIn("改选最早到的", c.talk.asked[1])
+
     def test_a_stop_while_she_works_holds_the_incoming_words_even_if_they_change(self):
         for first in ("点一下", "等等"):
             with self.subTest(first):
