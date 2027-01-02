@@ -149,6 +149,19 @@ class RuntimeRouteTests(unittest.TestCase):
             self.assertTrue(engine.route()['ready'])
             self.assertTrue(engine.acp_agents()['agents'][0]['probe']['ok'])
 
+    def test_refreshing_acp_agents_clears_a_remembered_sign_out(self):
+        engine = self.controller.engine
+        self.controller.settings.save({'backend': 'acp', 'acp_agent': 'goose', 'runtime_source': 'local'})
+        agent = {'id': 'goose', 'command': ['goose', 'acp'], 'env': {}}
+        probed = {'ok': True, 'agent_info': {}, 'auth_methods': [{'id': 'login'}], 'error': None}
+        with patch('character_agent.harness.acp_agents.find_local', return_value=[agent]), \
+                patch('character_agent.harness.acp_agents.probe', return_value=probed):
+            engine._acp_logins['goose'] = False
+            self.assertEqual(engine.public(wait=False)['error'], 'acp_auth_required')
+            engine.acp_agents(refresh=True)
+            self.assertIsNone(engine.public(wait=False)['error'])
+            self.assertTrue(engine.route()['ready'])
+
     def test_quitting_does_not_wait_for_local_engines_to_answer(self):
         from daemon.start_agent import warm_chat
         checking, release = threading.Event(), threading.Event()

@@ -578,6 +578,7 @@ class Engine:
                 probes = dict(zip((a["id"] for a in local), pool.map(lambda a: acp_agents.probe(a["command"], a["env"]), local)))
             with self._lock:
                 self._acp_probes = probes
+                self._acp_logins.clear()
             self._runtime_changed()  # an agent installed or removed since
         here = [agent["id"] for agent in local]
         picked = {engine["acp_agent"] for engine in self._engines() if engine["backend"] == "acp"}
