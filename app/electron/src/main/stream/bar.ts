@@ -101,6 +101,8 @@ export class Bar {
   private escaped: { status: Bar['status']; stops: boolean } | null = null;
   private take: Take | null = null;
   private draft: { id: string; before: string } | null = null;
+  /** The user stopped her while this take was in progress. Only a fresh manual send may use the words. */
+  private stoppedDraft?: string;
   /** Ends the wait of words due to go out. */
   private waiting: (() => void) | null = null;
   /** `auto` `held`: it goes back into the field if agentd has not got it yet. `next`: what follows them goes out once these are taken, by itself or since the user sent it all.
@@ -225,6 +227,7 @@ export class Bar {
       this.pauses++;
       this.stopWaiting();
       this.hold();
+      this.drop();
       this.told('interrupted');
     }
     this.draw();
@@ -439,7 +442,7 @@ export class Bar {
   private submit(automatic: boolean, asked = true, text = this.text): string {
     const { retry } = this, { id, field } = retry ?? { id: randomUUID(), field: text };
     // agentd refuses the draft before the newest one, and any text ends the newest: neither is named any more.
-    if (this.draft && (retry ? this.draft.id !== retry.draft : text !== this.text)) {
+    if (this.draft && ((!automatic && this.draft.id === this.stoppedDraft) || (retry ? this.draft.id !== retry.draft : text !== this.text))) {
       this.post('draft_discard', { draft_id: this.draft.id });
       this.draft = null;
     }
@@ -474,6 +477,8 @@ export class Bar {
 
   /** The user stopped her, here or elsewhere: what goes out by itself after that would begin another turn. */
   private stopped(): void {
+    this.stoppedDraft = this.take?.begun ? this.take.id : this.draft?.id;
+    if (this.take?.begun) this.take.cut = true;
     if (this.sending) Object.assign(this.sending, { auto: 'held', next: undefined });
     if (this.stopWaiting() || this.retry) this.typed = true;
   }
@@ -611,7 +616,7 @@ export class Bar {
 
   /** agentd starts on the words before the sentence ends. Words that go out only when the user sends them wait for that. */
   private tell(t: Take): void {
-    if (!t.begun || t.telling || t.phase === 'finishing' || !t.words || this.typed || this.inField || this.card) return;
+    if (!t.begun || t.telling || t.phase === 'finishing' || !t.words || this.typed || this.inField || this.card || t.cut) return;
     t.telling = true;
     this.post('draft_words', { draft_id: t.id });
   }
@@ -777,7 +782,16 @@ export class Bar {
     }
     const r = await this.o.input({ ...fields, phase });
     // Also when the session ended meanwhile: what agentd took is not left as unsent.
-    if (phase === 'text' && r.status === 200 && this.sending?.id === fields.request_id) this.sent('accepted');
+    if (phase === 'text' && r.status === 200 && this.sending?.id === fields.request_id) {
+      if (draft && r.body?.ok === false) { // The user's stop reached agentd before this transcript.
+        if (this.draft?.id === draft) this.stoppedDraft = this.draft.id;
+        this.sending = null;
+        this.submitted = '';
+        this.typed = true;
+        return this.say('editDraft');
+      }
+      this.sent('accepted');
+    }
     if (r.status >= 500 && (phase === 'draft_discard' || phase === 'draft_ready')) this.endAgain({ ...fields, phase });
     if (gone() || phase === 'draft_discard') return;
     if (phase === 'interrupt' && interruptDone(r)) {

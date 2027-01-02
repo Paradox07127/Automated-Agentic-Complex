@@ -859,6 +859,26 @@ class PicturesTest(Companion):
 
 
 class DraftTest(Companion):
+    def test_a_stop_while_she_works_holds_the_incoming_words_even_if_they_change(self):
+        for first in ("点一下", "等等"):
+            with self.subTest(first):
+                c = Collaboration(self)
+                c.say("填表", held('["click",10,10]\n'))
+                until(lambda: c.desktop.inputs)
+                token = c.turn.input_id
+                self.draft(c, "draft_begin")
+                self.draft(c, "draft_words", text=first)
+                self.assertEqual(c.input("interrupt", token=token)[0], 200)
+                self.assertEqual(c.notices()[-1], "interrupted")
+                self.draft(c, "draft_words", text="点一下发送")
+                self.draft(c, "draft_ready")
+                self.assertFalse(c.input("text", draft_id="d", request_id="old", text="点一下发送")[1]["ok"])
+                self.assertIsNone(c.turn)
+                c.say("先看一下", DONE, request_id="manual")
+                c.over()
+                self.assertEqual((len(c.talk.asked), len(c.desktop.inputs)), (2, 1))
+                self.assertTrue(c.talk.asked[-1].endswith("User: 先看一下"))
+
     def test_a_discarded_draft_leaves_nothing_of_the_answer_that_was_ready_for_it(self):
         c = Collaboration(self)
         self.draft(c, "draft_begin")
@@ -886,6 +906,44 @@ class DraftTest(Companion):
 
 
 class RequestsTest(Companion):
+    def test_a_spoken_correction_stops_the_old_reply_before_submission_and_keeps_the_request(self):
+        correction = "等等，改一下，不管价格了，选最早到的"
+        for partials in (["先别发"], [correction], ["等等", correction], ["Wait. Pick the earliest train."]):
+            with self.subTest(partials=partials):
+                c = Collaboration(self)
+                c.say("只选直达，写好草稿", held('["click",10,10]\n'))
+                until(lambda: c.desktop.inputs)
+                self.draft(c, "draft_begin")
+                for text in partials:
+                    self.draft(c, "draft_words", text=text)
+                self.assertIsNone(c.turn)
+                self.draft(c, "draft_ready")
+                c.say(partials[-1], DONE, draft_id="d")
+                c.over()
+                self.assertEqual(len(c.talk.asked), 2)
+                self.assertIn("只选直达", c.talk.asked[-1])
+                self.assertTrue(c.talk.asked[-1].endswith("User: " + partials[-1]))
+
+    @patch.dict(plugins.resolved, personal_agent=True)
+    def test_an_edited_correction_keeps_the_cancelled_countdown_out_of_the_new_job(self):
+        c = Collaboration(self)
+        c.controller.jobs = Mock()
+        c.controller.jobs.store.get.return_value = {"state": "queued"}
+        c.controller.submit_job = Mock(return_value={"job_id": "task", "title": "说明"})
+        c.say("回复小明", '["hold",10,10,"发给小明"]\n["click",10,10,"发送"]\n')
+        until(lambda: any(mark["kind"] == "hold" for mark in self.shown(c)))
+        self.draft(c, "draft_begin")
+        self.draft(c, "draft_words", text="等等，改成明天")
+        self.draft(c, "draft_ready")
+        edited = "不用看屏幕，去后台写一份说明"
+        c.say(edited, '["handoff"]\n', draft_id="d")
+        c.over()
+        self.assertIn('The user stopped you before this: "发给小明"', c.talk.asked[-1])
+        self.assertTrue(c.talk.asked[-1].endswith("User: " + edited))
+        self.assertIsNone(c.talk.pictures[-1])
+        self.assertEqual(c.controller.submit_job.call_args.args, (edited,) * 3)
+        self.assertEqual([step["kind"] for step in c.desktop.inputs], ["move"])
+
     def test_a_stop_during_a_hold_lets_nothing_out_and_takes_the_countdown_away(self):
         c = Collaboration(self)
         c.say("回复他", '["hold",10,10,"把「好的」发给小明"]\n["click",10,10,"发送"]\n')

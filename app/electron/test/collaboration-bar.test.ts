@@ -479,6 +479,29 @@ test('a text still waiting to go out when the user stops her stays in the bar', 
   first.resolve({ status: 200, body: {} });
   await s.advance(0);
   assert.deepEqual([s.phases().includes('text'), s.phases().at(-1), s.view!.text, s.view!.sending], [false, 'interrupt', '最终文字', false]);
+  s.bar.act('send', {});
+  await settle(5);
+  assert.deepEqual([s.posts.at(-1)!.text, s.posts.at(-1)!.draft_id, s.view!.text], ['最终文字', undefined, '']);
+});
+
+test('a stop during recognition keeps the final words for a manual send, even if it overtakes the automatic send', async () => {
+  for (const early of [true, false]) {
+    const s = setup(), press = s.bar.press();
+    s.bar.notice('acting', { token: 'a', label: '填写合计' });
+    press('start');
+    await settle(5);
+    await s.tell('speech.partial', { text: '点一下' });
+    if (early) s.bar.notice('interrupted');
+    else s.reply = phase => ({ status: 200, body: { ok: phase !== 'text' } });
+    press('stop');
+    await settle(10);
+    assert.deepEqual([s.phases().includes('text'), s.view!.text, s.view!.sending], [!early, '最终文字', false]);
+    s.reply = () => ({ status: 200, body: { ok: true } });
+    s.bar.act('edit', { text: '改过的文字' });
+    s.bar.act('send', {});
+    await settle(10);
+    assert.deepEqual([s.posts.at(-1)!.text, s.posts.at(-1)!.draft_id, s.view!.text], ['改过的文字', undefined, '']);
+  }
 });
 
 test('overheard words that wait for their check stay in the bar when the user stops her', async () => {

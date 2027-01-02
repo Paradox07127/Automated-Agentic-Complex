@@ -80,14 +80,18 @@ _NO_VIEW = re.compile(
     r"(?:画面|画面共有|ウィンドウ|スクリーン(?:ショット)?)" + _SHOWN_JA + r"(?:を|は)?"
     r"(?:見ない|見ず|使わず|使わない|読まず|読まない|読み取らず|読み取らない|確認しない|共有しない|撮らず|撮らない|とらない|キャプチャしない|"
     r"(?:(?:見|使っ|読ん|読み取っ|確認し|共有し|撮っ|とっ|キャプチャし)たり、?)+(?:は|も)?(?:しない|せず))|テキスト(?:のみ|だけ)", re.I)
-_STOP_PHRASES = ("等等", "等一下", "等下", "先等等", "先别动", "别动", "先停", "算了", "不用了", "别弄了", "别做了", "不要了", "够了",
+_STOP_PHRASES = ("等等", "等一下", "等下", "先等等", "先别动", "别动", "算了", "不用了", "别弄了", "别做了", "不要了", "够了",
                  "先这样", "wait", "hold on", "hang on", "stop it", "never mind", "nevermind", "cancel that", "that's enough",
                  "leave it", "我自己来", "让我来", "我来吧", "我接手", "让我接手", "我来操作", "剩下的我来", "i'll do it myself", "i'll do it", "i'll do the rest", "let me do it", "let me take over",
                  "i'll take over", "i'll take over from here", "i'll take it from here", "私がやります", "引き継ぎます", "自分でやる", "自分でやります", "あとは自分でやる", "待って", "ちょっと待って", "止めて", "もういい")
 _STOP_FILLER = r"(?:[\s。！!？?，,、.…~～]|啊|吧|了|呀|ね|よ)*"
+_STOP_ACT = r"先?(?:别|不要)(?:点|发(?:送)?)"
 _STOP = re.compile(
     r"(?:[^\s。！!？?，,、.]{1,4}[，,、]\s*)?" + _STOP_FILLER
-    + "(?:(?:" + "|".join(map(re.escape, sorted(_STOP_PHRASES, key=len, reverse=True))) + "|我来(?!了))" + _STOP_FILLER + ")+")
+    + "(?:(?:" + "|".join(map(re.escape, sorted(_STOP_PHRASES, key=len, reverse=True)))
+    + r"|我来(?!了)|先?停(?:一下|下)?|(?:你可以)?停止(?:生成)?|(?:别再|不用)继续)" + _STOP_FILLER + ")+"
+    # The rest must still be just a stop. A correction with a new target goes to the model in full.
+    + r"(?:(?:" + _STOP_ACT + r"|我(?:要|想)改一下)" + _STOP_FILLER + ")?")
 
 
 def stop_word(text):
@@ -97,6 +101,12 @@ def stop_word(text):
 
 def stops(text):
     return stop_word(text) or bool(_STOP.fullmatch(text.strip().lower().replace("’", "'")))
+
+
+def interrupts_draft(text):
+    """A stop before a correction, or just a constraint like 先别发. The final words still go to the model."""
+    first = re.split(r"[，,。.！!？?、…；;]", text, maxsplit=1)[0].strip()
+    return stops(first) or bool(re.fullmatch(_STOP_ACT + _STOP_FILLER, first))
 
 
 def no_view(text):

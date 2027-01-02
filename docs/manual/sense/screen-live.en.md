@@ -50,7 +50,7 @@ Long waits or repeated attempts can use more credits. You can always stop. Conne
 
 When she translates, explains a table or a passage, or tells you where to do something, she writes the main points in the free space beside it on the screen and says one sentence. What she wrote or drew stays there for you to read; a few seconds after her last word she looks away from it and goes on with her day. Move the pointer onto the text and click ✕ to close it. Other answers are only spoken and shown in the collaboration bar. She judges herself where to write and can be wrong.
 
-You can keep talking while she works. Starting to speak cuts her voice, and the work goes on. Ask a question and she answers it, then goes on with what she was doing. Say “Not that one, the one on the left” and she drops the remaining steps and follows your correction. Say “Never mind, do … instead” and she does the new thing.
+You can keep talking while she works. When you start talking, she stops speaking and keeps working. To stop her hands before correcting her, start with “Wait.” Speech recognition can take a moment. For an immediate stop, press Stop. Ask a question and she answers it, then goes on with what she was doing. Say “Not that one, the one on the left” and she drops the remaining steps and follows your correction. Say “Never mind, do … instead” and she does the new thing.
 
 She uses the mouse and the keyboard as you do, and can click whatever is visible on the screen: any app, menus, the Dock or the taskbar, dialogs. After a few steps she looks at the new picture, and tells you it is done only when she sees that it is. When a step does not work out, she goes on another way. If she really cannot go on, she tells you why. You can stop her at any time. Her eyes tell what she is at, too: she looks at the window while she works out a step, at the place she last clicked while she acts, and at you when you take over or she asks you something. Her voice and face carry the feeling of what she says. She is glad once when something that took more than one step is done, and sorry when it did not work out, with a motion if the character has one for it.
 
@@ -96,7 +96,7 @@ Turn on [Keep Listening While Collaborating](app:features/liveOpenMic) and you n
 
 ## How to stop and end
 
-- **Stop just this step**: click “Stop”. While she is acting, you can also press Esc twice in any app. What she has done is not undone.
+- **Stop just this step**: click “Stop”. While she is acting, you can also press Esc twice in any app. What she has done is not undone. Unsent dictation stays in the bar for you to edit and send.
 - **Take over**: click, drag, scroll or type. She steps aside first; once you have stopped, she looks at the screen again and continues. Just moving the mouse does not interrupt her, except during a countdown. If you keep working for more than 20 seconds, the task is yours. You can also say “I’ll do it myself”.
 - **End everything**: click “End”, or right-click her and choose “Stop Collaborating”.
 

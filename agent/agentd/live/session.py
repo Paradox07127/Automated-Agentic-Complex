@@ -11,7 +11,7 @@ from brain.request_bounds import forbids_live
 from infra import plugins
 from live.geometry import contains, pixel
 from live.guidance import localized
-from live.intent import no_view, stop_word, stops
+from live.intent import interrupts_draft, no_view, stop_word, stops
 from live.journal import Journal
 from live.metrics import Timings
 from live.provider import Config, Preferences, Ended, FATAL, OPENAI_SIDE, ProviderError, ReplyEnd, open_session
@@ -86,6 +86,7 @@ class _Live:
         self.drafts += 1
         self.draft_id = None
         self.draft_words = ""
+        self.draft_turn = None  # the work this draft interrupted, for context only
         self.draft_at = 0  # monotonic seconds of the latest words, zero when only final text arrived
         self.draft_stopped = False  # the user stopped its request before its final text arrived
 
@@ -390,7 +391,7 @@ class LiveSessions:
     def _notice(self, live, code, **details):
         # Only the host may read a pending proposal: never publish its text.
         pending = code in ("lookingUp", "responding", "readingView", "acting", "yielding", "review")
-        if live.drafting and not pending:
+        if live.drafting and not pending and not (code == "interrupted" and live.draft_stopped):
             code = "ready"  # any other code ends the recording on the bar
         live.notice = {"code": code, **details} if pending else None
         public = {} if code == "review" else {k: v for k, v in details.items() if k in ("token", "hint", "monitor")}
@@ -492,10 +493,13 @@ class LiveSessions:
                 turn.step_aside(data.get("kind"))
                 return 200, {"ok": True}
             if phase == "interrupt":
-                if not turn or data["token"] != turn.input_id:
+                # Speech can have just cut this exact turn while the stop was on its way.
+                target = turn or live.draft_turn
+                if not target or data["token"] != target.input_id:
                     return 409, {"error": "stale_turn"}
-                live.draft_stopped = turn.journal.provisional
-                self._interrupt(live, reason="stopped")
+                live.draft_stopped = live.draft_id is not None
+                if turn:
+                    self._interrupt(live, reason="stopped")
                 self._notice(live, "interrupted")
                 self._report_jobs(live)
                 return 200, {"ok": True}
@@ -521,18 +525,21 @@ class LiveSessions:
                 self._wake_voice()
             if phase == "draft_words":
                 text = data["text"].strip()
-                if text == live.draft_words:
+                if live.draft_stopped or text == live.draft_words:
                     return accepted()
-                live.draft_words, live.draft_at, live.draft_stopped = text, time.monotonic(), False
+                live.draft_words, live.draft_at = text, time.monotonic()
                 live.drafts += 1
                 self._frames.notify_all()
-                if stops(text):
+                interrupt = stops(text) or working and interrupts_draft(text)
+                if interrupt:
+                    if working:
+                        live.draft_turn = turn
                     live.voice_cut |= working
                     self._interrupt(live, keep_notes=False, reason="stopped")
                     self._notice(live, "interrupted")
                 elif live.provisional():
                     self._interrupt(live, reason="words")
-                if text and not stops(text) and not live.turn:
+                if text and not interrupt and not live.draft_turn and not live.turn:
                     threading.Thread(target=self._preview, args=(live, text, live.draft_at, data.get("activity"), live.drafts), name="live-draft", daemon=True).start()
                 return accepted()
             if phase in ("draft_ready", "draft_discard"):
@@ -552,9 +559,10 @@ class LiveSessions:
             if phase == "text":
                 text = data["text"].strip()
                 if draft and live.draft_stopped:
+                    # The final transcript raced the stop. Leave it in the bar for a manual send.
                     live.drop_draft()
                     self._report_jobs(live)
-                    return accepted()
+                    return 200, {"ok": False}
                 if not stops(text):
                     spoken = live.draft_at if draft else None
                     if live.provisional():
@@ -577,10 +585,11 @@ class LiveSessions:
                         live.drop_draft()
                         return accepted()
                     cue = live.reactor.cue() if draft else None
+                    cut = live.draft_turn if draft else None
                     live.drop_draft()
                     self._interrupt(live, reason="words")
                     live.request_id = request
-                    self._request(live, text, spoken=spoken, recent=data.get("activity"))
+                    self._request(live, text, spoken=spoken, recent=data.get("activity"), cut=cut)
                     if live.reactor.acknowledge(cue):
                         live.turn.journal.elapsed("submit_to_acknowledgement")
                     return accepted()
@@ -671,16 +680,20 @@ class LiveSessions:
         self._notice(live, "ready")
         self._report_jobs(live)
 
-    def _request(self, live, text, *, spoken=None, recent=None, provisional=False):
+    def _request(self, live, text, *, spoken=None, recent=None, provisional=False, cut=None):
         """Under _lock, with no request at work."""
         journal = Journal(self.trace, live.timings, live.revision, spoken, provisional)
         live.reactor.bind(journal)
         journal.step("input", source="voice" if spoken is not None else "text", model=live.model)
         self._acquire_view(live)
-        unseen = no_view(text)
+        unseen = no_view(text) or bool(cut and cut.unseen)
         if unseen:
             live.reactor.rest()
         told = "" if unseen else self._activity(live, recent)
+        if cut:
+            # A correction can turn into an unrelated question as the user edits it. Only the final words are a request.
+            old = json.dumps("\n".join((cut.goal, *cut._words)), ensure_ascii=False)
+            told = (told + "; " if told else "") + f"stopped request (context only, do not resume without being asked): {old}"
         if live.unsaid:
             live.unsaid = False
             told = "; ".join(filter(None, (told, "had not finished speaking when you last replied: nothing of that reply was carried out")))
@@ -696,6 +709,10 @@ class LiveSessions:
         live.task += 1
         live.need = None
         live.turn = Turn(self, live, text, journal, activity=told, unseen=unseen)
+        if cut:
+            live.turn._stopped.extend(cut._stopped)
+            if cut._counted:
+                live.turn._stopped.append(cut._counted)
         self._notice(live, "responding", token=live.turn.input_id, monitor=False)
         live.turn.start()
 
