@@ -46,7 +46,7 @@ Agentic Complex 的安装包由 7 种组件组成，不带角色。macOS 和 Win
 | 组件 | 单独运行 | 对端不在时 | 门禁套件 |
 |---|---|---|---|
 | `host` | 按[开发说明](development.md)准备 Electron，运行 `npm --prefix app/electron run build`。在 `app/electron` 里执行 `AAC_ELECTRON_E2E=1 node test/count.mjs ELECTRON-E2E test/e2e-headless.test.ts`。外壳在无窗口模式下管理本检出的 agentd 和模拟渲染器。 | 验证进程退出后能恢复、审批能收到答复、退出时按顺序停止子进程。 | `electron-e2e` |
-| `renderer` | `Agentic Complex.app/Contents/MacOS/AgenticComplexMetalAvatar --character-catalog <角色库>/current.json` 画出默认角色，120 帧后退出；加 `--resident` 一直运行。不带 `--agentic-complex-host-socket` 时独立运行，不连外壳 | 连不上 agentd 时报 `configuration_unavailable`，定时重连，角色照常显示 | — |
+| `renderer` | `Agentic Complex.app/Contents/MacOS/AgenticComplexMetalAvatar --character-catalog <角色库>/current.json` 画出默认角色，120 帧后退出；加 `--resident` 一直运行。不带 `--agentic-complex-host-socket` 时独立运行，不连外壳 | 连不上 agentd 时定时重连，角色照常显示 | — |
 | `web-ui` | `npm --prefix web run dev`，打开 `/main.html#/overview`。假桥代替宿主和 agentd | — | `web-unit`、`web-visual` |
 | `runtime.python` | `<python> -c 'import sys; print(sys.version)'` | — | 发行时的 `artifact_smoke.py` |
 | `agentd` | `<python> <agentd>/agentd/server.py --port 0 --state-dir <目录> --character-catalog <角色库>/current.json`。端口为 0 时由系统挑，实际端口写在 `<目录>/ui-runtime.json`。不带 `--character-catalog`（也没设 `AGENTD_DEV_CATALOG`）时 agentd 没有角色库，启动后没有角色。参数换成 `--describe` 时只打印契约版本 | 不需要宿主 | `agentd-unit`（`test_c9_process.py` 等） |
