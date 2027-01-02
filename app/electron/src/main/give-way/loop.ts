@@ -27,6 +27,12 @@ interface GiveWayPorts {
 /** The longest wait, in seconds, before an app that does not answer for its focus is asked again. */
 const SILENT_MAX = 10;
 
+function sameReflex(a: ReflexState | null, b: ReflexState | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.kind === b.kind && a.rect.x === b.rect.x && a.rect.y === b.rect.y && a.rect.w === b.rect.w && a.rect.h === b.rect.h;
+}
+
 export class GiveWay {
   private readonly ports: GiveWayPorts;
   private rects: KeepClearRect[] = [];
@@ -46,6 +52,7 @@ export class GiveWay {
   private lastDialogKey: string | null = null;
   private lastDialogAt = 0;
   private lastDialogButtons: Rect[] = [];
+  private lastReflex: ReflexState | null = null;
 
   constructor(ports: GiveWayPorts) {
     this.ports = ports;
@@ -93,7 +100,11 @@ export class GiveWay {
       p.log(step.hide ? 'CAPTURE hide' : 'CAPTURE show');
     }
     if (s.locked || s.asleep || step?.hide) this.suspend();
-    else if (freshWorkspace || (this.owed && !this.waiting())) void this.feed();
+    else {
+      const reflex = p.reflex(), reflexChanged = !sameReflex(reflex, this.lastReflex);
+      if (this.running) this.lastReflex = reflex;
+      if (freshWorkspace || reflexChanged || (this.owed && !this.waiting())) void this.feed();
+    }
   }
 
   userSetHidden(): void {
@@ -116,6 +127,7 @@ export class GiveWay {
   private invalidate(): void {
     ++this.revision;
     this.clearButtons();
+    this.lastReflex = null;
   }
 
   private suspend(): void {

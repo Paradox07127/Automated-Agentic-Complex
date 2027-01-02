@@ -790,6 +790,33 @@ test('while she is hidden nothing looks for the video in the front window, and t
   t.sampler.agentd(false);
 });
 
+test('scrolling in a page with a video refreshes the video rect without waiting for a window change', async () => {
+  let scrolls = 3, rect = { x: 240, y: 220, width: 640, height: 360 };
+  const t = setup({
+    helper: {
+      'attention.sample': (p) => ok(sampleResult({
+        ...(p.signals_only ? { front: null } : {}),
+        video_pids: [702],
+        input_counters: { keys: 0, left_clicks: 0, right_clicks: 0, scrolls, moves: 0 },
+        input_idles: { key: 10, pointer: 10, scroll: 1, click: 10 },
+      })),
+      'ax.video_rect': () => ok({ rect }),
+    },
+  });
+  const looks = () => t.ops().filter((op) => op === 'ax.video_rect').length;
+  t.sampler.agentd(true);
+  await t.beat();
+  const initial = looks();
+  assert.equal(t.sampler.reflex?.rect.y, 320);
+  await t.beat();
+  assert.equal(looks(), initial, 'no scroll: video rect is not queried again');
+  scrolls = 8;
+  rect = { x: 240, y: 120, width: 640, height: 360 };
+  await t.beat();
+  assert.deepEqual([looks(), t.sampler.reflex?.rect.y], [initial + 1, 420]);
+  t.sampler.agentd(false);
+});
+
 test('an indicator read while a capture of ours lit it tells of no one else\'s, also in a later beat that does not read it again', async () => {
   let own = true;
   const t = setup({ ownCaptureRecent: () => own, helper: { 'attention.sample': ok(sampleResult({ mic_active: false, camera_active: false, capture_indicator: true })) } });

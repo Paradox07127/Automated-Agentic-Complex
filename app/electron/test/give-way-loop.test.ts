@@ -124,3 +124,30 @@ test('an app that does not answer for its focus is asked ever less often, and at
   assert.equal(s.keepClear.at(-1)?.[0]?.kind, 'text_input');
   s.giveWay.stop();
 });
+
+test('a reflex rect that moves without a workspace change feeds the new keep-clear rect', async () => {
+  let reflex: { kind: 'video'; rect: { x: number; y: number; w: number; h: number } } | null =
+    { kind: 'video', rect: { x: 240, y: 320, w: 640, h: 360 } };
+  const requests: string[] = [], keepClear: KeepClearRect[][] = [];
+  const answers: Record<string, FakeAnswer> = {
+    'workspace.watch': ok({ watching: true }), 'ax.focused': ok({ focus: null }), 'ax.overlays': ok({ banners: [], ime: [] }),
+  };
+  const request = async (op: string): Promise<FakeAnswer> => { requests.push(op); return answers[op]!; };
+  const giveWay = new GiveWay({ helper: { request }, workspace: new WorkspaceWatch({ request }), ownPids: () => [4000], reflex: () => reflex,
+    keepClear: (rects) => keepClear.push(rects), hideOnScreenCapture: () => true, avatarHidden: () => false, collaborating: () => false, systemPaused: () => false,
+    setHidden() {}, log() {}, helperY: appKitY, mainHeight: () => 900, unitAt: () => 1 });
+  giveWay.helper(true);
+  await settle(20);
+  giveWay.sampled(sample(), true);
+  await settle(20);
+  assert.equal(keepClear.at(-1)?.find((k) => k.kind === 'video')?.frame.y, 320);
+  requests.length = 0;
+  giveWay.sampled(sample(), false);
+  await settle(20);
+  assert.deepEqual(requests, [], 'unchanged reflex does not re-feed');
+  reflex = { kind: 'video', rect: { x: 240, y: 420, w: 640, h: 360 } };
+  giveWay.sampled(sample(), false);
+  await settle(20);
+  assert.equal(keepClear.at(-1)?.find((k) => k.kind === 'video')?.frame.y, 420);
+  giveWay.stop();
+});

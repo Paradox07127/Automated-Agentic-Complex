@@ -135,6 +135,7 @@ export class AttentionSampler {
   private workspaceTimer: (() => void) | null = null;
   private videoRect: Rect | null = null;
   private videoActive = false;
+  private videoScrolls: number | null = null;
   private cachedScreens: C12Screen[] | null = null;
   private cachedTab: { key: string; at: number; reply: HelperAnswer<'browser.front_tab'> } | null = null;
 
@@ -546,11 +547,14 @@ export class AttentionSampler {
       screenModeDecides: traits().screenModeDecidesFullscreen,
     });
     const callMic = this.callMic.update(raw.ts, raw.mic_active, raw.audio_clients, this.ports.ownPids());
+    const scrolls = raw.input_counters?.scrolls ?? null;
     if (sample.frontVideo !== true || this.paused || this.ports.hidden()) {
       this.videoActive = false;
       this.videoRect = null;
-    } else if (front && (full || !this.videoActive)) {
+      this.videoScrolls = null;
+    } else if (front && (full || !this.videoActive || (scrolls !== null && scrolls !== this.videoScrolls))) {
       this.videoActive = true;
+      this.videoScrolls = scrolls;
       const video = await this.ports.helper.request('ax.video_rect', { pid: front.pid });
       this.videoRect = video.ok ? video.result.rect : null;
     }
