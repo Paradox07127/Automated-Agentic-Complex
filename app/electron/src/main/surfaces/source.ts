@@ -263,7 +263,7 @@ export class SurfaceSource {
         a.every(n => Number.isFinite(n) && Math.abs(n) <= MAX_COORDINATE) && a[2] > 0 && a[3] > 0
         ? { x: a[0], y: a[1], w: a[2], h: a[3] } : null;
       c.stand = box(m.stand);
-      c.visual = m.space === 'global' ? box(m.visual) : null;
+      c.visual = box(m.visual);
     } else if (m.type === 'window_frame') {
       if (typeof m.display_id === 'number' && m.display_id !== c.displayId) {
         c.displayId = m.display_id;
@@ -375,7 +375,7 @@ export class SurfaceSource {
       return null;
     }
     if (!this.running || body === null || input === null || link.hidden || this.ports.systemPaused()) return null;
-    const visual = c.visual ?? body;
+    const visual = c.body.placed(c.visual) ?? body;
     // A raised hand or swaying sleeve changes the silhouette, never the standing anchor.
     const stand = c.body.placed(c.stand);
     if (stand && !c.dragging && !c.attached) body = stand;
@@ -467,10 +467,11 @@ export class SurfaceSource {
     let pose = restWindowPose;
     if (body && c.input && !link.hidden && !this.ports.systemPaused() && !c.attached) {
       const windows = c.coverSurfaces.all;
-      const from = [d, windows, c.dragging, c.visual, body.x, body.y, body.w, body.h];
+      const visual = c.body.placed(c.visual);
+      const from = [d, windows, c.dragging, visual?.x, visual?.y, visual?.w, visual?.h, body.x, body.y, body.w, body.h];
       if (c.posed !== null && sameList(c.posed.from, from)) pose = c.posed.pose;
       else {
-        pose = c.dragging ? restWindowPose : applyDecision(d, windows, c.visual ? boxUnion(body, c.visual) : body);
+        pose = c.dragging ? restWindowPose : applyDecision(d, windows, visual ? boxUnion(body, visual) : body);
         c.posed = { from, pose };
       }
       const p = c.pendingPush;

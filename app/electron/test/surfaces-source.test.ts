@@ -195,6 +195,17 @@ test('Windows: with a helperY that keeps the y, the probe point and the pass_thr
   assert.deepEqual(s.sent.filter((m) => m.type === 'pass_through'), [{ type: 'pass_through', rects: [{ x: 240, y: 370, w: 120, h: 30 }] }]);
 });
 
+test('Windows: the frame her bust stands in reaches past her capsules, and the scene has all of it on the desktop', async () => {
+  const s = setup({ helperY });
+  s.source.helper(true);
+  s.hello();
+  s.message({ type: 'window_frame', display_id: 1, frame: { x: 100, y: 100, w: 400, h: 600 } });
+  s.message({ type: 'hit_capsules', space: 'window', capsules: [{ a: [200, 100], b: [200, 400], r: 60 }], visual: [50, 20, 300, 500] });
+  await s.step(200);
+  const scene = s.scenes.at(-1)?.scene;
+  assert.deepEqual([scene?.body, scene?.visual], [{ x: 240, y: 140, w: 120, h: 420 }, { x: 150, y: 120, w: 300, h: 500 }]);
+});
+
 test('Windows: she names the window she is on and follows it by herself; agentd still hears what covers her there', async () => {
   const s = setup({ helperY });
   s.setWindows([{ id: 641, x: 300, y: 450, w: 100, h: 140 }, { id: 640, x: 200, y: 730, w: 900, h: 100 }]);
