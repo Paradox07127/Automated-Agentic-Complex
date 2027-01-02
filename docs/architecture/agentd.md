@@ -441,7 +441,7 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 - 发给 Claude Code 的每条消息都带 uuid，CLI 的输出写明在说哪几条；后台命令或子智能体结束后 CLI 自己开的一轮不带（`claude_runner.py` 的 `Turns`）。对话里，一轮在写着它那条消息的结果到时结束，不等后台的事。CLI 自己那一轮说的话以 `own_turn` 事件送来，由 `daemon/announce.py` 的 `_tell_own_turns` 写成她的一句话，在同一个对话里只说一次，时机和报告结果一样。CLI 在这样的一轮中间读到用户的话时，之前的字归这句话，之后的字是回答。这样的一轮、或还在干活的子智能体请求批准时，卡片记在它接着的那一轮名下。还没说的话也存在那一轮的记录里，重启后接着说；用户收回会话知道的内容时一起丢掉。有子智能体在干活的引擎，空闲时不结束。回复之后用户再停止（`stop_beside`）时打断 CLI：子智能体随之结束，留着运行的服务不停。改了设置就开新会话，子智能体还在做的旧会话留到做完（`SessionKeeper.left`）；用户收回它知道的内容、文件夹或联网时，它立刻结束。
 - 引擎收回批准请求时（Claude Code 的 `control_cancel_request`），卡片随之关掉。
 - Codex、Claude Code 和 ACP 智能体启动最多等 120 秒（`harness/transport.py` 的 `STARTUP_TIMEOUT`）。
-- 引擎继承用户的环境变量。`AGENTD_ADDED_ENV` 列出外壳只为 agentd 加的变量，引擎拿不到；用户没设 `LANG` 时才补 `en_US.UTF-8`；用用户自己的登录时不改遥测变量。应用内登录和 API Key 用应用自己的 `CODEX_HOME` / `CLAUDE_CONFIG_DIR`，那里没有用户自己的 MCP 服务器和设置，设置页会写明。
+- 引擎继承用户的环境变量。`AGENTD_ADDED_ENV` 列出外壳只为 agentd 加的变量，引擎拿不到；用户没设 `LANG` 时才补 `en_US.UTF-8`；用用户自己的登录时不改遥测变量。应用内登录用应用自己的 `CODEX_HOME` 或 `CLAUDE_CONFIG_DIR`。Codex 用 API Key 时也用独立的 `CODEX_HOME`。Claude Code 用 Anthropic API Key 时通过 `--settings` 指定取密钥的命令和服务地址，开启引擎自有工具的会话仍读取用户级设置和 MCP。
 
 ### 工具、MCP、Skills 与问题
 

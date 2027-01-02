@@ -154,7 +154,9 @@ ACP 智能体用它自己的登录，不能改用 API Key。DeepSeek Harness 例
 
 整理记忆、写简报这类后台工作只交给能关掉自己工具的 AI 引擎。选了做不到这一点的 ACP 智能体时，对话照常用它；后台工作改用自带的 Pi 和你已连接的模型，没有连接时会停下并说明原因。
 
-自带的 Pi 有同样的工具，只在打开[派发任务与定时任务](app:features/plugins.personal_agent)后才能用。它就像你在终端里运行的 Pi：用你的个人文件夹和环境变量，读你的 Pi 设置、Skills 和 `mcp.json`，也照工作区里的 `AGENTS.md`（没有时读 `CLAUDE.md`，上层文件夹里的也读）和 Skills 做。你在 Pi 里登录过的 MCP 服务可以直接用。
+打开[派发任务与定时任务](app:features/plugins.personal_agent)后，内置 Pi 才能在对话中使用自己的工具。它读你的 Pi 设置、Skills、工作区和上层文件夹里的 `AGENTS.md`（没有时读 `CLAUDE.md`），也读工作区里的 Skills。
+
+要给 Pi 加外部工具，在 Pi 的个人配置目录里编辑 `mcp.json`。默认位置是 `~/.pi/agent/mcp.json`，设了 `PI_CODING_AGENT_DIR` 时用那个目录。它可以沿用你在 Pi 里的 MCP 登录。工作区的 `.pi/mcp.json` 和自定义 Pi 扩展不会载入。改完配置后，先让手头的任务结束，再完全退出应用并重新打开。已有的 Pi 会话可能继续使用删掉的工具。
 
 下面几项管着她能做多少：
 

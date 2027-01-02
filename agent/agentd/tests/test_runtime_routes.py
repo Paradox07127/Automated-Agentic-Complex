@@ -300,7 +300,13 @@ class RuntimeRouteTests(unittest.TestCase):
                     self.assertEqual([now[key] for key in ('backend', 'auth_source', 'provider', 'effort')], [name, 'existing_login', '', None])
                     self.put({'backend': was})
         self.put({**picked['acp'], **engines['acp'], 'model': 'its-own'})
-        self.assertEqual([self.put({'acp_agent': 'goose'})[key] for key in ('auth_source', 'model')], ['existing_login', ''])
+        switched = self.put({'acp_agent': 'goose'})
+        self.assertEqual((switched['auth_source'], switched['model']), ('existing_login', ''))
+        self.put({'model': 'goose-model'})
+        self.put({'backend': 'pi'})
+        self.assertEqual(self.put({'backend': 'acp', 'acp_agent': 'goose'})['model'], 'goose-model')
+        self.put({'backend': 'pi'})
+        self.assertEqual(self.put(picked['acp'])['model'], '', "another agent must not inherit Goose's model")
 
     def test_the_page_hears_when_the_engine_does_not_run_in_the_chosen_mode(self):
         engine, chosen = self.controller.engine, self.controller.engine.config()

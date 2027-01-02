@@ -154,7 +154,9 @@ In chat, she answers you without waiting for what Claude Code still runs in the 
 
 Background work such as organizing memories and writing reports goes only to an AI engine whose own tools can be turned off. If you pick an ACP agent that cannot do that, your chats still use it; background work uses the built-in Pi with a model you connected, or stops and tells you why when there is none.
 
-The built-in Pi has the same tools, but only after you turn on [Tasks & Schedules](app:features/plugins.personal_agent). It works like the Pi you run in a terminal: in your home folder and environment, with your Pi settings, Skills and `mcp.json`, and by the `AGENTS.md` (or, without one, the `CLAUDE.md`) of the workspace and the folders above it, and the Skills in the workspace. MCP servers you signed in to in Pi work right away.
+Turn on [Tasks & Schedules](app:features/plugins.personal_agent) to let the built-in Pi use its own tools in chat. It reads your Pi settings and Skills, Skills in the workspace, and `AGENTS.md` (or `CLAUDE.md` if absent) in the workspace and its parent folders.
+
+To add external tools, edit `mcp.json` in your personal Pi configuration folder. The default is `~/.pi/agent/mcp.json`. If you set `PI_CODING_AGENT_DIR`, use that folder instead. Pi can reuse your MCP sign-ins. It skips the workspace’s `.pi/mcp.json` and custom Pi extensions. After editing the file, let current tasks finish, quit the app completely and reopen it. An existing Pi session can keep using a tool you removed.
 
 These settings control how much she may do:
 
