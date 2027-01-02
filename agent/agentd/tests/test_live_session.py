@@ -36,7 +36,12 @@ class WorkTest(unittest.TestCase):
 
     def test_a_scroll_down_the_page_turns_the_wheel_down(self):
         # The helper takes a wheel's sign: below 0 is down and to the right (C12 control.input).
-        self.c.say("往下翻", '["scroll",100,50,300]\n["scroll",100,50,-300,40]\n', DONE)
+        def reply(text, cancelled):
+            yield '["scroll",100,50,300]\n'
+            until(lambda: self.c.desktop.inputs)
+            self.c.frame("scrolled", changed=34, changed_rows=[[17, 0, 17]] * 2)
+            yield '["scroll",100,50,-300,40]\n'
+        self.c.say("往下翻", reply, DONE)
         self.c.over()
         self.assertEqual([(s["dx"], s["dy"]) for s in self.c.desktop.inputs], [(0, -600), (-80, 600)])
 
@@ -165,16 +170,26 @@ class WorkTest(unittest.TestCase):
         self.assertEqual([s.get("x") for s in c.desktop.inputs], [20, 680])
         self.assertEqual(c.talk.pictures[2], "caret")
 
-    def test_typing_does_not_hide_a_button_swap_that_already_happened(self):
-        c = self.c
+    def test_a_button_swap_before_or_during_typing_drops_the_old_click_but_keeps_the_text(self):
+        for after in (False, True):
+            with self.subTest(after=after):
+                c = Collaboration(self)
 
-        def reply(text, cancelled):
-            c.frame("save on the right", changed=34, changed_rows=[[17, 0, 17]] * 2)
-            yield '["type","明天见"]\n["click",40,48,"存草稿"]\n["key","return"]\n'
+                def swapped():
+                    c.frame("save on the right", changed=34, changed_rows=[[17, 0, 17]] * 2)
 
-        c.say("填上明天见，只存稿", reply, '["click",340,48,"存草稿"]\n', DONE)
-        c.over()
-        self.assertEqual([step.get("text", step.get("x")) for step in c.desktop.inputs], ["明天见", 680])
+                def reply(text, cancelled):
+                    if not after:
+                        swapped()
+                    yield '["type","明天见"]\n'
+                    until(lambda: c.desktop.inputs)
+                    if after:
+                        swapped()
+                    yield '["click",40,48,"存草稿"]\n["key","return"]\n'
+
+                c.say("填上明天见，只存稿", reply, '["click",340,48,"存草稿"]\n', DONE)
+                c.over()
+                self.assertEqual([step.get("text", step.get("x")) for step in c.desktop.inputs], ["明天见", 680])
 
     def test_motion_elsewhere_and_a_moving_cursor_leave_the_step_alone(self):
         c = self.c
