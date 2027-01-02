@@ -1,7 +1,10 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useEffect, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { DailiesResponse } from '../../src/bridge/agentd-routes.generated';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { followSettings } from '../../src/data/accessReset';
 import { demoNative } from '../../src/mock/settings';
 import { DailiesRows } from '../../src/pages/settings/groups/Dailies';
 import { SRowCompactScope } from '../../src/ui';
@@ -32,7 +35,7 @@ const both = (endfield: Endfield, arknights?: Partial<DailiesResponse['arknights
 type Reply = { status: number; body: unknown };
 
 /** `now`: what agentd holds; `run`: its answer to a start or a stop. */
-async function page(now: () => DailiesResponse, save: (body: unknown) => void = () => {}, run: (body: unknown) => Reply = () => ({ status: 200, body: now() })) {
+async function page(now: () => DailiesResponse, save: (body: unknown) => void = () => {}, run: (body: unknown) => Reply = () => ({ status: 200, body: now() }), extra?: ReactNode) {
   const asked: string[] = [];
   const ask = (what: string) => <T,>(answer: () => T) => (asked.push(what), answer());
   const bridge = createFakeBridge({ surface: 'main', still: true, routes: [
@@ -45,6 +48,7 @@ async function page(now: () => DailiesResponse, save: (body: unknown) => void = 
   render(
     <InFeatures>
       <SettingsHost native={await demoNative()} recheckPerms={async () => 'denied'}>
+        {extra}
         <SRowCompactScope><DailiesRows /></SRowCompactScope>
       </SettingsHost>
     </InFeatures>,
@@ -235,4 +239,28 @@ it('asks agentd nothing while the feature is off', async () => {
   await act(async () => new Promise((r) => setTimeout(r, 50)));
   expect(asked).toEqual([]);
   for (const name of ['刷哪个游戏', '终末地', 'MaaEnd 所在文件夹']) expect(screen.getByRole('group', { name }).getAttribute('aria-disabled')).toBe('true');
+});
+
+it('reads dailies again when she changes them elsewhere, even while the other game runs', async () => {
+  const running: DailiesResponse['endfield']['run'] = { config: '日常', state: 'running', stop_asked: false, done: 0, total: 1, tasks: [{ name: '收取邮件', state: 'running' }] };
+  let arknights: Partial<DailiesResponse['arknights']> = {};
+  const sent: unknown[] = [];
+  let changed!: (ids: string[]) => void;
+  const Follow = () => {
+    const client = useQueryClient();
+    useEffect(() => followSettings(client, (cb) => ((changed = (ids) => cb({ ids })), () => {})), [client]);
+    return null;
+  };
+  await page(
+    () => ({ ...both(NONE, arknights), endfield: { ...NONE, run: running, last: null } }),
+    (body) => { sent.push(body); const { game: _, ...set } = body as { game: string }; arknights = { ...arknights, ...set }; },
+    undefined,
+    <Follow />,
+  );
+  await screen.findByRole('switch', { name: '刷理智' });
+  arknights = { tasks: ['Recruit', 'Infrast', 'Mall', 'Award'] };
+  await act(async () => changed(['dailies']));
+  await waitFor(() => expect(screen.getByRole('switch', { name: '刷理智' }).getAttribute('aria-checked')).toBe('false'));
+  await act(async () => fireEvent.click(screen.getByRole('switch', { name: '公开招募' })));
+  await waitFor(() => expect(sent).toEqual([{ game: 'arknights', tasks: ['Infrast', 'Mall', 'Award'] }]));
 });

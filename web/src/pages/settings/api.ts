@@ -1,4 +1,5 @@
 import { AgentdCallError, agentdDetail, del, get, post, put, seg } from '../../bridge/agentd';
+import { DAILIES_KEY } from '../../data/accessReset';
 import { bridgeFailure, explain } from '../../domain/errorText';
 import { getBridge } from '../../bridge';
 import type { PickedHandle } from '../../bridge/protocol';
@@ -62,7 +63,7 @@ export type MocapSource = MocapSettingsResponse;
 export const readMocap = () => get<MocapSource>('/mocap/settings');
 export const saveMocap = (body: Partial<Omit<MocapSource, 'token_set' | 'token_elsewhere'>> & { token?: string }) => put<MocapSource>('/mocap/settings', body);
 export const testMocap = () => get<MocapHealthResponse>('/mocap/health');
-export const DAILIES_QUERY = queryOptions({ queryKey: ['settings', 'dailies'], queryFn: () => get<DailiesResponse>('/dailies') });
+export const DAILIES_QUERY = queryOptions({ queryKey: DAILIES_KEY, queryFn: () => get<DailiesResponse>('/dailies') });
 /** The runs under way; unlike `GET /dailies`, it starts no program. */
 export const readDailyRuns = () => get<DailiesRunsResponse>('/dailies/run');
 type Arknights = DailiesResponse['arknights'];

@@ -94,6 +94,7 @@ class DailiesTurn:
                 raise Refused('no_task', **self.controller.server.dailies[game].setup())
             else:
                 answer = self.controller.server.dailies[game].change(args['task'], **change)
+                self.controller.server.feed.publish('settings_changed', {'keys': ['dailies']})
             problem = self.controller.server.dailies[game].public()['problem']
             return {'game': game, **answer, **({'cannot_start': WHY[game][problem]} if problem else {})}
         except ValueError as error:

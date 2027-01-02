@@ -11,6 +11,8 @@ import { SAVED_QUERY } from './settings';
 export const RECAP_KEY = ['memory', 'activity'] as const;
 /** 免打扰时段, which agentd keeps itself. */
 export const PROACTIVE_KEY = ['settings', 'proactive'] as const;
+/** 游戏日常, which agentd keeps itself. */
+export const DAILIES_KEY = ['settings', 'dailies'] as const;
 export const TASK_KEY = ['observe', 'task'] as const;
 /** The user's own coding sessions: their list and the open one's log. */
 export const CODING_KEYS = ['coding-sessions', 'coding-session'] as const;
@@ -52,6 +54,7 @@ export const followSettings = (client: QueryClient, onChange: (cb: (c: SettingsC
   onChange(({ ids }) => {
     for (const queryKey of [SAVED_QUERY.queryKey, ['settings', 'services']]) void reread(client, { queryKey });
     if (ids.some((id) => id.startsWith('quiet_'))) void reread(client, { queryKey: PROACTIVE_KEY });
+    if (ids.includes('dailies')) void reread(client, { queryKey: DAILIES_KEY, exact: true });
     if (isAccessChange(ids)) dropRecordReads(client);
     else if (ids.includes('plugins.screen_awareness')) resetRecap(client, 'inactive');
   });

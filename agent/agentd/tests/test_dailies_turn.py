@@ -105,11 +105,13 @@ class DailiesTurnTests(integration.IntegrationFixture):
                 results.append((yield from session.use(options, 'game_dailies_setup', args)))
             yield from chat(session, prompt, options)
         self.script = script
+        before = self.server.feed.seq
         self.line('刷理智改成 CE-6')
         listed, changed, *refused = results
         self.assertEqual([task['task'] for task in listed['tasks']], ['StartUp', 'Recruit', 'Infrast', 'Mall', 'Fight', 'Award'])
         self.assertEqual(changed['changed'][0]['now'], ['CE-6'])
         self.assertEqual(self.server.dailies['arknights'].public()['stage'], 'CE-6')
+        self.assertEqual([i['data']['keys'] for i in self.server.feed.since(before) if i['event'] == 'settings_changed'], [['dailies']])
         self.assertEqual([r['error']['code'] for r in refused], ['no_task', 'no_task', 'no_folder'])
         self.assertEqual(len(refused[1]['error']['tasks']), 6)
         self.assertNotIn('MaaEnd', refused[1]['error']['message'])  # which plays the other game

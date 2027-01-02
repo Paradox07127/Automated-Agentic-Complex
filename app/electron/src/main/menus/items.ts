@@ -31,7 +31,8 @@ export class SettingsChanges extends PushSource {
   }
 
   changed(keys: string[]): void {
-    const ids = idsOfKeys(keys);
+    // The game dailies' settings are agentd's own: no row of the settings table has them.
+    const ids: string[] = [...idsOfKeys(keys), ...keys.filter((key) => key === 'dailies')];
     if (ids.length > 0) this.send({ ids });
   }
 }

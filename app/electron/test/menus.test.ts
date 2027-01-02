@@ -5,7 +5,7 @@ import { Inbox, MENU_STATE_DEFAULTS } from '../src/common/menus.ts';
 import { windowHotkeys } from '../src/common/settings.ts';
 import { appMenu, pageShortcut } from '../src/main/menus/app.ts';
 import { makeOverlay } from '../src/main/platform/index.ts';
-import type { MenuItem, MenuPorts } from '../src/main/menus/items.ts';
+import { SettingsChanges, type MenuItem, type MenuPorts } from '../src/main/menus/items.ts';
 import { openAnnouncement, shellMenus } from '../src/main/menus/shell.ts';
 import { trayContextMenu } from '../src/main/menus/tray.ts';
 import { settle } from './wait.ts';
@@ -149,4 +149,12 @@ test('the menu bar icon tells of every open microphone, also one that opened by 
   }
   assert.notEqual(icons[1], icons[0]);
   assert.equal(icons[2], icons[0]);
+});
+
+test('the pages hear of a changed setting by its row and of the game dailies, which have none', () => {
+  const changes = new SettingsChanges(), heard: unknown[] = [];
+  changes.subscribe((e) => heard.push(JSON.parse(e.data)));
+  changes.changed(['dailies']);
+  changes.changed(['not_a_setting']);
+  assert.deepEqual(heard, [{ ids: ['dailies'] }]);
 });
