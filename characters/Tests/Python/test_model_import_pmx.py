@@ -143,6 +143,13 @@ class PmxImport(unittest.TestCase):
         box = model.colliders[0]; self.assertAlmostEqual(box.radius, .6*.08); np.testing.assert_allclose(abs(box.end-box.start), (2*1.4*.08, 0, 0), atol=1e-6)
         self.assertGreater(skirt[0].stiffness[0], model.springs[2].stiffness[0]); np.testing.assert_allclose(1-(1-skirt[0].drag)**60, .5, atol=1e-6)
 
+    def test_what_the_user_takes_is_told_by_the_names_of_the_bones(self):
+        """Hair, what is worn and what hangs on it; a bone without a word of its own goes by the one it hangs on. Skirts, breasts and what no name tells are no hold."""
+        figure = Figure(); figure.body('頭', 0); figure.body('下半身', 0); told = dict(髪1='hair', 先='hair', 尻尾='hair', 鈴='hung', リボン='hung', マント='worn', スカート=None, 胸=None, 芯=None)
+        for k, name in enumerate(told):figure.swing(name, (k-4, 15, 1), '髪1' if name == '先' else '頭', 2 if name == '先' else 0); figure.box(name)
+        m = self.read(figure); fit = skeleton.Fit(*base_rig(), m); work = Work(); rigid.write(work, m, fit); bone = {fit.own[i]: b.name for i, b in enumerate(m.bones) if i in fit.own}
+        self.assertEqual({bone[b['node']]: b.get('grip') for b in work.files[rigid.FILE]['bodies'] if b['writes']}, told)
+
     def test_bodies_and_joints_reach_the_player_as_the_file_has_them(self):
         """A chain whose bodies the file sets, one of them on a bone no skin hangs on, and a bone that takes a share of one's swing."""
         figure = Figure(); figure.body('頭', 0, shape=2, size=(1, 2, 0), group=3, mask=0xfff0); figure.swing('髪1', (1, 17, 1), '頭', 0, 40, .25); figure.swing('髪2', (1, 15, 1), '髪1', 1); figure.box('髪2')

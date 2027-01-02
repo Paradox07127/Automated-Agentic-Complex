@@ -13,6 +13,17 @@ FILE = 'interaction/mmd-physics.json'
 TURNS = 'interaction/mmd-cloth.json'
 
 
+# What the user takes a swinging bone for, by its kind: hair, what is worn, or what hangs on that. The other kinds are no hold.
+GRIPS = {**dict.fromkeys(('Hair', 'Ear', 'Tail'), 'hair'), **dict.fromkeys(('Coat', 'Sleeve', 'Cloth'), 'worn'), **dict.fromkeys(('Acc', 'Ribbon', 'Belt'), 'hung')}
+
+
+def grip(model, fit, bone):
+    """One of GRIPS' for a bone by the first name that tells, its own or of one it hangs on; None for no hold."""
+    while bone in fit.own:
+        if kind := next((kind for kind, words in cloth.KINDS if words.search(model.bones[bone].name)), None):return GRIPS.get(kind)
+        bone = model.bones[bone].parent
+
+
 def frame(axes, place):
     """A turn and a place in rig axes; axes: a matrix's columns, of any length."""
     axes = axes/np.linalg.norm(axes, axis=0)*np.sign(np.linalg.det(axes)); return dict(p=np.asarray(place).tolist(), q=from_matrix(axes).tolist())
@@ -28,6 +39,7 @@ def write(work, model, fit):
     def placed(row):return frame(RIG@row['axes'], (row['place']@RIG-fit.origin)/unit)
     for row in model.rigid.bodies:
         bone = row['bone']; out = dict(plain(row, 'bone'), **placed(row), node=int(carriers[bone]) if bone >= 0 else fit.slots['hips'], writes=row['mode'] != 0 and bone in fit.own)
+        if out['writes'] and (held := grip(model, fit, bone)):out['grip'] = held
         # Nothing carries it, so it has no place to touch another at.
         if bone < 0 and not row['mode']:out['mask'] = 0
         bodies.append(out)
