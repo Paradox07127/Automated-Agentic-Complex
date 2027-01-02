@@ -48,6 +48,8 @@ export interface BarPorts {
   dictation?: { recorder: Recorder; locale(): Promise<string> };
   /** 协作时一直听我说. */
   listensOn(): boolean;
+  /** The system's echo canceller covers her voice (only true on the default speaker). */
+  echoCancel?(): boolean;
   /** Nothing outside the session, such as a call or the locked screen, keeps the microphone closed; with `since`, by a check no older. */
   mayListen(since?: number): boolean;
   /** Reads now what `mayListen` goes by, not at the next turn. */
@@ -151,7 +153,8 @@ export class Bar {
     if (this.closed) return;
     const { dictation } = this.o, { rest, scope, receiving, paused } = this.session;
     const always = !!dictation && this.o.listensOn(), allowed = always && this.o.mayListen();
-    const may = allowed && !this.muted && !this.ended && !paused && rest === 'awake' && (!this.herVoice || this.hearsOverHer) && !this.card;
+    const echo = this.o.echoCancel?.() ?? true;
+    const may = allowed && !this.muted && !this.ended && !paused && rest === 'awake' && (!this.herVoice || (this.hearsOverHer && echo)) && !this.card;
     // A brief interruption still counts when recognition or the previous request finishes later.
     if (!allowed || this.muted || this.inField || rest !== 'awake') {
       if (this.take?.phase === 'finishing' && !this.take.asked) this.take.cut = true;
@@ -624,7 +627,8 @@ export class Bar {
   /** Opens `t`'s microphone. */
   private async open(t: Take): Promise<void> {
     const { recorder, locale } = this.o.dictation!;
-    const why = await recorder.start(t.sink, { locale, preview: true, echoCancel: !t.asked, yields: !t.asked, wanted: () => t.phase === 'opening' });
+    const echoCancel = !t.asked && (this.o.echoCancel?.() ?? true);
+    const why = await recorder.start(t.sink, { locale, preview: true, echoCancel, yields: !t.asked, wanted: () => t.phase === 'opening' });
     if (this.take !== t) return;
     if (why !== null) this.lose(t, why);
     else {

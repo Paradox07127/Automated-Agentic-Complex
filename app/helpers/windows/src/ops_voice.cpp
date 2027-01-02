@@ -469,9 +469,9 @@ std::mutex g_mic_lock;
 std::shared_ptr<Session> g_current;  // the one session
 std::string g_paused;                // the session that records nothing now; mic.pause may come before its mic.start reserves it
 
-// Gives up the reservation at once, while mic_start may still be loading the recognizer.
+// Gives up the reservation at once; check open before committed so a just-answered start is not dropped.
 bool start_cancelled(const std::shared_ptr<Session>& s) {
-    if (s->committed || s->request->open) return false;
+    if (s->request->open || s->committed) return false;
     std::lock_guard<std::mutex> hold(g_mic_lock);
     if (g_current == s) g_current.reset();
     return true;

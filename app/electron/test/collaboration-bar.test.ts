@@ -14,12 +14,12 @@ import { settle } from './wait.ts';
 const ON: CollaborationState = { on: true, scope: 'window', phase: 'sharing', receiving: true, pending: 0, ended: null };
 const said = (key: string) => i18n.t(`appMain:collaboration.${key}` as 'appMain:collaboration.sent');
 
-function setup(o: { helper?: Record<string, () => FakeAnswer | Promise<FakeAnswer>>; always?: boolean; downloading?: boolean; text?: string } = {}) {
+function setup(o: { helper?: Record<string, () => FakeAnswer | Promise<FakeAnswer>>; always?: boolean; echo?: boolean; downloading?: boolean; text?: string } = {}) {
   let clock = 100_000;
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
   const posts: Record<string, unknown>[] = [], requests: { op: string; data: Record<string, unknown> }[] = [], offered: string[] = [], opened: string[] = [];
   const s = {
-    posts, requests, offered, opened, view: null as BarView | null, always: o.always ?? false, may: true, handsBack: true, checked: Infinity, onCheck: () => {}, keyboard: false, yields: 0, ends: 0, hears: '最终文字',
+    posts, requests, offered, opened, view: null as BarView | null, always: o.always ?? false, echo: o.echo ?? true, may: true, handsBack: true, checked: Infinity, onCheck: () => {}, keyboard: false, yields: 0, ends: 0, hears: '最终文字',
     reply: (_phase: string): AgentdReply | Promise<AgentdReply> => ({ status: 200, body: {} }),
     phases: () => posts.map((p) => p.phase),
     now: () => clock,
@@ -68,7 +68,7 @@ function setup(o: { helper?: Record<string, () => FakeAnswer | Promise<FakeAnswe
       return s.handsBack;
     },
     hasKeyboard: () => s.keyboard, dictation: { recorder, locale: async () => 'zh-CN' },
-    listensOn: () => s.always, mayListen: (since = 0) => s.may && s.checked >= since, check: () => s.onCheck(), end: () => { s.ends += 1; }, restart: async () => {},
+    listensOn: () => s.always, echoCancel: () => s.echo, mayListen: (since = 0) => s.may && s.checked >= since, check: () => s.onCheck(), end: () => { s.ends += 1; }, restart: async () => {},
     settings: (need) => { opened.push(need); },
     after: (ms, fn) => {
       const t = { at: clock + ms, fn, live: true };
@@ -753,6 +753,27 @@ test('a sentence that waited goes out though the one after it is lost with the e
   s.checked = Infinity;
   await s.advance(5000);
   assert.deepEqual(s.posts.filter((p) => p.phase === 'text').map((p) => p.text), ['第一句']);
+});
+
+test('on a non-default speaker echo cancellation is not asked for and the microphone closes while she speaks', async () => {
+  const s = setup({ always: true, echo: false, helper: { 'mic.start': () => ok({ echo_cancelled: false }) } });
+  await settle(5);
+  assert.equal(s.mic().echo_cancel, undefined);
+  s.bar.speaks(true);
+  await settle(5);
+  assert.deepEqual([s.open(), s.view!.mic], [0, 'waits']);
+
+  // Switching to a non-default speaker while an echo-cancelled take is already open closes it when she speaks.
+  const live = setup({ always: true, helper: { 'mic.start': () => ok({ echo_cancelled: true }) } });
+  await settle(5);
+  assert.equal(live.mic().echo_cancel, true);
+  live.bar.speaks(true);
+  await settle(5);
+  assert.equal(live.open(), 1);
+  live.echo = false;
+  live.bar.draw();
+  await settle(5);
+  assert.deepEqual([live.open(), live.view!.mic], [0, 'waits']);
 });
 
 test('the microphone is closed while she speaks and opens 300 ms after', async () => {

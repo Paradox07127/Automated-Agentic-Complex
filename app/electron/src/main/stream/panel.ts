@@ -27,7 +27,7 @@ const RETURN_MS = 700;
 /** Of a control larger than this only the middle, where she presses, has to be free. */
 const PRESSED = { width: 480, height: 96 };
 
-interface PanelOptions extends Pick<BarPorts, 'dictation' | 'listensOn' | 'mayListen' | 'check' | 'settings' | 'log'> {
+interface PanelOptions extends Pick<BarPorts, 'dictation' | 'listensOn' | 'echoCancel' | 'mayListen' | 'check' | 'settings' | 'log'> {
   preload: string;
   /** Answers the page's own files, as in the app's other windows. */
   pages(request: Request): Promise<Response>;
@@ -279,7 +279,7 @@ export class CollaborationPanel {
       restart: () => this.o.restart((this.restart ??= new AbortController()).signal),
       end: () => end(),
       after: (ms, fn) => afterSeconds(ms / 1000, fn), now: Date.now,
-      dictation: this.o.dictation, listensOn: this.o.listensOn, check: this.o.check, settings: this.o.settings, log: this.o.log,
+      dictation: this.o.dictation, listensOn: this.o.listensOn, echoCancel: this.o.echoCancel, check: this.o.check, settings: this.o.settings, log: this.o.log,
       // Not before the page shows that the microphone is open and can close it.
       mayListen: since => this.ready && this.o.mayListen(since),
     }, scope, unsent);

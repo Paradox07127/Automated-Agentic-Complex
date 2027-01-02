@@ -479,16 +479,38 @@ bool registry_denies(HKEY root, const wchar_t* key) {
     wchar_t value[16] = {};
     DWORD size = sizeof value;
     if (RegGetValueW(root, key, L"Value", RRF_RT_REG_SZ, nullptr, value, &size) != ERROR_SUCCESS) return false;
-    return std::wcscmp(value, L"Deny") == 0;
+    return _wcsicmp(value, L"Deny") == 0;
+}
+
+bool policy_denies_microphone() {
+    DWORD policy = 0;
+    DWORD size = sizeof policy;
+    return RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Policies\\Microsoft\\Windows\\AppPrivacy",
+                        L"LetAppsAccessMicrophone", RRF_RT_REG_DWORD, nullptr, &policy, &size) == ERROR_SUCCESS &&
+           policy == 2;
+}
+
+std::wstring app_consent_subkey(const wchar_t* desktop_apps) {
+    std::wstring path = exe_path();
+    if (path.empty()) return {};
+    if (path.rfind(L"\\\\?\\", 0) == 0) path.erase(0, 4);
+    std::replace(path.begin(), path.end(), L'\\', L'#');
+    return std::wstring(desktop_apps) + L"\\" + path;
 }
 
 bool microphone_denied() {
+    if (policy_denies_microphone()) return true;
     const wchar_t* microphone =
         L"Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\microphone";
     const wchar_t* desktop_apps =
         L"Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\microphone\\NonPackaged";
-    return registry_denies(HKEY_LOCAL_MACHINE, microphone) || registry_denies(HKEY_CURRENT_USER, microphone) ||
-           registry_denies(HKEY_CURRENT_USER, desktop_apps);
+    if (registry_denies(HKEY_LOCAL_MACHINE, microphone) || registry_denies(HKEY_CURRENT_USER, microphone) ||
+        registry_denies(HKEY_LOCAL_MACHINE, desktop_apps) || registry_denies(HKEY_CURRENT_USER, desktop_apps)) {
+        return true;
+    }
+    const std::wstring per_app = app_consent_subkey(desktop_apps);
+    return !per_app.empty() &&
+           (registry_denies(HKEY_LOCAL_MACHINE, per_app.c_str()) || registry_denies(HKEY_CURRENT_USER, per_app.c_str()));
 }
 
 // The shell's AppUserModelID is config.ts IDS.appId; notDetermined when Windows has no setting for it.
@@ -522,30 +544,32 @@ Outcome permissions_status(const json::Value&) {
     }));
 }
 
-void open_microphone_once() {
+HRESULT open_microphone_once() {
     Com com;
     ComPtr<IMMDeviceEnumerator> devices;
     ComPtr<IMMDevice> device;
     ComPtr<IAudioClient> client;
     WAVEFORMATEX* format = nullptr;
     const REFERENCE_TIME one_second = 10000000;  // in 100 ns
-    if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&devices))) &&
-        SUCCEEDED(devices->GetDefaultAudioEndpoint(eCapture, eConsole, &device)) &&
-        SUCCEEDED(device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, &client)) &&
-        SUCCEEDED(client->GetMixFormat(&format)) &&
-        SUCCEEDED(client->Initialize(AUDCLNT_SHAREMODE_SHARED, 0, one_second, 0, format, nullptr)) &&
-        SUCCEEDED(client->Start())) {
-        client->Stop();
+    HRESULT hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&devices));
+    if (SUCCEEDED(hr)) hr = devices->GetDefaultAudioEndpoint(eCapture, eConsole, &device);
+    if (SUCCEEDED(hr)) hr = device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, &client);
+    if (SUCCEEDED(hr)) hr = client->GetMixFormat(&format);
+    if (SUCCEEDED(hr)) hr = client->Initialize(AUDCLNT_SHAREMODE_SHARED, 0, one_second, 0, format, nullptr);
+    if (SUCCEEDED(hr)) {
+        hr = client->Start();
+        if (SUCCEEDED(hr)) client->Stop();
     }
     CoTaskMemFree(format);
+    return hr;
 }
 
 // Opening the microphone lets a system with a per-app switch show its first-use prompt.
 Outcome permissions_request(const json::Value& params) {
     std::string state = "notApplicable";
     if (params.get("kind")->s == "microphone") {
-        open_microphone_once();
-        state = microphone_denied() ? "denied" : "granted";
+        const bool denied = open_microphone_once() == E_ACCESSDENIED || microphone_denied();
+        state = denied ? "denied" : "granted";
     }
     return success(json::object({{"state", json::str(state)}}));
 }

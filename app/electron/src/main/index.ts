@@ -1177,6 +1177,7 @@ const collaboration: CollaborationPanel = new CollaborationPanel({
     locale: () => replyLocale(agentdClient.json.bind(agentdClient), i18n.language as UiLanguage) } : undefined,
   press: pushToTalk?.button.bind(pushToTalk),
   listensOn: () => settingsNow().live_open_mic === true,
+  echoCancel: () => !settingsNow().sound_output_device,
   // A call counts as a meeting only after minutes: until then the other program's microphone tells.
   mayListen: (since = 0) => attention!.checkedAt >= since && pushToTalk!.voice !== 'off' && !appHidden() && !attention!.systemPaused && !attention!.othersRecord && !['meeting', 'sharing'].includes(attention!.user.doing),
   check: () => attention!.check(),
@@ -1596,7 +1597,7 @@ function opsContext(surface: Surface): OpsContext {
       appearance: applyAppearanceNow,
       language: applyLanguageNow,
       touch: () => { hostLink.touchSettingsChanged(); },
-      soundOutput: () => { hostLink.soundOutputChanged(); },
+      soundOutput: () => { hostLink.soundOutputChanged(); collaboration.refresh(); },
       renderLive: (keys) => {
         sendRender(keys);
         tableGuests.renderLive(keys);
