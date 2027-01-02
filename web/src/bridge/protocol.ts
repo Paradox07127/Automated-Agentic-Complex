@@ -82,7 +82,9 @@ interface OnboardingOps {
 }
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-/** The only header a page may send: agentd answers a repeat of a key with its first reply (at most 128 printable ASCII). */
+/** The only header a page may send: agentd answers a repeat of a key (at most 128 printable ASCII) with its first
+ *  reply, and another body under it with 409; only POST `/say`, `/work`, `/work/:work_id/send`,
+ *  `/timed`, `/sessions` and `/agent/scopes` read it. */
 export interface AgentdHeaders { 'Idempotency-Key': string }
 /** `detail` under the shell's `failed`: a finished sentence in the display language; under any other code: the raw cause. */
 export interface BridgeError { code: string; detail?: string }
@@ -91,9 +93,8 @@ export interface BridgeError { code: string; detail?: string }
  * Three outcomes reach a page:
  * - agentd answered non-2xx: `body` is agentd's whole error JSON; `error.code` = `body.error` when it is a string,
  *   else `http_<status>`; `error.detail` = `body.detail`.
- * - the bridge did not send the request: status 0, `body` null, `error.code` one of invalid_method, invalid_path,
- *   unclassified_route, surface_not_allowed, invalid_body, invalid_headers, handle_required, declined; or `offline`,
- *   the only code meaning agentd is unreachable.
+ * - the bridge did not send the request: status 0, `body` null, `error.code` one of `BRIDGE_REFUSED` (agentd.ts); or `offline`, the only
+ *   code meaning agentd is unreachable.
  * - an op-level failure never resolves: the promise rejects with a `BridgeError` (forbidden_frame, op_not_allowed …).
  */
 export interface AgentdResponse<T> {

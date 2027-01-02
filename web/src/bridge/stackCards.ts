@@ -10,7 +10,6 @@ interface DesktopCardBase {
   title: string;
   /** The domain notices' other fields, which these never carry. */
   body?: never;
-  backoff?: never;
   task_id?: never;
 }
 

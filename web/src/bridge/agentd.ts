@@ -67,10 +67,10 @@ export const put = <T>(path: string, body?: unknown) => call<T>('PUT', path, bod
 export const patch = <T>(path: string, body?: unknown) => call<T>('PATCH', path, body);
 export const del = <T>(path: string, body?: unknown) => call<T>('DELETE', path, body);
 
-/** 免打扰 until `untilMs`, Infinity for until it is ended; null ends it (main and stack). */
+/** 免打扰 until `untilMs`, Infinity for until it is ended; null ends it. */
 export const setQuiet = (untilMs: number | null) => put<ObservationQuietResponse>('/observation/quiet', quiet(untilMs));
 
-/** Adds minutes to the round or the break of the focus session that runs now (stack surface only). */
+/** Adds minutes to the round or the break of the focus session that runs now. */
 export const extendFocus = (minutes: number) => post<{ ok: boolean }>('/focus/extend', { minutes });
 
 /** 一起看 of `window`, in place of the one before; refused 409 `hidden` or `quiet`. */
@@ -84,7 +84,7 @@ export const saveBot = (bot: BotSaveRequestRequest) => post<PilotsResponse>('/pi
 export const removeBot = (id: string) => del<PilotsResponse>(`/pilots/bots/${id}`);
 export const driveBot = (id: string) => post<BotDriveResponse>(`/pilots/bots/${id}/drive`);
 
-/** Clears the TTS negative cache and probes the voice again (main surface only). */
+/** Clears the TTS negative cache and probes the voice again. */
 export const resetVoice = () => post<{ tts: WireVoice }>('/voice/reset');
 
 /** The GPT-SoVITS base model under any engine: how far it is, its version and the old versions beside it (Breeze's models are readVoiceModels'). */
@@ -93,10 +93,10 @@ export const readVoiceBase = () => get<WireVoiceBaseModel>('/voice/base');
 /** Starts the TTS base model's download, going on from what an earlier one left. */
 export const retryVoiceBase = () => post<WireVoiceBaseModel>('/voice/base/retry');
 
-/** Stops the TTS base model's download; it reads as not downloaded again (main and stack). */
+/** Stops the TTS base model's download; it reads as not downloaded again. */
 export const cancelVoiceBase = () => post<WireVoiceBaseModel>('/voice/base/cancel');
 
-/** Copies the TTS base model's files from a picked folder, checked like a download (main and stack). */
+/** Copies the TTS base model's files from a picked folder, checked like a download. */
 export const importVoiceBase = (folder: PickedHandle) => post<WireVoiceBaseModel>('/voice/base/import', { folder });
 
 /** The Breeze model library: every catalog model and imported file, the download and the current model. */
@@ -111,27 +111,27 @@ export const cancelVoiceModel = () => post<WireVoiceModels>('/voice/models/cance
 /** Makes an installed model the one Breeze speaks with; no restart. */
 export const activateVoiceModel = (id: string) => post<WireVoiceModels>('/voice/models/activate', { id });
 
-/** Her Breeze reference clips in `language`, her package's first (main surface only). */
+/** Her Breeze reference clips in `language`, her package's first. */
 export const readBreezeReferences = (character: string, language: string) =>
   get<{ references: WireBreezeReference[] }>(`/characters/${seg(character)}/voice/references?${new URLSearchParams({ language }).toString()}`).then((r) => r.references);
 
-/** Her Breeze parameters and the defaults the unset ones take (main surface only). */
+/** Her Breeze parameters and the defaults the unset ones take. */
 export const readBreezeVoice = (character: string) => get<WireBreezeVoice>(`/characters/${seg(character)}/voice/breeze`);
 
-/** Synthesizes a short line on the running voice without playing it (main surface only). */
+/** Synthesizes a short line on the running voice without playing it. */
 export const testVoice = (body: { token?: string }) => post<WireVoiceTest>('/voice/test', body);
 
-/** The voice a character speaks with, from her effective binding; null when neither her package nor the user names one (main surface only). */
+/** The voice a character speaks with, from her effective binding; null when neither her package nor the user names one. */
 export const readVoiceBinding = (character: string) =>
   get<CharacterBindingResponse>(`/characters/${seg(character)}/binding`).then((b) => (b.voice ? { voiceId: b.voice.voice_id, language: b.voice.language } : null));
 
-/** Her voice tuning, its language and the TTS profiles she can speak with (main surface only). */
+/** Her voice tuning, its language and the TTS profiles she can speak with. */
 export const readCharacterVoice = (character: string) => get<WireCharacterVoice>(`/characters/${seg(character)}/voice`);
 
-/** Synthesizes `text` (1–200 characters) in her voice with `tuning` and, under Breeze, `emotion`, returned as PCM without playing it (main surface only). */
+/** Synthesizes `text` (1–200 characters) in her voice with `tuning` and, under Breeze, `emotion`, returned as PCM without playing it. */
 export const previewVoice = (body: { character: string; text: string; tuning: WireVoiceTuning; emotion?: string }) => post<WireVoicePreview>('/voice/preview', body);
 
-/** A reference clip of one of her profiles (main surface only). */
+/** A reference clip of one of her profiles. */
 export const readVoiceReference = (character: string, id: string) =>
   get<WireVoiceReference>(`/voice/reference?${new URLSearchParams({ character, id }).toString()}`);
 

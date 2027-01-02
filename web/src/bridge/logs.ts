@@ -1,4 +1,4 @@
-// `logs.*` types: the shell's log files, read for 诊断's 日志 tab (app/electron/src/common/log-line.ts), re-exported by protocol.ts.
+// `logs.*` types: the shell's log files, read for 诊断's 日志 tab (app/electron/src/common/log-line.ts).
 import type { LogLine, LogSourceId } from '../../../protocol/ui-bridge/shell.mts';
 
 export interface LogSourceInfo {

@@ -2,11 +2,11 @@
 import type { Unsubscribe } from './protocol';
 
 export type SettingId = string;
-export type SettingValue = string | number | boolean | null | string[];
+export type SettingValue = string | number | boolean | null;
 
 export interface SettingSchema {
   id: SettingId;
-  kind: 'toggle' | 'select' | 'text' | 'number' | 'hotkey' | 'path' | 'slider';
+  kind: 'toggle' | 'select' | 'text' | 'number' | 'hotkey' | 'slider';
   label: string;
   default: SettingValue;
   /** What a change of this row restarts. */

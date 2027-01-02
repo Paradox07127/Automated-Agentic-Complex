@@ -85,11 +85,14 @@ export const intlLocale = (): string => INTL_LOCALE[language()];
 /** `i18next.t` for a key built at run time (an id from data), which the types cannot check; tests resolve every such key. */
 export const tKey = i18next.t as unknown as (key: string, options?: Record<string, unknown>) => string;
 
+/** The zh-Hans pronoun of a character with this gender, for text about a character other than the current one. */
+export const pronounOf = (g: CharacterEntry['gender'] | null | undefined): string => i18next.t(`appCommon:pronoun.${g ?? 'unknown'}`);
+
 // zh-Hans text says `{{ta}}` of the current character: 她, 他, or 角色 when her package does not say (appCommon `pronoun`). A
 // text about another character passes her own `ta`.
 let gender: CharacterEntry['gender'] | null;
 const applyPronoun = () => {
-  i18next.options.interpolation!.defaultVariables = { ta: i18next.t(`appCommon:pronoun.${gender ?? 'unknown'}`) };
+  i18next.options.interpolation!.defaultVariables = { ta: pronounOf(gender) };
 };
 applyPronoun();
 // Registered before any component's, so a page re-rendered for the new language reads its pronoun.
@@ -102,9 +105,6 @@ export function setCharacterGender(next: CharacterEntry['gender'] | null): void 
   applyPronoun();
   i18next.emit(PRONOUN_CHANGED);
 }
-
-/** The zh-Hans pronoun of a character with this gender, for text about a character other than the current one. */
-export const pronounOf = (g: CharacterEntry['gender']): string => i18next.t(`appCommon:pronoun.${g ?? 'unknown'}`);
 
 if (typeof document !== 'undefined') {
   const apply = () => { document.documentElement.lang = HTML_LANG[language()]; };

@@ -30,6 +30,6 @@ interface ModSettingsStored {
 /** Main surface only. */
 export interface ModSettingsOps {
   get(r: { character: string }): Promise<ModSettingsStored>;
-  /** Stores the set as the user's and sends it; rejects with `failed` when the avatar did not take it. */
+  /** Sends the set to the avatar and stores the values it took as the user's; rejects with `failed` and stores nothing when it did not take them. */
   set(r: ModSettingsRequest): Promise<ModSettingsReply>;
 }
