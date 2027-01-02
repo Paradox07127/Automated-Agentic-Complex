@@ -3,14 +3,14 @@ import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import {
-  activateVoiceModel, cancelVoiceBase, cancelVoiceModel, del, downloadVoiceModel, importVoiceBase, post, readVoiceBase, readVoiceModels, retryVoiceBase, seg,
+  activateVoiceModel, cancelRecognizerModel, cancelVoiceBase, cancelVoiceModel, del, deleteRecognizerModel, downloadRecognizerModel, downloadVoiceModel, importVoiceBase, post, readRecognizerModel, readVoiceBase, readVoiceModels, retryVoiceBase, seg,
 } from '../../../bridge/agentd';
 import { hasCardMemory, memoryGibText } from '../../../bridge/platformText';
 import { reread } from '../../../data/queryClient';
 import { PLUGIN_TABLE_KEY } from '../../../shell/pluginTable';
 import type { VisualStateKey } from '../../../domain/states';
 import { sizeText } from '../../../domain/components';
-import type { WireVoiceBaseModel, WireVoiceModel, WireVoiceModelJob, WireVoiceModels } from '../../../domain/wire';
+import type { WireRecognizerModel, WireVoiceBaseModel, WireVoiceModel, WireVoiceModelJob, WireVoiceModels } from '../../../domain/wire';
 import i18next from '../../../i18n';
 import { Btn, Fold, Menu, ReadIssue, SecHead, StatusTag } from '../../../ui';
 import { failure } from '../api';
@@ -38,7 +38,7 @@ export const MODELS_KEY = ['voice', 'models'] as const;
 
 /** Follows a model's download on the feed (`voice_download`, start_voice.py): `step` puts a job that goes on into what was
  *  read, or gives null; the entry is read again then, as at a job's end. */
-function useDownload<T>(on: boolean, id: 'voice.breeze' | 'voice.base', queryKey: readonly string[], step: (held: T, job: WireVoiceModelJob) => T | null) {
+function useDownload<T>(on: boolean, id: 'voice.breeze' | 'voice.base' | 'voice.recognizer', queryKey: readonly string[], step: (held: T, job: WireVoiceModelJob) => T | null) {
   const qc = useQueryClient();
   useEffect(() => {
     if (!on) return;
@@ -58,11 +58,11 @@ function useDownload<T>(on: boolean, id: 'voice.breeze' | 'voice.base', queryKey
 
 const withJob = (m: WireVoiceModels, job: WireVoiceModelJob) => (jobRuns(job) ? { ...m, job } : null);
 
-export function useBreezeModels(on: boolean) {
+export function useBreezeModels(on: boolean, feedOn = on) {
   const { t } = useTranslation('settingsGroups');
   const { model } = useSettings();
   const qc = useQueryClient();
-  useDownload(on, 'voice.breeze', MODELS_KEY, withJob);
+  useDownload(feedOn, 'voice.breeze', MODELS_KEY, withJob);
   const q = useQuery({ queryKey: MODELS_KEY, queryFn: readVoiceModels, enabled: on });
   const models = on ? (q.data ?? null) : null;
   const failed = on && q.isError;
@@ -85,14 +85,16 @@ export function useBreezeModels(on: boolean) {
 export type BreezeModels = ReturnType<typeof useBreezeModels>;
 
 const BASE_KEY = ['voice', 'base'] as const;
-const withProgress = (b: WireVoiceBaseModel, { state, fraction, bytes_done, bytes_total, reason }: WireVoiceModelJob) =>
-  (state === 'downloading' || state === 'verifying' ? { ...b, state, fraction, bytes_done, bytes_total, reason } : null);
+const withBaseProgress = <T extends { state: string; fraction: number | null; bytes_done: number | null; bytes_total: number | null; reason: string | null }>(
+  item: T,
+  { state, fraction, bytes_done, bytes_total, reason }: WireVoiceModelJob,
+): T | null => (state === 'downloading' || state === 'verifying' ? { ...item, state, fraction, bytes_done, bytes_total, reason } : null);
 
-export function useVoiceBase(on: boolean) {
+export function useVoiceBase(on: boolean, feedOn = on) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, reload } = useSettings();
   const qc = useQueryClient();
-  useDownload(on, 'voice.base', BASE_KEY, withProgress);
+  useDownload<WireVoiceBaseModel>(feedOn, 'voice.base', BASE_KEY, withBaseProgress);
   const q = useKeptError(useQuery({ queryKey: BASE_KEY, queryFn: readVoiceBase, enabled: on, gcTime: 0 }));
   const took = (b: WireVoiceBaseModel) => {
     qc.setQueryData(BASE_KEY, b);
@@ -117,8 +119,16 @@ export function useVoiceBase(on: boolean) {
       title: t('services.baseModel.deleteTitle', { version: x.version }),
       danger: true,
       alarm: x.in_use ? t('services.baseModel.deleteInUse') : undefined,
-      note: t('breeze.deleteNote', { size: sizeText(x.bytes_total) }),
+      note: t('breeze.deleteNote', { size: sizeText(x.disk_bytes || x.bytes_total) }),
       confirmLabel: t('common:actions.delete'),
+      onConfirm: () => del<WireVoiceBaseModel>('/voice/base').then(took, failed('services.baseModel.deleteFailed')),
+    });
+  const clearLeftover = (x: WireVoiceBaseModel) =>
+    model.ask({
+      title: t('services.baseModel.clearLeftoverTitle'),
+      danger: true,
+      note: t('services.baseModel.clearLeftoverNote', { size: sizeText(x.disk_bytes) }),
+      confirmLabel: t('services.baseModel.clearLeftover'),
       onConfirm: () => del<WireVoiceBaseModel>('/voice/base').then(took, failed('services.baseModel.deleteFailed')),
     });
   const replace = (x: WireVoiceBaseModel) =>
@@ -130,14 +140,43 @@ export function useVoiceBase(on: boolean) {
       confirmLabel: t('services.baseModel.replace'),
       onConfirm: importFolder,
     });
-  return { base: q.data ?? null, q, failed: q.isError, retry, cancel, importFolder, remove, replace };
+  return { base: q.data ?? null, q, failed: q.isError, retry, cancel, importFolder, remove, clearLeftover, replace };
 }
 
 export type VoiceBase = ReturnType<typeof useVoiceBase>;
 
-function BaseRows({ v, base: x, estimate, disabled }: { v: VoiceBase; base: WireVoiceBaseModel; estimate: string | null; disabled: boolean }) {
+const RECOGNIZER_KEY = ['voice', 'recognizer'] as const;
+
+export function useRecognizerModel(on: boolean, feedOn = on) {
+  const { t } = useTranslation(['settingsGroups', 'common']);
+  const { model } = useSettings();
+  const qc = useQueryClient();
+  useDownload<WireRecognizerModel>(feedOn, 'voice.recognizer', RECOGNIZER_KEY, withBaseProgress);
+  const q = useKeptError(useQuery({ queryKey: RECOGNIZER_KEY, queryFn: readRecognizerModel, enabled: on, gcTime: 0 }));
+  const took = (r: WireRecognizerModel) => {
+    qc.setQueryData(RECOGNIZER_KEY, r);
+  };
+  const failed = (key: 'services.recognizerModel.downloadFailed' | 'services.recognizerModel.cancelFailed' | 'services.recognizerModel.deleteFailed') => (e: unknown) =>
+    model.notify({ message: t(key, { error: failure(e).text }), severity: 'danger' });
+  const retry = () => void downloadRecognizerModel().then(took, failed('services.recognizerModel.downloadFailed'));
+  const cancel = () => void cancelRecognizerModel().then(took, failed('services.recognizerModel.cancelFailed'));
+  const remove = (x: WireRecognizerModel) =>
+    model.ask({
+      title: t('services.recognizerModel.deleteTitle', { version: x.version }),
+      danger: true,
+      note: t('services.recognizerModel.deleteNote', { size: sizeText(x.disk_bytes || x.bytes_total) }),
+      confirmLabel: t('common:actions.delete'),
+      onConfirm: () => deleteRecognizerModel().then(took, failed('services.recognizerModel.deleteFailed')),
+    });
+  return { model: q.data ?? null, q, failed: q.isError, retry, cancel, remove };
+}
+
+export type RecognizerModel = ReturnType<typeof useRecognizerModel>;
+
+function BaseRows({ v, base: x, estimate, disabled, voiceOn }: { v: VoiceBase; base: WireVoiceBaseModel; estimate: string | null; disabled: boolean; voiceOn: boolean }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const off = t('shared.cantOperate');
+  const voiceOff = !voiceOn ? pluginOffText('voice') : off;
   const meta = [x.version, sizeText(x.bytes_total), estimate].filter(Boolean).join(t('breeze.sep'));
   const [tone, label]: [VisualStateKey, string] = x.state === 'verifying' ? ['waiting', t('services.baseModel.verifying')]
     : x.state === 'ready' ? ['ok', x.in_use ? t('breeze.inUse') : t('breeze.installed')]
@@ -178,17 +217,22 @@ function BaseRows({ v, base: x, estimate, disabled }: { v: VoiceBase; base: Wire
                 label={t('services.baseModel.more')}
                 icon="more"
                 align="right"
-                items={[{ kind: 'item', label: t('services.baseModel.replace'), disabled, reason: off, onSelect: () => v.replace(x) }]}
+                items={[{ kind: 'item', label: t('services.baseModel.replace'), disabled: disabled || !voiceOn, reason: voiceOff, onSelect: () => v.replace(x) }]}
               />
             </>
           ) : (
             <>
-              <Btn size="sm" disabled={disabled} disabledReason={off} onClick={v.retry}>
+              <Btn size="sm" disabled={disabled || !voiceOn} disabledReason={voiceOff} onClick={v.retry}>
                 {t('services.download')}
               </Btn>
-              <Btn size="sm" variant="secondary" disabled={disabled} disabledReason={off} onClick={() => void v.importFolder()}>
+              <Btn size="sm" variant="secondary" disabled={disabled || !voiceOn} disabledReason={voiceOff} onClick={() => void v.importFolder()}>
                 {t('services.importFolder')}
               </Btn>
+              {x.disk_bytes > 0 && (
+                <Btn size="sm" disabled={disabled} disabledReason={off} onClick={() => v.clearLeftover(x)}>
+                  {t('services.baseModel.clearLeftover')}
+                </Btn>
+              )}
             </>
           )
         }
@@ -201,8 +245,65 @@ function BaseRows({ v, base: x, estimate, disabled }: { v: VoiceBase; base: Wire
   );
 }
 
-/** `voiceOn`: while the voice feature is off nothing is read and there is no fold; `local`: the engine runs in the app; `sounds`: 句中声音 shows. */
-export function BreezeRows({ b, v, breeze, local, sounds, voiceOn, gsvEstimate, disabled }: { b: BreezeModels; v: VoiceBase; breeze: boolean; local: boolean; sounds: boolean; voiceOn: boolean; gsvEstimate: string | null; disabled: boolean }) {
+function RecognizerRows({ r, model: x, disabled }: { r: RecognizerModel; model: WireRecognizerModel; disabled: boolean }) {
+  const { t } = useTranslation(['settingsGroups', 'common']);
+  const off = t('shared.cantOperate');
+  if (!x.used && x.disk_bytes === 0) return null;
+  const meta = [x.version, sizeText(x.disk_bytes || x.bytes_total)].join(t('breeze.sep'));
+  const [tone, label]: [VisualStateKey, string] = x.state === 'verifying' ? ['waiting', t('services.baseModel.verifying')]
+    : x.state === 'ready' ? ['ok', t('breeze.installed')]
+    : x.state === 'absent' ? ['stopped', t('breeze.notInstalled')]
+    : ['broken', t('services.baseModel.failed')];
+  return (
+    <>
+      <SecHead title={t('services.recognizerModel.group')} />
+      <SetRow
+        id="recognizerModel"
+        title={t('services.recognizerModel.current')}
+        subtitle={
+          <span className={styles.meta} title={meta}>
+            {meta}
+          </span>
+        }
+        state={x.state === 'downloading' ? null : <StatusTag state={tone} label={label} />}
+        desc={x.state === 'failed' ? jobFailure(x.reason) : undefined}
+        descTone="bad"
+        info={jobErrorInfo(x.reason)}
+        indent
+        control={
+          x.state === 'verifying' ? null : x.state === 'downloading' ? (
+            <>
+              <Progress pct={Math.round((x.fraction ?? 0) * 100)} label={t('services.recognizerModel.progress')} done={x.bytes_done} />
+              <Btn size="sm" variant="secondary" disabled={disabled} disabledReason={off} onClick={r.cancel}>
+                {t('common:actions.cancel')}
+              </Btn>
+            </>
+          ) : x.state === 'ready' ? (
+            <Btn size="sm" disabled={disabled} disabledReason={off} onClick={() => r.remove(x)}>
+              {t('common:actions.delete')}
+            </Btn>
+          ) : (
+            <>
+              {x.used && (
+                <Btn size="sm" disabled={disabled} disabledReason={off} onClick={r.retry}>
+                  {t('services.download')}
+                </Btn>
+              )}
+              {x.disk_bytes > 0 && (
+                <Btn size="sm" disabled={disabled} disabledReason={off} onClick={() => r.remove(x)}>
+                  {t('common:actions.delete')}
+                </Btn>
+              )}
+            </>
+          )
+        }
+      />
+    </>
+  );
+}
+
+/** `voiceOn`: whether the voice feature is enabled (download/activate controls stay disabled while off, deleting stays available); `local`: the engine runs in the app; `sounds`: 句中声音 shows. */
+export function BreezeRows({ b, v, r, breeze, local, sounds, voiceOn, gsvEstimate, disabled }: { b: BreezeModels; v: VoiceBase; r?: RecognizerModel; breeze: boolean; local: boolean; sounds: boolean; voiceOn: boolean; gsvEstimate: string | null; disabled: boolean }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, sel } = useSettings();
   const c = useControls();
@@ -212,6 +313,7 @@ export function BreezeRows({ b, v, breeze, local, sounds, voiceOn, gsvEstimate, 
   const job = m?.job ?? null;
   const runs = jobRuns(job);
   const off = t('shared.cantOperate');
+  const voiceOff = !voiceOn ? pluginOffText('voice') : off;
 
   const download = (x: WireVoiceModel) => void b.act(() => downloadVoiceModel(x.id), t('breeze.download'));
   const cancel = () => void b.act(cancelVoiceModel, t('common:actions.cancel'));
@@ -225,6 +327,14 @@ export function BreezeRows({ b, v, breeze, local, sounds, voiceOn, gsvEstimate, 
       note: t(x.precision ? 'breeze.deleteNote' : 'breeze.deleteNoteImported', { size: sizeText(x.bytes) }),
       confirmLabel: t('common:actions.delete'),
       onConfirm: () => b.act(() => del<WireVoiceModels>(`/voice/models/${seg(x.id)}`), t('common:actions.delete')),
+    });
+  const clearPartial = (x: WireVoiceModel) =>
+    model.ask({
+      title: t('breeze.clearPartialTitle', { name: modelName(x) }),
+      danger: true,
+      note: t('breeze.clearPartialNote', { size: sizeText(x.partial_bytes) }),
+      confirmLabel: t('breeze.clearPartial'),
+      onConfirm: () => b.act(() => del<WireVoiceModels>(`/voice/models/${seg(x.id)}`), t('breeze.clearPartial')),
     });
   const importFile = async () => {
     let file;
@@ -247,7 +357,7 @@ export function BreezeRows({ b, v, breeze, local, sounds, voiceOn, gsvEstimate, 
       : t('breeze.job.connecting');
   const retryable = job ? m?.models.find((x) => x.id === job.id && x.precision !== null) : undefined;
 
-  const offer = breeze && m && !current && !job && fallback && (
+  const offer = voiceOn && breeze && m && !current && !job && fallback && (
     fallback.installed ? (
       <Btn disabled={disabled} disabledReason={off} onClick={() => activate(fallback)}>
         {t('breeze.activate')}
@@ -262,10 +372,10 @@ export function BreezeRows({ b, v, breeze, local, sounds, voiceOn, gsvEstimate, 
 
   return (
     <div className={styles.library}>
-      {voiceOn && <ReadIssue q={b.q} what={t('breeze.model')} />}
-      {voiceOn && <ReadIssue q={v.q} what={t('services.baseModel.groupBreeze')} />}
+      <ReadIssue q={b.q} what={t('breeze.model')} />
+      <ReadIssue q={v.q} what={t('services.baseModel.groupBreeze')} />
       {/* Each part draws from its own read once both have answered. */}
-      {voiceOn && (m || b.failed) && (v.base || v.failed) ? (
+      {(m || b.failed) && (v.base || v.failed) ? (
         <Fold
           label={t('breeze.model')}
           info={t('breeze.estimateInfo')}
@@ -293,12 +403,22 @@ export function BreezeRows({ b, v, breeze, local, sounds, voiceOn, gsvEstimate, 
                   control={
                     <>
                       {!x.installed && (
-                        <Btn size="sm" disabled={disabled || runs} disabledReason={runs ? t('breeze.busy') : off} onClick={() => download(x)}>
+                        <Btn size="sm" disabled={disabled || !voiceOn || runs} disabledReason={runs ? t('breeze.busy') : voiceOff} onClick={() => download(x)}>
                           {t('breeze.download')}
                         </Btn>
                       )}
+                      {!x.installed && x.partial_bytes > 0 && !runs && (
+                        <Btn size="sm" disabled={disabled} disabledReason={off} onClick={() => clearPartial(x)}>
+                          {t('breeze.clearPartial')}
+                        </Btn>
+                      )}
+                      {x.installed && x.update_available && (
+                        <Btn size="sm" disabled={disabled || !voiceOn || runs} disabledReason={runs ? t('breeze.busy') : voiceOff} onClick={() => download(x)}>
+                          {t('breeze.update')}
+                        </Btn>
+                      )}
                       {x.installed && !x.current && (
-                        <Btn size="sm" disabled={disabled} disabledReason={off} onClick={() => activate(x)}>
+                        <Btn size="sm" disabled={disabled || !voiceOn} disabledReason={voiceOff} onClick={() => activate(x)}>
                           {t('breeze.activate')}
                         </Btn>
                       )}
@@ -319,7 +439,7 @@ export function BreezeRows({ b, v, breeze, local, sounds, voiceOn, gsvEstimate, 
               info={t('breeze.importInfo')}
               indent
               control={
-                <Btn disabled={disabled || runs} disabledReason={runs ? t('breeze.busy') : off} onClick={() => void importFile()}>
+                <Btn disabled={disabled || !voiceOn || runs} disabledReason={runs ? t('breeze.busy') : voiceOff} onClick={() => void importFile()}>
                   {t('breeze.pickFile')}
                 </Btn>
               }
@@ -331,13 +451,14 @@ export function BreezeRows({ b, v, breeze, local, sounds, voiceOn, gsvEstimate, 
               </a>
             </p>
             {v.base ? (
-              <BaseRows v={v} base={v.base} estimate={gsvEstimate} disabled={disabled} />
+              <BaseRows v={v} base={v.base} estimate={gsvEstimate} disabled={disabled} voiceOn={voiceOn} />
             ) : (
               <>
                 <SecHead title={t('services.baseModel.group')} />
                 {unread('voiceBaseModel', t('services.baseModel.current'))}
               </>
             )}
+            {r?.model && <RecognizerRows r={r} model={r.model} disabled={disabled} />}
             <SetRow
               id="voiceModelSource"
               title={labelOf('voiceModelSource')}

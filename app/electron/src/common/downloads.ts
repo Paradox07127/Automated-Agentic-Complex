@@ -61,14 +61,18 @@ export class Downloads {
   /** agentd's `voice_download`: a speech model's job, null once it was canceled. */
   voice(data: string): void {
     const e = parseJson(data);
-    if (!isObject(e) || (e.id !== DOWNLOAD_ID.breeze && e.id !== DOWNLOAD_ID.base)) return;
+    if (!isObject(e) || (e.id !== DOWNLOAD_ID.breeze && e.id !== DOWNLOAD_ID.base && e.id !== DOWNLOAD_ID.speech)) return;
     this.heard.set(e.id, e);
     this.voiceJob(e.id, e.job);
   }
 
   /** The speech models agentd downloads now, by its answer to a GET: what began or ended while its feed was away told nothing. */
   async readVoice(get: (path: string) => Promise<{ status: number; body: Record<string, unknown> | null }>): Promise<void> {
-    await Promise.all([[DOWNLOAD_ID.breeze, '/voice/models'], [DOWNLOAD_ID.base, '/voice/base']].map(async ([id, path]) => {
+    await Promise.all([
+      [DOWNLOAD_ID.breeze, '/voice/models'],
+      [DOWNLOAD_ID.base, '/voice/base'],
+      [DOWNLOAD_ID.speech, '/recognizer/model'],
+    ].map(async ([id, path]) => {
       const before = this.heard.get(id!), { status, body } = await get(path!);
       if (status === 200 && this.heard.get(id!) === before) this.voiceJob(id!, id === DOWNLOAD_ID.breeze ? body?.job : body);
     }));
@@ -93,6 +97,7 @@ export class Downloads {
   agentdGone(): void {
     this.drop(DOWNLOAD_ID.breeze);
     this.drop(DOWNLOAD_ID.base);
+    this.drop(DOWNLOAD_ID.speech);
   }
 
   /** How many run, with those the user put away. */

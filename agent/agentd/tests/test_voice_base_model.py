@@ -556,3 +556,50 @@ class BaseModelTest(unittest.TestCase):
         self.assertEqual(self.finish(model).state, "ready")
         model.resume()
         self.assertTrue((other / base_model.MARKER).exists())
+
+    def test_recognizer_drops_only_older_sensevoice_versions_and_delete_clears_all(self):
+        rec = base_model.recognizer_model(opener := urllib.request.build_opener(urllib.request.ProxyHandler({})),
+                                          self.support / "voice-models")
+        old_rec = rec.root.parent / "sensevoice-00000000"
+        breeze = rec.root.parent / "breeze" / "q8_0"
+        for folder, name in ((old_rec, base_model.MARKER), (old_rec, "model.int8.onnx"), (breeze, "model.gguf")):
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            (folder / name).write_bytes(b"x")
+        self.assertEqual([p.name for p in rec.old_version_dirs()], ["sensevoice-00000000"])
+        self.assertTrue(rec.disk_bytes() > 0)
+        self.assertTrue(rec.delete(all_versions=True))
+        self.assertFalse(old_rec.exists())
+        self.assertTrue((breeze / "model.gguf").is_file())
+        self.assertEqual(rec.disk_bytes(), 0)
+
+    def test_clean_stale_drops_only_expired_partials(self):
+        model = self.model()
+        partial = model.root / "model.bin.partial"
+        partial.parent.mkdir(parents=True, exist_ok=True)
+        partial.write_bytes(b"half")
+        model.clean_stale()
+        self.assertTrue(partial.exists())
+        old_time = 0
+        os.utime(partial, (old_time, old_time))
+        model.clean_stale()
+        self.assertFalse(partial.exists())
+
+    def test_recognizer_model_delete_route_and_busy(self):
+        import support
+        from daemon.agentd_server import AgentdServer
+        server = AgentdServer(("127.0.0.1", 0), "hook-token", support.UI)
+        thread = support.serve_in_thread(server)
+        self.addCleanup(thread.join, 2)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        rec = base_model.recognizer_model(lambda: "huggingface", self.support / "voice-models")
+        rec.root.mkdir(parents=True, exist_ok=True)
+        (rec.root / "model.int8.onnx.partial").write_bytes(b"partial")
+        server.recognizer_model = rec
+        code, body = support.request(SimpleNamespace(server=server), "GET", "/recognizer/model")
+        self.assertEqual((code, body["state"], body["disk_bytes"]), (200, "absent", 7))
+        with mock.patch.object(rec._worker, "running", return_value=True):
+            self.assertEqual(support.request(SimpleNamespace(server=server), "DELETE", "/recognizer/model"),
+                             (409, {"error": "busy"}))
+        code, body = support.request(SimpleNamespace(server=server), "DELETE", "/recognizer/model")
+        self.assertEqual((code, body["state"], body["disk_bytes"]), (200, "absent", 0))

@@ -7,8 +7,10 @@ import json
 import logging
 import os
 from pathlib import Path
+import stat
 import tempfile
 import threading
+import time
 
 from fsutil import atomic_write_json, replace
 from infra.platform import lock_file, open_private_file
@@ -24,6 +26,7 @@ LOCK = ".lock"  # held for a whole download: agentd processes of one user share 
 STAGE = ".voice-base-import-"
 RETIRED = ("gsv-v5dev-*", "voices/v5dev")  # under root: files of an earlier base model, deleted once the current one is ready
 IMPORT_DEPTH = 4  # directory levels below an import's folder that it searches
+PARTIAL_EXPIRE_S = 7 * 86400  # incomplete downloads left untouched this long are dropped on startup
 
 
 @dataclass(frozen=True)
@@ -54,7 +57,7 @@ def recognizer_model(source, root):
     """SenseVoice, the helper's speech recognition model on Windows and on macOS before 26, under root. source(): the
     voice_model_source setting."""
     manifest = load_manifest(json.loads(RECOGNIZER_MANIFEST.read_bytes()))
-    return BaseModel(root / manifest.version, manifest, hf_source=source)
+    return BaseModel(root / manifest.version, manifest, hf_source=source, drops_old=True, old_prefix="sensevoice-")
 
 
 def move_recognizer(old, new):
@@ -101,9 +104,10 @@ class BaseModel:
     earlier versions, removed once this one is ready."""
     on_change = None  # callable(): state() may have changed, called as a download or copy starts, moves on and ends
 
-    def __init__(self, root, manifest, opener=None, free_space=None, hf_source=None, drops_old=False):
+    def __init__(self, root, manifest, opener=None, free_space=None, hf_source=None, drops_old=False, old_prefix=""):
         self.root = Path(root)
         self._drops_old = drops_old
+        self._old_prefix = old_prefix
         self.manifest = manifest
         self._total = sum(f.bytes for f in manifest.files)
         self._lock = threading.Lock()
@@ -139,6 +143,67 @@ class BaseModel:
         """RETIRED's paths under root."""
         return [found for pattern in RETIRED for found in self.root.glob(pattern)]
 
+    def old_version_dirs(self):
+        """Sibling version directories beside root that this model manages (matching old_prefix, holding MARKER or LOCK)."""
+        if not self._drops_old or not real_dir(self.root.parent):
+            return []
+        found = []
+        root_exists = self.root.exists()
+        root_resolved = self.root.resolve()
+        for path in sorted(self.root.parent.iterdir()):
+            try:
+                if not real_dir(path):
+                    continue
+                if self._old_prefix and not path.name.startswith(self._old_prefix):
+                    continue
+                if os.path.samefile(path, self.root) if root_exists else path.resolve() == root_resolved:
+                    continue
+                if (path / MARKER).is_file() or (path / LOCK).is_file():
+                    found.append(path)
+            except OSError:
+                continue
+        return found
+
+    def disk_bytes(self):
+        """Bytes of regular files under root and any old version directories managed beside it."""
+        roots = [self.root, *(self.old_version_dirs() if self._drops_old else ())]
+        total = 0
+        for base in roots:
+            if not real_dir(base):
+                continue
+            for top, dirs, names in os.walk(base):
+                dirs[:] = [d for d in dirs if real_dir(Path(top) / d)]
+                for name in names:
+                    try:
+                        total += transfer.size(Path(top) / name)
+                    except OSError:
+                        continue
+        return total
+
+    def clean_stale(self):
+        """Removes old versions once ready, or expired partial downloads when idle and not ready. Makes no requests."""
+        if self._worker.running() or self._worker.left() is not None:
+            return
+        if self.state().state == "ready":
+            self._drop_old()
+            return
+        if not real_dir(self.root):
+            return
+        partials = []
+        for path in self.root.rglob("*" + transfer.PARTIAL):
+            try:
+                info = path.lstat()
+                if stat.S_ISREG(info.st_mode) and not transfer.linked(info):
+                    partials.append((path, info.st_mtime))
+            except OSError:
+                continue
+        if partials and time.time() - max(mtime for _, mtime in partials) > PARTIAL_EXPIRE_S:
+            for path, _ in partials:
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError as error:
+                    LOG.warning("%s stays: %s", path, error)
+
     def start(self, source=None, release=None):
         """Downloads the missing files on a background thread, or with source (a folder) copies them from the files
         found under it without any request. For a replacement, release() stops the engine just before the swap."""
@@ -167,18 +232,20 @@ class BaseModel:
         if self._worker.left() is not None:
             self.start()
         else:
-            self._drop_old()
+            self.clean_stale()
 
     def _drop_old(self):
         """Removes RETIRED's files and the versions earlier manifests left beside root, once every file in use is there."""
         if not self._drops_old or self.state().state != "ready":
             return
-        for path in self.retired() + [marker.parent for marker in self.root.parent.glob(f"*/{MARKER}")]:
+        for path in self.retired():
             try:
-                if path.parent != self.root.parent:
-                    remove_tree(path)
-                elif not os.path.samefile(path, self.root):
-                    _remove_version(path)
+                remove_tree(path)
+            except OSError as error:
+                LOG.warning("%s stays: %s", path, error)
+        for path in self.old_version_dirs():
+            try:
+                _remove_version(path)
             except OSError as error:
                 LOG.warning("%s stays: %s", path, error)
 
@@ -186,9 +253,10 @@ class BaseModel:
         """Stops the running download or copy, which then ends "absent", its partial kept for the next start."""
         self._worker.cancel()
 
-    def delete(self, release=None):
-        """Removes root; release() stops the processes that hold its files, once the model reads absent. False, removing
-        nothing, while a download or copy runs; OSError when a file stays."""
+    def delete(self, release=None, all_versions=False):
+        """Removes root (and with all_versions any older managed sibling versions); release() stops the processes that
+        hold its files, once the model reads absent. False, removing nothing, while a download or copy runs; OSError
+        when a file stays."""
         with self._lock:
             if self._worker.running():
                 return False
@@ -200,6 +268,9 @@ class BaseModel:
             if self._worker.running():  # started during release(); it checks the files again
                 return False
             remove_tree(self.root)
+            if all_versions and self._drops_old:
+                for old in self.old_version_dirs():
+                    _remove_version(old)
         return True
 
     def _bring(self, source, release):

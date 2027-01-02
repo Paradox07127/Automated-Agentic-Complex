@@ -1,7 +1,8 @@
 // agentd wire shapes for runtime, diagnostics and trace (see index.ts).
 import type {
   CharacterModelsResponse, CharacterRuntimeRequestRequest, CharacterRuntimeResponse,
-  CharacterVoiceBreezeResponse, CharacterVoiceRequestRequest, CharacterVoiceResponse, DiagStateResponse, StateResponse, TraceTurnsResponse,
+  CharacterVoiceBreezeResponse, CharacterVoiceRequestRequest, CharacterVoiceResponse, DiagStateResponse,
+  RecognizerModelResponse, StateResponse, TraceTurnsResponse,
   VoiceBaseResponse, VoiceModelsResponse, VoiceReferencesResponse, VoiceResetResponse, VoiceTestResultResponse,
 } from '../../bridge/agentd-routes.generated';
 
@@ -53,6 +54,8 @@ export type WireBreezeVoice = CharacterVoiceBreezeResponse;
 export type WireVoiceBase = Pick<VoiceBaseResponse, 'state' | 'fraction' | 'bytes_done' | 'bytes_total' | 'reason'>;
 
 export type WireVoiceBaseModel = VoiceBaseResponse;
+
+export type WireRecognizerModel = RecognizerModelResponse;
 
 export type WireVoiceTest = VoiceTestResultResponse;
 

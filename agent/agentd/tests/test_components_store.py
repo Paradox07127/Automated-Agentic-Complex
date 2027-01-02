@@ -312,6 +312,33 @@ print("set up by", sys.flags.isolated, os.environ.get("PIP_INDEX_URL"))
         self.assertTrue(done.wait(5))
         self.assertEqual(store.payload("engine.gsv"), self.root / "engine.gsv" / "2.0.0" / "payload")
 
+    def test_clean_drops_superseded_store_copy_and_skips_unrelated_folders(self):
+        self.install(self.add(*archive(id="voice.breeze", version="1.0.0")))
+        self.install(self.add(*archive(id="harness.pi", version="2.0.0")))
+        unrelated = self.root / "my-notes"
+        unrelated.mkdir()
+        (unrelated / "memo.txt").write_text("keep", encoding="utf-8")
+        Store(self.root).clean(bundled={"voice.breeze": "1.0.0", "harness.pi": "1.5.0"})
+        self.assertEqual([item["id"] for item in Store(self.root).installed()], ["harness.pi"])
+        self.assertFalse((self.root / "voice.breeze").exists())
+        self.assertTrue((unrelated / "memo.txt").is_file())
+
+    def test_install_reuses_identical_verified_file_from_another_installed_component(self):
+        entry_a = self.add(*archive(id="motion.hymotion-lite", version="1.0", files=MODELS))
+        entry_b = self.add(*archive(id="motion.hymotion", version="1.0", files=MODELS))
+        self.files.update({HUB + "model.bin": MODEL, HUB + "config.json": CONFIG})
+        store, _ = self.install(entry_a)
+        store_b = self.store()
+        _, job = self.install(entry_b, store_b)
+        self.assertEqual(job["state"], "done")
+        # Only the archive itself was downloaded; both model files were hardlinked from entry_a.
+        self.assertEqual(store_b._opener.urls, [entry_b["url"]])
+        a_file = store.payload("motion.hymotion-lite") / "models/net/model.bin"
+        b_file = store_b.payload("motion.hymotion") / "models/net/model.bin"
+        self.assertTrue(os.path.samefile(a_file, b_file))
+        store.remove("motion.hymotion-lite")
+        self.assertEqual(b_file.read_bytes(), MODEL)
+
     def assertNothingInstalled(self):
         self.assertFalse((self.root / "installed.json").exists())
         self.assertEqual([p.name for p in self.root.iterdir() if p.name not in (".lock", ".staging")], [])
@@ -445,3 +472,15 @@ class RoutesTest(unittest.TestCase):
         self.assertEqual(list((self.root / ".staging").iterdir()), [], "what it brought goes")
         self.assertEqual(self.request("POST", "/components/install", {"id": "engine.gsv", "version": "1.0.0"})[0], 202)
         support.until(self, lambda: self.request("GET", "/components")[1]["jobs"][0]["state"] == "done")
+
+    def test_install_and_remove_release_voice_and_agent_handles(self):
+        from api.components import _release
+        from voice.voice_provider import EngineVoice
+        voice = mock.Mock(spec=EngineVoice)
+        agent = mock.Mock()
+        server = SimpleNamespace(mocap=None, motion=None, voice_kind="gsv_cpp", voice=voice, character_agent=agent)
+        self.assertIs(_release(server, "voice.gsv"), voice.close)
+        self.assertIsNone(_release(server, "voice.breeze"))
+        server.voice_kind = "breeze_cpp"
+        self.assertIs(_release(server, "voice.breeze"), voice.close)
+        self.assertIs(_release(server, "harness.pi"), agent.close)

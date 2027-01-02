@@ -9,7 +9,7 @@ import { get, post } from '../../../bridge/agentd';
 import type { ComponentInUse } from '../../../bridge/components';
 import { useRuntimeSnapshot } from '../../../data/runtimeSnapshot';
 import { nameOf, reasonText, sizeText } from '../../../domain/components';
-import { type AppService, compareVersions, COMPONENT_PLATFORM, fits, isServiceComponent, offerOf, refusal, RUNNING, SERVICE_COMPONENT, type StartInstalls, type WireComponentEntry, type WireComponentJob, type WireComponents } from '../../../../../protocol/ui-bridge/components.mts';
+import { type AppService, compareVersions, COMPONENT_PLATFORM, fits, isServiceComponent, MOTION_WEIGHTS, offerOf, refusal, RUNNING, SERVICE_COMPONENT, type StartInstalls, type WireComponentEntry, type WireComponentJob, type WireComponents } from '../../../../../protocol/ui-bridge/components.mts';
 import { Btn } from '../../../ui';
 import { LoadBar } from '../../../ui/game';
 import { rateText, useRate } from '../../../ui/useRate';
@@ -20,7 +20,7 @@ import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import styles from './Components.module.css';
 import { LoadPanel } from '../../../features/usage/ComponentsLoad';
-import { MotionModelDialog, MotionModelRows } from './MotionModel';
+import { MotionModelDialog, MotionModelRows, useUntuned } from './MotionModel';
 
 const NO_INSTALLS: StartInstalls = {};
 type Running = 'downloading' | 'verifying' | 'installing';
@@ -68,7 +68,7 @@ function componentRows(launched: readonly ComponentInUse[] | null, body: WireCom
       if (!current || (stored?.broken && !bundled)) actions.push('install');
       else if (unfit ? offer.version !== current : compareVersions(offer.version, current) > 0) actions.push('update');
     }
-    if (stored?.broken || (!actions.length && (stored || inUse?.source === 'store'))) actions.push('remove');
+    if (stored || inUse?.source === 'store') actions.push('remove');
     const failed = job?.state === 'failed' ? reasonText('jobReason', job.reason ?? '') : null;
     const broken = stored?.broken ? reasonText('brokenReason', stored.broken) : null;
     const note = failed ? { text: i18next.t('settingsGroups:components.installFailed', { reason: failed.text }), bad: true, info: failed.info }
@@ -201,14 +201,15 @@ export function JobCtl({ job, title, onCancel, busy = false, disabled = false }:
 }
 
 /** One component's row: its version and size, then its progress and 取消, or 安装, 更新 or 移除. `confirm`: what an install or update asks first;
- *  `onInstall`: takes the place of 安装; `onRemove`: goes before a removal. */
-export function ComponentLine({ c, row, info, confirm, onInstall, onRemove }: { c: Components; row: ComponentRow; info?: string; confirm?: (what: string, install: () => void) => ConfirmSpec; onInstall?: () => void; onRemove?: () => Promise<unknown> }) {
+ *  `onInstall`: takes the place of 安装; `onRemove`: goes before a removal; `confirmRemove`: what a removal asks first. */
+export function ComponentLine({ c, row, info, confirm, confirmRemove, onInstall, onRemove }: { c: Components; row: ComponentRow; info?: string; confirm?: (what: string, install: () => void) => ConfirmSpec; confirmRemove?: (what: string, remove: () => void) => ConfirmSpec; onInstall?: () => void; onRemove?: () => Promise<unknown> }) {
   const { t } = useTranslation('settingsGroups');
   const { ro, model } = useSettings();
   const cancel = t('components.action.cancel', { title: row.title });
   const action = (kind: ComponentAction) => {
     const what = t(`components.action.${kind}`, { title: row.title });
     const install = () => void c.act(what, () => getBridge().components.install(row.id, {}));
+    const remove = () => void c.act(what, async () => (await onRemove?.(), getBridge().components.remove(row.id)));
     return (
       <Btn
         key={kind}
@@ -219,8 +220,10 @@ export function ComponentLine({ c, row, info, confirm, onInstall, onRemove }: { 
         disabled={ro || c.busy !== null}
         disabledReason={t('shared.cantOperate')}
         onClick={() => {
-          if (kind === 'remove') void c.act(what, async () => (await onRemove?.(), getBridge().components.remove(row.id)));
-          else if (kind === 'install' && onInstall) onInstall();
+          if (kind === 'remove') {
+            if (confirmRemove) model.ask(confirmRemove(what, remove));
+            else remove();
+          } else if (kind === 'install' && onInstall) onInstall();
           else if (confirm) model.ask(confirm(what, install));
           else install();
         }}
@@ -304,9 +307,20 @@ export const serviceNotes = (id: AppService, offered: WireComponentEntry | null)
 /** The row of service `id`'s component on its card. An install or update first lists what it downloads and needs; with nothing to install, why. */
 export function ServiceComponentLine({ c, id }: { c: Components; id: AppService }) {
   const { t } = useTranslation('settingsGroups');
+  const { model } = useSettings();
+  const untuned = useUntuned();
   const component = SERVICE_COMPONENT[id];
   const [picking, setPicking] = useState(false);
   const row = c.rows.find((r) => r.id === component);
+  const installedWeights = id === 'motion'
+    ? (Object.keys(MOTION_WEIGHTS) as (keyof typeof MOTION_WEIGHTS)[])
+        .map((name) => [name, MOTION_WEIGHTS[name]] as const)
+        .filter(([, wid]) => c.body?.store.installed.some((i) => i.id === wid))
+    : [];
+  const weightBytes = installedWeights.reduce((sum, [, wid]) => {
+    const entry = c.body?.store.installed.find((i) => i.id === wid);
+    return sum + (entry?.bytes ?? c.body?.available.find((e) => e.id === wid)?.bytes ?? 0);
+  }, 0);
   if (row) {
     const line = (
       <ComponentLine
@@ -319,6 +333,24 @@ export function ServiceComponentLine({ c, id }: { c: Components; id: AppService 
           confirmLabel: t(`components.${id}.go`),
           onConfirm,
         })}
+        onRemove={installedWeights.length > 0 ? async () => {
+          if (installedWeights.some(([name]) => name === model.value('motionModel'))) {
+            await model.set('motionModel', 'ardy', untuned);
+          }
+          for (const [, wid] of installedWeights) {
+            await getBridge().components.remove(wid);
+          }
+        } : undefined}
+        confirmRemove={installedWeights.length > 0 ? (what, onConfirm) => ({
+          title: t('components.motion.removeWithWeightsTitle', { what }),
+          danger: true,
+          note: t('components.motion.removeWithWeightsNote', {
+            names: installedWeights.map(([name]) => t(`motionModel.name.${name}`)).join(t('shared.listSep')),
+            size: sizeText(weightBytes),
+          }),
+          confirmLabel: t('components.verb.remove'),
+          onConfirm,
+        }) : undefined}
       />
     );
     if (id !== 'motion') return line;
@@ -332,7 +364,7 @@ export function ServiceComponentLine({ c, id }: { c: Components; id: AppService 
   }
   const reading = !c.failed && (c.body === null || c.body.index.state === 'loading');
   const none = !c.failed && c.body && noServiceVersion(c.body, id);
-  return (
+  const fallback = (
     <SetRow
       id={`comp_${component}`}
       title={nameOf(component)!}
@@ -342,6 +374,13 @@ export function ServiceComponentLine({ c, id }: { c: Components; id: AppService 
       keepDesc
       control={<Refresh c={c} reading={reading} />}
     />
+  );
+  if (id !== 'motion') return fallback;
+  return (
+    <>
+      {fallback}
+      <MotionModelRows c={c} base={null} onPick={() => setPicking(true)} />
+    </>
   );
 }
 

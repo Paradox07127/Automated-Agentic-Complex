@@ -2,21 +2,22 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, StreamEvent } from '../../src/bridge/protocol';
-import type { WireVoiceBaseModel, WireVoiceModel, WireVoiceModelJob, WireVoiceModels } from '../../src/domain/wire';
+import type { WireRecognizerModel, WireVoiceBaseModel, WireVoiceModel, WireVoiceModelJob, WireVoiceModels } from '../../src/domain/wire';
 import { WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
 import { runtimeView } from '../../src/pages/settings/ctx';
 import { GeneralGroup } from '../../src/pages/settings/groups/General';
 import { ServicesGroup } from '../../src/pages/settings/groups/Services';
-import { pluginsOn, pluginsReset } from './plugins';
+import { pluginsOn, pluginsReset, setPlugins } from './plugins';
 import { SettingsHost } from './settingsHarness';
 import type { ServiceRecord } from '../../../protocol/ui-bridge/shell.mts';
 
-const MODEL: WireVoiceModel = { id: 'q8_0', name: 'Q8_0', precision: 'q8_0', bytes: 3_568_844_480, estimate_gib: 4.7, default: true, installed: false, current: false, source: null };
+const MODEL: WireVoiceModel = { id: 'q8_0', name: 'Q8_0', precision: 'q8_0', bytes: 3_568_844_480, estimate_gib: 4.7, default: true, installed: false, current: false, source: null, update_available: false, partial_bytes: 0 };
 const READY: WireVoiceBaseModel = {
-  state: 'ready', fraction: 1, bytes_done: 2_636_117_526, bytes_total: 2_636_117_526, reason: null, version: 'gsv-v5-9bee803', in_use: true,
+  state: 'ready', fraction: 1, bytes_done: 2_636_117_526, bytes_total: 2_636_117_526, reason: null, version: 'gsv-v5-9bee803', in_use: true, disk_bytes: 2_636_117_526,
 };
-const ABSENT: WireVoiceBaseModel = { ...READY, state: 'absent', fraction: null, bytes_done: null };
+const ABSENT: WireVoiceBaseModel = { ...READY, state: 'absent', fraction: null, bytes_done: null, disk_bytes: 0 };
+const REC: WireRecognizerModel = { state: 'ready', fraction: 1, bytes_done: 239_549_735, bytes_total: 239_549_735, reason: null, version: 'sensevoice-c71f0ce0', disk_bytes: 239_549_735, used: true };
 const OFF: ServiceRecord = { mode: 'off', url: '', command: [], cwd: '' };
 const RECORDS = { tts_api: OFF, tts_openai: OFF, tts_breeze: OFF, motion: OFF, mocap: OFF, llm: OFF };
 const RUNTIMES = { tts_api: null, tts_openai: null, tts_breeze: null, motion: null, mocap: null, llm: null };
@@ -24,6 +25,7 @@ const RUNTIMES = { tts_api: null, tts_openai: null, tts_breeze: null, motion: nu
 /** Breeze's library and GPT-SoVITS's base model as agentd holds them; each write below changes them as its routes do. */
 let lib: WireVoiceModels;
 let base: WireVoiceBaseModel;
+let rec: WireRecognizerModel;
 let writes: Array<[string, string, unknown]>;
 
 beforeEach(() => {
@@ -32,19 +34,22 @@ beforeEach(() => {
   writes = [];
   lib = { models: [MODEL], job: null, current: null };
   base = ABSENT;
+  rec = { ...REC, state: 'absent', fraction: null, bytes_done: null, disk_bytes: 0, used: false };
   const agentd = window.agenticComplex.agentd;
   const real = agentd.request.bind(agentd);
   vi.spyOn(agentd, 'request').mockImplementation(((method: string, path: string, body?: unknown) => {
     const forBase = path.startsWith('/voice/base');
-    if (!forBase && !path.startsWith('/voice/models')) return real(method as 'GET', path, body);
+    const forRec = path.startsWith('/recognizer/model');
+    if (!forBase && !forRec && !path.startsWith('/voice/models')) return real(method as 'GET', path, body);
     if (method !== 'GET') writes.push([method, path, body]);
     if (path === '/voice/models/download') lib = { ...lib, job: { id: 'q8_0', source: 'huggingface', fraction: 0.42, bytes_done: 1_498_914_681, bytes_total: 3_568_844_480, state: 'downloading', reason: null } };
     if (path === '/voice/models/cancel') lib = { ...lib, job: null };
-    if (method === 'DELETE' && !forBase) lib = { models: [MODEL], job: null, current: null };
+    if (method === 'DELETE' && !forBase && !forRec) lib = { models: [MODEL], job: null, current: null };
     if (path === '/voice/base/retry') base = { ...base, state: 'downloading', fraction: 0.42 };
     if (path === '/voice/base/import') base = { ...base, reason: 'import_missing:1' };
     if (path === '/voice/base/cancel' || (method === 'DELETE' && path === '/voice/base')) base = ABSENT;
-    return Promise.resolve({ status: 200, body: forBase ? base : lib });
+    if (method === 'DELETE' && forRec) rec = { ...rec, state: 'absent', fraction: null, bytes_done: null, disk_bytes: 0 };
+    return Promise.resolve({ status: 200, body: forBase ? base : forRec ? rec : lib });
   }) as AgenticComplexBridge['agentd']['request']);
 });
 afterEach(() => {
@@ -199,4 +204,28 @@ it('says why the base model did not download', async () => {
   base = { ...ABSENT, state: 'failed', reason: 'download' };
   await drawBase();
   expect(row('当前版本').getByText('下载已中断，请检查网络连接或在「语音模型」中切换下载来源后重试')).toBeTruthy();
+});
+
+it('shows update for outdated Breeze model, cleanup for partials and GSV leftovers, and SenseVoice delete', async () => {
+  lib = { models: [{ ...MODEL, installed: true, current: true, update_available: true }], job: null, current: 'q8_0' };
+  base = { ...ABSENT, disk_bytes: 1_000_000 };
+  rec = REC;
+  await draw();
+  await click(await screen.findByRole('button', { name: /^语音模型/ }));
+  expect(row('标准').getByRole('button', { name: '更新' })).toBeTruthy();
+  expect(row('当前版本').getByRole('button', { name: '清理' })).toBeTruthy();
+  await click(row('本地识别模型').getByRole('button', { name: '删除' }));
+  await click(within(screen.getByRole('dialog', { name: '删除语音识别模型 sensevoice-c71f0ce0？' })).getByRole('button', { name: '删除' }));
+  expect(writes).toEqual([['DELETE', '/recognizer/model', undefined]]);
+});
+
+it('lets the user delete stored Breeze models while the voice plugin is off while disabling download and activate', async () => {
+  setPlugins({ 'plugins.voice': false });
+  lib = { models: [{ ...MODEL, installed: true, current: false }, { ...MODEL, id: 'q4_k', name: 'Q4_K', precision: 'q4_k', default: false, partial_bytes: 500_000 }], job: null, current: null };
+  await draw();
+  await click(await screen.findByRole('button', { name: /^语音模型/ }));
+  expect(row('标准').getByRole('button', { name: '使用' }).getAttribute('aria-disabled')).toBe('true');
+  expect(row('标准').getByRole('button', { name: '删除' }).getAttribute('aria-disabled')).toBeNull();
+  expect(row('精简').getByRole('button', { name: '下载' }).getAttribute('aria-disabled')).toBe('true');
+  expect(row('精简').getByRole('button', { name: '清理' }).getAttribute('aria-disabled')).toBeNull();
 });

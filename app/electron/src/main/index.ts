@@ -2092,7 +2092,9 @@ void app.whenReady().then(async () => {
         tell: forwarding.onSpray },
       downloads: { quiet: () => quitting || appHidden() || (attention?.frontFullscreen ?? false) || guide.window !== null, close: () => downloads.close(), openMain: openMainAt,
         cancel: async (id) => {
-          const path = id === DOWNLOAD_ID.breeze ? '/voice/models/cancel' : id === DOWNLOAD_ID.base ? '/voice/base/cancel' : null;
+          const path = id === DOWNLOAD_ID.breeze ? '/voice/models/cancel'
+            : id === DOWNLOAD_ID.base ? '/voice/base/cancel'
+              : id === DOWNLOAD_ID.speech ? '/recognizer/model/cancel' : null;
           const canceled = path === null ? await installs.cancel(componentOf(id)) : (await agentdClient.request('POST', path, {})).status === 200;
           if (!canceled) throw new BridgeFailure('failed', '');
         } },

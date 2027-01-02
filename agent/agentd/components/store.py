@@ -15,6 +15,8 @@ from fsutil import atomic_write_json
 from infra.platform import (child_environment, lock_file, long_path, make_private_dir, new_group_options, open_private_file,
                             plain_path, release_group, signal_group, sync_directory, track_group)
 from infra.set_aside import load_json
+from resource_store import digest
+from voice import transfer
 from voice.transfer import Cancelled, Failed, File, Job, Worker, make_parents, unpack
 
 LOG = logging.getLogger(__name__)
@@ -30,6 +32,30 @@ UNPACKED = "component"
 # payload/setup/ of a package with a setup.py: what that makes the rest of the payload of, before the component is placed without it.
 SETUP = "setup"
 SETUP_POLL_S = 0.2
+
+
+def _compare_versions(a, b):
+    x = [int(n) for n in a.split(".")]
+    y = [int(n) for n in b.split(".")]
+    width = max(len(x), len(y))
+    x += [0] * (width - len(x))
+    y += [0] * (width - len(y))
+    return (x > y) - (x < y)
+
+
+def _looks_like_component_dir(path):
+    """True when path looks like a component store directory (empty, versioned subdirs, or component.json/payload inside)."""
+    try:
+        entries = list(path.iterdir())
+    except OSError:
+        return False
+    if not entries:
+        return True
+    if all(child.is_dir() and not child.is_symlink() and VERSION.fullmatch(child.name) for child in entries):
+        return True
+    return any(child.is_dir() and not child.is_symlink()
+               and ((child / "component.json").is_file() or (child / "payload").is_dir())
+               for child in entries)
 
 
 def _remove(path):
@@ -77,8 +103,9 @@ class Store:
         atomic_write_json(self.root / INSTALLED, installed)
         sync_directory(self.root)
 
-    def clean(self):
-        """At startup; but for old downloads nothing in a directory without installed.json, which may not be a store."""
+    def clean(self, bundled=None):
+        """At startup; but for old downloads nothing in a directory without installed.json, which may not be a store.
+        bundled: {id: version} of the app's own components; store copies not newer than them are dropped."""
         for left in (self.root / STAGING).glob("*"):
             written = [path.lstat().st_mtime for path in left.glob("[0-9a-f]" * SHA_START + "/*")]
             if time.time() - max(written, default=0) > STAGED_S:
@@ -91,12 +118,26 @@ class Store:
                 LOG.warning("%s has damaged entries: %s", INSTALLED, ", ".join(sorted(damaged)))
             if damaged or not (self.root / INSTALLED).is_file():  # set aside as damaged: what it named is no leftover
                 return
+            if bundled:
+                dropped = [id for id, version in installed.items()
+                           if id in bundled and VERSION.fullmatch(bundled[id])
+                           and _compare_versions(version, bundled[id]) <= 0]
+                if dropped:
+                    for id in dropped:
+                        LOG.info("components: dropping store copy %s %s superseded by bundled %s",
+                                 id, installed[id], bundled[id])
+                        del installed[id]
+                    self._write(installed)
             for child in self.root.iterdir():
                 if not child.is_dir() or child.is_symlink():
                     continue
                 if child.name not in installed:
-                    if not child.name.startswith(ASIDE) and not ID.fullmatch(child.name):
-                        continue
+                    if not child.name.startswith(ASIDE):
+                        if not ID.fullmatch(child.name):
+                            continue
+                        if not _looks_like_component_dir(child):
+                            LOG.warning("components: skipping unrecognized directory %s", child)
+                            continue
                     LOG.info("components: removing leftover %s", child)
                     _remove(child)
                     continue
@@ -132,8 +173,7 @@ class Store:
     def payload(self, id, oldest="0"):
         """The payload directory of the installed component id, None when there is none or only a version before oldest."""
         version = self._read().get(id)
-        numbers = lambda v: [int(n) for n in v.split(".")]  # noqa: E731
-        path = self.root / id / version / "payload" if version is not None and numbers(version) >= numbers(oldest) else None
+        path = self.root / id / version / "payload" if version is not None and _compare_versions(version, oldest) >= 0 else None
         return path if path is not None and path.is_dir() else None
 
     def jobs(self):
@@ -202,8 +242,28 @@ class Store:
         # Under short names of their own, linked to their places once the archive is unpacked.
         files = {f["name"]: File(f"{at}-{f['sha256'][:SHA_START]}", f["url"], f["sha256"], f["bytes"])
                  for at, f in enumerate(entry.get("files", ()))}
+        reused = {}
+        others = [(other_id, other_version) for other_id, other_version in self._read().items() if other_id != entry["id"]]
+        for name, f in files.items():
+            if worker.stop.is_set():
+                raise Cancelled
+            for other_id, other_version in others:
+                candidate = self.root / other_id / other_version / "payload" / name
+                try:
+                    if transfer.size(candidate) == f.bytes and digest(candidate) == f.sha256:
+                        reused[name] = candidate
+                        break
+                except OSError:
+                    continue
+        if worker.stop.is_set():
+            raise Cancelled
         kept = sum(f.bytes for name, f in files.items() if not name.startswith(SETUP + "/"))
-        worker.bring(staging, [*archives, *files.values()], room=entry["installed_bytes"] - kept)
+        room = max(0, entry["installed_bytes"] - kept)
+        to_download = [*archives, *(f for name, f in files.items() if name not in reused)]
+        if to_download:
+            worker.bring(staging, to_download, room=room)
+        else:
+            worker.need_space(staging, room)
         payload = staging / UNPACKED / "payload"
         for archive in archives:
             unpack(staging, archive, worker.stop)
@@ -212,6 +272,12 @@ class Store:
             atomic_write_json(payload.with_name("component.json"), {key: entry[key] for key in ("id", "version", "platform", "bytes")})
         for name, f in files.items():
             make_parents(payload, name)
+            if name in reused:
+                try:
+                    os.link(reused[name], payload / name)
+                    continue
+                except OSError:
+                    worker.bring(staging, [f])
             os.link(staging / f.name, payload / name)  # it stays for the next try until this one is done
         self._place(worker, entry, staging / UNPACKED, release)
 

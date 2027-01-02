@@ -191,7 +191,7 @@ def base_wire(base, in_use):
     """GET /voice/base body. in_use: whether the running engine runs from base."""
     job = base.state(progress=True).wire()
     return {**{key: job[key] for key in ("state", "fraction", "bytes_done", "bytes_total", "reason")},
-            "version": base.manifest.version, "in_use": in_use}
+            "version": base.manifest.version, "in_use": in_use, "disk_bytes": base.disk_bytes()}
 
 
 # (root, manifest) -> the one BaseModel there: a provider rebuilt on a character switch sees the running download.

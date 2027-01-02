@@ -38,6 +38,12 @@
               "string",
               "null"
             ]
+          },
+          "update_available": {
+            "type": "boolean"
+          },
+          "partial_bytes": {
+            "type": "integer"
           }
         },
         "required": [
@@ -49,7 +55,9 @@
           "default",
           "installed",
           "current",
-          "source"
+          "source",
+          "update_available",
+          "partial_bytes"
         ],
         "additionalProperties": false
       }
@@ -89,7 +97,9 @@
           "default": true,
           "installed": false,
           "current": false,
-          "source": null
+          "source": null,
+          "update_available": false,
+          "partial_bytes": 0
         },
         {
           "id": "q4_k",
@@ -100,7 +110,9 @@
           "default": false,
           "installed": false,
           "current": false,
-          "source": null
+          "source": null,
+          "update_available": false,
+          "partial_bytes": 0
         }
       ],
       "job": null,

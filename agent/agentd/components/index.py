@@ -99,6 +99,20 @@ def provided(components=None):
     return found
 
 
+def bundled_versions(components=None):
+    """{id: version} of each readable component.json in the app's own components directory."""
+    found = {}
+    for path in sorted(components.glob("*/component.json")) if components is not None else ():
+        try:
+            doc = json.loads(path.read_bytes())
+            if isinstance(doc.get("id"), str) and ID.fullmatch(doc["id"]) \
+                    and isinstance(doc.get("version"), str) and VERSION.fullmatch(doc["version"]):
+                found[doc["id"]] = doc["version"]
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            LOG.warning("components: %s not read: %r", path, error)
+    return found
+
+
 def packaged_components():
     """The app's own components, of which this agentd is one; None in a checkout."""
     own = Path(__file__).resolve().parents[3]

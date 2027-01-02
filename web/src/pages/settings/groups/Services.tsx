@@ -18,7 +18,7 @@ import { draftOf, problem, recordOf, serviceName, serviceRow, useCredentialAsk, 
 import { FirstUseLine, firstUse } from '../firstUse';
 import { labelOf, usePluginsOn } from '../registry';
 import { SetRow } from '../SetRow';
-import { BreezeRows, breezeEstimate, useBreezeModels, useVoiceBase } from './BreezeModels';
+import { BreezeRows, breezeEstimate, useBreezeModels, useRecognizerModel, useVoiceBase } from './BreezeModels';
 import { ComponentLine, noServiceVersion, serviceCopy, ServiceComponentLine, setFirstUse, useFirstUses, useMissing, type Components } from './Components';
 import { MocapTokenRow, MotionTokenRow } from './ServiceSecrets';
 import { TtsSecretRows } from './SpeakService';
@@ -349,7 +349,7 @@ type VoiceCardProps = RunProps & Pick<ServicesGroupProps, 'records' | 'runtimes'
 
 function VoiceCard({ records, runtimes, components, ...run }: VoiceCardProps) {
   const { t } = useTranslation(['settingsGroups', 'common']);
-  const { model, ro, diag, goPage } = useSettings();
+  const { model, ro, diag, agentdOff, goPage } = useSettings();
   const saved = model.value('voiceProvider');
   // The provider picked and not saved yet: on its way, or its service's fields wait for 保存, which saves the record before it.
   const [held, setHeld] = useState<string | null>(null);
@@ -358,8 +358,10 @@ function VoiceCard({ records, runtimes, components, ...run }: VoiceCardProps) {
   const via = picked ? VOICES[picked] : null;
   const builtIn = via != null && provider === via.builtin;
   const voiceOn = usePlugins().voice;
-  const b = useBreezeModels(voiceOn);
-  const base = useVoiceBase(voiceOn);
+  const readModels = !agentdOff;
+  const b = useBreezeModels(readModels, voiceOn && readModels);
+  const base = useVoiceBase(readModels, voiceOn && readModels);
+  const rec = useRecognizerModel(readModels, readModels);
   const id = via && !builtIn ? via.service : null;
   const service = via?.service ?? 'tts_api';
   const record = records[service];
@@ -462,7 +464,7 @@ function VoiceCard({ records, runtimes, components, ...run }: VoiceCardProps) {
           {!engineJob && ownServer}
         </FirstUseLine>
       )}
-      <BreezeRows b={b} v={base} breeze={provider === 'breeze_cpp'} local={provider === 'breeze_cpp' || provider === 'gsv_cpp'} sounds={picked === 'breeze'} voiceOn={voiceOn} gsvEstimate={estimate('gsv')} disabled={run.disabled} />
+      <BreezeRows b={b} v={base} r={rec} breeze={provider === 'breeze_cpp'} local={provider === 'breeze_cpp' || provider === 'gsv_cpp'} sounds={picked === 'breeze'} voiceOn={voiceOn} gsvEstimate={estimate('gsv')} disabled={run.disabled} />
       {provider === 'gsv_cpp' && engine && components && !engineMissing && <ComponentLine c={components} row={engine} info={t('services.engineInfo')} />}
       {id && (!via?.builtin || card.draft.mode !== 'off') && (
         <>

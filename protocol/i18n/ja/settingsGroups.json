@@ -501,7 +501,9 @@
       "needsWindows": "NVIDIA のグラフィックスカードと、バージョン 580 以降のドライバーが必要です",
       "local": "モーションはこのコンピューター内で生成され、入力した説明はアップロードされません",
       "source": "モーションを生成するモデル ARDY は NVIDIA のものです。文章を理解するモデルは Jina AI のモデルをもとに私たちが学習させたもので、日本語・中国語・英語をそのまま読めます",
-      "licence": "利用にはそれぞれのライセンスが適用されます。ARDY は NVIDIA Open Model Agreement、文章を理解するモデルは CC BY-NC 4.0（非商用利用のみ）です"
+      "licence": "利用にはそれぞれのライセンスが適用されます。ARDY は NVIDIA Open Model Agreement、文章を理解するモデルは CC BY-NC 4.0（非商用利用のみ）です",
+      "removeWithWeightsTitle": "{{what}}し、追加のモーションモデルも削除しますか？",
+      "removeWithWeightsNote": "以下のモデルはモーションコンポーネントに依存するため、一緒に削除されます：{{names}}（約 {{size}}）。"
     },
     "mocap": {
       "title": "{{what}}しますか？",
@@ -1077,7 +1079,20 @@
       "replaceInUse": "ベースモデルを切り替えると、再生中の音声は中断されます。",
       "replaceNote": "ベースモデルのファイルがすべて入ったフォルダを選んでください。新しいファイルの準備ができたら切り替えます。",
       "replaceFailed": "置き換えが完了しませんでした。現在のベースモデルは引き続き使えます。{{reason}}",
-      "deleteFailed": "ベースモデルを削除できませんでした：{{error}}"
+      "deleteFailed": "ベースモデルを削除できませんでした：{{error}}",
+      "clearLeftover": "削除",
+      "clearLeftoverTitle": "GPT-SoVITS ベースモデルの残りファイルを削除しますか？",
+      "clearLeftoverNote": "未完了のダウンロードや古いバージョンを削除し、約 {{size}} の容量を空けます。"
+    },
+    "recognizerModel": {
+      "group": "音声認識モデル（SenseVoice）",
+      "current": "ローカル認識モデル",
+      "progress": "音声認識モデルのダウンロード進捗",
+      "deleteTitle": "音声認識モデル {{version}} を削除しますか？",
+      "deleteNote": "約 {{size}} のディスク容量が空きます。長押しで話すときに再ダウンロードできます。",
+      "deleteFailed": "音声認識モデルを削除できませんでした：{{error}}",
+      "downloadFailed": "音声認識モデルをダウンロードできませんでした：{{error}}",
+      "cancelFailed": "音声認識モデルのダウンロードをキャンセルできませんでした：{{error}}"
     },
     "unsaved": "未保存"
   },
@@ -1095,6 +1110,10 @@
       "f16": "フル"
     },
     "download": "ダウンロード",
+    "update": "更新",
+    "clearPartial": "削除",
+    "clearPartialTitle": "「{{name}}」の未完了ダウンロードを削除しますか？",
+    "clearPartialNote": "約 {{size}} のディスク容量が空きます。",
     "downloadSize": "ダウンロード（{{size}}）",
     "activate": "これを使う",
     "inUse": "使用中",

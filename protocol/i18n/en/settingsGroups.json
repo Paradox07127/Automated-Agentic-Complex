@@ -505,7 +505,9 @@
       "needsWindows": "Needs an NVIDIA graphics card with driver 580 or newer",
       "local": "Motions are made on this computer, and the descriptions you write are never uploaded",
       "source": "ARDY, the model that makes the motions, is from NVIDIA; the model that reads the text is one we trained from a Jina AI model, and it reads Chinese, Japanese and English",
-      "licence": "Their licenses apply when you use them: the NVIDIA Open Model Agreement for ARDY, and CC BY-NC 4.0, for non-commercial use only, for the model that reads the text"
+      "licence": "Their licenses apply when you use them: the NVIDIA Open Model Agreement for ARDY, and CC BY-NC 4.0, for non-commercial use only, for the model that reads the text",
+      "removeWithWeightsTitle": "{{what}} and remove extra motion models?",
+      "removeWithWeightsNote": "These models depend on the motion component and will also be removed: {{names}} (about {{size}})."
     },
     "mocap": {
       "title": "{{what}}?",
@@ -1084,7 +1086,20 @@
       "replaceInUse": "Switching base models interrupts speech in progress.",
       "replaceNote": "Choose a folder containing the full base model. The app prepares the new files before switching.",
       "replaceFailed": "The replacement didn’t finish. The current base model is still available. {{reason}}",
-      "deleteFailed": "Couldn’t delete the base model: {{error}}"
+      "deleteFailed": "Couldn’t delete the base model: {{error}}",
+      "clearLeftover": "Clean up",
+      "clearLeftoverTitle": "Clean up leftover GPT-SoVITS base model files?",
+      "clearLeftoverNote": "Removes unfinished downloads or old versions, freeing about {{size}} of disk space."
+    },
+    "recognizerModel": {
+      "group": "Speech recognition model (SenseVoice)",
+      "current": "Local recognition model",
+      "progress": "Speech recognition model download progress",
+      "deleteTitle": "Delete the speech recognition model {{version}}?",
+      "deleteNote": "Frees about {{size}} of disk space. You can download it again when using push-to-talk.",
+      "deleteFailed": "Couldn’t delete the speech recognition model: {{error}}",
+      "downloadFailed": "Couldn’t download the speech recognition model: {{error}}",
+      "cancelFailed": "Couldn’t cancel the speech recognition model download: {{error}}"
     },
     "unsaved": "Not saved"
   },
@@ -1102,6 +1117,10 @@
       "f16": "Full"
     },
     "download": "Download",
+    "update": "Update",
+    "clearPartial": "Clean up",
+    "clearPartialTitle": "Clean up the unfinished download for “{{name}}”?",
+    "clearPartialNote": "Frees about {{size}} of disk space.",
     "downloadSize": "Download ({{size}})",
     "activate": "Use this",
     "inUse": "In use",

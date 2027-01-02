@@ -79,9 +79,9 @@ test('an update that a newer one took the place of is no longer listed, nor as f
 test('the speech models that download are read once the feed is there; an event that comes meanwhile is newer', async () => {
   const { downloads: d, shown } = listing();
   const wire = (state: string) => ({ state, fraction: 0.5, bytes_total: 200, reason: null });
-  let models: object | null = wire('downloading'), base = wire('absent'), meanwhile = () => {};
+  let models: object | null = wire('downloading'), base = wire('absent'), rec = wire('absent'), meanwhile = () => {};
   const read = () => d.readVoice(async (path) => {
-    const body = path === '/voice/models' ? { models: [], job: models } : base;
+    const body = path === '/voice/models' ? { models: [], job: models } : path === '/recognizer/model' ? rec : base;
     meanwhile();
     return { status: 200, body };
   });
@@ -89,11 +89,12 @@ test('the speech models that download are read once the feed is there; an event 
   assert.deepEqual(shown(), ['voice.breeze downloading']);
   models = null;
   base = wire('verifying');
+  rec = wire('downloading');
   await read();
-  assert.deepEqual(shown(), ['voice.base verifying'], 'its end was lost');
-  meanwhile = () => d.voice(voice('voice.base', 'done'));
+  assert.deepEqual(shown(), ['voice.base verifying', 'voice.recognizer downloading'], 'its end was lost');
+  meanwhile = () => { d.voice(voice('voice.base', 'done')); d.voice(voice('voice.recognizer', 'done')); };
   await read();
-  assert.deepEqual(shown(), ['voice.base done']);
+  assert.deepEqual(shown(), ['voice.base done', 'voice.recognizer done']);
 });
 
 test('the window put away stays away while the download goes on, and tells only of its failure', () => {

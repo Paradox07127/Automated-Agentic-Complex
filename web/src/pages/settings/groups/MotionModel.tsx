@@ -23,7 +23,7 @@ const COST = {
 const MEASURED_ON = { mac: 'Apple M5 Max', windows: 'RTX 5090' } as const;
 
 /** The numbers set for one model mean something else to another: a change of model leaves them to it. */
-const useUntuned = () => {
+export const useUntuned = () => {
   const { model } = useSettings();
   return Object.fromEntries(['motionSteps', 'motionTextWeight', 'motionPathWeight'].filter((id) => typeof model.value(id) === 'number').map((id) => [id, '']));
 };
@@ -34,17 +34,19 @@ const useModel = (): MotionModel => {
 };
 
 /** 动作模型 with 更换 once service.motion is installed, and a row for each other model that is or was to be installed. */
-export function MotionModelRows({ c, base, onPick }: { c: Components; base: ComponentRow; onPick: () => void }) {
+export function MotionModelRows({ c, base, onPick }: { c: Components; base: ComponentRow | null; onPick: () => void }) {
   const { t } = useTranslation('settingsGroups');
   const { model, ro } = useSettings();
   const used = useModel(), untuned = useUntuned();
+  const installed = (id: string) => c.body?.store.installed.some((i) => i.id === id) === true;
+  const baseInstalled = base !== null && c.body?.store.installed.some((i) => i.id === base.id && i.broken === null) === true && !base.unfit;
   const weights = Object.entries(MOTION_WEIGHTS).flatMap(([name, id]) => {
     const row = c.rows.find((r) => r.id === id);
-    return row && (row.job || row.note || row.actions.includes('remove')) ? [[name, row] as const] : [];
+    return row && (row.job || row.note || installed(id) || row.actions.includes('update') || row.actions.includes('remove')) ? [[name, row] as const] : [];
   });
   return (
     <>
-      {base.actions.includes('remove') && (
+      {baseInstalled && (
         <SetRow
           id="motionModel"
           title={labelOf('motionModel')}

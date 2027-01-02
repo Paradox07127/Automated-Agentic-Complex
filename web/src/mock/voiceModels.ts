@@ -1,14 +1,14 @@
 // The Breeze model library (voice/breeze_models.py state()) in agentd's shapes, with q8_0 current, and the GPT-SoVITS base model
 // (voice_provider.py base_wire), ready and not in use.
-import type { WireVoiceBaseModel, WireVoiceModel, WireVoiceModelJob, WireVoiceModels } from '../domain/wire';
+import type { WireRecognizerModel, WireVoiceBaseModel, WireVoiceModel, WireVoiceModelJob, WireVoiceModels } from '../domain/wire';
 import { shellPlatform } from '../bridge/platformText';
 import type { MockResponse, MockRoute } from './types';
 import { bad, ok } from './respond';
 
 const CATALOG: WireVoiceModel[] = [
-  { id: 'q8_0', name: 'Q8_0', precision: 'q8_0', bytes: 3_568_844_480, estimate_gib: 3.8, default: true, installed: false, current: false, source: null },
-  { id: 'q4_k', name: 'Q4_K', precision: 'q4_k', bytes: 2_538_909_376, estimate_gib: 2.9, default: false, installed: false, current: false, source: null },
-  { id: 'f16', name: 'F16', precision: 'f16', bytes: 6_279_630_784, estimate_gib: 6.6, default: false, installed: false, current: false, source: null },
+  { id: 'q8_0', name: 'Q8_0', precision: 'q8_0', bytes: 3_568_844_480, estimate_gib: 3.8, default: true, installed: false, current: false, source: null, update_available: false, partial_bytes: 0 },
+  { id: 'q4_k', name: 'Q4_K', precision: 'q4_k', bytes: 2_538_909_376, estimate_gib: 2.9, default: false, installed: false, current: false, source: null, update_available: false, partial_bytes: 0 },
+  { id: 'f16', name: 'F16', precision: 'f16', bytes: 6_279_630_784, estimate_gib: 6.6, default: false, installed: false, current: false, source: null, update_available: false, partial_bytes: 0 },
 ];
 const HF = 'huggingface@e4fae64';
 /** breeze_models.json's win_vram_gib; CATALOG holds its mac_ram_gib. */
@@ -30,7 +30,7 @@ const idOf = (body: unknown): string => String((body as { id?: unknown } | null)
 
 const BASE_BYTES = 2_636_117_526;
 const BASE_READY: WireVoiceBaseModel = {
-  state: 'ready', fraction: 1, bytes_done: BASE_BYTES, bytes_total: BASE_BYTES, reason: null, version: 'gsv-v5-9bee803', in_use: false,
+  state: 'ready', fraction: 1, bytes_done: BASE_BYTES, bytes_total: BASE_BYTES, reason: null, version: 'gsv-v5-9bee803', in_use: false, disk_bytes: BASE_BYTES,
 };
 
 let base = BASE_READY;
@@ -45,7 +45,16 @@ const baseStart = (fraction: number, importing = false): MockResponse => {
   previous = base;
   return baseSet({ state: 'downloading', fraction, bytes_done: Math.round(fraction * base.bytes_total), reason: null });
 };
-const baseAbsent: Partial<WireVoiceBaseModel> = { state: 'absent', fraction: null, bytes_done: null, reason: null };
+const baseAbsent: Partial<WireVoiceBaseModel> = { state: 'absent', fraction: null, bytes_done: null, reason: null, disk_bytes: 0 };
+
+const REC_BYTES = 239_549_735;
+let recognizer: WireRecognizerModel = {
+  state: 'absent', fraction: null, bytes_done: null, bytes_total: REC_BYTES, reason: null, version: 'sensevoice-c71f0ce0', disk_bytes: 0, used: false,
+};
+const recSet = (patch: Partial<WireRecognizerModel>): MockResponse => {
+  recognizer = { ...recognizer, ...patch };
+  return ok(recognizer);
+};
 
 export const routes: MockRoute[] = [
   { method: 'GET', path: '/voice/base', handler: () => baseSet({}) },
@@ -53,6 +62,10 @@ export const routes: MockRoute[] = [
   { method: 'POST', path: '/voice/base/cancel', handler: () => baseSet(baseRuns() ? previous : {}) },
   { method: 'POST', path: '/voice/base/import', handler: () => baseStart(0.1, true) },
   { method: 'DELETE', path: '/voice/base', handler: () => (baseRuns() ? bad('busy', 409) : baseSet(baseAbsent)) },
+  { method: 'GET', path: '/recognizer/model', handler: () => recSet({}) },
+  { method: 'POST', path: '/recognizer/model/download', handler: () => (recognizer.state === 'downloading' || recognizer.state === 'ready' ? recSet({}) : recSet({ state: 'downloading', fraction: 0.1, bytes_done: Math.round(0.1 * REC_BYTES), reason: null })) },
+  { method: 'POST', path: '/recognizer/model/cancel', handler: () => recSet(recognizer.state === 'downloading' ? { state: 'absent', fraction: null, bytes_done: null, reason: null } : {}) },
+  { method: 'DELETE', path: '/recognizer/model', handler: () => (recognizer.state === 'downloading' || recognizer.state === 'verifying' ? bad('busy', 409) : recSet({ state: 'absent', fraction: null, bytes_done: null, reason: null, disk_bytes: 0 })) },
   { method: 'GET', path: '/voice/models', handler: () => ok(now()) },
   {
     method: 'POST',
@@ -85,6 +98,6 @@ export const routes: MockRoute[] = [
     path: '/voice/models/:id',
     handler: ({ params }) =>
       set({ current: now().current === params.id ? null : now().current },
-        now().models.map((m) => (m.id === params.id ? { ...m, installed: false, current: false, source: null } : m))),
+        now().models.map((m) => (m.id === params.id ? { ...m, installed: false, current: false, source: null, update_available: false, partial_bytes: 0 } : m))),
   },
 ];

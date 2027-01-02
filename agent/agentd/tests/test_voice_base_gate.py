@@ -44,6 +44,9 @@ class FakeBase:
     def retired(self):
         return ["gsv-v5dev-dit-f16all.gguf"]
 
+    def disk_bytes(self):
+        return 0
+
     def state(self, *, progress=False):
         return self.now
 

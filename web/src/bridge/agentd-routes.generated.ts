@@ -163,6 +163,7 @@ export interface VoiceBaseResponse {
   reason: string | null;
   version: string;
   in_use: boolean;
+  disk_bytes: number;
 }
 
 /** protocol/C6-agentd-api/schemas/voice-models.json */
@@ -177,6 +178,8 @@ export interface VoiceModelsResponse {
     installed: boolean;
     current: boolean;
     source: string | null;
+    update_available: boolean;
+    partial_bytes: number;
   }>;
   job: {
     id: string;
@@ -188,6 +191,18 @@ export interface VoiceModelsResponse {
     reason: string | null;
   } | null;
   current: string | null;
+}
+
+/** protocol/C6-agentd-api/schemas/recognizer-model.json */
+export interface RecognizerModelResponse {
+  state: 'absent' | 'downloading' | 'verifying' | 'ready' | 'failed';
+  fraction: number | null;
+  bytes_done: number | null;
+  bytes_total: number;
+  reason: string | null;
+  version: string;
+  disk_bytes: number;
+  used: boolean;
 }
 
 /** protocol/C6-agentd-api/schemas/components.json */
@@ -2665,6 +2680,7 @@ export interface AgentdResponses {
   'GET /characters/:character_id/voice/references': VoiceReferencesResponse;
   'GET /voice/base': VoiceBaseResponse;
   'GET /voice/models': VoiceModelsResponse;
+  'GET /recognizer/model': RecognizerModelResponse;
   'GET /components': ComponentsResponse;
   'GET /release-mail': ReleaseMailResponse;
   'GET /play/blackjack': PlayBlackjackResponse;
@@ -2749,6 +2765,8 @@ export interface AgentdResponses {
   'POST /voice/base/retry': VoiceBaseResponse;
   'POST /voice/base/cancel': VoiceBaseResponse;
   'POST /voice/base/import': VoiceBaseResponse;
+  'POST /recognizer/model/download': RecognizerModelResponse;
+  'POST /recognizer/model/cancel': RecognizerModelResponse;
   'POST /voice/models/download': VoiceModelsResponse;
   'POST /voice/models/cancel': VoiceModelsResponse;
   'POST /voice/models/import': VoiceModelsImportResponse;
@@ -2831,6 +2849,7 @@ export interface AgentdResponses {
   'DELETE /episodes/:episode_id': EpisodeDeletedResponse;
   'DELETE /voice/models/:model_id': VoiceModelsResponse;
   'DELETE /voice/base': VoiceBaseResponse;
+  'DELETE /recognizer/model': RecognizerModelResponse;
   'DELETE /characters/:character_id/update': OkResponse;
   'DELETE /characters/:character_id/voice/references/:clip_id': CharacterVoiceBreezeSavedResponse;
 }

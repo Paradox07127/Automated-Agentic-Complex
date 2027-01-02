@@ -1,0 +1,67 @@
+{
+  "type": "object",
+  "properties": {
+    "state": {
+      "enum": [
+        "absent",
+        "downloading",
+        "verifying",
+        "ready",
+        "failed"
+      ]
+    },
+    "fraction": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "bytes_done": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "bytes_total": {
+      "type": "integer"
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "version": {
+      "type": "string"
+    },
+    "disk_bytes": {
+      "type": "integer"
+    },
+    "used": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "state",
+    "fraction",
+    "bytes_done",
+    "bytes_total",
+    "reason",
+    "version",
+    "disk_bytes",
+    "used"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "state": "ready",
+      "fraction": 1.0,
+      "bytes_done": 10,
+      "bytes_total": 10,
+      "reason": null,
+      "version": "sensevoice-c71f0ce0",
+      "disk_bytes": 10,
+      "used": true
+    }
+  ]
+}

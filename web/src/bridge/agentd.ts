@@ -6,7 +6,7 @@ import type { AgentdHeaders, AgentdResponse, HttpMethod, PickedHandle } from './
 import { quiet } from '../domain/bodies';
 import { isConflict } from '../domain/errorText';
 import type {
-  WireBreezeReference, WireBreezeVoice, WireCharacterVoice, WireVoice, WireVoiceBaseModel, WireVoiceModels, WireVoicePreview,
+  WireBreezeReference, WireBreezeVoice, WireCharacterVoice, WireRecognizerModel, WireVoice, WireVoiceBaseModel, WireVoiceModels, WireVoicePreview,
   WireVoiceReference, WireVoiceTest, WireVoiceTuning,
 } from '../domain/wire';
 
@@ -110,6 +110,18 @@ export const cancelVoiceModel = () => post<WireVoiceModels>('/voice/models/cance
 
 /** Makes an installed model the one Breeze speaks with; no restart. */
 export const activateVoiceModel = (id: string) => post<WireVoiceModels>('/voice/models/activate', { id });
+
+/** The SenseVoice speech recognition model: state, download progress, version and disk usage. */
+export const readRecognizerModel = () => get<WireRecognizerModel>('/recognizer/model');
+
+/** Starts downloading the SenseVoice speech recognition model. */
+export const downloadRecognizerModel = () => post<WireRecognizerModel>('/recognizer/model/download');
+
+/** Stops the running SenseVoice download; partials remain for resuming. */
+export const cancelRecognizerModel = () => post<WireRecognizerModel>('/recognizer/model/cancel');
+
+/** Deletes the SenseVoice speech recognition model and any older versions beside it. */
+export const deleteRecognizerModel = () => del<WireRecognizerModel>('/recognizer/model');
 
 /** Her Breeze reference clips in `language`, her package's first. */
 export const readBreezeReferences = (character: string, language: string) =>

@@ -1,6 +1,7 @@
 from components.index import DOWNLOAD_FIELDS
 from mocap.installed import COMPONENT as MOCAP
 from motion.installed import COMPONENT as MOTION, WEIGHTS
+from voice.voice_provider import EngineVoice
 
 
 def show(h, code=200):
@@ -14,7 +15,15 @@ def show(h, code=200):
 def _release(server, component):
     """What stops the service that runs from the files of component, None for another component."""
     service = {MOCAP: server.mocap, **dict.fromkeys((MOTION, *WEIGHTS.values()), server.motion)}.get(component)
-    return service.installed.let_go if service is not None and service.installed is not None else None
+    if service is not None and service.installed is not None:
+        return service.installed.let_go
+    if component == "voice.gsv" and server.voice_kind == "gsv_cpp" and isinstance(server.voice, EngineVoice):
+        return server.voice.close
+    if component == "voice.breeze" and server.voice_kind == "breeze_cpp" and isinstance(server.voice, EngineVoice):
+        return server.voice.close
+    if component == "harness.pi" and server.character_agent is not None:
+        return server.character_agent.close
+    return None
 
 
 def refresh(h, body):
@@ -42,9 +51,6 @@ def cancel(h, body):
 
 def remove(h, body):
     server, component = h.server, body["id"]
-    release = _release(server, component)
-    if component == "voice.gsv" and server.voice_kind == "gsv_cpp":
-        release = server.voice.close
-    if not server.component_store.remove(component, release):
+    if not server.component_store.remove(component, _release(server, component)):
         return h.json(404, {"error": "not_installed"})
     show(h)

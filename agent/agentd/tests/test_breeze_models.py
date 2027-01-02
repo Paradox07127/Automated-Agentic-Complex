@@ -46,15 +46,15 @@ class Hub:
     """An opener answering with DATA for any file; records (host, Range) of each request. gate: an Event each answer
     waits for after its first block."""
 
-    def __init__(self):
-        self.requests, self.gate = [], None
+    def __init__(self, data=DATA):
+        self.data, self.requests, self.gate = data, [], None
 
     def open(self, request, timeout=None):
         wanted = request.get_header("Range")
         self.requests.append((urlparse(request.full_url).hostname, wanted))
         start = int(wanted.removeprefix("bytes=").split("-")[0]) if wanted else 0
-        headers = {"Content-Range": f"bytes {start}-{len(DATA) - 1}/{len(DATA)}"} if wanted else {}
-        return Response(206 if wanted else 200, headers, DATA[start:], self)
+        headers = {"Content-Range": f"bytes {start}-{len(self.data) - 1}/{len(self.data)}"} if wanted else {}
+        return Response(206 if wanted else 200, headers, self.data[start:], self)
 
 
 class Case(unittest.TestCase):
@@ -264,6 +264,47 @@ class BreezeModelsTest(Case):
         self.assertFalse((models.root / model_id).exists())
         self.assertNotIn(model_id, [m["id"] for m in models.state()["models"]])
 
+    def test_update_available_replaces_current_model_safely_and_cleans_stale_partials(self):
+        models = self.models()
+        models.download("q8_0")
+        self.finish(models)
+        self.assertFalse(self.entry(models, "q8_0")["update_available"])
+
+        # Bump catalog commit and sha256 and verify update_available triggers and replaces safely.
+        new_commit = "d" * 40
+        new_data = b"GGUF" + bytes(reversed(range(256))) * 400
+        updated_catalog = catalog()
+        updated_catalog["commit"] = new_commit
+        updated_catalog["models"][0]["sha256"] = hashlib.sha256(new_data).hexdigest()
+        updated_catalog["models"][0]["bytes"] = len(new_data)
+        self.hub.data = new_data
+        self.current.clear()
+        later = BreezeModels(self.tmp / "support", source=lambda: "huggingface", on_current=self.current.append,
+                             catalog=updated_catalog, opener=self.hub)
+        self.addCleanup(self.stop, later)
+        self.assertTrue(self.entry(later, "q8_0")["update_available"])
+        later.download("q8_0")
+        self.finish(later)
+        self.assertFalse(self.entry(later, "q8_0")["update_available"])
+        self.assertEqual(self.entry(later, "q8_0")["source"], f"huggingface@{new_commit}")
+        self.assertEqual((later.root / "q8_0" / "model.gguf").read_bytes(), new_data)
+        self.assertEqual(self.current, [None, later.root / "q8_0" / "model.gguf"])
+        self.assertFalse((later.root / "q8_0" / breeze_models.UPDATE_DIR).exists())
+
+        # Leftover partial of an uninstalled catalog model is reported, deletable, and expired on resume().
+        partial = later.root / "q4_k" / "model.gguf.partial"
+        partial.parent.mkdir(parents=True, exist_ok=True)
+        partial.write_bytes(b"half")
+        self.assertEqual(self.entry(later, "q4_k")["partial_bytes"], 4)
+        later.delete("q4_k")
+        self.assertFalse(partial.parent.exists())
+        partial.parent.mkdir(parents=True, exist_ok=True)
+        partial.write_bytes(b"old")
+        import os
+        os.utime(partial, (0, 0))
+        later.resume()
+        self.assertFalse(partial.parent.exists())
+
 
 class VoiceModelsRoutesTest(Case):
     request = support.request
@@ -303,7 +344,7 @@ class VoiceModelsRoutesTest(Case):
                          (200, None, [first]))
         self.assertEqual(self.request("DELETE", f"/voice/models/{second}"), (404, {"error": "unknown_model"}))
 
-        with mock.patch.object(breeze_models.shutil, "rmtree", side_effect=PermissionError(13, "in use")):
+        with mock.patch.object(breeze_models.transfer, "remove_tree", side_effect=PermissionError(13, "in use")):
             status, body = self.request("DELETE", f"/voice/models/{first}")
         self.assertEqual((status, body["error"]), (500, "delete_incomplete"))
         self.assertIn(first, [m["id"] for m in self.request("GET", "/voice/models")[1]["models"] if m["installed"]])

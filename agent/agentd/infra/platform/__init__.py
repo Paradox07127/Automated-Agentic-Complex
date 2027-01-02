@@ -32,6 +32,8 @@ OS_NAME = "windows" if sys.platform == "win32" else "macos"
 SHORTCUT_MODIFIER = "ctrl" if sys.platform == "win32" else "cmd"
 COMPONENT_PLATFORM = {("darwin", "arm64"): "macos-arm64", ("win32", "amd64"): "windows-x64",
                       ("win32", "x86_64"): "windows-x64"}.get((sys.platform, platform.machine().lower()))
+_MAC_MAJOR = platform.mac_ver()[0].split(".")[0] if sys.platform == "darwin" else ""
+USES_SENSEVOICE = sys.platform != "darwin" or not _MAC_MAJOR.isdigit() or int(_MAC_MAJOR) < 26
 CARD_MEMORY = sys.platform == "win32"  # a model runs in the memory of a graphics card, not in the computer's
 MODEL_MEMORY = "win_vram_gib" if sys.platform == "win32" else "mac_ram_gib"
 NODE_EXE = "node.exe" if sys.platform == "win32" else "bin/node"

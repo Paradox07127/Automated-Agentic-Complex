@@ -36,6 +36,9 @@
     },
     "in_use": {
       "type": "boolean"
+    },
+    "disk_bytes": {
+      "type": "integer"
     }
   },
   "required": [
@@ -45,7 +48,8 @@
     "bytes_total",
     "reason",
     "version",
-    "in_use"
+    "in_use",
+    "disk_bytes"
   ],
   "additionalProperties": false,
   "examples": [
@@ -56,7 +60,8 @@
       "bytes_total": 10,
       "reason": null,
       "version": "v1",
-      "in_use": false
+      "in_use": false,
+      "disk_bytes": 10
     }
   ]
 }

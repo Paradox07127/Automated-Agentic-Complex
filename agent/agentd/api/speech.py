@@ -214,7 +214,7 @@ class SpeechMixin:
     def _voice_base_delete(self):
         base = self.server.gsv_base
         try:
-            if not base.delete(partial(_release_base, self.server)):
+            if not base.delete(partial(_release_base, self.server), all_versions=True):
                 return self.json(409, {"error": "busy"})
         except OSError as error:
             return self.json(500, _incomplete(error))

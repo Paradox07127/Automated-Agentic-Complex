@@ -230,4 +230,52 @@ describe('settings › 服务 › 组件', () => {
     await draw(app);
     expect(screen.getByText('1.10.0')).toBeTruthy();
   });
+
+  it('keeps 移除 alongside 更新 for an installed component and keeps updated HY-Motion weights and switcher visible', async () => {
+    const app = cardTable(null, []);
+    const base = componentsBody().available.find((e) => e.id === 'service.motion')!;
+    const lite = componentsBody().available.find((e) => e.id === 'motion.hymotion-lite')!;
+    app.body.available = [{ ...base, version: '1.3' }, { ...lite, version: '1.1' }];
+    app.body.store.installed = [
+      { id: base.id, version: '1.2', bytes: 100, platform: 'macos-arm64', broken: null },
+      { id: lite.id, version: '1.0', bytes: 200, platform: 'macos-arm64', broken: null },
+    ];
+    await draw(app);
+    expect(within(row('动作组件')).getByRole('button', { name: '更新动作组件' })).toBeTruthy();
+    expect(within(row('动作组件')).getByRole('button', { name: '移除动作组件' })).toBeTruthy();
+    expect(row('动作模型')).toBeTruthy();
+    expect(within(row('混元动作 1.0 Lite')).getByRole('button', { name: '更新混元动作 1.0 Lite' })).toBeTruthy();
+    expect(within(row('混元动作 1.0 Lite')).getByRole('button', { name: '移除混元动作 1.0 Lite' })).toBeTruthy();
+  });
+
+  it('prompts and removes installed HY-Motion weights when removing service.motion', async () => {
+    const app = cardTable(null, []);
+    const base = componentsBody().available.find((e) => e.id === 'service.motion')!;
+    const lite = componentsBody().available.find((e) => e.id === 'motion.hymotion-lite')!;
+    app.body.available = [base, lite];
+    app.body.store.installed = [
+      { id: base.id, version: base.version, bytes: 100, platform: 'macos-arm64', broken: null },
+      { id: lite.id, version: lite.version, bytes: 200, platform: 'macos-arm64', broken: null },
+    ];
+    native = { ...native, saved: { ...native.saved, motionModel: 'hymotion-lite' } };
+    await draw(app);
+    const remove = vi.spyOn(window.agenticComplex!.components, 'remove').mockResolvedValue(true);
+    const save = vi.spyOn(window.agenticComplex!.settings, 'save');
+    await act(async () => void fireEvent.click(within(row('动作组件')).getByRole('button', { name: '移除动作组件' })));
+    const dialog = screen.getByRole('dialog', { name: '移除动作组件并一并移除附加动作模型？' });
+    expect(dialog.textContent).toContain('混元动作 1.0 Lite');
+    await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: '移除' })));
+    await settle();
+    expect(save).toHaveBeenCalledWith({ motionModel: 'ardy' });
+    expect(remove.mock.calls).toEqual([[lite.id], [base.id]]);
+  });
+
+  it('keeps installed HY-Motion weights removable when service.motion is absent from the index', async () => {
+    const app = cardTable(null, []);
+    const lite = componentsBody().available.find((e) => e.id === 'motion.hymotion-lite')!;
+    app.body.available = [lite];
+    app.body.store.installed = [{ id: lite.id, version: lite.version, bytes: 200, platform: 'macos-arm64', broken: null }];
+    await draw(app);
+    expect(within(row('混元动作 1.0 Lite')).getByRole('button', { name: '移除混元动作 1.0 Lite' })).toBeTruthy();
+  });
 });
