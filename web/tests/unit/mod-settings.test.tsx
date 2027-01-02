@@ -98,6 +98,21 @@ describe('角色页 · 模组设置', () => {
     expect(isDisabled(reset('道具'))).toBe(false);
   });
 
+  it('replaces a saved value the current package no longer offers with its default when sending a change', async () => {
+    vi.spyOn(bridge.avatar.modSettings, 'get').mockResolvedValue({ appearances: { imported_field: { tint: 2, glow: 5, bag: 9 } } });
+    const set = vi.spyOn(bridge.avatar.modSettings, 'set');
+    const toast = vi.fn();
+    await wear('imported_field', toast);
+    fireEvent.click(within(mods()).getByRole('switch', { name: '外套' }));
+    await waitFor(() => expect(set).toHaveBeenCalledTimes(1));
+    expect(set).toHaveBeenCalledWith({
+      character: 'si',
+      appearance: 'imported_field',
+      values: expect.objectContaining({ jacket: 1, tint: 2, glow: 0, bag: 1 }),
+    });
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('「外套」已调整为「隐藏」'));
+  });
+
   it('lets the user say beside each switch whether the garment can be pulled off, one without a switch by its place', async () => {
     const set = vi.spyOn(bridge.avatar.modSettings, 'set');
     const toast = vi.fn();

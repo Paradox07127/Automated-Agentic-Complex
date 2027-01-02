@@ -68,10 +68,14 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
     scope: { id: 'mod-settings' },
     mutationFn: async (c: Change) => {
       const saved = (await qc.ensureQueryData(valuesQuery(c.character))).appearances[c.appearance];
+      const kept = (s: ModSettingRow) => {
+        const v = saved?.[s.id];
+        return v !== undefined && s.values.some((x) => x.value === v) ? v : s.default;
+      };
       return getBridge().avatar.modSettings.set({
         character: c.character,
         appearance: c.appearance,
-        values: Object.fromEntries(c.settings.map((s) => [s.id, c.values[s.id] ?? saved?.[s.id] ?? s.default])),
+        values: Object.fromEntries(c.settings.map((s) => [s.id, c.values[s.id] ?? kept(s)])),
       });
     },
     onSuccess: (res, c) => {
