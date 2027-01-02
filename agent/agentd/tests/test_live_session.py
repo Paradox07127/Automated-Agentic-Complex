@@ -1,4 +1,5 @@
 """A collaboration from the user's words to the mouse and keyboard (live/session.py, live/turn.py), with a scripted model and desktop."""
+import json
 import threading
 import time
 from types import SimpleNamespace
@@ -753,6 +754,71 @@ class WorkTest(unittest.TestCase):
         self.c.say("付款", '["hold",3,448,"付 76 元"]\n')
         rect = until(self.held)["rect"]
         self.assertEqual((rect["x"] + rect["width"] / 2, rect["y"] + rect["height"] / 2), (6, 896))
+
+    def says(self, text, draft="d"):
+        self.c.input("draft_begin", draft_id=draft)
+        self.c.input("draft_words", draft_id=draft, text=text)
+        return lambda: (self.c.input("draft_ready", draft_id=draft), self.c.input("text", draft_id=draft, text=text, request_id=draft))
+
+    def test_an_mm_while_she_works_holds_her_next_step_only_until_it_is_final(self):
+        c, go = self.c, threading.Event()
+
+        def reply(text, cancelled):
+            yield '["click",10,10,"那一班"]\n'
+            go.wait(5)
+            yield '["click",20,20,"存草稿"]\n'
+        c.say("存那一班", reply, DONE)
+        until(lambda: self.kinds() == ["click"])
+        final = self.says("嗯，我知道了。")
+        go.set()
+        until(lambda: c.turn.waiting_for_words)
+        self.assertEqual(self.kinds(), ["click"])
+        final()
+        until(lambda: self.kinds() == ["click"] * 2)
+        c.over()
+        self.assertEqual(len(c.talk.asked), 2, "the reply under way was carried out to its end")
+        self.assertEqual("".join(c.lines), "好了")
+
+    def test_an_mm_during_her_countdown_stops_it_like_all_words(self):
+        c = self.c
+        with patch("live.turn.HOLD", .2):
+            c.say("付款，先倒数", '["hold",10,10,"付款"]\n["click",10,10]\n', DONE)
+            until(lambda: c.turn and (c.turn.doing or {}).get("stage") == "count")
+            self.says("嗯")()
+            c.over()
+        self.assertEqual(self.kinds(), ["move"])
+        self.assertIn("The user stopped you before this", c.talk.asked[1])
+
+    def test_an_mm_that_can_mean_more_than_go_on_reaches_the_model(self):
+        """It answers her question, gives her the mouse back, or takes back a pause."""
+        for what in ("Do you want the earlier train", "一番早い便でいいですか。空席は二つです。", "mouse", "pause"):
+            with self.subTest(what):
+                c = self.c = Collaboration(self)
+
+                def reply(text, cancelled):
+                    yield '["click",10,10]\n'
+                    if what not in ("mouse", "pause"):
+                        yield json.dumps(["say", what], ensure_ascii=False) + "\n" + '["click",20,20]\n'
+                    until(cancelled)
+
+                def paused(text, cancelled):
+                    until(cancelled)
+                    yield ""
+                c.say("订票", reply, *([paused] if what == "pause" else []), DONE)
+                until(lambda: c.desktop.inputs and (what in ("mouse", "pause") or c.turn._said))
+                still, call = threading.Event(), c.desktop.call
+                c.desktop.call = lambda run, name, args, **o: still.wait(3) and {} if name == "desktop_watch" else call(run, name, args, **o)
+                if what == "mouse":
+                    c.input("aside", token="character:" + c.turn.run_id)
+                if what == "pause":
+                    c.say("我先看看金额，先别付")
+                    until(lambda: len(c.talk.asked) > 1)
+                n = len(c.talk.asked)
+                self.says("好的")()
+                still.set()
+                until(lambda: len(c.talk.asked) > n)
+                self.assertIn("好的", c.talk.asked[n])
+                c.over()
 
     def test_a_hold_that_runs_out_while_the_user_speaks_waits_for_what_they_say(self):
         for phase, sent in (("text", ["move"]), ("draft_discard", ["move", "click"])):

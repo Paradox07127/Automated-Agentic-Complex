@@ -19,3 +19,15 @@ class StopsTest(unittest.TestCase):
         for text in ("别动这个文件", "等一下再发", "别停", "先别发，改成明天", "等等，改一下，不管价格了，选最早到的",
                      "等一下，我要改一下目的地", "hold on to this file", "待ってから送信して", "我来了", "我来看看"):
             self.assertFalse(intent.stops(text), text)
+
+
+class AcknowledgesTest(unittest.TestCase):
+    def test_words_that_only_say_go_on(self):
+        for text in ("嗯", "嗯嗯。", "嗯，懂了懂了。", "嗯，确实是。", "当然啦。", "好的好的", "嗯，我知道了。接着做吧。", "对对对，继续", "行，可以", "别停，接着弄。",
+                     "OK.", "Yeah, go ahead.", "Mm-hmm", "I see, keep going!", "はい", "うん、続けて。", "なるほど、わかりました"):
+            self.assertTrue(intent.acknowledges(text), text)
+
+    def test_words_that_could_mean_anything_else_go_to_the_model(self):
+        for text in ("", "。", "嗯？", "好了", "行了", "可以了", "就这样", "嗯，还是周四吧", "好的，先别发", "对，不过换一个", "嗯，那个。", "不是", "不行", "不好", "谢谢", "不用继续",
+                     "继续往下翻", "好吃", "嗯，这个字体还挺好看的哈。", "No", "ok stop", "yes but not that one", "Right.", "right click it", "いいえ", "はい、でも待って", "はい？", "嗯" * 500 + "那个"):
+            self.assertFalse(intent.acknowledges(text), text)

@@ -109,6 +109,19 @@ def interrupts_draft(text):
     return stops(first) or bool(re.fullmatch(_STOP_ACT + _STOP_FILLER, first))
 
 
+_YES = re.compile(
+    r"(?:(?:嗯+|哦+|噢+|对+[的啊呀]?|是[的啊呀]?|好[的啊呀嘞]?|行|可以|没错|没问题|懂了|(?:我)?(?:明白|知道|了解)了?|收到|确实(?:是)?|当然[啦了]?|不错|很好|"
+    r"(?:别停|继续|接着)(?:做|弄|来|吧)*|"
+    r"(?:uh|mm)[- ]?h(?:uh|mm?)|mm+|mhm|yeah|yes|yep|ok|okay|all ?right|sure|got it|i see|sounds good|go on|go ahead|keep going|continue|carry on|"
+    r"うん|はい|ええ|そう(?:ですね)?|なるほど|(?:わか|分か)りました|(?:わか|分か)った|了解(?:です)?|オッケー|続けて(?:ください)?)"
+    r"(?:[\s。！!，,、.…~～]+|(?=[^a-z])|$))++")  # possessive: "嗯嗯嗯…" before another word would take for ever
+
+
+def acknowledges(text):
+    """Whether all of it says no more than that she may go on. "好了", "行了" and a question mark can mean the opposite."""
+    return bool(_YES.fullmatch(text.strip().lower()))
+
+
 def no_view(text):
     """Whether the user forbids her a picture of the screen."""
     return bool(_NO_VIEW.search(outside(text)))

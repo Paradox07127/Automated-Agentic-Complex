@@ -11,7 +11,7 @@ from brain.request_bounds import forbids_live
 from infra import plugins
 from live.geometry import contains, pixel
 from live.guidance import localized
-from live.intent import interrupts_draft, no_view, stop_word, stops
+from live.intent import acknowledges, interrupts_draft, no_view, stop_word, stops
 from live.journal import Journal
 from live.metrics import Timings
 from live.provider import Config, Preferences, Ended, FATAL, OPENAI_SIDE, ProviderError, ReplyEnd, open_session
@@ -577,6 +577,14 @@ class LiveSessions:
                             self._frames.notify_all()
                             return accepted()
                         self._interrupt(live, reason="words")
+                    if working and acknowledges(text) and turn.goes_on() and (turn.acts or live.heard is None):
+                        live.request_id = request
+                        live.heard = None
+                        turn.journal.step("input", source="voice" if spoken is not None else "text", acknowledged=True)
+                        live.drop_draft()
+                        self._frames.notify_all()
+                        self._report_jobs(live)
+                        return accepted()
                     if live.turn:
                         live.request_id = request
                         self._cut_answer(live)

@@ -278,6 +278,13 @@ class Turn:
         self.journal.step("input", source="voice" if spoken is not None else "text", joined=True)
         self._wake("words")
 
+    def goes_on(self):
+        """An "mm" of the user can only mean her next step: it answers nothing she said, takes back no stop and is not said in a
+        countdown, which all words end."""
+        if self._woken or self._counted or self._stopped or self._said:
+            return False
+        return self.waiting_for_words or not self._asked_more
+
     def step_aside(self, kind=None):
         """The user works with the mouse or the keyboard: she waits until they are still."""
         self._touched = True
