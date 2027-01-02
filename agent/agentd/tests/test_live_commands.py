@@ -71,8 +71,13 @@ class LinesTest(unittest.TestCase):
     def test_without_a_picture_no_place_is_a_place(self):
         self.assertEqual([c[0] for c in read('["click",0,0]\n["say","好"]', size=(0, 0))], ["invalid", "say"])
 
-    def test_long_text_in_any_language_is_typed(self):
-        self.assertEqual(read('["type","' + "字" * 3000 + '"]')[0][0], "type")
+    def test_long_arguments_arrive_whole_even_when_streamed_in_pieces(self):
+        body = "介绍项目的背景和下一步计划。" * 320
+        link = "https://example.org/report?columns=" + ",".join(f"field{i}" for i in range(50))
+        for op, value in (("open", link), ("search", "项目年度报告 " * 40), ("type", body), ("say", body), ("done", body)):
+            with self.subTest(op=op):
+                self.assertEqual(read(json.dumps([op, value], ensure_ascii=False), pieces=11), [(op, value)])
+        self.assertEqual(read(body, pieces=11), [("say", body)])
 
     def test_keys_as_people_and_models_write_them(self):
         for written, key in {"Enter": ("return", ()), "cmd+S": ("s", ("cmd",)), "ctrl+shift+Esc": ("escape", ("ctrl", "shift")), "option+down": ("down", ("alt",)),

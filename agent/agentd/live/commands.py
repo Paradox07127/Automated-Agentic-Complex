@@ -108,7 +108,7 @@ def _number(value):
     return type(value) in (int, float) and -100000 <= value <= 100000 and math.isfinite(value)
 
 
-def _text(value, limit=80):
+def _text(value, limit=MAX_LINE):
     return isinstance(value, str) and 0 < len(value) <= limit and "\x00" not in value
 
 
@@ -147,7 +147,7 @@ def _hands(op, a, size):
     if op == "scroll":
         return n in (3, 4) and _point(*a[:2], size) and all(_number(d) and abs(d) <= MAX_SCROLL for d in a[2:]) and any(a[2:])
     if op == "type":
-        return n == 1 and _text(a[0], 4000)
+        return n == 1 and _text(a[0])
     return n in (1, 2) and _text(a[0], 40) and key_of(a[0]) is not None and (n == 1 or type(a[1]) is int and 1 <= a[1] <= 50)
 
 
@@ -160,11 +160,11 @@ def _valid(op, a, size):
     if op == "hold":
         return n == 3 and _point(*a[:2], size) and _text(a[2], 200)
     if op == "say":
-        return n in (1, 2) and _text(a[0], 2000)
+        return n in (1, 2) and _text(a[0])
     if op in ("search", "open"):
-        return n == 1 and _text(a[0], 200)
+        return n == 1 and _text(a[0])
     if op == "done":
-        return n == 0 or n <= 2 and isinstance(a[0], str) and len(a[0]) <= 2000
+        return n == 0 or n <= 2 and isinstance(a[0], str)
     if op == "wait":
         return n == 1 and _number(a[0]) and 0 < a[0] <= MAX_WAIT
     if op == "display":
@@ -172,7 +172,7 @@ def _valid(op, a, size):
     if op in ("look", "walk"):
         return n == 2 and _point(*a, size)
     if op == "point":
-        return n in (4, 5) and _box(a, size) and (n == 4 or _text(a[4]))
+        return n in (4, 5) and _box(a, size) and (n == 4 or _text(a[4], 80))
     if not n or not _id(a[0]):
         return False
     if op == "erase":
@@ -187,7 +187,7 @@ def _valid(op, a, size):
             and all(isinstance(line, list) and 2 <= len(line) <= 128 for line in a[2]) and sum(map(len, a[2])) <= 128 \
             and all(isinstance(p, list) and len(p) == 2 and _point(*p, size) for line in a[2] for p in line)
     if op in ("box", "ring", "hand", "label"):
-        return (n == 5 and op in ("box", "ring") or n == 6 and _text(a[5])) and _box(a[1:], size)
+        return (n == 5 and op in ("box", "ring") or n == 6 and _text(a[5], 80)) and _box(a[1:], size)
     if op == "arc":
         return n == 7 and _box(a[1:], size) and all(_number(v) for v in a[5:]) and 0 < abs(a[6] - a[5]) < 360
     if op in ("line", "arrow"):
@@ -259,4 +259,4 @@ class Lines:
                 else:
                     yield self._command(op, args)
         if final and not self.count and self.prose:
-            yield self._command("say", ("\n".join(self.prose)[:2000],))
+            yield self._command("say", ("\n".join(self.prose)[:MAX_LINE],))
