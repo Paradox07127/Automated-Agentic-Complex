@@ -590,7 +590,7 @@ class Director:
             return
         if reason in TARGET_GONE:
             self._latched = {scope: latch for scope, latch in self._latched.items() if scope[0] != "target"
-                             or _window_of(latch[2][0]) is None or self._lasts(latch[1], latch[2], None)}
+                             or _window_of(latch[2][0]) is None or latch[2][1][0] is not None and self._lasts(latch[1], latch[2], None)}
             self._latched[("target", _target_key(kind, target))] = (None, reason, (target, self._place(target)))
             return
         context = {"switch_off": self.port.allowed(), "stage": self.port.stage()}.get(reason)
