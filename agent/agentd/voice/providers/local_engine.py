@@ -75,7 +75,9 @@ class LocalStream(SocketStream):
         if not self._opened:
             self._response = self._open()
             self._opened = True
-        return self._read()
+        chunk = self._read()
+        self.engine.processes.heard = True
+        return chunk
 
     def _end(self, error):
         if isinstance(error, TimeoutError) and self._serialized and not self._closed:

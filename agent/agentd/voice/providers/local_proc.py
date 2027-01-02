@@ -104,6 +104,7 @@ class Supervisor:
         self._wanted = False  # started or used, and neither idle since nor failed
         self._ending = False  # recheck() stops the run under way, whatever begins meanwhile
         self._hung = False  # restart() ends the ready run under way
+        self.heard = False  # audio came from the ready run under way
         self._used = 0.0  # time.monotonic() of the last start() or end of a stream
         self._cond = threading.Condition()  # over all of these
         self._status = status
@@ -115,11 +116,20 @@ class Supervisor:
         return {"cause": cause, **told_by(_output(proc), getattr(self, "script", Path()).parent, self.NAME), "pid": proc.pid,
                 "up": round(time.monotonic() - proc.began)}
 
+    def engine(self):
+        return {}
+
+    def _engine(self):
+        try:
+            return self.engine()
+        except Exception:
+            return {}
+
     def failed(self):
         """Records that the running server answered a request with an error of its own."""
         if (proc := self._proc) is not None:
             logging.getLogger(__name__).warning("%s failed a request", self.NAME, extra=fault(
-                code="engine_failed", req=f"engine {self.NAME}", stage="running", engine=self.engine(), **self._ends(proc, "internal")))
+                code="engine_failed", req=f"engine {self.NAME}", stage="running", engine=self._engine(), **self._ends(proc, "internal")))
 
     def status(self):
         with self._cond:
@@ -229,43 +239,54 @@ class Supervisor:
 
     def _supervise(self):
         log, crashes = logging.getLogger(__name__), 0
-        while True:
-            procs, ready_at, ended = {}, [], None
-            try:
+        try:
+            while True:
+                procs, ready_at, ended = {}, [], None
                 try:
-                    for directory in (self.root, self.root / "logs", self.root / "work", self.root / "tmp"):
-                        make_private_dir(directory)
-                    self._run(procs, ready_at)
-                finally:
-                    # Out of READY with its url, so no caller takes the ending run as ready.
-                    self._set(state=STOPPED if self._off() else STARTING, url=None, token=None)
-                    for name in reversed(procs):  # the last started first
-                        _terminate(procs[name], self.TERM_S)
-                    self._set(server_pid=None, sidecar_pid=None)
-            except _Stopped:
-                crashes = 0
-            except _Ended as error:
-                crashes = 1 if ready_at and time.monotonic() - ready_at[0] >= self.STABLE_S else crashes + 1
-                looped = crashes >= self.MAX_CRASHES and not error.final
-                ended = _Ended(f"crash_loop: {error.reason}", final=True, **{**error.fault, "stage": "crash_loop"}) if looped else error
-            except Exception as error:
-                log.exception("%s supervisor failed", self.NAME)
-                ended = _Ended(f"internal: {type(error).__name__}", final=True)
+                    try:
+                        for directory in (self.root, self.root / "logs", self.root / "work", self.root / "tmp"):
+                            make_private_dir(directory)
+                        self._run(procs, ready_at)
+                    finally:
+                        # Out of READY with its url, so no caller takes the ending run as ready.
+                        self._set(state=STOPPED if self._off() else STARTING, url=None, token=None)
+                        for name in reversed(procs):  # the last started first
+                            _terminate(procs[name], self.TERM_S)
+                        self._set(server_pid=None, sidecar_pid=None)
+                except _Stopped:
+                    crashes = 0
+                except _Ended as error:
+                    # A hang takes longer than STABLE_S to show, so a run that hangs was stable only if it ever gave audio.
+                    stable = ready_at and time.monotonic() - ready_at[0] >= self.STABLE_S and (self.heard or not self._hung)
+                    crashes = 1 if stable else crashes + 1
+                    looped = crashes >= self.MAX_CRASHES and not error.final
+                    ended = _Ended(f"crash_loop: {error.reason}", final=True, **{**error.fault, "stage": "crash_loop"}) if looped else error
+                except Exception as error:
+                    log.exception("%s supervisor failed", self.NAME)
+                    ended = _Ended(f"internal: {type(error).__name__}", final=True)
+                with self._cond:
+                    if ended is not None and not self._off():
+                        log.warning("%s %s %s", self.NAME, "failed:" if ended.final else "restarts after", ended.reason,
+                                    extra=fault(code="engine_failed", req=f"engine {self.NAME}", engine=self._engine(), **ended.fault)
+                                    if ended.fault else None)
+                        if ended.final:
+                            self._wanted, self._thread = False, None
+                            return self._set(state=FAILED, reason=ended.reason)
+                        self._set(reason=ended.reason)
+                        self._cond.wait_for(self._off, min(self.BACKOFF_S * 2 ** (crashes - 1), self.BACKOFF_MAX_S))
+                    self._ending = False
+                    if self._off():
+                        self._thread = None
+                        return self._set(state=STOPPED, reason=None)
+                    self._set(state=STARTING)
+        finally:
             with self._cond:
-                if ended is not None and not self._off():
-                    log.warning("%s %s %s", self.NAME, "failed:" if ended.final else "restarts after", ended.reason,
-                                extra=fault(code="engine_failed", req=f"engine {self.NAME}", engine=self.engine(), **ended.fault)
-                                if ended.fault else None)
-                    if ended.final:
-                        self._wanted, self._thread = False, None
-                        return self._set(state=FAILED, reason=ended.reason)
-                    self._set(reason=ended.reason)
-                    self._cond.wait_for(self._off, min(self.BACKOFF_S * 2 ** (crashes - 1), self.BACKOFF_MAX_S))
-                self._ending = False
-                if self._off():
-                    self._thread = None
-                    return self._set(state=STOPPED, reason=None)
-                self._set(state=STARTING)
+                if self._thread is threading.current_thread():
+                    self._wanted, self._ending, self._thread = False, False, None
+                    if self._status.state not in (FAILED, STOPPED):
+                        self._status = self._status._replace(state=FAILED, reason=self._status.reason or "internal",
+                                                             url=None, token=None, server_pid=None, sidecar_pid=None)
+                    self._cond.notify_all()
 
     def _run(self, procs, ready_at):
         """One run of the processes until one exits (_Ended) or they are to stop (_Stopped); procs gets each process by name
@@ -302,7 +323,7 @@ class Supervisor:
         with self._cond:
             if self._off():
                 raise _Stopped
-            self._hung = False
+            self._hung = self.heard = False
             self._set(state=READY, reason=None, url=url, token=token)
         while True:
             self._wait(self.POLL_S)

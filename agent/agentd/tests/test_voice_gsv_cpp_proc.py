@@ -9,7 +9,9 @@ import sys
 import tempfile
 import threading
 import time
+from types import SimpleNamespace
 import unittest
+from unittest import mock
 
 AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
@@ -226,6 +228,101 @@ class GsvCppProcessesTest(unittest.TestCase):
         idle[0] = None
         engine.stream(1)
         self.wait_state(engine, READY, 5)
+
+    def test_a_server_that_hangs_on_every_run_reaches_failed_even_past_stable_uptime(self):
+        class Hanging(Supervisor):
+            NAME = "hanging"
+            POLL_S = BACKOFF_S = 0.01
+            STABLE_S = 0.05
+            MAX_CRASHES = 3
+
+            def __init__(self, root):
+                super().__init__(root, GsvCppStatus(STOPPED, None, None, None, None, None, None), lambda: None)
+                self.runs = 0
+
+            def engine(self):
+                return {}
+
+            def _run(self, procs, ready_at):
+                self.runs += 1
+                self._proc = SimpleNamespace(pid=self.runs, out_path=self.root / "missing.out", out_start=0,
+                                             began=time.monotonic())
+                self._watch(procs, ready_at, f"http://run-{self.runs}")
+
+        engine = Hanging(self.dir / "hanging")
+        self.addCleanup(engine.close)
+        engine.start()
+        for run in range(engine.MAX_CRASHES + 1):
+            status = self.wait_state(engine, READY, 5)
+            engine.heard = run == 1  # the run that gave audio starts the count again
+            time.sleep(engine.STABLE_S + 0.05)
+            engine.restart(status.url)
+            self.assertIsNotNone(engine.wait_for(lambda s, url=status.url: s.url != url, 5))
+        status = engine.wait_for(lambda s: s.state == FAILED or engine.runs > engine.MAX_CRASHES + 1, 5)
+        self.assertIsNotNone(status)
+        self.assertEqual((status.state, status.reason, engine.runs),
+                         (FAILED, "crash_loop: server_unresponsive", engine.MAX_CRASHES + 1))
+
+    def test_failure_reporting_and_thread_cleanup_survive_unreadable_engine_metadata(self):
+        class BrokenMeta(Supervisor):
+            NAME = "broken"
+            POLL_S = BACKOFF_S = 0.01
+
+            def __init__(self, root):
+                super().__init__(root, GsvCppStatus(STOPPED, None, None, None, None, None, None), lambda: None)
+
+            def engine(self):
+                raise PermissionError("installed.json")
+
+            def _run(self, procs, ready_at):
+                raise _Ended("server_exited: 1", final=True, stage="running", cause="crashed")
+
+        engine = BrokenMeta(self.dir / "broken")
+        self.addCleanup(lambda: engine.close() if engine._thread is None or engine._thread.is_alive() else None)
+        engine._proc = SimpleNamespace(pid=1, out_path=self.dir / "missing.out", out_start=0, began=time.monotonic())
+        with self.assertLogs("voice.providers.local_proc", "WARNING") as logs:
+            engine.failed()
+        self.assertEqual(logs.records[-1].fault["engine"], {})
+        with engine._cond:
+            engine.start()
+            thread = engine._thread
+        self.assertIsNotNone(thread)
+        thread.join(5)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual((engine.status().state, engine.status().reason, engine._thread),
+                         (FAILED, "server_exited: 1", None))
+        engine.close()
+
+        # Even if an unexpected error escapes _supervise outside _run, _thread clears so close() never hangs.
+        class Escaping(BrokenMeta):
+            def __init__(self, root):
+                super().__init__(root)
+                self._fail_held = False
+
+            def held(self):
+                if self._fail_held:
+                    raise RuntimeError("boom")
+                return False
+
+            def _run(self, procs, ready_at):
+                self._fail_held = True
+                raise _Ended("server_exited: 1", final=True)
+
+        escaping = Escaping(self.dir / "escaping")
+        self.addCleanup(lambda: escaping.close() if escaping._thread is None or escaping._thread.is_alive() else None)
+        caught = []
+        with mock.patch.object(threading, "excepthook", caught.append), \
+                self.assertLogs("voice.providers.local_proc", "ERROR"):
+            with escaping._cond:
+                escaping.start()
+                thread = escaping._thread
+            self.assertIsNotNone(thread)
+            thread.join(5)
+        self.assertEqual(len(caught), 1)
+        self.assertFalse(thread.is_alive())
+        self.assertIsNone(escaping._thread)
+        self.assertEqual(escaping.status().state, FAILED)
+        escaping.close()
 
     def test_both_exit_when_agentd_dies(self):
         # A stand-in agentd starts both, reports their pids and dies without stopping them.
