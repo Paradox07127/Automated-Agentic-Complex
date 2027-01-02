@@ -111,7 +111,7 @@ async function stack(o: { state?: Record<string, unknown>; config?: Record<strin
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log, remembered, worn: { by: (id) => worn.find((w) => w.id === id)?.by ?? null, lost: (character) => forgetAppearance(support, character) }, timeScale: o.waitsOut === undefined ? 1 : WAIT_OUT_SCALE });
   const looks = new AvatarLooks({ link, supportDir: support, configPath, log, worn: (by) => worn.filter((w) => w.by === by), own: () => APPEARANCES,
-    reload: () => switcher.reload(), held: () => switcher.held });
+    reload: () => switcher.reload(), held: () => switcher.held, turned: () => {} });
   looks.start();
   const agentd = fakeAgentd();
   const switcher = new CharacterSwitch(linkSwitchPorts({ link, supportDir: support, agentd, agentdRunning: () => true,
@@ -192,7 +192,7 @@ test('a late appearance change updates the wardrobe and the remembered look afte
   const link = new HostLink({ ...linkEnd(supportDir), pid: 1, build: { git: 't', version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log() {} });
   const looks = new AvatarLooks({ link, supportDir, configPath: join(supportDir, 'config.json'), log() {}, worn: () => [], own: () => [],
-    reload: async () => {}, held: () => false });
+    reload: async () => {}, held: () => false, turned: () => {} });
   t.after(() => { looks.stop(); link.stop(); rmSync(supportDir, { recursive: true }); });
   const socket = new Socket(), sent: C3Message[] = [];
   socket.write = (line) => { sent.push(JSON.parse(String(line))); return true; };
@@ -392,7 +392,7 @@ test('a choice is saved also when the switches kept for another version no longe
   try {
     const row = (name: string, n: number, value: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`${name}_${i}`, value]));
     const link = { currentCharacter: 'aster', setModSettings: async (character: string, appearance: string, values: Record<string, number>) => ({ req: null, character, appearance, values, adjusted: [] }) };
-    const looks = new AvatarLooks({ link: link as unknown as LooksOptions['link'], supportDir: dir, configPath, log: () => {}, worn: () => [], own: () => [], reload: async () => {}, held: () => false });
+    const looks = new AvatarLooks({ link: link as unknown as LooksOptions['link'], supportDir: dir, configPath, log: () => {}, worn: () => [], own: () => [], reload: async () => {}, held: () => false, turned: () => {} });
     const start = (sets: Record<string, Record<string, number>>) => writeFileSync(configPath, JSON.stringify({ mod_settings: { aster: sets } }));
     start({ summer: row('old', 10, 1) });
     await looks.saveModSettings('aster', 'summer', row('new', 60, 2));
@@ -418,7 +418,7 @@ test('a config.json that does not parse is never written over: saveModSettings t
     writeFileSync(configPath, bad);
     const receipt = { req: null, character: 'aster', appearance: 'summer', values: { coat: 1 }, adjusted: [] };
     const link = { currentCharacter: 'aster', setModSettings: async () => receipt } as unknown as LooksOptions['link'];
-    const looks = new AvatarLooks({ link, supportDir: support, configPath, log: () => {}, worn: () => [], own: () => [], reload: async () => {}, held: () => false });
+    const looks = new AvatarLooks({ link, supportDir: support, configPath, log: () => {}, worn: () => [], own: () => [], reload: async () => {}, held: () => false, turned: () => {} });
     await assert.rejects(looks.saveModSettings('aster', 'summer', { coat: 1 }));
     assert.equal(readFileSync(configPath, 'utf8'), bad);
     assert.deepEqual(looks.modSettings('aster'), {}, 'a read takes the unreadable file as empty');

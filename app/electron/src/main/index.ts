@@ -513,6 +513,8 @@ const looks = new AvatarLooks({ link: hostLink, supportDir, configPath,
   worn: (character) => config.worn.filter((w) => w.by === character),
   own: (character) => ownLooks(roster.of(character)),
   reload: () => reloadAvatar({ switcher, preview }), held: () => switcher.held,
+  // The pages read what is saved again.
+  turned: () => settingsChanges.send({ ids: [] }),
   log: companionLog });
 looks.start();
 const lookThumbs = new LookThumbs({ dir: join(supportDir, 'look-thumbs'), link: hostLink,

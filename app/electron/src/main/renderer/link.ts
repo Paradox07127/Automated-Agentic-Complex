@@ -48,6 +48,8 @@ export type LinkEvent =
   | { kind: 'character'; event: CharacterEvent }
   | { kind: 'appearance'; event: AppearanceEvent }
   | { kind: 'layers'; event: LayersEvent }
+  /** The switches the user turned by hand on her: what they took off her or put back on. */
+  | { kind: 'modSettings'; event: { character: string; appearance: string; values: ModValues } }
   | { kind: 'actionProgress'; progress: ActionProgress | null }
   /** `HostLink.performing` changed. */
   | { kind: 'performing' };
@@ -624,7 +626,15 @@ export class HostLink {
       case 'motion_request': o.onMotionRequest?.(body(m)); break;
       case 'placement': c.placement = m; break;
       case 'ack': this.handleAck(m); break;
-      case 'captured': case 'captured_looks': case 'mod_settings': case 'character_change_failed':
+      case 'mod_settings':
+        if (m.req !== null) this.handleReply(m);
+        else if (m.turned !== undefined) {
+          const model = this.shownPackage === m.character ? null : this.shownPackage;
+          this.emit({ kind: 'modSettings', event: { character: m.character, appearance: model ?? m.appearance,
+            values: Object.fromEntries(m.turned.map((id) => [id, m.values[id]!])) } });
+        }
+        break;
+      case 'captured': case 'captured_looks': case 'character_change_failed':
       case 'appearance_change_failed': case 'layers_change_failed': case 'action_switches':
         this.handleReply(m);
         break;

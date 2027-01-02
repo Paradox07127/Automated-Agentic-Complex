@@ -63,6 +63,8 @@ When she wears a mod with switches, there is a "Mod Switches" tab. The options a
 
 There is no save button; changes are saved as you make them. When a change fails, the reason is shown and the old value comes back.
 
+On your own model, a garment you can take off with the mouse and its switch are the same thing: take it off and the switch turns off, put it back on and the switch turns on. A pair of shoes counts as off once both are off. The switch also puts back on what lies on the floor.
+
 ## Delete an appearance
 
 Built-in outfits can't be deleted. To delete an imported mod or your own model:

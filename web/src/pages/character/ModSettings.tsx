@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type ModSettingValues } from '../../bridge';
@@ -45,7 +45,7 @@ const onOff = (s: ModSettingRow) => {
 const CHANGE = ['mod-settings'];
 const rowOf = (c: Change, id: string) => `mod:${c.character}:${c.appearance}:${id}`;
 
-/** Read once each time the pane opens: `avatar_outfit` can change the values meanwhile. */
+/** Read each time the pane opens, as `avatar_outfit` can change the values meanwhile, and when the user takes something off her by hand. */
 const valuesQuery = (character: string) => ({
   queryKey: ['character', 'mod-settings', character],
   queryFn: () => getBridge().avatar.modSettings.get({ character }),
@@ -57,6 +57,10 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
   const { t } = useTranslation(['character', 'common']);
   const qc = useQueryClient();
   const stored = useQuery(valuesQuery(character));
+  useEffect(
+    () => getBridge().settings.onChange(() => void qc.invalidateQueries({ queryKey: valuesQuery(character).queryKey }).then(previewLookChanged)),
+    [qc, character],
+  );
   const change = useMutation({
     mutationKey: CHANGE,
     // One at a time: each sends the whole set over what the one before it left.

@@ -51,6 +51,16 @@
         ],
         "additionalProperties": false
       }
+    },
+    "turned": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,31}$",
+        "maxBytes": 32
+      }
     }
   },
   "required": [
@@ -72,6 +82,20 @@
         "coat": 0,
         "color": 0
       }
+    },
+    {
+      "v": 1,
+      "type": "mod_settings",
+      "req": null,
+      "character": "birch",
+      "appearance": "mod_1a2b3c4d",
+      "values": {
+        "coat": 1,
+        "color": 0
+      },
+      "turned": [
+        "coat"
+      ]
     }
   ]
 }

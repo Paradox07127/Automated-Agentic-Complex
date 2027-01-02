@@ -76,6 +76,8 @@ export interface LooksOptions {
   own(character: string): AppearanceOption[];
   /** She loads the package of her remembered look; returns once she shows one. */
   reload(): Promise<void>;
+  /** The saved switches changed away from the pages. */
+  turned(): void;
   /** An import holds her. */
   held(): boolean;
   log(line: string): void;
@@ -115,6 +117,15 @@ export class AvatarLooks {
       } else if (a.kind === 'failed') {
         this.o.log(`AVATAR appearance switch to ${a.id} failed: ${a.reason}`);
       }
+      return;
+    }
+    if (e.kind === 'modSettings') {
+      const { character, appearance, values } = e.event;
+      configStore.update(this.o.configPath, (doc) => {
+        const stored = storedModSettings(doc, character);
+        return withModSettings(doc, character, { ...stored, [appearance]: { ...stored[appearance], ...values } });
+      });
+      this.o.turned();
       return;
     }
     if (e.kind !== 'layers') return;
