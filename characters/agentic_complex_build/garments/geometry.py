@@ -1,5 +1,9 @@
 """Plain triangle geometry in NumPy: joining over seams, connected parts, nearest points, rays."""
+from concurrent.futures import ThreadPoolExecutor
+
 import numpy as np
+
+GROUPS_AT_ONCE = 8
 
 
 def weld(points):
@@ -119,13 +123,14 @@ def cast(start, end, corners, before):
     place is 0 at start and 1 at end; a line begins before (one number for each) ahead of its start."""
     found = [(np.zeros(0, int), np.zeros(0, int), np.zeros(0), np.zeros(0, bool))]; low, high = corners.min(1), corners.max(1); start0 = start-before[:, None]*(end-start)
     least, most = np.minimum(start0, end), np.maximum(start0, end)
-    for rows in groups(start, 64):
+    def meet(rows):
         near = np.flatnonzero((low <= most[rows].max(0)).all(1) & (high >= least[rows].min(0)).all(1))
         i, k = np.nonzero((low[None, near] <= most[rows][:, None]).all(2) & (high[None, near] >= least[rows][:, None]).all(2)); ray, face = rows[i], near[k]
         o, d, c = start[ray], (end-start)[ray], corners[face]; u, v = c[:, 1]-c[:, 0], c[:, 2]-c[:, 0]; n = np.cross(u, v)
         slope = (n*d).sum(1); safe = np.where(np.abs(slope) > 1e-14, slope, np.inf); t = ((c[:, 0]-o)*n).sum(1)/safe; q = np.cross(o-c[:, 0], d)
         a, b = -(v*q).sum(1)/safe, (u*q).sum(1)/safe; met = (a >= 0) & (b >= 0) & (a+b <= 1) & (t <= 1) & (t >= -before[ray]) & np.isfinite(safe)
-        found.append((ray[met], face[met], t[met], slope[met] < 0))
+        return ray[met], face[met], t[met], slope[met] < 0
+    with ThreadPoolExecutor(GROUPS_AT_ONCE) as pool:found += pool.map(meet, groups(start, 64))
     return tuple(np.concatenate(c) for c in zip(*found))
 
 
