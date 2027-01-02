@@ -73,6 +73,29 @@ class Framework:
         return support.until(test, lambda: (found := [e for e in self.events if e["post_type"] == "message"])[count - 1:] and found)
 
 
+class OneBotMessagesTest(unittest.TestCase):
+    def test_who_it_asks_about_is_who_it_is_told_about(self):
+        pilot = onebot.OneBot({"name": "b", "url": "ws://localhost", "user_id": 1002}, "", say=None, busy=None, gone=None)
+        for user in (1001, 1002, 77):
+            self.assertEqual(pilot._do("get_stranger_info", {"user_id": user})["user_id"], user)
+
+    def test_a_new_message_cannot_use_the_free_moment_of_one_that_was_cut(self):
+        said = []
+
+        def busy():
+            pilot.cut("first", "")
+            pilot._said("该喝水了。")
+            pilot._ws.close_code = 1000
+            return False
+        pilot = onebot.OneBot({"name": "b", "url": "ws://localhost", "user_id": 1002}, "", say=said.append, busy=busy, gone=None)
+        pilot._ws = SimpleNamespace(close_code=None, send=lambda frame: None)
+        pilot._sent = "first"
+        pilot._said("故事的结尾。")
+        pilot._sent = "second"
+        pilot._write()
+        self.assertEqual(said, [])
+
+
 @patch.object(onebot, "QUIET", .4)
 class OneBotTest(BotCase):
     def setUp(self):
@@ -155,11 +178,6 @@ class OneBotTest(BotCase):
         self.framework.do(self, "send_msg", "p", user_id=1002, message="写成&#91;CQ:at&#93;或[CQ:face,id=1]", auto_escape=True)
         support.until(self, lambda: not self.server._live_lines)
         self.assertEqual(self.rows()[-1][2], "写成&#91;CQ:at&#93;或[CQ:face,id=1]")
-
-    def test_who_it_asks_about_is_who_it_is_told_about(self):
-        self.drive(self.bot)
-        for user in (1001, 1002, 77):
-            self.assertEqual(self.framework.do(self, "get_stranger_info", user, user_id=user)["data"]["user_id"], user)
 
     def test_after_a_stop_the_rest_of_the_answer_is_not_said(self):
         self.drive(self.bot)

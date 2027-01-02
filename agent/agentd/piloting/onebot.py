@@ -146,22 +146,25 @@ class OneBot(Pilot):
             return self._question and time.monotonic() >= min(self._stale, self._latest) and self.wanted(self._turn)
         try:
             self._send(dict(post_type="meta_event", meta_event_type="lifecycle", sub_type="connect"))
+            own = None
             while self._ws.close_code is None:
                 with self._cv:
-                    self._cv.wait_for(due, TICK)
+                    self._cv.wait_for(lambda: due() or self._own and self._own[0] is not own, TICK)
                     if self._stopped:
                         return
+                    own = self._own[0] if self._own else None
                     now, question = time.monotonic(), None
                     if due():
                         question, self._question, self._asked, self._sent = self._question, None, now, self._turn
                         self._stale, self._latest = 0.0, now + SILENT
                 if question is not None:
                     self._send(question)
-                free, own = not self._busy(), None  # outside _cv: it takes the daemon's locks, under which cut() runs
-                with self._cv:
-                    if self._own and (free or now - self._own[0][1] > WAITS):
-                        own = self._own.pop(0)
-                if own is not None:
+                free = not self._busy()  # outside _cv: it takes the daemon's locks, under which cut() runs
+                if own is not None and (free or time.monotonic() - own[1] > WAITS):
+                    with self._cv:
+                        if not self._own or self._own[0] is not own:
+                            continue
+                        self._own.pop(0)
                     self._say(own[0])
         except ConnectionClosed:
             pass
@@ -217,6 +220,7 @@ class OneBot(Pilot):
                 self._stale = now + QUIET
             elif self._turn is None or not self._asked:
                 self._own.append((text, now, self._sent))
+                self._cv.notify_all()
             else:
                 self._last = now
                 if not self.reply(self._turn, text + "\n"):

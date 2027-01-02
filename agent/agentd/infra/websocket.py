@@ -14,7 +14,7 @@ def accept(handler, max_size):
         handler.json(400, {"error": "invalid_handshake"})
         raise protocol.handshake_exc
     sock = handler.connection
-    sock.settimeout(None)
+    # websockets waits for readability in a selector. Keep the server's timeout on sendall, which holds the protocol lock.
     sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, True)
     server = SimpleNamespace(socket_closed=threading.Event())  # handshake() refuses the request once this is set
     ws = ServerConnection(sock, protocol, server, close_timeout=2)

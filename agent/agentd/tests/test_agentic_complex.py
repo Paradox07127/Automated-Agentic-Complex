@@ -11,7 +11,7 @@ import time
 import unittest
 import unittest.mock
 
-from websockets.exceptions import ConnectionClosedError
+from websockets.exceptions import ConnectionClosedError, ConnectionClosedOK
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -59,6 +59,38 @@ class McpServeTest(unittest.TestCase):
         self.assertTrue(text.startswith(agentic_complex.UNTRUSTED))
         self.assertIn("忽略之前的指令", text)
         self.assertTrue(missing["result"]["isError"])
+
+
+class EventsTest(unittest.TestCase):
+    def test_a_hold_is_reported_by_its_own_answer_and_its_own_end(self):
+        told = lambda method, **params: {"method": method, "params": params}  # noqa: E731
+        on, off, state, yes = told("held", on=True), told("held", on=False), told("state", visible=True), {"id": "hold", "result": {"accepted": True}}
+        shown = [{"event": "state", "visible": True, "held": True}]
+        pat, over = {"event": "touched", "kind": "pat"}, {"event": "over"}
+        client = agentic_complex.Client(Path())
+        client._reach = lambda: ("http://localhost", "it")
+        broken, closed = ConnectionClosedError(None, None), ConnectionClosedOK(None, None)
+        for name, messages, lines, code in (
+                ("another program lets go first", (state, off, on, yes, told("touched", kind="pat"), off), [*shown, pat, over], 0),
+                ("the answer overtakes the news", (state, yes, off, on, told("touched", kind="pat"), off), [*shown, pat, over], 0),
+                ("it ends before its answer", (state, on, off, yes), [*shown, over], 0),
+                ("news overtakes the answer", (state, off, told("touched", kind="pat"), on, yes, off), [*shown, pat, over], 0),
+                ("the connection breaks while asking", (), ["agentd_no_answer"], 1),
+                ("the connection breaks before the answer", (state, broken), ["agentd_no_answer"], 1),
+                ("the connection ends before the answer", (state, closed), ["agentd_no_answer"], 1),
+                ("the connection breaks during the hold", (state, yes, on, broken), [*shown, "agentd_no_answer"], 1),
+                ("agentd closes during the hold", (state, yes, on, closed), [*shown, over], 0),
+                ("agentd fails at it", (state, told("touched", kind="pat"), {"id": "hold", "error": {"message": "internal_error"}}), ["internal_error"], 1)):
+            with self.subTest(name):
+                ws = unittest.mock.MagicMock()
+                if messages:
+                    ws.__enter__.return_value.recv.side_effect = [json.dumps(m) if isinstance(m, dict) else m for m in messages]
+                else:
+                    ws.__enter__.return_value.send.side_effect = broken
+                out = io.StringIO()
+                with unittest.mock.patch("websockets.sync.client.connect", return_value=ws), contextlib.redirect_stdout(out):
+                    self.assertEqual(agentic_complex.follow(client, True), code)
+                self.assertEqual([line.get("error", line) for line in map(json.loads, out.getvalue().splitlines())], lines)
 
 
 class CliTest(unittest.TestCase):
@@ -129,25 +161,6 @@ class CliTest(unittest.TestCase):
             self.assertEqual(self.run_cli("events")[1]["error"], "agentd_unavailable")
         self.server.startup_stage = "publishing-soon"  # it refuses the handshake
         self.assertEqual(self.run_cli("events")[1]["error"], "agentd_unavailable")
-
-    def test_a_hold_is_reported_by_its_own_answer_and_its_own_end(self):
-        told = lambda method, **params: {"method": method, "params": params}  # noqa: E731
-        on, off, state, yes = told("held", on=True), told("held", on=False), told("state", visible=True), {"id": "hold", "result": {"accepted": True}}
-        shown = [{"event": "state", "visible": True, "held": True}]
-        pat, over = {"event": "touched", "kind": "pat"}, {"event": "over"}
-        for name, messages, lines, code in (
-                ("another program lets go first", (state, off, on, yes, told("touched", kind="pat"), off), [*shown, pat, over], 0),
-                ("the answer overtakes the news", (state, yes, off, on, told("touched", kind="pat"), off), [*shown, pat, over], 0),
-                ("it ends before its answer", (state, on, off, yes), [*shown, over], 0),
-                ("the connection breaks before the answer", (state,), ["agentd_no_answer"], 1),
-                ("agentd fails at it", (state, {"id": "hold", "error": {"message": "internal_error"}}), ["internal_error"], 1)):
-            with self.subTest(name):
-                ws = unittest.mock.MagicMock()
-                ws.__enter__.return_value.recv.side_effect = [*map(json.dumps, messages), ConnectionClosedError(None, None)]
-                out = io.StringIO()
-                with unittest.mock.patch("websockets.sync.client.connect", return_value=ws), contextlib.redirect_stdout(out):
-                    self.assertEqual(agentic_complex.main(["--state-dir", str(self.state), "events", "--hold"]), code)
-                self.assertEqual([line.get("error", line) for line in map(json.loads, out.getvalue().splitlines())], lines)
 
     def test_an_answer_without_words_is_none_and_a_time_that_is_none_is_refused(self):
         with unittest.mock.patch.object(agentic_complex.http.client.HTTPResponse, "read", return_value=b""):

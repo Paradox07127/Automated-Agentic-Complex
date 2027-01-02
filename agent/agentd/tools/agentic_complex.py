@@ -138,22 +138,24 @@ class Client:
 
     def events(self, hold):
         """Each event until agentd ends the connection or, with hold, the hold; or the one refusal."""
-        from websockets.exceptions import ConnectionClosed, InvalidHandshake
+        from websockets.exceptions import ConnectionClosed, ConnectionClosedOK, InvalidHandshake
         from websockets.sync.client import connect
         base, token = self._reach()
         if token is None:
             yield OFF
             return
+        state, accepted, begun, over = None, not hold, False, False
+        pending = []
         try:
             with connect(base.replace("http", "ws", 1) + "/integration/ws", additional_headers={"Authorization": f"Bearer {token}"}, proxy=None) as ws:
                 if hold:
                     ws.send(json.dumps({"jsonrpc": "2.0", "id": "hold", "method": "hold"}))
-                state, accepted, begun, over = None, not hold, False, False
                 while not (accepted and over):
                     try:
                         told = json.loads(ws.recv(timeout=ALIVE_S))
                     except TimeoutError:
-                        yield {"event": "alive"}
+                        if accepted:
+                            yield {"event": "alive"}
                         continue
                     if told.get("id") == "hold":
                         answer = told.get("result") or {"accepted": False, "reason": told["error"]["message"]}
@@ -162,16 +164,24 @@ class Client:
                             return
                         accepted = True
                         yield {**state, "held": True}
+                        yield from pending
+                        pending.clear()
                     elif hold and told["method"] == "state":
                         state = {"event": "state", **told["params"]}
                     elif hold and told["method"] == "held":
                         # What another program held may end as late as after the answer: an end counts only after a beginning.
                         begun, over = begun or told["params"]["on"], begun and not told["params"]["on"]
                     else:
-                        yield {"event": told["method"], **told["params"]}
-        except ConnectionClosed:
+                        event = {"event": told["method"], **told["params"]}
+                        if accepted:
+                            yield event
+                        else:
+                            pending.append(event)
+        except ConnectionClosed as error:
             if not accepted:
                 raise NoAnswer("Agentic Complex ended the connection before it answered") from None
+            if not isinstance(error, ConnectionClosedOK):
+                raise NoAnswer(f"Agentic Complex lost the connection: {error}") from None
         except (OSError, InvalidHandshake) as error:
             raise AgentdError(f"Agentic Complex is not answering at {base}: {error}") from None
 

@@ -43,6 +43,47 @@ BODY = {"rev": 1, "at_ms": 1, "holder": None, "user_dances": False, "blocks": []
 HOOK, UI, INTEGRATION = "hook-token", support.UI, "integration-token"
 
 
+class SocketTest(unittest.TestCase):
+    def test_a_message_that_is_no_request_is_refused_by_its_id(self):
+        outside, sent = Outside(), []
+        server = SimpleNamespace(outside=outside, avatar={"visible": True}, closing=False)
+        program = integration.Socket(SimpleNamespace(server=server), SimpleNamespace(send=lambda frame: sent.append(json.loads(frame))))
+        support.enable_plugins(self, "external_access")
+        with outside.connected(program):
+            for fields, ident in (({"params": [1]}, 7), ({"jsonrpc": "1.0"}, 7), ({"id": True}, None), ({"id": []}, None), ({"id": {}}, None)):
+                with self.subTest(fields):
+                    program._take(json.dumps({"jsonrpc": "2.0", "id": 7, "method": "hold", **fields}))
+                    self.assertEqual(sent.pop(), {"jsonrpc": "2.0", "id": ident, "error": {"code": -32600, "message": "invalid_request"}})
+                    self.assertFalse(outside.held())
+            program._take('{"jsonrpc":"2.0","method":"pilot"}')
+            self.assertEqual(sent, [])
+            program._take('{"jsonrpc":"2.0","method":"pilot","id":null}')
+            self.assertEqual((sent[0]["id"], sent[0]["error"]["message"]), (None, "hello_first"))
+
+    def test_an_idle_program_keeps_its_hold_but_one_that_stops_reading_loses_it(self):
+        support.enable_plugins(self, "external_access")
+        outside = Outside()
+        server = SimpleNamespace(outside=outside, avatar={"visible": True}, character=None, closing=False)
+        connection, peer = socket.socketpair()
+        with ThreadPoolExecutor(1) as workers, connection, peer:
+            connection.settimeout(.1)
+            connection.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4096)
+            # A local socket pair has no TCP_NODELAY.
+            handler = SimpleNamespace(server=server, connection=unittest.mock.Mock(wraps=connection, setsockopt=lambda *_: None),
+                                      requestline="GET /integration/ws HTTP/1.1", headers={"Host": "localhost", "Upgrade": "websocket",
+                                      "Connection": "Upgrade", "Sec-WebSocket-Key": "AAAAAAAAAAAAAAAAAAAAAA==", "Sec-WebSocket-Version": "13"})
+            program = integration.Socket(handler, accept(handler, 1024))
+            run = workers.submit(program.run)
+            support.until(self, lambda: outside.open(program))
+            outside.hold(program, lambda: True)
+            time.sleep(.2)
+            self.assertTrue(outside.held())
+            program.ask("turn", "a" * (1 << 20), "text", None)
+            with outside.feed.cv:
+                self.assertTrue(outside.feed.cv.wait_for(lambda: not outside.held(), 2), "blocked write kept the hold")
+            run.result(2)
+
+
 class IntegrationRoutesTest(unittest.TestCase):
     request = support.request
 
@@ -380,11 +421,6 @@ class IntegrationRoutesTest(unittest.TestCase):
         self.assertEqual(holder.ask("hold")["result"], {"accepted": True})
         holder.close()
         support.until(self, lambda: not outside.held() and held[-1:] == [False])
-
-    def test_a_message_that_is_no_request_is_refused_by_its_id(self):
-        program = self.program()
-        program.ws.send('{"id": 7, "method": "hold", "params": [1]}')
-        self.assertEqual(support.until(self, lambda: program.answers.get(7))["error"]["code"], -32600)
 
     def test_a_hold_ends_as_she_is_hidden_and_the_next_one_is_told_after_it(self):
         outside, threads = Outside(), []

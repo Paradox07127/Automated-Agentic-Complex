@@ -312,9 +312,9 @@ class Socket(Pilot):
             message = json.loads(frame)
         except ValueError:
             return self._send(id=None, error={"code": -32700, "message": "parse_error"})
-        if not isinstance(message, dict):
+        if not isinstance(message, dict) or type(message.get("id")) not in (str, int, float, type(None)):
             return self._send(id=None, error={"code": -32600, "message": "invalid_request"})
-        if not isinstance(message.get("method"), str) or not isinstance(message.get("params", {}), dict):
+        if message.get("jsonrpc") != "2.0" or not isinstance(message.get("method"), str) or not isinstance(message.get("params", {}), dict):
             return self._send(id=message.get("id"), error={"code": -32600, "message": "invalid_request"})
         method, params, ident = message["method"], message.get("params", {}), message.get("id")
         if method == "pilot" and "id" in message:
