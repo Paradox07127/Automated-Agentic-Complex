@@ -30,7 +30,7 @@ const TAG = {
   自动: 'observe:evidence.tag.auto',
   猜测: 'observe:evidence.tag.guess',
   conversation: 'common:nav.chat',
-  external_work_record: 'observe:evidence.tag.workRecord',
+  summary: 'observe:evidence.tag.workRecord',
   role_task: 'observe:evidence.tag.roleTask',
 } as const;
 

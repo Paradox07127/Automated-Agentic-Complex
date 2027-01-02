@@ -6,17 +6,15 @@
 
 .det {
   display: grid;
-  grid-template-columns: 104px minmax(0, 1.4fr) minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
   padding: 2px 2px 0;
 }
 
 .detTime {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding-top: 1px;
+  align-items: baseline;
+  gap: 8px;
 }
 
 .detTime > :first-child {
@@ -51,12 +49,14 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
   color: var(--ef-text-1);
   font-size: 12px;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .app i {
+  flex: none;
   width: 12px;
   height: 4px;
 }
@@ -85,28 +85,9 @@
 
 .detAct {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
-}
-
-@container page (max-width: 1000px) {
-  .det {
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 14px 20px;
-  }
-
-  .detMem,
-  .detAct {
-    grid-column: 2;
-  }
-
-  .detAct {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-start;
-  }
 }
 
 /* Panel: raised plate, 1px line, square, a heavy ink tab along the left of the top edge; the number tag sits under the tab. */

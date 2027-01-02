@@ -116,3 +116,20 @@ it.each([[false], [true]])('the source of an episode names its engine, model and
   expect(screen.getByText('记忆已写入')).toBeTruthy();
   for (const figure of ['AI 引擎', 'model-x', '用时', '原始事实单']) expect(screen.queryByText(figure) != null).toBe(dev);
 });
+
+it('labels summary evidence as a work record instead of Other', async () => {
+  const line = { n: 1, tag: 'summary', text: JSON.stringify({ source_id: 'tl-1', kind: 'summary', content: '排查 HostLink 断线' }) };
+  window.agenticComplex = createFakeBridge({
+    surface: 'main',
+    still: true,
+    routes: [{ method: 'GET', path: '/episodes/:id/evidence', handler: () => ({ status: 200, body: { lines: [line], run: { outcome: 'committed' } } }) }],
+  });
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <EpisodeEvidence id="7" onClose={() => {}} />
+    </QueryClientProvider>,
+  );
+  await screen.findByText(/排查 HostLink 断线/);
+  expect(screen.getByText('工作记录')).toBeTruthy();
+  expect(screen.queryByText('其他')).toBeNull();
+});
