@@ -145,6 +145,9 @@ test('the panel follows her: a filter she refuses, a layer she takes off, anothe
     list = [];
     heard({ kind: 'layers', event: { kind: 'changed', hidden: ['weapon'] } });
     assert.deepEqual(shown.at(-1)!.poses, []);
+    list = [{ id: 'sit', title: '坐' }];
+    o.overlay.posesChanged();
+    assert.deepEqual(shown.at(-1)!.poses, list);
     await o.call('photo.folder');
     assert.equal(o.overlay.open, true);
 

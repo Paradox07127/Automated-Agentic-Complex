@@ -75,7 +75,7 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
       if (e.kind === 'lost') this.end();
       else if (e.kind === 'character') {
         if (e.event.kind !== 'failed') this.before.pose = undefined;
-      } else if (e.kind === 'layers' || (e.kind === 'message' && (e.message.type === 'pose_state' || e.message.type === 'actions'))) this.push({ poses: this.o.poses.list(), pose: this.o.poses.current() });
+      } else if (e.kind === 'layers' || (e.kind === 'message' && (e.message.type === 'pose_state' || e.message.type === 'actions'))) this.posesChanged();
       // A dance with a look of its own begins or ends with that look's filter.
       else if (e.kind === 'message' && e.message.type === 'action_played') {
         if (this.filter !== null) this.setFilter(this.filter);
@@ -85,6 +85,8 @@ export class PhotoOverlayWindow extends InteractiveOverlay<PhotoOverlayOptions> 
     this.show(win, v);
     return true;
   }
+
+  posesChanged(): void { this.push({ poses: this.o.poses.list(), pose: this.o.poses.current() }); }
 
   private push(change: Partial<PhotoOverlayState>): void {
     if (this.state) this.states.send(this.state = { ...this.state, ...change });

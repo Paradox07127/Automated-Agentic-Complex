@@ -945,6 +945,7 @@ function settingsKeysChanged(keys: string[]): void {
   }
   if (['plugins.card_game', 'voice_provider'].some((key) => keys.includes(key)) && agentdState.kind === 'running') downloadNeeded();
   if (keys.includes('render_camera_auto_closeup')) camera.closeup.end();
+  if (keys.includes('framing')) overlays.photo?.posesChanged(); // half of her takes fewer poses
   if (keys.includes('switch_title') && peekObject().switch_title === false) titleOverlay.stop();
   if (keys.includes('desktop_visitor')) overlays.visitor?.changed();
   if (keys.includes('plugins.water_play')) overlays.water?.changed();
