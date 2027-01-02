@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { get, put, seg } from '../../bridge/agentd';
@@ -154,7 +154,8 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
                       typed={unsaved.current[typed]}
                       onSave={async (v) => {
                         const ok = await (rules ? set('tone_rules', v.split('\n').map((l) => l.trim()).filter(Boolean)) : set(k, v));
-                        if (!ok) unsaved.current[typed] = v;
+                        if (ok) delete unsaved.current[typed];
+                        else unsaved.current[typed] = v;
                         return ok;
                       }}
                       onDone={() => {
@@ -198,6 +199,11 @@ function TextEdit({ label, line, value, typed, onSave, onDone }: { label: string
   const { t } = useTranslation('character');
   const [draft, setDraft] = useState(typed ?? value);
   const [saving, setSaving] = useState(false);
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => void (here.current = false);
+  }, []);
   const blank = draft.trim() === '';
   const empty = blank && value.trim() !== '';
   const leave = () => {
@@ -206,7 +212,7 @@ function TextEdit({ label, line, value, typed, onSave, onDone }: { label: string
     setSaving(true);
     void onSave(draft.trim()).then((ok) => {
       setSaving(false);
-      if (ok) onDone();
+      if (ok && here.current) onDone(); // else the field may be open again, with newer text
     });
   };
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {

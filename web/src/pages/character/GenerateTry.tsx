@@ -98,9 +98,9 @@ export function GenerateTry(p: GenerateTryProps) {
           if (!mine()) return;
           if (!r.ok && r.reason === 'no_service') setSetup((s) => s && { ...s, off: true });
           if (r.ok) setMade((n) => n + 1);
-          if (r.ok && shown.current === character) {
+          if (r.ok && here.current && shown.current === character) {
             p.onSelect({ id: r.id, prompt });
-            if (!r.odd && here.current && !document.hidden) void playMotion(r.id, p.toast).catch(failed(t('generate.play'), p.toast));
+            if (!r.odd && !document.hidden) void playMotion(r.id, p.toast).catch(failed(t('generate.play'), p.toast));
           }
           setRun({ character, run: r.ok ? { phase: 'done', id: r.id, seconds: r.seconds, prompt, odd: r.odd } : { phase: 'failed', reason: tryReason(r.reason) } });
         },

@@ -262,6 +262,19 @@ describe('角色 › 设定', () => {
     await waitFor(() => expect(row('identity').querySelector('[data-value]')?.textContent).toBe('新的身份。'));
   });
 
+  it('leaves a field opened again open with its newer text when the save before it comes through', async () => {
+    const [get, put] = binding({});
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    await show([get!, { ...put!, handler: async (req) => (await held, put!.handler(req)) }]);
+    await edit(await opened('身份'), '新的身份。');
+    await opened('性格');
+    fireEvent.change(await opened('身份'), { target: { value: '更新的身份。' } });
+    await act(async () => release());
+    await waitFor(() => expect(row('identity').getAttribute('data-modified')).not.toBeNull());
+    expect(screen.getByRole('textbox', { name: '身份' })).toHaveProperty('value', '更新的身份。');
+  });
+
   it('reopens a changed 口头禅 with what was typed when its save fails', async () => {
     const failed = await openFailing();
     await more(lines()[0]!);

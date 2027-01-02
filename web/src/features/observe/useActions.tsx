@@ -81,7 +81,11 @@ export function useActions(): ObserveActions {
             () => post<BlacklistAddResponse>('/blacklist', { field: 'app_names', value: app, delete_existing: false }),
             t('actions.added', { rule: app }),
             BLACKLIST_KEY,
-            (r) => (r.added.length ? () => void run('undo', () => Promise.all(r.added.map((entry) => del('/blacklist', entry))), t('actions.undone'), BLACKLIST_KEY) : undefined),
+            (r) => (r.added.length ? () => void run('undo', async () => {
+              // All of them, before the list is read again.
+              const failed = (await Promise.allSettled(r.added.map((entry) => del('/blacklist', entry)))).find((x) => x.status === 'rejected');
+              if (failed) throw failed.reason;
+            }, t('actions.undone'), BLACKLIST_KEY) : undefined),
           ),
       }),
     correct: (code, label) =>

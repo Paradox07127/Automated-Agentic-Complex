@@ -167,7 +167,7 @@ export function MocapTry(p: MocapTryProps) {
   // A health check can start the built-in service. Only the current setup on the open tab needs one.
   const health = useQuery({
     queryKey: ['mmd', 'mocap-health', services.dataUpdatedAt],
-    enabled: ready && !services.isFetching && (!choosing || away === null),
+    enabled: ready && !services.isFetching && (away === null || (away === 'quiet' && !choosing)),
     gcTime: 0,
     staleTime: Infinity,
     queryFn: testMocap,
@@ -188,10 +188,10 @@ export function MocapTry(p: MocapTryProps) {
   }, []);
 
   useEffect(() => {
-    if (!choosing) return;
+    if (!ready) return;
     const off = getBridge().desktop.onState((s) => setAway(s.hidden ? 'hidden' : s.quiet ? 'quiet' : null));
     return () => (off(), setAway(undefined));
-  }, [choosing]);
+  }, [ready]);
   useEffect(() => {
     if (choosing && away !== null) {
       setSources(null);

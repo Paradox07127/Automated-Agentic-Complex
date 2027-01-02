@@ -39,7 +39,8 @@ afterEach(() => {
 
 describe('observe actions', () => {
   it('offers 撤销 for an exclusion that added something, and takes back just that', async () => {
-    const actions = mount();
+    const qc = createQueryClient();
+    const actions = mount(qc);
     vi.mocked(post).mockResolvedValueOnce({ added: [], deleted: { events: 0, context: 0, observations: 0 } });
     act(() => actions().exclude('Code'));
     act(() => screen.getByRole('button', { name: '排除此应用' }).click());
@@ -57,6 +58,19 @@ describe('observe actions', () => {
     act(() => lastOpts()?.action?.onClick?.());
     await waitFor(() => expect(toast).toHaveBeenCalledTimes(3));
     expect(vi.mocked(del).mock.calls).toEqual(added.map((entry) => ['/blacklist', entry]));
+    // One of them fails first: the list is read again once the other is gone too.
+    let gone!: (r: { removed: boolean }) => void;
+    vi.mocked(del).mockReset().mockRejectedValueOnce(new Error('unavailable')).mockImplementationOnce(() => new Promise((r) => (gone = r)));
+    vi.mocked(post).mockResolvedValueOnce({ added, deleted: { events: 0, context: 0, observations: 0 } });
+    act(() => actions().exclude('Code'));
+    act(() => screen.getByRole('button', { name: '排除此应用' }).click());
+    await waitFor(() => expect(toast).toHaveBeenCalledTimes(4));
+    const read = vi.spyOn(qc, 'invalidateQueries');
+    await act(async () => lastOpts()?.action?.onClick?.());
+    expect(read).not.toHaveBeenCalled();
+    await act(async () => gone({ removed: true }));
+    expect(read).toHaveBeenCalled();
+    expect(lastOpts()?.severity).toBe('danger');
   });
 
   it('a deleted episode drops the briefing and timeline copies of it too', async () => {

@@ -67,7 +67,7 @@ export function HerMotions(p: HerMotionsProps) {
     p.onSelect({ id: m.id, prompt: m.title });
     void playMotion(m.id, p.toast).catch((e: unknown) => {
       failed(t('generate.play'), p.toast)(e);
-      again();
+      if (here.current) again();
     });
   };
   const rowOf = (key: 'keep' | 'unkeep' | 'remove' | 'rename' | 'add', id: string) => `motion:${key === 'unkeep' ? 'keep' : key}:${id}`;
@@ -75,6 +75,7 @@ export function HerMotions(p: HerMotionsProps) {
   const hold = (id: string) => setBusy((ids) => new Set(ids).add(id));
   // Held until the list read after the change is here: its old row would send the same change again.
   const over = (id: string) => async () => {
+    if (!here.current) return; // agentd would answer with the motions of the character now shown
     await list.refetch();
     setBusy((ids) => new Set([...ids].filter((x) => x !== id)));
   };

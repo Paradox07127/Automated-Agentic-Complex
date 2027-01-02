@@ -223,7 +223,7 @@ describe('角色的动作', () => {
     expect(picked).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'gm-000000000000000b' }));
   });
 
-  it('holds the keys of each motion being changed until the list shows the change', async () => {
+  it('holds the keys of each motion being changed until the list shows the change, and reads no list for a character left meanwhile', async () => {
     library[1]!.kept = true;
     const held: Array<() => void> = [];
     const request = bridge.agentd.request.bind(bridge.agentd);
@@ -243,6 +243,11 @@ describe('角色的动作', () => {
     await act(async () => held[1]!());
     await waitFor(() => expect(items()).toHaveLength(1));
     expect(isDisabled(star())).toBe(true);
+    cleanup();
+    vi.mocked(bridge.agentd.request).mockClear();
+    await act(async () => held[0]!());
+    await act(async () => {});
+    expect(vi.mocked(bridge.agentd.request).mock.calls).toEqual([]);
   });
 
   it('says when the preview is not there to play a motion, and nothing when the page or a newer one took it away', async () => {
@@ -358,7 +363,7 @@ describe('角色的动作 under 生成', () => {
     expect(box.value).toBe('挥'.repeat(300));
   });
 
-  it('makes a clip from the words, picks it and plays it once; one that lands after the character changed is dropped, and one that lands in a hidden window is not played', async () => {
+  it('makes a clip from the words, picks it and plays it once; one that lands after the character changed or the section was left is dropped, and one that lands in a hidden window is not played', async () => {
     motionOn();
     let answer: (r: { ok: true; id: string; seconds: number; odd: boolean }) => void = () => {};
     const generate = vi.spyOn(bridge.motion, 'tryGenerate').mockImplementation(() => new Promise((r) => (answer = r)));
@@ -382,6 +387,10 @@ describe('角色的动作 under 生成', () => {
     await act(async () => answer({ ok: true, id: 'gm-c', seconds: 4, odd: false }));
     expect(picked).toHaveBeenCalledTimes(2);
     expect(play).toHaveBeenCalledTimes(1);
+    await click(key());
+    cleanup();
+    await act(async () => answer({ ok: true, id: 'gm-d', seconds: 4, odd: false }));
+    expect(picked).toHaveBeenCalledTimes(2);
   });
 
   it('picks a clip that came out odd without playing it, says so there and in the list, and plays it by hand', async () => {

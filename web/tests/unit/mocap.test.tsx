@@ -258,9 +258,12 @@ it('names what keeps the list of screens and windows empty: there is none, she i
     expect(row()).toContain(why);
     expect([isDisabled(start()), whyOff(start())]).toEqual([true, why]);
   };
+  // A check can start the service: none while she is hidden, for a video neither.
+  await click(screen.getByRole('radio', { name: '本地视频' }));
   await say(true, false);
+  expect(checks()).toBe(0);
+  await click(screen.getByRole('radio', { name: '实时跟跳' }));
   off('请先显示角色');
-  // A check can start the service.
   expect([list.mock.calls.length, checks()]).toEqual([0, 0]);
   await say(false, false);
   await waitFor(() => off('未检测到可共享的屏幕或窗口，请点击「刷新画面」重试'));
