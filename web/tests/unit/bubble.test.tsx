@@ -1035,6 +1035,44 @@ describe('what she says', () => {
     expect(said('晚。')).toBeNull();
   });
 
+  it('clears stuck hover when native reports pointer outside or when the hovered bubble unmounts', async () => {
+    vi.useFakeTimers();
+    const h = mount();
+    await h.push.state(state());
+    await h.push.line('l1', '早。', { final: true });
+    const bubble = talk('bubble')!;
+    vi.spyOn(bubble, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, right: 200, bottom: 80, width: 200, height: 80, x: 0, y: 0, toJSON: () => ({}) });
+    await act(async () => void fireEvent.mouseEnter(bubble));
+    await h.push.pointer({ inside: false, x: 0, y: 0 });
+    await run(20_000);
+    expect(said('早。')).toBeNull();
+
+    await h.push.line('l2', '午。', { final: true });
+    const second = talk('bubble', 'window')!;
+    vi.spyOn(second.parentElement!, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, right: 200, bottom: 80, width: 200, height: 80, x: 0, y: 0, toJSON: () => ({}) });
+    await h.push.pointer({ inside: true, x: 20, y: 20 });
+    await click('关闭', second);
+    await run(1000);
+    await h.push.line('l3', '晚。', { final: true });
+    await run(20_000);
+    expect(said('晚。')).toBeNull();
+  });
+
+  it('expires a late send acknowledgement after quick input is already closed', async () => {
+    vi.useFakeTimers();
+    let resolveSay: (r: SayResult) => void = () => {};
+    const h = mount();
+    vi.spyOn(h.bridge.desktop, 'say').mockImplementation(() => new Promise((r) => (resolveSay = r)));
+    await h.push.state(state());
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
+    await send('私密一行');
+    await act(async () => void fireEvent.keyDown(box(), { key: 'Escape' }));
+    await act(async () => resolveSay({ ok: true, line: 'late-1', conversation: 'c1' }));
+    await run(100_000);
+    await h.push.command({ kind: 'open', mode: 'input', inputId: crypto.randomUUID() });
+    expect(said('私密一行')).toBeNull();
+  });
+
   it('opened from the unread while she speaks goes back there when another takes its place before it showed', async () => {
     const h = mount();
     const item = (id: string) => ({ kind: 'line' as const, id, text: `第 ${id} 句`, conversation_id: 'topic' });

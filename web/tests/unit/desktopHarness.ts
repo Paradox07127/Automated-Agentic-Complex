@@ -2,7 +2,7 @@ import { act } from '@testing-library/react';
 import { vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { DesktopPresenceResponse } from '../../src/bridge/agentd-routes.generated';
-import type { AgentdResponse, DesktopAnchor, DesktopCommand, DesktopState, StackPayload, StreamEvent } from '../../src/bridge/protocol';
+import type { AgentdResponse, DesktopAnchor, DesktopCommand, DesktopState, PointerState, StackPayload, StreamEvent } from '../../src/bridge/protocol';
 import type { DesktopPresence } from '../../src/surfaces/desktop/tags/presence';
 
 type Answer = AgentdResponse<unknown> | (() => Promise<AgentdResponse<unknown>>);
@@ -52,6 +52,7 @@ export function desktopHarness(hash: string, answers: Record<string, Answer> = {
       presence: tap<DesktopPresence>(bridge.desktop, 'onPresence'),
       command: tap<DesktopCommand>(bridge.desktop, 'onCommand'),
       anchor: tap<DesktopAnchor>(bridge.window, 'onAnchor'),
+      pointer: tap<PointerState>(bridge.window, 'onPointer'),
       cards: (...list: StackPayload['cards']) => cards({ now: 0, cards: list }),
       event: (name: string, data: Record<string, unknown> = {}, id: string | null = null) => feed({ ...event(name, data), id }),
       /** The user's turn as agentd accepts it: she thinks. */

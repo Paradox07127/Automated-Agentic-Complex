@@ -72,6 +72,7 @@ export function useTalkLog() {
   const sent = useRef(0);
   const [, bump] = useState(0);
   const [api] = useState(() => {
+    let shown = false;
     const live = (now: number) => (now > log.current.until ? EMPTY_TALK : log.current);
     /** The log as it shows again. */
     const showing = ({ rows, until, from }: TalkLog, now: number): TalkLog => ({ rows, until: Infinity, from: until === Infinity ? from : now });
@@ -79,23 +80,27 @@ export function useTalkLog() {
       rows: () => log.current.rows,
       /** `open`: the input is open, which keeps the rows. */
       hear: (heard: readonly Heard[], open: boolean, now = Date.now()) => {
+        shown = open || heard.length > 0;
         const was = live(now);
-        const next = open || heard.length > 0 ? showing(was, now) : was;
+        const next = shown ? showing(was, now) : was;
         return (log.current = { ...next, rows: talkHear(was.rows, heard, now) });
       },
       /** `since`: when the line went out. */
       said: (text: string, since: number, line?: SentLine) => {
         const now = Date.now();
-        const next = showing(live(now), now);
+        const was = live(now);
+        const next = shown ? showing(was, now) : Number.isFinite(was.until) ? was : { ...was, until: now + TALK_TTL_MS };
         const you = { kind: 'you', id: `you:${(sent.current += 1)}`, text, at: now, sent: line } as const;
         log.current = { ...next, rows: put(next.rows, you, sentAt(next.rows, since, line?.line)) };
         bump((n) => n + 1);
       },
       /** Nothing of hers shows from now: the rows stay TALK_TTL_MS for her next line to come back with. */
       hide: () => {
+        shown = false;
         log.current = { ...log.current, until: Date.now() + TALK_TTL_MS };
       },
       clear: () => {
+        shown = false;
         log.current = EMPTY_TALK;
         bump((n) => n + 1);
       },

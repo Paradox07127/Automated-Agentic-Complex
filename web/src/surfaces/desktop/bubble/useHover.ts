@@ -36,7 +36,10 @@ export function useHover<T extends HTMLElement>() {
   // An element that goes from under the mouse sends no mouseleave.
   const attach = useCallback((el: T | null) => {
     ref.current = el;
-    if (!el) setMouse(false);
+    if (!el) {
+      setMouse(false);
+      setPointer(false);
+    }
   }, []);
 
   useEffect(
@@ -45,6 +48,7 @@ export function useHover<T extends HTMLElement>() {
         const r = ref.current?.getBoundingClientRect();
         const inside = !!r && p.inside && p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
         setPointer(inside);
+        if (!inside) setMouse(false);
       }),
     [],
   );
