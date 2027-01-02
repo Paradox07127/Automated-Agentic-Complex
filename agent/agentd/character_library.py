@@ -73,6 +73,10 @@ def skip_file_manager_files(directory, names):
     return {name for name in names if file_manager_file(name)}
 
 
+def walk_error(error):
+    raise error
+
+
 MOTION_MAP = "animation/intent-motion-map.json"
 ACTIONS = "animation/actions.json"
 # The fields of a clip's row there that the user's chain edits change.
@@ -829,8 +833,8 @@ class Library:
             self._prune_locked(lambda line: None)  # settles what a stopped publication left
             before, state = self.snapshot(), self.last_change()
             need(state is not None and change in (None, state["id"]), "nothing_to_undo")
-            folder, rows, moves = self.undo_dir / str(before["revision"]), {e["id"]: e for e in before["characters"]}, []
-            stage = self._undo_stage(before["revision"]); stage.mkdir()
+            folder, rows, moves = self.undo_dir / str(before["revision"]), {e["id"]: e for e in before["characters"]}, {}
+            stage = self._change_stage(before["revision"]); stage.mkdir()
             # Under the revision to come, so that the catalog makes it the shell's to put back.
             if (looks := folder / "looks.json").is_file():
                 undone = self.undo_dir / str(before["revision"] + 1); undone.mkdir(); link(looks, undone / "undone.json")
@@ -838,8 +842,8 @@ class Library:
             def ready(kept, live):
                 """Have the directory live become what kept is, or go where there is no kept; returns its new directory."""
                 new = stage / f"new-{len(moves)}"
-                if kept.is_dir(): shutil.copytree(kept, new, copy_function=link)
-                if kept.is_dir() or live.exists(): moves.append((live.relative_to(self.root).as_posix(), live.exists()))
+                if kept.is_dir(): moves[live] = shutil.copytree(kept, new, copy_function=link)
+                elif live.exists(): moves[live] = None
                 return new
 
             for c in state["changes"]:
@@ -859,12 +863,7 @@ class Library:
                 package = Package(file)
                 if not self.unpacked_dir(file).exists(): self._unpack(package, self.unpacked_dir(file))
                 if built.exists(): self._renew(built, overlay)
-            write_json(stage / "moves.json", moves)
-            for n, (name, there) in enumerate(moves):
-                live, new = self.root / name, stage / f"new-{n}"
-                if there: fsutil.replace(live, stage / f"old-{n}")
-                if new.exists(): live.parent.mkdir(parents=True, exist_ok=True); fsutil.replace(new, live)
-                sync_directory(live.parent)
+            self._move(stage, moves)
             unread = before.pop("unread")
             default = next((cid for cid in (state["default"], before.pop("default_character", None), *sorted(row["id"] for row in not_worn(rows.values()))) if cid in rows), None)
             snapshot = dict(before, revision=before["revision"] + 1, characters=[rows[cid] for cid in sorted(rows)],
@@ -879,7 +878,20 @@ class Library:
             self._prune_after()
             return snapshot, state
 
-    def _undo_stage(self, revision): return self.undo_dir / f".back-{revision}"
+    def _change_stage(self, revision): return self.undo_dir / f".back-{revision}"
+
+    def _move(self, stage, moves):
+        """Replace live paths with staged files or directories (None removes one). Until the catalog advances,
+        the old paths belong to its revision and only _settle_moves may discard the stage."""
+        if not moves: return
+        saved = [(live.relative_to(self.root).as_posix(), live.exists()) for live in moves]
+        write_json(stage / "moves.json", saved)
+        for n, (live, new) in enumerate(moves.items()):
+            if saved[n][1]: fsutil.replace(live, stage / f"old-{n}", MOVE_S)
+            if new is not None:
+                live.parent.mkdir(parents=True, exist_ok=True)
+                fsutil.replace(new, live, MOVE_S)
+            sync_directory(live.parent)
 
     def settle(self):
         """_settle, for a change that reads the import records and the overlay before it publishes."""
@@ -889,17 +901,17 @@ class Library:
     def _settle(self):
         """Put back what a change that stopped before its catalog was written moved out. A failure must stop the change that
         follows: its prune would delete that."""
-        self._settle_undo()
         current = self.snapshot()
+        self._settle_moves(current["revision"])
         for entry in current["characters"]:
             role = self.root / "user" / entry["id"]
             if all(_plain_entry(path, stat.S_ISDIR) for path in (role.parent, role)):
                 self._settle_overlay(role, entry)
                 self._settle_source(role, current["revision"])
 
-    def _settle_undo(self):
-        """Take back the moves of an undo that stopped."""
-        revision = self.snapshot()["revision"]; stage = self._undo_stage(revision)
+    def _settle_moves(self, revision):
+        """Take back the moves of a change that stopped before publishing its catalog."""
+        stage = self._change_stage(revision)
         if not stage.exists(): return
         if (undone := self.undo_dir / str(revision + 1)).exists(): shutil.rmtree(undone)
         for n, (name, there) in enumerate(read_json(stage / "moves.json") if (stage / "moves.json").exists() else ()):
@@ -1062,25 +1074,27 @@ class Library:
             # The new overlay is built beside the installed one, and the catalog names both once they are whole.
             overlay = self.overlay_dir(package.id, package.version)
             overlay.parent.mkdir(parents=True, exist_ok=True)
-            built = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=overlay.parent))
-            same_overlay = target is not None and target["version"] == package.version
+            stage, moves = self._change_stage(before["revision"]), {}
+            built = stage / "copied"; built.mkdir(parents=True)
             was = self._contents(current) if current is not None and model is None else None  # before its overlay is set aside
             previous = current
             if damaged is not None:
                 with suppress(ValueError, OSError, LookupError, TypeError, AttributeError): previous = self._under_overlay(destination, target)
-            left, settle = carry(self, Package(destination, built), previous,
-                                 lambda fraction: progress("write", 0.6 + 0.35 * fraction), unread=damaged is not None and previous is None)
+            left = carry(self, Package(destination, built), previous, moves,
+                         lambda fraction: progress("write", 0.6 + 0.35 * fraction), unread=damaged is not None and previous is None)
             progress("publish", 0.95)
             self._trim(built, destination, overlay)
-            if same_overlay: self._set_aside(overlay, target["package"])
-            elif overlay.exists(): shutil.rmtree(overlay)
-            if any(built.iterdir()): fsutil.replace(built, overlay, MOVE_S)
-            sync_directory(overlay.parent)
+            new = built if any(built.iterdir()) else None
+            if target is not None and target["version"] == package.version:
+                if new or overlay.exists(): moves[overlay] = new
+            else:
+                if overlay.exists(): shutil.rmtree(overlay)
+                if new: fsutil.replace(new, overlay, MOVE_S)
+                sync_directory(overlay.parent)
+            self._move(stage, moves)
             installed = Package(destination, overlay, self.unpacked_dir(destination))  # opens, before the catalog names it
             self._keep_update(was, current, installed)
             snapshot = self.publish(others + [installed.row(self.root)], before=before)
-            try: settle()
-            except OSError as error: print(f"{package.id}: import records not written: {plain_text(str(error))}", file=sys.stderr)
             self._prune_after()
         return snapshot, left
 
@@ -1101,11 +1115,11 @@ class Library:
         """Leave in the directory built, an overlay to be of package_file in place of the overlay before, no file that reads
         as the package's entry and no empty directory."""
         shipped = PackagePath(container.Package(package_file), None)
-        # Deepest first: a directory is seen after its files.
-        for path in sorted(built.rglob("*"), reverse=True):
-            if path.is_dir():
-                if not any(path.iterdir()): path.rmdir()
-            elif _same_entry(path, shipped / path.relative_to(built).as_posix()): path.unlink()
+        for folder, _, names in built.walk(top_down=False, on_error=walk_error):
+            for name in names:
+                path = folder / name
+                if _same_entry(path, shipped / path.relative_to(built).as_posix()): path.unlink()
+            if folder != built and not any(folder.iterdir()): folder.rmdir()
         Package(package_file, built)
         self._renew(built, before)
 
@@ -1116,15 +1130,6 @@ class Library:
         # publications.
         now = max(time.time_ns(), (before.stat().st_mtime_ns if before.exists() else time.time_ns()) + 100)
         os.utime(built, ns=(now, now))
-
-    def _set_aside(self, overlay, package=None, name="overlay"):
-        """Move overlay, where there is one, to .import-*.tmp/<name>, where _settle_overlay finds one named overlay until the
-        next prune; package: the package file it belongs to, when the one to take its place is of another. Returns where."""
-        aside = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=overlay.parent)) / name
-        if package is not None: fsutil.atomic_write_text(aside.parent / "package", package)
-        if overlay.exists(): fsutil.replace(overlay, aside, MOVE_S)
-        elif package is not None: aside.mkdir()
-        return aside
 
     @staticmethod
     def _settle_overlay(role, entry):
@@ -1263,7 +1268,7 @@ class Library:
         import records of it with this change) and, when it has a new source, the directories (that source, where it is kept). A failure
         leaves the overlay, the records and the source as they were. Returns the package with its new overlay."""
         stage = Path(stage)
-        with self._locked():
+        with self._locked(), self._undone():
             self._settle()
             self._prune_locked(lambda line: None)  # settles what a stopped publication left
             before = self.snapshot()
@@ -1275,47 +1280,27 @@ class Library:
                 name = path.relative_to(stage).as_posix()
                 need(not path.is_symlink() and (path.is_dir() or path.is_file() and container.name_ok(name)), "invalid_overlay_entry: " + name)
             overlay = current.overlay
-            overlay.parent.mkdir(parents=True, exist_ok=True)
-            work = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=overlay.parent))
-            copied, aside, index, records = work / "copied", None, imports and self.import_index(character, imports[0]), work / "imports.json"
-            source, held = (imports or ())[2:] or (None, None)
-            was = work / f"source-{before['revision']}" / held.name if source else None
-            try:
-                shutil.copytree(stage, copied, copy_function=link, ignore=skip_file_manager_files)
-                self._trim(copied, current.path, overlay)
-                kept = any(copied.iterdir())
-                if index and index.exists(): link(index, records)
-                try:
-                    # Before the overlay: were it killed between the two, a motion without a record would stay behind at the next package.
-                    if index: write_json(index, imports[1])
-                    if source:
-                        for folder in (was.parent, held.parent): folder.mkdir(parents=True, exist_ok=True)
-                        if held.exists(): fsutil.replace(held, was, MOVE_S)
-                        fsutil.replace(source, held, MOVE_S)
-                    # An overlay this publication clears is not to come back.
-                    aside = self._set_aside(overlay, name="overlay" if kept else "cleared")
-                    if kept: fsutil.replace(copied, overlay, MOVE_S)
-                    sync_directory(overlay.parent)
-                    if undo is not None:
-                        try: self._undo_from(before, undo)
-                        except OSError as error: self._no_undo(before, character, error)
-                    # Readers watch the catalog's revision, which each publication counts up.
-                    self.publish(before["characters"], before=before)
-                except BaseException:
-                    # By renames alone: the disk may be full.
-                    if aside is not None:
-                        if overlay.exists(): fsutil.replace(overlay, work / "refused", MOVE_S)
-                        if aside.exists(): fsutil.replace(aside, overlay, MOVE_S)
-                    if records.exists(): fsutil.replace(records, index)
-                    elif index: index.unlink(missing_ok=True)
-                    if source:
-                        if held.exists() and not source.exists(): fsutil.replace(held, source, MOVE_S)
-                        if was.exists(): fsutil.replace(was, held, MOVE_S)
-                    raise
-            finally:
-                # Still there, was is the only copy: the prune deletes it once the catalog is out, else _settle_source puts it back.
-                if not (was and was.exists()): shutil.rmtree(work, ignore_errors=True)
-            self._prune_locked(lambda line: None)
+            work, moves = self._change_stage(before["revision"]), {}
+            copied = work / "copied"
+            shutil.copytree(stage, copied, copy_function=link, ignore=skip_file_manager_files)
+            self._trim(copied, current.path, overlay)
+            if imports:
+                kind, records, *source = imports
+                if source:
+                    new, held = source
+                    moves[held] = new
+                    made = held.with_name(held.name + ".made")
+                    if made.exists(): moves[made] = None
+                write_json(work / "imports.json", records)
+                moves[self.import_index(character, kind)] = work / "imports.json"
+            if any(copied.iterdir()): moves[overlay] = copied
+            elif overlay.exists(): moves[overlay] = None
+            if undo is not None:
+                try: self._undo_from(before, undo)
+                except OSError as error: self._no_undo(before, character, error)
+            self._move(work, moves)
+            self.publish(before["characters"], before=before)
+            self._prune_after()
             return self.load_entry(target)
 
     def publish(self, entries, default=None, *, before=None):
@@ -1337,31 +1322,30 @@ class Shipped(Exception):
     """The package came with the motion that carry made again."""
 
 
-def carry(library, base, previous, progress, unread=False):
+def carry(library, base, previous, moves, progress, unread=False):
     """Write the user's outfits and motions into base's overlay, a directory Library.install puts beside the
     installed one: outfits from previous, the package base replaces, or from what the library keeps of them, motions from their
     kept files. An error of outfit_tool.IMPORT_ERRORS leaves one
     import out, which stays in the import records for the next package; any other (disk full) aborts the install. Returns the
     names of those previous had and base lacks (unread: previous is None as its overlay could not be read, and it had every
-    recorded one), and a function that writes the records once base is installed."""
+    recorded one). Add the records and kept outfits to install's moves."""
     records = {kind: library.read_imports(base.id, kind) for kind in ("outfit", "motion")}
     live = {kind: [e for e in doc["imports"] if e["removed_at"] is None] for kind, doc in records.items()}
-    if not any(live.values()) and previous is None: return [], lambda: None
+    if not any(live.values()) and previous is None: return []
     # Imported only here: the first install of a character needs none of the importers.
     import motion_tool
     import outfit_tool
-    if not any(live.values()) and not previous.has_overlay() and not outfit_tool.records(previous): return [], lambda: None
+    if not any(live.values()) and not previous.has_overlay() and not outfit_tool.records(previous): return []
     left = []
 
     def leave(name, what, error, had=True):
+        if refused_read(error): raise error
         if had: left.append(name)
         print("%s: %s not carried over: %s: %s" % (base.id, what, type(error).__name__, plain_text(str(error))), file=sys.stderr)
     held, made = set(outfit_tool.imported(base)), set(outfit_tool.imported(previous)) if previous is not None else set()
     known = {e["appearance"]: e for e in live["outfit"]}
     unknown = [e for e in outfit_tool.records(previous) if e["appearance"] not in known] if previous is not None else []
     records["outfit"]["imports"] += unknown; known.update((e["appearance"], e) for e in unknown)
-    # Before their files are kept: the prune deletes what no record names, also when settle() cannot write.
-    if unknown: write_json(library.import_index(base.id, "outfit"), records["outfit"])
     actions = {row["id"] for row in read_json(motion_tool.pack_folder(base)[1] / "animation/actions.json")["actions"]} if live["motion"] and base.render_enabled else ()
     outfits = [e for a, e in known.items() if a not in held]
     # One that has an id keeps it, unless base came with another motion of that id; one that waited gets the id it had when that is still free.
@@ -1369,9 +1353,10 @@ def carry(library, base, previous, progress, unread=False):
     for n, entry in enumerate(outfits):
         progress(n / len(outfits + takes))
         had = unread or entry["appearance"] in made
-        try: outfit_tool.carry(library, base, previous if had else None, entry)
+        try: outfit_tool.carry(library, base, previous if had else None, entry, moves)
         except outfit_tool.IMPORT_ERRORS as error: leave(entry["name"], "outfit " + entry["appearance"], error, had)
     sources = library.import_index(base.id, "motion").parent
+    original = [entry.copy() for entry in takes]
     for n, entry in enumerate(takes, len(outfits)):
         progress(n / len(outfits + takes))
         file = lambda key: sources / entry[key]["file"] if entry[key] else None  # noqa: E731
@@ -1393,11 +1378,15 @@ def carry(library, base, previous, progress, unread=False):
         else: entry["action"], entry["clip"] = action["id"], action["clip"]
     made_again = set(outfit_tool.imported(base)) - held  # not one base came with: the user's of that id still waits
 
-    def settle():
-        for kind, doc in records.items():
-            if doc["imports"]: write_json(library.import_index(base.id, kind), doc)
-        for appearance in made_again: shutil.rmtree(outfit_tool.made_dir(library, base.id, appearance), ignore_errors=True)
-    return left, settle
+    for appearance in made_again:
+        made = outfit_tool.made_dir(library, base.id, appearance)
+        if made.exists(): moves[made] = None
+    for kind, changed in (("outfit", unknown), ("motion", takes != original)):
+        if changed:
+            new = base.overlay.parent / f"{kind}.json"
+            write_json(new, records[kind])
+            moves[library.import_index(base.id, kind)] = new
+    return left
 
 
 def export_package(package, output, titles, leave=()):

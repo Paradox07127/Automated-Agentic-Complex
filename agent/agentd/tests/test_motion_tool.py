@@ -4,7 +4,9 @@ import errno
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
+import shutil
 import struct
 import sys
 import tempfile
@@ -345,6 +347,14 @@ class MotionToolTests(unittest.TestCase):
             before()
             self.assertEqual((library.install(own, replace=True)[1], shown()), ([], {mine["id"]: ("wave", 1)}))
         both, others = ([], {mine["id"]: ("slow", 3), mine["id"] + "-2": ("wave", 1)}), shared(other, "other.acchar")
+        index, move = library.import_index("fixture", "motion"), os.replace
+        def full(source, target):
+            if Path(target) == index: raise OSError(errno.ENOSPC, "full")
+            move(source, target)
+        before = library.snapshot(), shown(), index.read_bytes()
+        with mock.patch("os.replace", full), self.assertRaises(OSError): library.install(others, replace=True)
+        library.settle()
+        self.assertEqual((library.snapshot(), shown(), index.read_bytes()), before)
         library.package("fixture").path.write_bytes(b"cut off")
         self.assertEqual((library.install(others, replace=True)[1], shown()), both)
 
@@ -418,6 +428,15 @@ class MotionToolTests(unittest.TestCase):
         self.assertEqual((records(), rows()), (["bvh_walk"], ["bvh_walk"]))
         cut(OSError("full"), False, *delete)
         self.assertEqual((records(), rows(), kept.is_file()), (["bvh_walk"], ["bvh_walk"], True))
+        stopped, move = motion_tool.Library(self.root / "stopped"), os.replace
+        def after_index(source, target):
+            move(source, target)
+            if Path(target) == kept.parent / "imports.json": shutil.copytree(library.root, stopped.root)
+        with mock.patch("os.replace", after_index): motion(*delete)
+        with stopped._locked(): stopped._prune_locked(self.fail)
+        self.assertEqual([row["action"] for row in stopped.read_imports("fixture", "motion")["imports"]], ["bvh_walk"])
+        self.assertEqual((stopped.import_index("fixture", "motion").parent / kept.name).read_bytes(), source.read_bytes())
+        library.undo()
         cut(KeyboardInterrupt(), True, *delete)
         self.assertEqual((records(), rows()), ([], []))
 

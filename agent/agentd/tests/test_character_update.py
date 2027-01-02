@@ -113,16 +113,18 @@ class CharacterUpdateTests(unittest.TestCase):
     def test_an_outfit_her_package_came_with_outlives_an_update_whose_records_are_not_written(self):
         self.dress(); shared = self.root / "shared.acchar"
         export_package(self.library.package("fixture"), shared, {})
-        for written in (0, 1):
-            with self.subTest(written=written):
-                self.library = Library(self.root / ("full-%d" % written)); self.library.install(shared)
+        for file in ("imports.json", "current.json"):
+            with self.subTest(file=file):
+                self.library = Library(self.root / ("full-" + file)); self.library.install(shared)
                 self.index = self.library.import_index("fixture", "outfit")
                 self.dress("mod_b", "Snow")
-                left = itertools.count(1)
-                def full(path, document):
-                    if path == self.index and next(left) > written: raise OSError(errno.ENOSPC, "No space left on device")
-                    write_json(path, document)
-                with mock.patch("character_library.write_json", full), contextlib.suppress(OSError): self.update("1.0.1", bones=3)
+                before, move = self.content(), os.replace
+                def full(source, target):
+                    if Path(target).name == file: raise OSError(errno.ENOSPC, "No space left on device")
+                    move(source, target)
+                with mock.patch("os.replace", full), self.assertRaises(OSError): self.update("1.0.1", bones=3)
+                self.library._prune_locked(self.fail)
+                self.assertEqual(self.content(), before)
                 self.update("1.0.2")
                 self.assertCountEqual(self.worn(), ["mod_a", "mod_b"])
 
@@ -299,6 +301,7 @@ class CharacterUpdateTests(unittest.TestCase):
                 self.assertEqual((outfit_tool.source_dir(left, "fixture", "mod_rain") / "cloth.dds").read_bytes(), b"old")
         left = Library(self.root / "killed/main")
         left._prune_locked(self.fail)
+        self.assertEqual(left.read_imports("fixture", "outfit"), read_json(self.index))
         self.assertEqual((outfit_tool.source_dir(left, "fixture", "mod_rain") / "cloth.dds").read_bytes(), b"old")
         self.assertEqual([path.name for path in (left.root / "user/fixture").glob(".import-*")], [])
         self.assertTrue(again()["ok"])
@@ -309,6 +312,32 @@ class CharacterUpdateTests(unittest.TestCase):
         self.assertTrue(self.run_tool("import", "--source", self.mod("rain", b"old"))["ok"])
         fixture(self.root / "other", "other"); self.library.install(pack(self.root / "other"))
         self.mod("new", b"new")
+
+    def test_a_new_overlay_held_open_during_rollback_leaves_the_old_outfit_and_records_for_the_next_change(self):
+        self.with_rain_and_another()
+        overlay, move = self.library.package("fixture").overlay, os.replace
+        before = self.content()
+        def held(source, target):
+            if Path(source) == overlay and (overlay / "outfits/mod_new").exists(): raise PermissionError(13, "held")
+            move(source, target)
+        with mock.patch("os.replace", held), mock.patch("fsutil.time.sleep"), \
+                mock.patch.object(Library, "publish", side_effect=OSError(errno.ENOSPC, "full")):
+            self.assertFalse(self.run_tool("import", "--source", self.root / "下载/new")["ok"])
+        self.library = Library(self.library.root)
+        self.library._prune_locked(self.fail)
+        self.assertEqual(self.content(), before)
+
+    def test_an_unreadable_part_of_a_mod_never_replaces_the_source_needed_to_rebuild_it(self):
+        self.with_rain_and_another()
+        source, scan = self.root / "下载/new", os.scandir
+        (source / "textures").mkdir()
+        (source / "textures/body.dds").write_bytes(b"body")
+        def denied(path):
+            if str(path).endswith(os.path.join("new", "textures")): raise PermissionError(13, "held")
+            return scan(path)
+        with mock.patch("os.scandir", denied):
+            self.assertFalse(self.run_tool("import", "--appearance", "mod_rain", "--source", source)["ok"])
+        self.assertEqual((self.index.parent / "rain/cloth.dds").read_bytes(), b"old")
 
     def test_what_a_stopped_change_moved_out_stays_until_it_is_back_whatever_changes_meanwhile(self):
         self.with_rain_and_another(); self.killed_again(); self.mod("Straw")
@@ -324,7 +353,7 @@ class CharacterUpdateTests(unittest.TestCase):
         for (name, change), path in zip(changes.items(), wanted):
             with self.subTest(name):
                 self.library = Library(self.root / name / "main")
-                with mock.patch("os.rename", held):
+                with mock.patch("os.rename", held), mock.patch("fsutil.replace", side_effect=PermissionError(13, "held")):
                     self.library._prune_locked(lambda line: None)
                     with contextlib.suppress(PermissionError): change()
                 self.library._prune_locked(self.fail)
@@ -332,14 +361,15 @@ class CharacterUpdateTests(unittest.TestCase):
 
     def test_the_folder_of_an_outfit_that_cannot_go_back_after_a_failed_import_comes_back_at_the_next_change(self):
         self.with_rain_and_another(); moved = os.replace
+        kept = outfit_tool.source_dir(self.library, "fixture", "mod_rain")
 
         def held(source, target):
-            if Path(source).parent.name.startswith("source-"): raise OSError(errno.EIO, "no move")
+            if Path(target) == kept and (Path(source) / "cloth.dds").read_bytes() == b"old": raise OSError(errno.EIO, "no move")
             moved(source, target)
         with mock.patch("fsutil.os.replace", held), mock.patch.object(Library, "publish", side_effect=OSError(errno.ENOSPC, "full")):
             self.assertFalse(self.run_tool("import", "--appearance", "mod_rain", "--source", self.root / "下载/new")["ok"])
         self.library.remove("other")
-        self.assertEqual((outfit_tool.source_dir(self.library, "fixture", "mod_rain") / "cloth.dds").read_bytes(), b"old")
+        self.assertEqual((kept / "cloth.dds").read_bytes(), b"old")
         self.assertEqual([path.name for path in (self.library.root / "user/fixture").glob(".import-*")], [])
 
     def test_undoing_the_first_change_after_a_stopped_import_keeps_the_folder_of_the_outfit(self):

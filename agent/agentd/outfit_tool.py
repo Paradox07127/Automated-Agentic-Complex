@@ -16,7 +16,7 @@ from types import SimpleNamespace
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
 from character import pack_rows
-from character_library import Library, PackageError, PackagePath, file_manager_file, need_space, read_json, relative, write_json
+from character_library import Library, PackageError, PackagePath, file_manager_file, need_space, read_json, refused_read, relative, walk_error, write_json
 from fsutil import replace
 from infra.platform import long_path
 from motion.zip_import import Failure, fail
@@ -182,10 +182,9 @@ def unkept(library, character):
             and not (made_dir(library, character, entry["appearance"]) / "entry.json").is_file()]
 
 
-def keep_made(library, package, appearance):
+def keep_made(folder, package, appearance):
     """Keep what graft reads of package's appearance, whole or not at all."""
-    folder, d, prefix = made_dir(library, package.id, appearance), documents(package), "outfit:" + appearance + "/"
-    shutil.rmtree(folder, ignore_errors=True)
+    d, prefix = documents(package), "outfit:" + appearance + "/"
     draws = {n for n, draw in enumerate(d.source["draws"]) if draw["mesh"].startswith(prefix)}
     own = [x for x in (*d.source["draws"], *d.source.get("texture_variants", []), *(g for p in d.graph["passes"] for g in p.get("geometry", [])))
            if x["mesh"].startswith(prefix)]
@@ -196,10 +195,8 @@ def keep_made(library, package, appearance):
     if d.settings is not None: names.add(d.settings_name)
     if d.rig and d.cloth: names |= {d.entry["actor_archive"]["file"], d.rig_name, d.cloth_name}
     if (package.root / relative(report)).is_file(): names.add(report)
-    try:
-        for name in names: carry_file(package.root / relative(name), inside(folder, name))
-        write_json(folder / "entry.json", d.entry)
-    except BaseException: shutil.rmtree(folder, ignore_errors=True); raise
+    for name in names: carry_file(package.root / relative(name), inside(folder, name))
+    write_json(folder / "entry.json", d.entry)
 
 
 @contextlib.contextmanager
@@ -229,7 +226,7 @@ def make(package, source, record, progress=None):
     return report
 
 
-def carry(library, package, previous, record):
+def carry(library, package, previous, record, moves):
     """Write the outfit of record into package's overlay: from its finished files or previous, the package that has it (donor), else
     from its mod folder. One of IMPORT_ERRORS says why package cannot take it: its overlay is as before, and what the outfit is made of
     is kept."""
@@ -239,11 +236,15 @@ def carry(library, package, previous, record):
         if not package.render_enabled: fail("unsupported_character", "text-only")
         if previous is None and not entry.is_file(): fail("not_imported", "no file of it is kept")
         with undone(package.overlay): graft(package, donor(library, package.id, appearance, previous), appearance)
-    except IMPORT_ERRORS:
+    except IMPORT_ERRORS as error:
+        if refused_read(error): raise
         if source.is_dir() and package.render_enabled:
             with undone(package.overlay): make(package, source, record)
             return
-        if previous is not None and not entry.is_file(): keep_made(library, previous, appearance)
+        if previous is not None and not entry.is_file():
+            folder = package.overlay.parent / entry.parent.name
+            keep_made(folder, previous, appearance)
+            moves[entry.parent] = folder
         raise
 
 
@@ -255,7 +256,7 @@ def refused(error):
 def mod_files(source):
     """The files of the mod folder source, without links and a file manager's own."""
     files = []
-    for folder, folders, names in os.walk(source):
+    for folder, folders, names in os.walk(source, onerror=walk_error):
         folders[:] = [name for name in folders if not (path := Path(folder, name)).is_symlink() and not path.is_junction()]
         files += [path for name in names if not file_manager_file(name) and not (path := Path(folder, name)).is_symlink()]
     return files
@@ -300,9 +301,9 @@ def run_import(args):
     another version of one the user has, may have a folder of the same name."""
     progress = Progress().span(STAGES); progress("read", 0)
     library = Library(args.library)
-    package = find(library, args.character)
     module = content_module("import_outfit")
     with library.staging() as stages:
+        package = find(library, args.character)
         present = {entry["appearance"]: entry for entry in records(package)}
         zipped = args.source.is_file(); source = unpacked(args.source, stages) if zipped else Path(long_path(args.source.resolve()))
         try: mod = module.eff_mod.load_eff(source) if module.is_eff(source) else module.efmi_mod.load_mod(source)
@@ -338,9 +339,6 @@ def run_import(args):
                 try: warnings = beside + make(staged, copy, record, progress)["warnings"]
                 except ValueError as error: refused(error)
                 progress("publish", 0)
-        # An undo since may have put back the package without the outfit, which needs the files.
-        with library._locked():
-            if record["appearance"] in imported(library.package(package.id)): shutil.rmtree(made_dir(library, package.id, record["appearance"]), ignore_errors=True)
     progress("publish", 1)
     return dict(ok=True, character=package.id, version=package.version, made=record["appearance"] not in present,
                 appearance=dict(id=record["appearance"], name=record["name"]), warnings=warnings)
@@ -358,8 +356,8 @@ def reclaim(library, character):
 
 def run_remove(args):
     library = Library(args.library)
-    package = find(library, args.character)
     with library.staging() as stages:
+        package = find(library, args.character)
         imports = library.read_imports(package.id, "outfit")
         kept = [entry for entry in imports["imports"] if entry["appearance"] != args.appearance]
         present = args.appearance in imported(package)
@@ -367,7 +365,9 @@ def run_remove(args):
         # One her package lacks is published too, for undo.
         with publishing(library, package, stages, imports=("outfit", dict(imports, imports=kept)) if len(kept) < len(imports["imports"]) else None) as (staged, _):
             if present: unimport(staged, [args.appearance])
-        with library._locked(): reclaim(library, package.id)
+        with library._locked():
+            library._settle()
+            reclaim(library, package.id)
     return dict(ok=True, character=package.id, version=package.version, appearance=dict(id=args.appearance))
 
 

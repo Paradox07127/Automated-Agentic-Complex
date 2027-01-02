@@ -197,6 +197,7 @@ def run(args):
     finite(args.bgm_start)
     bar = Progress(); bar.show("read", 0)
     library = Library(args.library)
+    library.settle()
     package = find(library, args.character)
     title, body, bgm = args.title or args.source.stem, args.source, music(args.bgm)
     fmt = precheck(package, body, args.take)
@@ -283,10 +284,10 @@ def named(index, action, title):
 def rename(args):
     """The name is a record beside the package: nothing that shows her reads the package again."""
     library = Library(args.library)
-    package = find(library, args.character)
     title = args.title.strip()
     if not 1 <= len(title) <= MAX_TITLE: fail("bad_title", "bad_title")
     with library.staging(), library._locked():
+        package = find(library, args.character)
         kept = library.undo_dir / str(library.snapshot()["revision"])  # a new name is no change: undo leaves it
         if not any(row["id"] == args.action for row in animation_rows(package)): fail("unknown_action", args.action)
         if motion_import(".edit").imported_report(package, args.action)[0] is None: fail("not_imported", args.action)
@@ -297,9 +298,8 @@ def rename(args):
 
 def remove(args):
     library = Library(args.library)
-    package = find(library, args.character)
-    result = dict(ok=True, character=package.id, version=package.version, id=args.action)
     with library.staging() as stages:
+        package = find(library, args.character)
         index = library.import_index(package.id, "motion")
         imports = read_json(index) if index.exists() else None
         if imports is not None:
@@ -312,8 +312,10 @@ def remove(args):
                 raise
         # Only now: a publication that failed needs the files again, and so does an undo made since.
         if imports is not None:
-            with library._locked(): reclaim(index.parent, library.read_imports(package.id, "motion"))
-    return result
+            with library._locked():
+                library._settle()
+                reclaim(index.parent, library.read_imports(package.id, "motion"))
+    return dict(ok=True, character=package.id, version=package.version, id=args.action)
 
 
 def list_motions(args):
