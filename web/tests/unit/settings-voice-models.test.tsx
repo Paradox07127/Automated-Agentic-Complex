@@ -229,3 +229,63 @@ it('lets the user delete stored Breeze models while the voice plugin is off whil
   expect(row('精简').getByRole('button', { name: '下载' }).getAttribute('aria-disabled')).toBe('true');
   expect(row('精简').getByRole('button', { name: '清理' }).getAttribute('aria-disabled')).toBeNull();
 });
+
+it('ignores a delayed download reply once a terminal voice_download feed refresh has landed', async () => {
+  const agentd = window.agenticComplex!.agentd;
+  const real = agentd.request.bind(agentd);
+  let finishBreeze!: (body: WireVoiceModels) => void;
+  let finishBase!: (body: WireVoiceBaseModel) => void;
+  let finishRec!: (body: WireRecognizerModel) => void;
+  rec = { ...REC, state: 'absent', fraction: null, bytes_done: null, disk_bytes: 0, used: true };
+  vi.spyOn(window.agenticComplex!.feed, 'subscribe').mockImplementation((f) => (followers.add(f), () => void followers.delete(f)));
+  vi.spyOn(agentd, 'request').mockImplementation(((method: string, path: string, body?: unknown) => {
+    if (method === 'POST' && path === '/voice/models/download') return new Promise((r) => (finishBreeze = (b) => r({ status: 200, body: b as never })));
+    if (method === 'POST' && path === '/voice/base/retry') return new Promise((r) => (finishBase = (b) => r({ status: 200, body: b as never })));
+    if (method === 'POST' && path === '/recognizer/model/download') return new Promise((r) => (finishRec = (b) => r({ status: 200, body: b as never })));
+    if (method === 'GET' && path === '/voice/models') return Promise.resolve({ status: 200, body: lib as never });
+    if (method === 'GET' && path === '/voice/base') return Promise.resolve({ status: 200, body: base as never });
+    if (method === 'GET' && path === '/recognizer/model') return Promise.resolve({ status: 200, body: rec as never });
+    return real(method as 'GET', path, body);
+  }) as AgenticComplexBridge['agentd']['request']);
+
+  try {
+    await draw();
+    await click(await screen.findByRole('button', { name: /^语音模型/ }));
+
+    const flush = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+
+    // Breeze download fails immediately on feed while POST reply is still delayed.
+    const breezeDownloading: WireVoiceModelJob = { id: 'q8_0', source: 'huggingface', fraction: 0.1, bytes_done: 1, bytes_total: 10, state: 'downloading', reason: null };
+    const breezeFailed: WireVoiceModelJob = { ...breezeDownloading, state: 'failed', reason: 'download' };
+    await click(row('标准').getByRole('button', { name: '下载' }));
+    lib = { ...lib, job: breezeFailed };
+    await tell('voice.breeze', breezeFailed);
+    await waitFor(() => expect(screen.getByRole('button', { name: '重试' })).toBeTruthy());
+    finishBreeze({ ...lib, job: breezeDownloading });
+    await flush();
+    expect(screen.queryByRole('meter')).toBeNull();
+    expect(screen.getByRole('button', { name: '重试' })).toBeTruthy();
+
+    // Base model download fails immediately on feed while POST reply is still delayed.
+    await click(row('当前版本').getByRole('button', { name: '下载' }));
+    base = { ...ABSENT, state: 'failed', reason: 'download' };
+    await tell('voice.base', { ...breezeDownloading, state: 'failed', reason: 'download' });
+    await waitFor(() => expect(row('当前版本').getByText(/下载已中断/)).toBeTruthy());
+    finishBase({ ...ABSENT, state: 'downloading', fraction: 0.1 });
+    await flush();
+    expect(screen.queryByRole('meter')).toBeNull();
+    expect(row('当前版本').getByText(/下载已中断/)).toBeTruthy();
+
+    // Recognizer model download fails immediately on feed while POST reply is still delayed.
+    await click(row('本地识别模型').getByRole('button', { name: '下载' }));
+    rec = { ...rec, state: 'failed', reason: 'download' };
+    await tell('voice.recognizer', { ...breezeDownloading, state: 'failed', reason: 'download' });
+    await waitFor(() => expect(row('本地识别模型').getByText(/下载已中断/)).toBeTruthy());
+    finishRec({ ...rec, state: 'downloading', fraction: 0.1, reason: null });
+    await flush();
+    expect(screen.queryByRole('meter')).toBeNull();
+    expect(row('本地识别模型').getByText(/下载已中断/)).toBeTruthy();
+  } finally {
+    followers.clear();
+  }
+});

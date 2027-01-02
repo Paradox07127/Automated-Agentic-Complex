@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
@@ -36,24 +36,51 @@ const modelName = (m: WireVoiceModel): string =>
 
 export const MODELS_KEY = ['voice', 'models'] as const;
 
+const turns = new WeakMap<QueryClient, Record<string, number>>();
+const bump = (qc: QueryClient, id: string): number => {
+  const map = turns.get(qc) ?? {};
+  turns.set(qc, map);
+  return (map[id] = (map[id] ?? 0) + 1);
+};
+const currentTurn = (qc: QueryClient, id: string): number => turns.get(qc)?.[id] ?? 0;
+
 /** Follows a model's download on the feed (`voice_download`, start_voice.py): `step` puts a job that goes on into what was
  *  read, or gives null; the entry is read again then, as at a job's end. */
 function useDownload<T>(on: boolean, id: 'voice.breeze' | 'voice.base' | 'voice.recognizer', queryKey: readonly string[], step: (held: T, job: WireVoiceModelJob) => T | null) {
   const qc = useQueryClient();
   useEffect(() => {
     if (!on) return;
-    const read = () => void reread(qc, { queryKey });
+    const read = () => {
+      bump(qc, id);
+      void reread(qc, { queryKey });
+    };
     return getBridge().feed.subscribe((e) => {
       if (e.event !== 'voice_download') return;
       const { id: of, job } = JSON.parse(e.data) as { id: string; job: WireVoiceModelJob | null };
       if (of !== id) return;
+      bump(qc, id);
       const held = qc.getQueryState<T>(queryKey);
       // A read on its way may bring an older step back over this one.
       const next = job && held?.data && held.fetchStatus !== 'fetching' ? step(held.data, job) : null;
       if (next) qc.setQueryData<T>(queryKey, next);
-      else read();
+      else void reread(qc, { queryKey });
     }, read);
   }, [qc, on, id, queryKey, step]);
+  // Drops a late write reply once a newer write or feed update has landed.
+  return <R,>(call: () => Promise<R>, apply: (reply: R) => T | null, after?: () => void) => {
+    const turn = bump(qc, id);
+    return call().then(async (reply) => {
+      after?.();
+      if (turn !== currentTurn(qc, id)) return;
+      const next = apply(reply);
+      if (next !== null) {
+        await qc.cancelQueries({ queryKey });
+        if (turn === currentTurn(qc, id)) qc.setQueryData<T>(queryKey, next);
+      } else {
+        void reread(qc, { queryKey });
+      }
+    });
+  };
 }
 
 const withJob = (m: WireVoiceModels, job: WireVoiceModelJob) => (jobRuns(job) ? { ...m, job } : null);
@@ -62,11 +89,10 @@ export function useBreezeModels(on: boolean, feedOn = on) {
   const { t } = useTranslation('settingsGroups');
   const { model } = useSettings();
   const qc = useQueryClient();
-  useDownload(feedOn, 'voice.breeze', MODELS_KEY, withJob);
+  const run = useDownload<WireVoiceModels>(feedOn, 'voice.breeze', MODELS_KEY, withJob);
   const q = useQuery({ queryKey: MODELS_KEY, queryFn: readVoiceModels, enabled: on });
   const models = on ? (q.data ?? null) : null;
   const failed = on && q.isError;
-  const read = () => void qc.invalidateQueries({ queryKey: MODELS_KEY });
   // 语音's card state comes from GET /plugins, which changes with the model in use and is not otherwise read again.
   const current = models?.current;
   const lastCurrent = useRef(current);
@@ -75,11 +101,10 @@ export function useBreezeModels(on: boolean, feedOn = on) {
     lastCurrent.current = current;
   }, [current, qc]);
   const act = (call: () => Promise<unknown>, failText: string) =>
-    call().then(
-      (r) => (r && typeof r === 'object' && 'models' in r ? void qc.setQueryData(MODELS_KEY, r as WireVoiceModels) : read()),
-      (e) => model.notify({ message: t('breeze.actFailed', { what: failText, error: writeFailure(e) }), severity: 'danger' }),
+    run(call, (r) => (r && typeof r === 'object' && 'models' in r ? (r as WireVoiceModels) : null)).catch((e) =>
+      model.notify({ message: t('breeze.actFailed', { what: failText, error: writeFailure(e) }), severity: 'danger' }),
     );
-  return { models, q, failed, read, act };
+  return { models, q, failed, act };
 }
 
 export type BreezeModels = ReturnType<typeof useBreezeModels>;
@@ -93,17 +118,14 @@ const withBaseProgress = <T extends { state: string; fraction: number | null; by
 export function useVoiceBase(on: boolean, feedOn = on) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, reload } = useSettings();
-  const qc = useQueryClient();
-  useDownload<WireVoiceBaseModel>(feedOn, 'voice.base', BASE_KEY, withBaseProgress);
+  const run = useDownload<WireVoiceBaseModel>(feedOn, 'voice.base', BASE_KEY, withBaseProgress);
   const q = useKeptError(useQuery({ queryKey: BASE_KEY, queryFn: readVoiceBase, enabled: on, gcTime: 0 }));
-  const took = (b: WireVoiceBaseModel) => {
-    qc.setQueryData(BASE_KEY, b);
-    reload('diag');
-  };
   const failed = (key: 'services.baseDownloadFailed' | 'services.baseCancelFailed' | 'services.baseImportFailed' | 'services.baseModel.deleteFailed') => (e: unknown) =>
     model.notify({ message: t(key, { error: failure(e).text }), severity: 'danger' });
-  const retry = () => void retryVoiceBase().then(took, failed('services.baseDownloadFailed'));
-  const cancel = () => void cancelVoiceBase().then(took, failed('services.baseCancelFailed'));
+  const act = (call: () => Promise<WireVoiceBaseModel>, key: Parameters<typeof failed>[0]) =>
+    run(call, (b) => b, () => reload('diag')).catch(failed(key));
+  const retry = () => void act(retryVoiceBase, 'services.baseDownloadFailed');
+  const cancel = () => void act(cancelVoiceBase, 'services.baseCancelFailed');
   const importFolder = async () => {
     let folder;
     try {
@@ -112,7 +134,7 @@ export function useVoiceBase(on: boolean, feedOn = on) {
       return model.notify({ message: t('services.baseImportFailed', { error: failure(e).text }), severity: 'danger' });
     }
     if (!folder) return;
-    await importVoiceBase(folder).then(took, failed('services.baseImportFailed'));
+    await act(() => importVoiceBase(folder), 'services.baseImportFailed');
   };
   const remove = (x: WireVoiceBaseModel) =>
     model.ask({
@@ -121,7 +143,7 @@ export function useVoiceBase(on: boolean, feedOn = on) {
       alarm: x.in_use ? t('services.baseModel.deleteInUse') : undefined,
       note: t('breeze.deleteNote', { size: sizeText(x.disk_bytes || x.bytes_total) }),
       confirmLabel: t('common:actions.delete'),
-      onConfirm: () => del<WireVoiceBaseModel>('/voice/base').then(took, failed('services.baseModel.deleteFailed')),
+      onConfirm: () => act(() => del<WireVoiceBaseModel>('/voice/base'), 'services.baseModel.deleteFailed'),
     });
   const clearLeftover = (x: WireVoiceBaseModel) =>
     model.ask({
@@ -129,7 +151,7 @@ export function useVoiceBase(on: boolean, feedOn = on) {
       danger: true,
       note: t('services.baseModel.clearLeftoverNote', { size: sizeText(x.disk_bytes) }),
       confirmLabel: t('services.baseModel.clearLeftover'),
-      onConfirm: () => del<WireVoiceBaseModel>('/voice/base').then(took, failed('services.baseModel.deleteFailed')),
+      onConfirm: () => act(() => del<WireVoiceBaseModel>('/voice/base'), 'services.baseModel.deleteFailed'),
     });
   const replace = (x: WireVoiceBaseModel) =>
     model.ask({
@@ -150,23 +172,21 @@ const RECOGNIZER_KEY = ['voice', 'recognizer'] as const;
 export function useRecognizerModel(on: boolean, feedOn = on) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model } = useSettings();
-  const qc = useQueryClient();
-  useDownload<WireRecognizerModel>(feedOn, 'voice.recognizer', RECOGNIZER_KEY, withBaseProgress);
+  const run = useDownload<WireRecognizerModel>(feedOn, 'voice.recognizer', RECOGNIZER_KEY, withBaseProgress);
   const q = useKeptError(useQuery({ queryKey: RECOGNIZER_KEY, queryFn: readRecognizerModel, enabled: on, gcTime: 0 }));
-  const took = (r: WireRecognizerModel) => {
-    qc.setQueryData(RECOGNIZER_KEY, r);
-  };
   const failed = (key: 'services.recognizerModel.downloadFailed' | 'services.recognizerModel.cancelFailed' | 'services.recognizerModel.deleteFailed') => (e: unknown) =>
     model.notify({ message: t(key, { error: failure(e).text }), severity: 'danger' });
-  const retry = () => void downloadRecognizerModel().then(took, failed('services.recognizerModel.downloadFailed'));
-  const cancel = () => void cancelRecognizerModel().then(took, failed('services.recognizerModel.cancelFailed'));
+  const act = (call: () => Promise<WireRecognizerModel>, key: Parameters<typeof failed>[0]) =>
+    run(call, (r) => r).catch(failed(key));
+  const retry = () => void act(downloadRecognizerModel, 'services.recognizerModel.downloadFailed');
+  const cancel = () => void act(cancelRecognizerModel, 'services.recognizerModel.cancelFailed');
   const remove = (x: WireRecognizerModel) =>
     model.ask({
       title: t('services.recognizerModel.deleteTitle', { version: x.version }),
       danger: true,
       note: t('services.recognizerModel.deleteNote', { size: sizeText(x.disk_bytes || x.bytes_total) }),
       confirmLabel: t('common:actions.delete'),
-      onConfirm: () => deleteRecognizerModel().then(took, failed('services.recognizerModel.deleteFailed')),
+      onConfirm: () => act(deleteRecognizerModel, 'services.recognizerModel.deleteFailed'),
     });
   return { model: q.data ?? null, q, failed: q.isError, retry, cancel, remove };
 }
