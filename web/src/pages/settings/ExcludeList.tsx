@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { BlacklistField } from '../../domain/wire';
 import { Btn, Field, Fold, IconBtn, Select, Switch } from '../../ui';
 import { addBlacklist, failure, removeBlacklist, restoreBlacklist } from './api';
+import { cleanDomain, pasteCleaned } from './cleanInput';
 import { useSettings } from './ctx';
 import { Slab } from './Slab';
 import styles from './groups.module.css';
@@ -33,7 +34,7 @@ export function ExcludeList() {
   const shown = entries.length > CHIPS + FLAT ? entries.slice(0, CHIPS) : entries;
   const rest = entries.slice(shown.length);
   const add = () => {
-    const v = value.trim();
+    const v = field === 'domains' ? cleanDomain(value) : value.trim();
     if (!v || adding) return;
     const send = () => {
       setAdding(true);
@@ -102,6 +103,10 @@ export function ExcludeList() {
           placeholder={t(`lists.field.${field}.hint`)}
           value={value}
           disabled={ro}
+          spellCheck={field === 'domains' ? false : undefined}
+          autoCapitalize={field === 'domains' ? 'off' : undefined}
+          autoCorrect={field === 'domains' ? 'off' : undefined}
+          onPaste={field === 'domains' ? (e) => pasteCleaned(e, value, cleanDomain, (v) => set({ value: v })) : undefined}
           onChange={(v) => set({ value: v })}
           onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && add()}
         />

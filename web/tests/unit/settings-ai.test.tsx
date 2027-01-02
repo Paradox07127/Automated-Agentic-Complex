@@ -52,7 +52,8 @@ const type = (row: string, label: string, value: string) => fireEvent.change(inR
 it("saves a Pi catalog key in the saved provider's slot", async () => {
   models = { ...models, provider: 'pi_catalog', backends: { ...models.backends, pi_catalog: { ...models.backends.pi_catalog, pi_provider: 'openrouter' } } };
   draw(<PiSections />);
-  type('apikey', 'API Key', 'or-0123456789');
+  const input = inRow('apikey').getByLabelText('API Key', { selector: 'input' });
+  fireEvent.paste(input, { clipboardData: { getData: () => 'Authorization: Bearer "or-0123456789"' } });
   await click(inRow('apikey').getByRole('button', { name: '保存' }));
   expect(writes).toEqual([['POST', '/model/settings', { provider: 'pi_catalog', pi_provider: 'openrouter', api_key: 'or-0123456789' }]]);
 });

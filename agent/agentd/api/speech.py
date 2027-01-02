@@ -9,6 +9,7 @@ from character.binding import INTERFACE_FIELDS, interface_voice
 from daemon.constants import MAX_MESSAGE, say_text
 from daemon.line import Message
 from infra import plugins
+from infra.inputs import clean_secret
 from infra.secrets import ModelError
 from infra.token_settings import header_token
 from voice.providers.gsv_api import GsvApiEngine
@@ -228,7 +229,7 @@ class SpeechMixin:
                     return self.json(503, {"error": "no_tts"})
                 url = self.server.bindings.voice_url
                 if "token" in body:
-                    token = body["token"]
+                    token = clean_secret(body["token"])
                 else:
                     try:
                         token = self.server.tts_credentials[SERVICES[provider]].get()
@@ -244,10 +245,11 @@ class SpeechMixin:
             return self.json(200, failed("no_voice"))
         engine = relay.engine
         if "token" in body and engine.kind == "remote":
-            if not header_token(body["token"]):  # http.client's refusal would quote the whole header
+            raw = clean_secret(body["token"])
+            if not header_token(raw):  # http.client's refusal would quote the whole header
                 return self.json(200, failed("invalid_token"))
             engine = copy.copy(engine)
-            engine.endpoint = Endpoint(relay.scheme, relay.host, relay.port, relay.base, body["token"])
+            engine.endpoint = Endpoint(relay.scheme, relay.host, relay.port, relay.base, raw)
         if engine.health()[1] == "base_not_ready":
             return self.json(200, failed("base_not_ready"))
         speaker, language, package = relay.voice()
@@ -258,7 +260,7 @@ class SpeechMixin:
         self.json(200, result)
 
     def _voice_token(self, body):
-        token, service = body["token"].strip() or None, body["service"]
+        token, service = clean_secret(body["token"]) or None, body["service"]
         if not header_token(token):
             return self.json(400, {"error": "invalid_token"})
         credential = self.server.tts_credentials[service]

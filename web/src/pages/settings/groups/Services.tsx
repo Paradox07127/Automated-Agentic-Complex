@@ -13,6 +13,7 @@ import { voiceLamp, VOICE_INTERFACES } from '../../../domain/voiceState';
 import { Btn, Field, Fold, IconBtn, Select, StatusTag, Switch, useCompact } from '../../../ui';
 import { GameSeg } from '../../../ui/game';
 import { useSettings } from '../ctx';
+import { cleanApiUrl, cleanPath, pasteCleaned } from '../cleanInput';
 import { draftOf, problem, recordOf, serviceName, serviceRow, useCredentialAsk, useSaveService, type ServiceDraft, type ServiceRejected } from '../servicesDraft';
 import { FirstUseLine, firstUse } from '../firstUse';
 import { labelOf, usePluginsOn } from '../registry';
@@ -122,7 +123,7 @@ function useServiceCard(id: ServiceId, record: ServiceRecord, { disabled, unreac
   const draft = typed?.id === id ? typed.draft : saved;
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   const locked = disabled || saving;
-  const why = problem(recordOf(draft));
+  const why = problem(recordOf(draft, id));
   // Shown once the draft differs, so an untouched card is not red.
   const bad = (key: string) => (dirty && why?.[0] === key ? why[1] : refused?.field === key ? refused.message : undefined);
   /** What the fields of `of` hold, null for its record. */
@@ -176,7 +177,16 @@ function useServiceCard(id: ServiceId, record: ServiceRecord, { disabled, unreac
               value={draft[key]}
               disabled={locked}
               spellCheck={false}
+              autoCapitalize="off"
+              autoCorrect="off"
               onFocus={key === 'url' ? (e) => e.currentTarget.select() : undefined}
+              onPaste={
+                key === 'url'
+                  ? (e) => pasteCleaned(e, draft.url, (v) => cleanApiUrl(v, id), (v) => put({ url: v }))
+                  : key === 'cwd'
+                    ? (e) => pasteCleaned(e, draft.cwd, cleanPath, (v) => put({ cwd: v }))
+                    : undefined
+              }
               onChange={(v) => put({ [key]: v })}
             />
             {key === 'url' && onRemove && record.mode !== 'off' && (

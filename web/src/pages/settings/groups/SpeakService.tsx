@@ -4,6 +4,7 @@ import { post, testVoice } from '../../../bridge/agentd';
 import type { OkResponse } from '../../../bridge/agentd-routes.generated';
 import { Btn, Fold, StatusTag } from '../../../ui';
 import { voiceTestError } from '../api';
+import { cleanSecret } from '../cleanInput';
 import { useSettings } from '../ctx';
 import { serviceName } from '../servicesDraft';
 import { SetRow } from '../SetRow';
@@ -63,7 +64,7 @@ function VoiceTestRow({ token, pending, apiKey, saves }: { token: string; pendin
   const { agentdOff, diag } = useSettings();
   // A test reply for the provider or token in use before is dropped.
   const { test, testing, runTest } = useConnectionTest(`${diag.voiceSource?.provider}\n${diag.voiceTokenSet}\n${saves}`, async () => {
-    const typed = token.trim();
+    const typed = cleanSecret(token);
     try {
       const r = await testVoice(typed ? { token: typed } : {});
       if (r.ok) return { ok: true, text: t('voiceTest.passed', { ms: String(r.first_audio_ms) }) };

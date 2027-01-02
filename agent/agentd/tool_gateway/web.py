@@ -16,6 +16,7 @@ from brain.language import localized
 from character_agent.services import documents
 from character_agent.services.approvals import refusal
 from fsutil import atomic_write_json
+from infra.inputs import clean_secret, clean_url, valid_header_secret
 from infra.secrets import setting_secret
 from infra.set_aside import load_json
 from tool_gateway import net_guard
@@ -132,15 +133,21 @@ class WebSearchSettings:
         """provider None turns search off; an empty key deletes the saved one."""
         if not body:
             raise ValueError("invalid_payload")
-        if body.get("url") is not None:
-            _check_search_url(body["url"])
+        url = body.get("url")
+        if url is not None:
+            url = clean_url(url, endpoint_suffixes=("/search",))
+            _check_search_url(url)
         key = body.get("key")
+        if key is not None:
+            key = clean_secret(key)
+            if not valid_header_secret(key):
+                raise ValueError("invalid_api_key")
         with self._lock:
             self._readable()
-            saved = {"provider": body.get("provider", self.provider), "url": body.get("url", self.url)}
+            saved = {"provider": body.get("provider", self.provider), "url": url if "url" in body else self.url}
             if key is None and saved["provider"] != self.provider:
                 key = ""  # a key is for the provider that issued it
-            with setting_secret(self.secrets, self.key_ref, "websearch-", None if key is None else key.strip().encode()) as ref:
+            with setting_secret(self.secrets, self.key_ref, "websearch-", None if key is None else key.encode()) as ref:
                 if ref:
                     saved["key_ref"] = ref
                 atomic_write_json(self.path, saved)

@@ -8,6 +8,7 @@ from infra.secrets import ModelError, saved_key
 from models.model_auth import read_json
 from models.usage import NO_LIMITS
 from infra import proxies
+from infra.inputs import clean_model_id
 from infra.paths import character_runtime
 from infra.set_aside import set_aside
 from infra.tokens import ensure_state_dir
@@ -251,9 +252,13 @@ class RuntimeSettings:
         kept = result["models_by_backend"]
         if not isinstance(kept, dict) or set(kept) - set(BACKENDS):
             raise ValueError("invalid_models_by_backend")
-        for model in (result["model"], *kept.values()):
+        if isinstance(result["model"], str):
+            result["model"] = clean_model_id(result["model"])
+        cleaned_kept = {k: clean_model_id(v) if isinstance(v, str) else v for k, v in kept.items()}
+        for model in (result["model"], *cleaned_kept.values()):
             if not isinstance(model, str) or len(model) > 1024:
                 raise ValueError("invalid_runtime_model")
+        result["models_by_backend"] = cleaned_kept
         if result["scope_id"] is not None and (not isinstance(result["scope_id"], str) or
                                                not 1 <= len(result["scope_id"]) <= 128):
             raise ValueError("invalid_scope_id")

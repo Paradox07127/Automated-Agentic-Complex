@@ -125,7 +125,7 @@ export function useControls() {
         onChange={set ?? ((x) => model.set(id, x))}
       />
     ),
-    text: (id: string, label: string, placeholder?: string, dis?: boolean) => (
+    text: (id: string, label: string, placeholder?: string, dis?: boolean, clean: (v: string) => string = (s) => s.trim()) => (
       <Field
         key={`${id}:${String(v(id) ?? '')}`}
         label={label}
@@ -133,7 +133,14 @@ export function useControls() {
         placeholder={placeholder}
         defaultValue={String(v(id) ?? '')}
         disabled={lock(id) || dis}
-        onBlur={(e) => e.currentTarget.value !== String(v(id) ?? '') && model.set(id, e.currentTarget.value.trim())}
+        spellCheck={false}
+        autoCapitalize="off"
+        autoCorrect="off"
+        onBlur={(e) => {
+          const next = clean(e.currentTarget.value);
+          e.currentTarget.value = next;
+          if (next !== String(v(id) ?? '')) model.set(id, next);
+        }}
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
       />
     ),

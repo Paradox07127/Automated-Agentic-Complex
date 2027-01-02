@@ -651,11 +651,15 @@ class ConversationWebTests(integration.IntegrationFixture):
     def test_the_search_backend_settings_route_never_returns_the_key(self):
         status, body = self.request('GET', '/agent/web-search')
         self.assertEqual((status, body), (200, {'provider': None, 'url': None, 'key_set': False}))
-        status, body = self.request('PUT', '/agent/web-search', {'provider': 'brave', 'key': 'route-secret-key'})
+        status, body = self.request('PUT', '/agent/web-search', {'provider': 'brave', 'key': 'Bearer "route-secret-key"'})
         self.assertEqual((status, body), (200, {'provider': 'brave', 'url': None, 'key_set': True}))
         status, body = self.request('GET', '/agent/web-search')
         self.assertNotIn('route-secret-key', json.dumps(body))
         self.assertEqual(body['key_set'], True)
         self.assertEqual(self.controller.web_search.backend().key, 'route-secret-key')
+        self.assertEqual(self.request('PUT', '/agent/web-search', {'provider': 'brave', 'key': '密钥'}),
+                         (400, {'error': 'invalid_api_key'}))
+        status, body = self.request('PUT', '/agent/web-search', {'provider': 'searxng', 'url': '127.0.0.1:8888/search/'})
+        self.assertEqual((status, body), (200, {'provider': 'searxng', 'url': 'http://127.0.0.1:8888', 'key_set': False}))
         status, body = self.request('PUT', '/agent/web-search', {'provider': 'duckduckgo'})
         self.assertEqual((status, body), (400, {'error': 'invalid_payload', 'path': 'provider'}))

@@ -661,6 +661,15 @@ class BotsTest(BotCase):
         allowed.allow("other")
         self.assertEqual(([bot["name"] for bot in bots.shown()], allowed.names(), allowed.fits("my-bot", key)), (["a", "b"], ["my-bot", "other"], True))
 
+    def test_pasted_url_model_and_key_are_cleaned_and_invalid_key_refused(self):
+        ident = self.add(name="cleaned", kind="chat", url="127.0.0.1:8080/v1/chat/completions/",
+                         model='"gpt-5",', key='Authorization: Bearer "bot-secret"')
+        bot, key = self.server.bots.get(ident)
+        self.assertEqual((bot["url"], bot["model"], key), ("http://127.0.0.1:8080/v1", "gpt-5", "bot-secret"))
+        self.assertEqual(self.request("POST", "/pilots/bots",
+                                      {"name": "bad", "kind": "chat", "url": "https://bot.example.com/v1", "key": "密钥"}),
+                         (400, {"error": "invalid_api_key"}))
+
 
 if __name__ == "__main__":
     unittest.main()

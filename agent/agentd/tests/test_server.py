@@ -1468,6 +1468,15 @@ class ObservationControlTest(ObservedCase):
                 self.assertTrue(self.server.attention.blacklist.hides_domain(value.lower()))
                 self.assertEqual(self.request("DELETE", "/blacklist", {"field": "domains", "value": value.upper()}),
                                  (200, {"removed": True}))
+        for raw, stored in (("https://Mail.Example.com/inbox?a=1#x", "mail.example.com"),
+                            ("*.sub.example.com.", "sub.example.com")):
+            with self.subTest(raw=raw):
+                self.assertEqual(self.request("POST", "/blacklist", {"field": "domains", "value": raw,
+                                                                     "delete_existing": False})[1]["added"],
+                                 [{"field": "domains", "value": stored}])
+                self.assertTrue(self.server.attention.blacklist.hides_domain(stored))
+                self.assertEqual(self.request("DELETE", "/blacklist", {"field": "domains", "value": stored}),
+                                 (200, {"removed": True}))
 
     def test_a_windows_program_name_typed_in_any_case_hides_the_program(self):
         entry = {"field": "bundle_ids", "value": "Notepad.EXE"}

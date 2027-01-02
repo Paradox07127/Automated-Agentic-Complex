@@ -7,6 +7,7 @@ import { usePilots } from '../../../data/pilots';
 import { Btn, Dialog, Field, Menu, SRow } from '../../../ui';
 import { GameSeg } from '../../../ui/game';
 import { failure } from '../api';
+import { cleanApiUrl, cleanModelId, cleanSecret, pasteCleaned } from '../cleanInput';
 import { useSettings } from '../ctx';
 import styles from './Pilots.module.css';
 
@@ -109,9 +110,17 @@ function BotDialog({ bot, onClose, onSaved }: { bot: Bot | null; onClose: () => 
     // The cache would hold the key.
     gcTime: 0,
   });
-  const go = () => save.mutate({
-    ...(bot && { id: bot.id }), name: name.trim(), kind, url: url.trim(), ...(kind === 'chat' ? { model } : { user_id: user === '' ? null : Number(user) }), ...(key && { key }),
-  }, { onSuccess: onClose }); // on the call, which a dialog closed meanwhile does not run
+  const go = () => {
+    const cleanedKey = cleanSecret(key);
+    save.mutate({
+      ...(bot && { id: bot.id }),
+      name: name.trim(),
+      kind,
+      url: cleanApiUrl(url, kind === 'onebot' ? 'onebot' : 'chat'),
+      ...(kind === 'chat' ? { model: cleanModelId(model) } : { user_id: user === '' ? null : Number(user) }),
+      ...(cleanedKey && { key: cleanedKey }),
+    }, { onSuccess: onClose }); // on the call, which a dialog closed meanwhile does not run
+  };
   return (
     <Dialog
       open
@@ -128,11 +137,11 @@ function BotDialog({ bot, onClose, onSaved }: { bot: Bot | null; onClose: () => 
         <SRow id="bot-kind" data-keep-description title={t('pilots.kindLabel')} desc={t(`pilots.kindDesc.${kind}`)}
           control={<GameSeg label={t('pilots.kindLabel')} value={kind} width="auto" options={(['onebot', 'chat'] as const).map((k) => ({ value: k, label: t(`pilots.kind.${k}`) }))} onChange={(k) => setKind(k as Kind)} />} />
         <SRow id="bot-name" title={t('pilots.name')} control={<span className={styles.field}><Field label={t('pilots.name')} value={name} maxLength={40} onChange={setName} /></span>} />
-        <SRow id="bot-url" title={t('pilots.url')} control={<span className={styles.field}><Field label={t('pilots.url')} value={url} placeholder={EXAMPLE[kind]} onChange={setUrl} /></span>} />
+        <SRow id="bot-url" title={t('pilots.url')} control={<span className={styles.field}><Field label={t('pilots.url')} value={url} placeholder={EXAMPLE[kind]} spellCheck={false} autoCapitalize="off" autoCorrect="off" onPaste={(e) => pasteCleaned(e, url, (v) => cleanApiUrl(v, kind === 'onebot' ? 'onebot' : 'chat'), setUrl)} onChange={setUrl} /></span>} />
         <SRow id="bot-key" title={t('pilots.key')}
-          control={<span className={styles.field}><Field type="password" label={t('pilots.key')} value={key} placeholder={keyKept ? t('pilots.keyKept') : undefined} onChange={setKey} /></span>} />
+          control={<span className={styles.field}><Field type="password" label={t('pilots.key')} value={key} placeholder={keyKept ? t('pilots.keyKept') : undefined} spellCheck={false} autoCapitalize="off" autoCorrect="off" onPaste={(e) => pasteCleaned(e, key, cleanSecret, setKey)} onChange={setKey} /></span>} />
         {kind === 'chat'
-          ? <SRow id="bot-model" title={t('pilots.model')} tip={t('pilots.modelDesc')} control={<span className={styles.field}><Field label={t('pilots.model')} value={model} onChange={setModel} /></span>} />
+          ? <SRow id="bot-model" title={t('pilots.model')} tip={t('pilots.modelDesc')} control={<span className={styles.field}><Field label={t('pilots.model')} value={model} spellCheck={false} autoCapitalize="off" autoCorrect="off" onPaste={(e) => pasteCleaned(e, model, cleanModelId, setModel)} onChange={setModel} /></span>} />
           : <SRow id="bot-user" title={t('pilots.user')} tip={t('pilots.userDesc')} control={<span className={styles.field}><Field label={t('pilots.user')} inputMode="numeric" value={user} placeholder="1002" onChange={(typed) => setUser(typed.replace(/\D/g, '').slice(0, 15))} /></span>} />}
         {save.error && <p className={styles.failed} role="alert">{failure(save.error).text}</p>}
       </fieldset>

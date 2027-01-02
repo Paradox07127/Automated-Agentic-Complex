@@ -18,6 +18,7 @@ import { SetSection } from '../SetSection';
 import { runtimeError } from '../../../domain/runtimeError';
 import { FixActions } from '../../../features/fix';
 import { useKernelActions } from '../useKernelActions';
+import { cleanModelId } from '../cleanInput';
 import { ApiKeyControl, keyNote } from './ApiKey';
 import { useAcpAgents, type AcpState } from './acpAgents';
 import { EngineLogo } from './EngineLogo';
@@ -323,7 +324,7 @@ function OtherSections({ switching, acp, background, mainKey, models: kernelMode
           desc={list ? i18next.t('settings:rowDesc.mainModel') : kernelModels.failed[mainKey] ? t('shared.modelsFetchFailed', { error: kernelModels.failed[mainKey] }) : t('kernel.mainModelDesc')}
           control={
             <>
-              {list ? c.select('mainModel', modelOptions(list, mainModel)) : c.text('mainModel', labelOf('mainModel'), t('shared.modelId'))}
+              {list ? c.select('mainModel', modelOptions(list, mainModel)) : c.text('mainModel', labelOf('mainModel'), t('shared.modelId'), undefined, cleanModelId)}
               <Btn size="sm" loading={kernelModels.refreshing === mainKey} disabled={ro || agentdOff} disabledReason={agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onClick={() => kernelModels.refresh(mainKey)}>
                 {t('shared.refreshList')}
               </Btn>

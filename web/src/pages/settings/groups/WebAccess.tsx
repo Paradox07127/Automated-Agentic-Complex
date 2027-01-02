@@ -8,6 +8,7 @@ import { usePlugins } from '../../../shell/plugins';
 import { settled } from '../../../shell/toast';
 import { Field, ReadIssue, Select } from '../../../ui';
 import { failure } from '../api';
+import { cleanApiUrl, pasteCleaned } from '../cleanInput';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { labelOf } from '../registry';
@@ -95,9 +96,26 @@ function WebSearchRows() {
               desc={i18next.t('settings:rowDesc.webSearchUrl')}
               indent
               control={
-                <Field key={backend.url ?? ''} label={t('webAccess.url')} placeholder="http://127.0.0.1:8888" defaultValue={backend.url ?? ''} disabled={ro || saving} spellCheck={false}
-                  onBlur={(e) => { const v = e.currentTarget.value.trim(); if (v && v !== backend.url) void save({ url: v }); else e.currentTarget.value = backend.url ?? ''; }}
-                  onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+                <Field
+                  key={backend.url ?? ''}
+                  label={t('webAccess.url')}
+                  placeholder="http://127.0.0.1:8888"
+                  defaultValue={backend.url ?? ''}
+                  disabled={ro || saving}
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  onPaste={(e) => {
+                    const input = e.currentTarget;
+                    pasteCleaned(e, input.value, (v) => cleanApiUrl(v, 'searxng'), (v) => { input.value = v; });
+                  }}
+                  onBlur={(e) => {
+                    const v = cleanApiUrl(e.currentTarget.value, 'searxng');
+                    e.currentTarget.value = v || (backend.url ?? '');
+                    if (v && v !== backend.url) void save({ url: v });
+                  }}
+                  onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                />
               }
             />
           )}

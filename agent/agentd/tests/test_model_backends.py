@@ -116,10 +116,20 @@ class ModelsTest(unittest.TestCase):
 
     def test_a_key_no_request_can_carry_is_refused_and_the_saved_one_stays(self):
         self.config()
-        for key in ("ｓｋ-123", "密钥", "sk-1\nsk-2"):
+        for key in ("ｓｋ-123", "密钥", "sk-1\nsk-2", "sk-1 sk-2"):
             with self.subTest(key=key), self.assertRaisesRegex(ModelError, "invalid_api_key"):
                 self.config(api_key=key)
         self.assertEqual(self.settings.connection()[2], "secret-key")
+
+    def test_pasted_key_url_and_model_are_cleaned_on_save(self):
+        self.config("openai", api_key='\u200bexport OPENAI_API_KEY="sk-clean";', base_url="api.example.com/v1/chat/completions/",
+                    model='"gpt-5",')
+        provider, cfg, key = self.settings.connection()
+        self.assertEqual((provider, cfg["base_url"], cfg["model"], key), ("openai", "https://api.example.com/v1", "gpt-5", "sk-clean"))
+        self.config("anthropic", api_key="Authorization: Bearer sk-ant", base_url="https://api.anthropic.com/v1/messages",
+                    model="`claude-sonnet-4`")
+        provider, cfg, key = self.settings.connection()
+        self.assertEqual((provider, cfg["base_url"], cfg["model"], key), ("anthropic", "https://api.anthropic.com", "claude-sonnet-4", "sk-ant"))
 
     def test_reject_remote_http_and_credentials_in_url(self):
         for url in ["http://remote.example/v1", "https://user:pass@api.example/v1", "file:///tmp/a", "https://api.example/v1?key=x"]:

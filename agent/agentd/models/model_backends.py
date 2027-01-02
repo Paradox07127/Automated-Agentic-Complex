@@ -12,6 +12,7 @@ from models.model_auth import ChatGPTAuth, RESOURCE, read_json
 from character_agent.harness.pi_config import user_models_path
 from character_agent.harness.transport import classify_failure, failure_detail
 from character_agent.services.providers import DEEPSEEK_BASE_URL, XAI_BASE_URL
+from infra.inputs import clean_model_id, clean_secret, clean_url, valid_header_secret
 from infra.platform import shell_quote
 from infra.secrets import ModelError, setting_secret
 from infra.paths import model_settings
@@ -34,6 +35,10 @@ ABILITIES = ("supports_images", "context_window", "reasoning")
 # key_url: the address the key was saved for; key_urls: {provider of Pi: the addresses it had then}.
 PRIVATE = ("key_refs", "key_url", "key_urls", "chosen", "abilities_url")
 MIN_WINDOW = 16384  # tokens: her persona and the descriptions of her tools fit
+PROVIDER_SUFFIXES = {
+    "openai": ("/chat/completions", "/responses"),
+    "anthropic": ("/v1/messages", "/messages"),
+}
 KEY_SCRIPT = Path(__file__).resolve().parents[1] / "tools" / "saved_key.py"
 LIMITS = ("subscription_sharing_usage_limit_exceeded", "subscription_sharing_usage_unavailable")
 
@@ -327,11 +332,14 @@ class ModelSettings:
                     if len(body[key]) > (8192 if key == "api_key" else 1024):
                         raise ModelError("invalid_" + key)
                     if key == "api_key":
-                        key_value = body[key].strip()
-                        if not key_value.isascii() or not key_value.isprintable():  # no request header carries it
+                        key_value = clean_secret(body[key])
+                        if not valid_header_secret(key_value):  # no request header carries it
                             raise ModelError("invalid_api_key")
+                    elif key == "model":
+                        config[key] = clean_model_id(body[key])
                     else:
-                        config[key] = body[key].strip()
+                        cleaned = clean_url(body[key], endpoint_suffixes=PROVIDER_SUFFIXES.get(provider, ())) if body[key].strip() else ""
+                        config[key] = cleaned
             if "reasoning_effort" in body:
                 config["reasoning_effort"] = body["reasoning_effort"]
             if provider == "compatible":

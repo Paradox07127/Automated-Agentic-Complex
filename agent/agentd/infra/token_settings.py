@@ -3,6 +3,7 @@ from pathlib import Path
 import threading
 
 from fsutil import atomic_write_json
+from infra.inputs import clean_secret, valid_header_secret
 from infra.secrets import setting_secret
 from infra.set_aside import load_json
 from infra.urls import same_origin
@@ -13,9 +14,9 @@ _UNREAD = object()
 
 
 def header_token(token):
-    """Whether token can go in an Authorization header as it is: None or printable ASCII. http.client's refusal of
-    anything else quotes the whole header."""
-    return token is None or token.isascii() and token.isprintable()
+    """Whether token can go in an Authorization header as it is: None or printable ASCII without whitespace.
+    http.client's refusal of anything else quotes the whole header."""
+    return token is None or valid_header_secret(token)
 
 
 class TokenSettings:
@@ -38,7 +39,7 @@ class TokenSettings:
     def _bad_token(body):
         token = body.get("token")
         return "token" in body and (not isinstance(token, str) or len(token) > MAX_TOKEN
-                                    or not header_token(token.strip()))
+                                    or not header_token(clean_secret(token)))
 
     def _said(self):
         """What the pages show of the token: whether one is in use, and whether one is kept for another address."""
@@ -58,7 +59,7 @@ class TokenSettings:
         """token None keeps the saved one, "" removes it. The caller holds the lock."""
         if self._refused:
             raise PermissionError(f"{self.name}_settings_unreadable")
-        value = token.strip().encode("utf-8") if token is not None else None
+        value = clean_secret(token).encode("utf-8") if token is not None else None
         token_url = self.token_url if value is None else self.url or ""
         with setting_secret(self.secrets, self.token_ref, self.name + "-", value) as ref:
             if ref:

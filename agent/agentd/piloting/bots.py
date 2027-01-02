@@ -2,6 +2,7 @@
 from urllib.parse import urlsplit
 import uuid
 
+from infra.inputs import clean_model_id, clean_secret, clean_url, valid_header_secret
 from infra.secrets import setting_secret
 from infra.urls import api_url_problem
 from piloting.saved import Saved
@@ -39,12 +40,20 @@ class Bots(Saved):
 
     def save(self, body):
         """Why it is not saved, or None. body without id adds one; key None keeps the key it has while its service is the same, "" removes it."""
-        url, key = body["url"].strip(), body.get("key")
-        if not url.startswith(("ws://", "wss://") if body["kind"] == "onebot" else ("http://", "https://")):
+        onebot = body["kind"] == "onebot"
+        url = clean_url(body["url"], schemes=("ws", "wss") if onebot else ("http", "https"),
+                        endpoint_suffixes=() if onebot else ("/chat/completions", "/responses"))
+        key = body.get("key")
+        if key is not None:
+            key = clean_secret(key)
+            if not valid_header_secret(key):
+                return "invalid_api_key"
+        if not url.startswith(("ws://", "wss://") if onebot else ("http://", "https://")):
             return "malformed"
-        if (problem := api_url_problem(url.replace("ws", "http", 1) if body["kind"] == "onebot" else url)) is not None:
+        if (problem := api_url_problem(url.replace("ws", "http", 1) if onebot else url)) is not None:
             return problem
-        bot = {"name": body["name"].strip(), "kind": body["kind"], "url": url, "model": body.get("model", "").strip(), "user_id": body.get("user_id")}
+        bot = {"name": body["name"].strip(), "kind": body["kind"], "url": url,
+               "model": clean_model_id(body.get("model", "")), "user_id": body.get("user_id")}
         with self._lock:
             bots, ident = self._all(), body.get("id") or uuid.uuid4().hex
             before = bots.get(ident)
@@ -52,7 +61,7 @@ class Bots(Saved):
                 return "name_taken"
             if key is None and before is not None and service(before) != service(bot):
                 key = ""
-            with setting_secret(self.secrets, before and before["key_ref"], "bot-", None if key is None else key.strip().encode()) as ref:
+            with setting_secret(self.secrets, before and before["key_ref"], "bot-", None if key is None else key.encode()) as ref:
                 self._write({**bots, ident: {**bot, "key_ref": ref}})
         return None
 

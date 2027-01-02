@@ -6,6 +6,7 @@ import i18next from '../../../i18n';
 import { runtimeErrorOr } from '../../../domain/runtimeError';
 import { Btn, Field, NumberField, RadioDot } from '../../../ui';
 import { failure, readCatalog } from '../api';
+import { cleanApiUrl, cleanModelId, pasteCleaned } from '../cleanInput';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { COMPATIBLE_THINKING, listsOwnModels, modelCaps, SVC, thinkOptions, type Opt } from '../fields';
@@ -33,7 +34,8 @@ export function ApiAccount({ svc, disabled, relay }: { svc: ModelProvider; disab
   const qc = useQueryClient();
   const [typed, setTyped] = useState<string | null>(null);
   const url = relay ? (models?.backends[svc]?.base_url ?? '') : String(model.value('apiBase') ?? '');
-  const moved = typed !== null && typed.trim() !== url;
+  const cleanedUrl = typed !== null ? cleanApiUrl(typed, svc) : null;
+  const moved = cleanedUrl !== null && cleanedUrl !== url;
   return (
     <>
       {(relay ? anthropicRelay(models) !== null : svc === 'anthropic' || svc === 'openai') && (
@@ -41,7 +43,20 @@ export function ApiAccount({ svc, disabled, relay }: { svc: ModelProvider; disab
           id={relay ? 'acctAddress' : 'apiBase'}
           title={labelOf('apiBase')}
           desc={i18next.t('settings:rowDesc.apiBase')}
-          control={<Field label={labelOf('apiBase')} size="inline" placeholder="https://…" value={typed ?? url} disabled={ro || agentdOff || !models} onChange={setTyped} />}
+          control={
+            <Field
+              label={labelOf('apiBase')}
+              size="inline"
+              placeholder="https://…"
+              value={typed ?? url}
+              disabled={ro || agentdOff || !models}
+              spellCheck={false}
+              autoCapitalize="off"
+              autoCorrect="off"
+              onPaste={(e) => pasteCleaned(e, typed ?? url, (v) => cleanApiUrl(v, svc), setTyped)}
+              onChange={setTyped}
+            />
+          }
         />
       )}
       <SetRow
@@ -53,7 +68,7 @@ export function ApiAccount({ svc, disabled, relay }: { svc: ModelProvider; disab
           <ApiKeyControl
             provider={svc}
             disabled={disabled || (relay && !models)}
-            address={moved ? typed.trim() : undefined}
+            address={moved ? cleanedUrl : undefined}
             onSaved={(r, removed) => {
               if (!removed) setTyped(null);
               qc.setQueryData(['settings', 'models'], r);
@@ -217,7 +232,7 @@ export function PiSections({ background }: { background?: ReactNode }) {
           desc={picked ? modelCaps(picked) || i18next.t('settings:rowDesc.chatModel') : !catalog && catalogFailed ? t('shared.modelsFetchFailed', { error: catalogFailed }) : i18next.t('settings:rowDesc.chatModel')}
           control={
             <>
-              {catalog?.models.length ? c.select('chatModel', catalog.models.map((m) => ({ value: m.id, label: m.name || m.id })), false, t('shared.defaultModel')) : c.text('chatModel', t('shared.defaultModel'), t('shared.modelId'))}
+              {catalog?.models.length ? c.select('chatModel', catalog.models.map((m) => ({ value: m.id, label: m.name || m.id })), false, t('shared.defaultModel')) : c.text('chatModel', t('shared.defaultModel'), t('shared.modelId'), undefined, cleanModelId)}
               <Btn size="sm" loading={fetching} disabled={ro} disabledReason={agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onClick={fetchCatalog}>
                 {t('shared.refreshList')}
               </Btn>

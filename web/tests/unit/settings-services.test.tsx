@@ -97,11 +97,20 @@ describe('what a service record may hold', () => {
     expect(await why('http://127.0.0.1:99999/v1')).not.toContain('开头');
   });
 
-  it('saves the command as argv, and an OpenAI address without the /v1 agentd adds itself', async () => {
+  it('saves the command as argv, and cleans pasted service addresses, cwd, and smart-quoted commands', async () => {
     const save = vi.spyOn(bridge().services, 'save');
-    await applyService('motion', draft({ mode: 'local', url: 'http://127.0.0.1:7860', command: `  ./run.sh   --dir "/a b/c"  'say "hi"' "" ` }));
-    expect(save).toHaveBeenLastCalledWith('motion', expect.objectContaining({ command: ['./run.sh', '--dir', '/a b/c', 'say "hi"', ''] }));
-    await applyService('tts_openai', draft({ url: 'https://api.example.com/v1/' }));
+    await applyService('motion', draft({
+      mode: 'local',
+      url: '127.0.0.1:7860/',
+      command: `  ./run.sh   --dir “/a b/c”  ‘say "hi"’ "" `,
+      cwd: ' "/opt/motion" ',
+    }));
+    expect(save).toHaveBeenLastCalledWith('motion', expect.objectContaining({
+      url: 'http://127.0.0.1:7860',
+      command: ['./run.sh', '--dir', '/a b/c', 'say "hi"', ''],
+      cwd: '/opt/motion',
+    }));
+    await applyService('tts_openai', draft({ url: 'https://api.example.com/v1/audio/speech' }));
     expect(save).toHaveBeenLastCalledWith('tts_openai', url('https://api.example.com'));
   });
 });

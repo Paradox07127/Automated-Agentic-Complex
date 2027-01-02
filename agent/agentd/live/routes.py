@@ -2,6 +2,7 @@
 import base64
 from functools import wraps
 
+from infra.inputs import clean_secret, valid_header_secret
 from infra.secrets import ModelError
 from live.chat import ACCOUNTS, CLAUDE, KEY
 from live.provider import CLOUD, LUNA, ProviderError, TERRA
@@ -54,8 +55,8 @@ def models(h):
 
 @_secrets
 def change_key(h, body):
-    saved = body["api_key"].strip() if "api_key" in body else ""
-    if "api_key" in body and (not 1 <= len(saved) <= 8192 or not saved.isascii() or not saved.isprintable() or " " in saved):
+    saved = clean_secret(body["api_key"]) if "api_key" in body else ""
+    if "api_key" in body and (not 1 <= len(saved) <= 8192 or not valid_header_secret(saved)):
         return 400, {"error": "invalid_api_key"}
     h.server.live_key.save(saved)
     # Revoke the session and any outstanding handshake only after successful persistence.

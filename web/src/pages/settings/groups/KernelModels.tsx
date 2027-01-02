@@ -6,6 +6,7 @@ import type { WireKernelModel } from '../../../domain/wire';
 import { failure, readKernelModels, type AcpAgent } from '../api';
 import { StatusTag } from '../../../ui';
 import { useControls } from '../controls';
+import { cleanModelId } from '../cleanInput';
 import { useSettings } from '../ctx';
 import { KERNEL_LABEL, modelOptions, type Opt } from '../fields';
 import { labelOf } from '../registry';
@@ -97,7 +98,7 @@ export function BackgroundRow({ agents, models }: { agents: AcpAgent[]; models: 
         <>
           {/* A model kept from another kernel would be sent to this one. */}
           {c.select('background', kernels, false, label, (k) => void model.set('background', k, { backgroundModel: '' }))}
-          {kernel && (list ? c.select('backgroundModel', modelOptions(list, picked), false, name) : c.text('backgroundModel', name, t('shared.defaultModel')))}
+          {kernel && (list ? c.select('backgroundModel', modelOptions(list, picked), false, name) : c.text('backgroundModel', name, t('shared.defaultModel'), undefined, cleanModelId))}
         </>
       }
     >

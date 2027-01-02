@@ -4,6 +4,7 @@ import i18next from '../../../i18n';
 import { settled } from '../../../shell/toast';
 import { Btn, Field } from '../../../ui';
 import { failure, saveModels } from '../api';
+import { cleanSecret, pasteCleaned } from '../cleanInput';
 import { useSettings } from '../ctx';
 import { SVC } from '../fields';
 import { Masked } from '../kit';
@@ -75,7 +76,7 @@ export function KeyEditor({ kind = 'apiKey', label, name, saved, locked, disable
   const fail = (message: (error: string) => string) => (e: unknown) => model.notify({ message: message(failure(e).text), severity: 'danger', about: [name] });
 
   const save = () => {
-    const typed = key.trim();
+    const typed = cleanSecret(key);
     setSaving(true);
     void update(typed || null).then((said) => {
       setKey('');
@@ -114,8 +115,19 @@ export function KeyEditor({ kind = 'apiKey', label, name, saved, locked, disable
     </>
   ) : (
     <>
-      <Field type="password" label={label} placeholder={t(saved ? `${kind}.placeholderReplace` : `${kind}.placeholderPaste`)} value={key} disabled={locked || disabled || saving} onChange={setKey} />
-      <Btn size="sm" loading={saving} disabled={locked || (!key.trim() && !beside) || saving} disabledReason={locked ? offReason : undefined} onClick={save}>
+      <Field
+        type="password"
+        label={label}
+        placeholder={t(saved ? `${kind}.placeholderReplace` : `${kind}.placeholderPaste`)}
+        value={key}
+        disabled={locked || disabled || saving}
+        spellCheck={false}
+        autoCapitalize="off"
+        autoCorrect="off"
+        onPaste={(e) => pasteCleaned(e, key, cleanSecret, setKey)}
+        onChange={setKey}
+      />
+      <Btn size="sm" loading={saving} disabled={locked || (!cleanSecret(key) && !beside) || saving} disabledReason={locked ? offReason : undefined} onClick={save}>
         {t('common:actions.save')}
       </Btn>
       {elsewhere && removal}

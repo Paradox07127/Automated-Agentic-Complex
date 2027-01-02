@@ -264,9 +264,10 @@ class LiveRoutesTest(unittest.TestCase):
     def test_invalid_edits_and_failed_storage_preserve_existing_key_and_session(self):
         self.provide(provider.LUNA)
         self.server.avatar["visible"] = True
-        self.assertEqual(self.request("POST", "/live/key", {"api_key": "valid-fixture"})[0], 200)
+        self.assertEqual(self.request("POST", "/live/key", {"api_key": "Bearer valid-fixture"})[0], 200)
+        self.assertEqual(self.server.live_key.read(), "valid-fixture")
         self.assertEqual(self.request("POST", "/live/start")[0], 200)
-        for body in ({}, {"clear_key": 1}, {"api_key": " "}, {"api_key": "first\nnext-key"},
+        for body in ({}, {"clear_key": 1}, {"api_key": " "}, {"api_key": "first\nnext-key"}, {"api_key": "sk-a sk-b"},
                      {"api_key": "other-key", "base_url": "https://example.org"},
                      {"api_key": "other-key", "clear_key": True}):
             self.assertEqual(self.request("POST", "/live/key", body)[0], 400)

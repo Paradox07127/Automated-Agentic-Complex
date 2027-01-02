@@ -13,6 +13,7 @@ import { settled } from '../../shell/toast';
 import { Btn, CharacterArt, ErrBar, Field, Icon, PageEmpty, Select, Spinner, useGameClip } from '../../ui';
 import { GameFrame, StatusLamp } from '../../ui/game';
 import { failure, readCatalog, saveModels } from '../settings/api';
+import { cleanApiUrl, cleanModelId, cleanSecret, pasteCleaned } from '../settings/cleanInput';
 import { Band } from '../settings/Band';
 import { useControls } from '../settings/controls';
 import { SettingsCtx, useSettings } from '../settings/ctx';
@@ -165,7 +166,7 @@ function ModelRows({ connected, missing, keys, failed, onFailed }: { connected: 
       title={labelOf('chatModel')}
       desc={failed ? t('chat.modelsFailed', { reason: failed }) : missing ? blockerText('missing_model') : undefined}
       descTone={failed || missing ? 'attention' : undefined}
-      control={listed.length ? c.select('chatModel', listed.map((m) => ({ value: m.id, label: m.name || m.id })), false, labelOf('chatModel')) : c.text('chatModel', labelOf('chatModel'), t('chat.modelId'))}
+      control={listed.length ? c.select('chatModel', listed.map((m) => ({ value: m.id, label: m.name || m.id })), false, labelOf('chatModel')) : c.text('chatModel', labelOf('chatModel'), t('chat.modelId'), undefined, cleanModelId)}
     />
     {levels && <SetRow id="think" title={labelOf('think')} control={c.select('think', thinkOptions(levels))} />}
     </div>
@@ -192,7 +193,7 @@ function LocalRows({ g }: { g: GuideSettings }) {
         title={labelOf('chatModel')}
         desc={failed && t('chat.modelsFailed', { reason: failed })}
         descTone={failed ? 'attention' : undefined}
-        control={failed ? c.text('mainModel', labelOf('chatModel'), t('chat.modelId')) : c.select('mainModel', modelOptions(list ?? [], picked), !list, labelOf('chatModel'))}
+        control={failed ? c.text('mainModel', labelOf('chatModel'), t('chat.modelId'), undefined, cleanModelId) : c.select('mainModel', modelOptions(list ?? [], picked), !list, labelOf('chatModel'))}
       />
       <SetRow id="mainEffort" title={labelOf('think')} control={c.select('mainEffort', effortOptions(list ?? null, picked, effort), !list && !failed, labelOf('think'))} />
     </div>
@@ -243,7 +244,7 @@ function AccountRows({ g, svc }: { g: GuideSettings; svc: ModelProvider }) {
   const cfg = models?.backends[svc];
   const saveKey = () => {
     setSaving(true);
-    void saveModels({ provider: svc, ...(svc === 'pi_catalog' ? { pi_provider: cfg?.pi_provider } : {}), api_key: key.trim() })
+    void saveModels({ provider: svc, ...(svc === 'pi_catalog' ? { pi_provider: cfg?.pi_provider } : {}), api_key: cleanSecret(key) })
       .then(
         () => {
           setKey('');
@@ -259,7 +260,7 @@ function AccountRows({ g, svc }: { g: GuideSettings; svc: ModelProvider }) {
   };
   return (
     <>
-      {(svc === 'anthropic' || svc === 'openai') && <SetRow id="apiBase" title={labelOf('apiBase')} control={c.text('apiBase', labelOf('apiBase'), 'https://…', ro)} />}
+      {(svc === 'anthropic' || svc === 'openai') && <SetRow id="apiBase" title={labelOf('apiBase')} control={c.text('apiBase', labelOf('apiBase'), 'https://…', ro, (v) => cleanApiUrl(v, svc))} />}
       {svc === 'chatgpt' ? (
         <ChatgptRow list={false} />
       ) : svc === 'compatible' ? (
@@ -280,8 +281,19 @@ function AccountRows({ g, svc }: { g: GuideSettings; svc: ModelProvider }) {
               </>
             ) : (
               <>
-                <Field type="password" label="API Key" placeholder={cfg?.has_key ? t('chat.newKey') : t('chat.pasteKey')} value={key} disabled={ro || saving} onChange={setKey} />
-                <Btn loading={saving} disabled={ro || !key.trim() || saving} onClick={saveKey}>
+                <Field
+                  type="password"
+                  label="API Key"
+                  placeholder={cfg?.has_key ? t('chat.newKey') : t('chat.pasteKey')}
+                  value={key}
+                  disabled={ro || saving}
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  onPaste={(e) => pasteCleaned(e, key, cleanSecret, setKey)}
+                  onChange={setKey}
+                />
+                <Btn loading={saving} disabled={ro || !cleanSecret(key) || saving} onClick={saveKey}>
                   {t('common:actions.save')}
                 </Btn>
               </>

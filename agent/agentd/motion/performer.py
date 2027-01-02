@@ -23,10 +23,12 @@ from brain.egress import redact
 from brain.markers import MOTION_TEXT
 from infra import plugins
 from infra.fault import fault
+from infra.inputs import clean_secret
 from infra.platform import new_group_options, plain_text
 from infra.localtime import ms_between
 from infra.request_schemas_generated import REQUEST_SCHEMAS
 from infra.service_http import ServiceError
+from infra.token_settings import header_token
 from motion import catalog, stage as stages
 from motion.catalog import prompt_key
 from motion.provider import HttpMotionProvider
@@ -758,7 +760,12 @@ class Performer:
         else the saved one."""
         stage, ended = "generate", Ended(self._ended.off, None)
         try:
-            token = self.settings.token() if token is None else token
+            if token is None:
+                token = self.settings.token()
+            else:
+                token = clean_secret(token)
+                if not header_token(token):
+                    return {"ok": False, "reason": "invalid_token"}
             self._start_service(ended, TRY_BUDGET)
             began = self.clock()
             health = self.client.health(self._url(ended), token)

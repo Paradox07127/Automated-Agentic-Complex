@@ -6,6 +6,7 @@ from observation.blacklist import bare_host, entry_deletes, entry_hides, normal_
 from observation.privacy import QUIET_MAX
 from observation.timeline import SEGMENT_S
 from daemon.constants import CLEARABLE, SEEN
+from infra.inputs import clean_domain
 from infra.store import checkpoint
 from infra.localtime import midnight, wall
 from infra.platform import start_menu_app_ids
@@ -20,6 +21,9 @@ def _entry(field, value):
         return value.lower()
     if field != "domains":
         return value
+    value = clean_domain(value)
+    if not value:
+        return None
     try:
         return idna.encode(value, uts46=True).decode("ascii").removesuffix(".")
     except UnicodeError:

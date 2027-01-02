@@ -8,15 +8,17 @@ import type { ServicesSaveResult } from '../../bridge/services';
 import { bridgeFailure, failureLine } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { settled } from '../../shell/toast';
+import { cleanApiUrl, cleanPath, INVISIBLE_CHARS } from './cleanInput';
 import { useSettings } from './ctx';
 
 /** The command field as argv: whitespace splits, a quoted span stays whole and loses its quotes. */
 function splitCommand(text: string): string[] {
+  const cleaned = text.replace(INVISIBLE_CHARS, '').replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
   const out: string[] = [];
   let cur = '';
   let quote: string | null = null;
   let has = false;
-  for (const ch of text) {
+  for (const ch of cleaned) {
     if (quote) {
       if (ch === quote) quote = null;
       else cur += ch;
@@ -46,9 +48,9 @@ export type ServiceDraft = Omit<ServiceRecord, 'command'> & { command: string };
 
 export const draftOf = (r: ServiceRecord): ServiceDraft => ({ ...r, command: joinCommand(r.command) });
 
-/** What a draft saves: the fields without the blanks around them, the command as argv, in one key order. */
-export function recordOf(d: ServiceDraft): ServiceRecord {
-  return { mode: d.mode, url: d.url.trim(), command: splitCommand(d.command), cwd: d.cwd.trim() };
+/** What a draft saves: the fields cleaned of copy-paste noise, the command as argv, in one key order. */
+export function recordOf(d: ServiceDraft, id?: ServiceId): ServiceRecord {
+  return { mode: d.mode, url: cleanApiUrl(d.url, id ?? ''), command: splitCommand(d.command), cwd: cleanPath(d.cwd) };
 }
 
 /** The field that keeps a service's record from being saved, and why; null when it can be. */
@@ -66,9 +68,7 @@ type ServiceApplied =
   | { ok: false; message: string | null; rejected?: ServiceRejected };
 
 export async function applyService(id: ServiceId, draft: ServiceDraft): Promise<ServiceApplied> {
-  const record = recordOf(draft);
-  // agentd appends /v1/audio/speech to this address, so the /v1 a provider's base URL ends in would come twice.
-  if (id === 'tts_openai') record.url = record.url.replace(/\/v1\/?$/, '');
+  const record = recordOf(draft, id);
   const fail = (why: string, rejected?: ServiceRejected): ServiceApplied => ({ ok: false, message: i18next.t('settings:services.notSaved', { name: serviceName(id), why }), rejected });
   const bad = problem(record);
   if (bad) return fail(bad[1], { field: bad[0], message: bad[1] });

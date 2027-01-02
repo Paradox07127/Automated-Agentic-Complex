@@ -4,6 +4,7 @@ import i18next from '../../../i18n';
 import { usePlugins } from '../../../shell/plugins';
 import { Btn, NumberField, StatusTag } from '../../../ui';
 import { failure, readMocap, readMotion, saveMocap, saveMotion, testMocap, testMotion, type MocapSource, type MotionSource } from '../api';
+import { cleanSecret } from '../cleanInput';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { labelOf } from '../registry';
@@ -111,7 +112,7 @@ export function MotionTokenRow({ pending, app, configured, old, up }: { pending:
   const { src, setSrc, token, setToken, save, rev, notRead } = useServiceSecret<MotionSource>(motionOn, readMotion, saveMotion);
   const readRanges = () => void readMotion().then(({ ranges }) => setSrc((s) => s && { ...s, ranges }), (e) => console.error('reading motion ranges failed', e));
   const { test, testing, runTest } = useConnectionTest(rev, async () => {
-    const typed = token.trim();
+    const typed = cleanSecret(token);
     const r = await testMotion(typed ? { token: typed } : {});
     if (r.ok) readRanges();
     return r.ok ? { ok: true, text: [t('secrets.motionPassed', { ms: String(r.total_ms) }), r.model, r.device].filter(Boolean).join(' │ ') } : { ok: false, text: testFailure(r.reason, motionOwn), note: testFailureNote(r.reason, motionOwn) };
@@ -232,7 +233,7 @@ export function MocapTokenRow({ pending, app, unpublished = false }: { pending: 
     return r.ok ? { ok: true, text: r.device ? t('shared.connectedDetail', { detail: r.device }) : t('shared.connected') } : { ok: false, text: testFailure(r.reason, mocapOwn), note: mocapTestNote(r.reason, app, unpublished) };
   }, (error) => t('shared.notConnected', { error }));
   const off = agentdOff || src == null;
-  const typed = !app && token.trim() !== '';
+  const typed = !app && cleanSecret(token) !== '';
   return (
     <>
       {!app && (
