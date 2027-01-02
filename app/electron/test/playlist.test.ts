@@ -970,7 +970,7 @@ test('the queue stops after as many dances as asked for, passes of a repeated on
 test('a dance is counted in only while none is on the desktop, the call that asked for it answered at once, and a stop meanwhile leaves it out', async (t) => {
   const s = counted(t, {});
   await s.begin('mmd_b');
-  assert.deepEqual([(await s.get()).coming, (await s.get()).startsAt, s.made], ['mmd_b', 3000, ['mmd_b']]);
+  assert.deepEqual([(await s.get()).coming, s.counted(), s.made], ['mmd_b', { id: 'mmd_b', at: 3000 }, ['mmd_b']]);
   await s.call('dances.stop');
   await s.over();
   assert.deepEqual([(await s.get()).coming, s.played], [null, []]);
@@ -1002,28 +1002,28 @@ test('every window and the bar hear which dance is counted in or made, and why n
   await s.call('dances.change', { op: 'countIn', seconds: 3 });
   const at = Date.now() + 3000;
   await s.call('dances.play');
-  await told({ coming: 'mmd_a', startsAt: at }, { id: 'mmd_a', at });
+  await told({ coming: 'mmd_a' }, { id: 'mmd_a', at });
   await s.over();
-  await told({ coming: 'mmd_a', startsAt: null });
+  await told({ coming: 'mmd_a' });
   await s.call('dances.stop');
 
   await s.call('dances.play');
   s.dances.list = async () => ({ entries: [] });
   await s.over();
-  await told({ coming: null, startsAt: null, refused: { id: 'mmd_a', reason: 'empty' } });
+  await told({ coming: null, refused: { id: 'mmd_a', reason: 'empty' } });
   await s.call('dances.change', { op: 'left', count: 1 });
 
   s.dances.list = async () => ({ entries: IDS.map((id) => ({ id, failed: {} })) });
   await s.call('dances.play');
   s.dances.list = async () => { throw new Error('no library'); };
   await s.over();
-  await told({ coming: null, startsAt: null, left: null, refused: { id: 'mmd_a', reason: 'not_started' } });
+  await told({ coming: null, left: null, refused: { id: 'mmd_a', reason: 'not_started' } });
 
   s.dances.list = async () => ({ entries: IDS.map((id) => ({ id, failed: {} })) });
   await s.call('dances.play');
   await s.call('dances.change', { op: 'remove', from: 'queue', ids: IDS });
   await s.turns();
-  await told({ coming: null, startsAt: null });
+  await told({ coming: null });
 });
 
 test('a changed library is told at once, and what it leaves beside the dance on stage once it is read', async () => {

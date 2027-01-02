@@ -324,7 +324,7 @@ describe('舞蹈 page', () => {
     await mount();
     await act(async () => hear.forEach((cb) => cb({ id: 'wave', tS: 1, durationS: 3, paused: false, rate: 1.5, shiftS: 0, part: null })));
     expect(screen.getByTitle('播放速度').textContent).toBe('1×');
-    await act(async () => tell({ ...EMPTY_DANCES, coming: 'mmd_a', startsAt: Date.now() + 3000 }));
+    await act(async () => tell({ ...EMPTY_DANCES, coming: 'mmd_a' }));
     await click(screen.getByTitle('播放速度'));
     await act(async () => void fireEvent.keyDown(screen.getByRole('slider', { name: '播放速度' }), { key: 'ArrowLeft' }));
     await act(async () => void fireEvent.keyDown(screen.getByRole('spinbutton', { name: '音乐偏移' }), { key: 'ArrowUp' }));
@@ -502,7 +502,7 @@ describe('舞蹈 page', () => {
     vi.spyOn(bridge.dances, 'onChange').mockImplementation((cb) => ((tell = cb), cb(EMPTY_DANCES), () => {}));
     vi.mocked(bridge.mmd.list).mockResolvedValue({ ok: true, entries: TWO });
     const control = vi.spyOn(bridge.avatar, 'controlAction').mockResolvedValue();
-    const make = (id: string) => act(async () => (hear(null), tell({ ...EMPTY_DANCES, coming: id, startsAt: Date.now() + 3000 })));
+    const make = (id: string) => act(async () => (hear(null), tell({ ...EMPTY_DANCES, coming: id })));
     const start = (id: string) => act(async () => (tell({ ...EMPTY_DANCES, now: id }), hear({ id, tS: 0, durationS: 12.5, paused: false, rate: 1, shiftS: 0, part: null })));
     stage();
     await mount();
@@ -695,7 +695,7 @@ describe('舞蹈 page', () => {
     await mount();
     // One of before the page opened is no news.
     expect(screen.queryByText(PLAY_REFUSED.missing!)).toBeNull();
-    await act(async () => tell({ ...EMPTY_DANCES, coming: 'mmd_a', startsAt: Date.now() + 3000 }));
+    await act(async () => tell({ ...EMPTY_DANCES, coming: 'mmd_a' }));
     await click(screen.getByRole('button', { name: '停止桌面播放' }));
     expect(stop).toHaveBeenCalled();
     await act(async () => tell({ ...EMPTY_DANCES, refused: { id: 'mmd_a', reason: 'no_room' } }));

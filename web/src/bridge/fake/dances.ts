@@ -6,7 +6,7 @@ export function fakeDances(): AgenticComplexBridge['dances'] {
   let shelf: DanceShelf = EMPTY_SHELF, now: string | null = null, stopped: string | null = null, left: number | null = null;
   const played: Record<string, number> = {}, watchers = new Set<(s: DancesState) => void>();
   const state = (): DancesState => ({ ...structuredClone(shelf), played: { ...played }, now, resume: now === null && stopped !== null && shelf.queue.includes(stopped) ? stopped : null,
-    coming: null, startsAt: null, left, sides: { previous: now !== null && shelf.queue.length > 1, next: now !== null && shelf.queue.length > 1 }, refused: null, library: 0 });
+    coming: null, left, sides: { previous: now !== null && shelf.queue.length > 1, next: now !== null && shelf.queue.length > 1 }, refused: null, library: 0 });
   const tell = () => watchers.forEach((cb) => cb(state()));
   const start = (id: string) => {
     now = stopped = id;

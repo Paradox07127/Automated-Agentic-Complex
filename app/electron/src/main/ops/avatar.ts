@@ -321,7 +321,7 @@ class PlaylistHost {
     const { now, resume, current, left, sides, refused } = this.player;
     const waiting = this.counted?.id ?? this.cut?.alone?.id ?? null;
     return { ...shelf, played, now, resume: this.cut === null && resume && shelf.queue.includes(resume) ? resume : null, coming: now === null ? waiting ?? current : null,
-      startsAt: this.counted?.at ?? null, left, sides, refused, library: this.library };
+      left, sides, refused, library: this.library };
   }
 
   /** A renderer receipt cannot reject a page call. Keep the show going if its history cannot be written. */

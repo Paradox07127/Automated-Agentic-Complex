@@ -51,8 +51,6 @@ export interface DancesState extends DanceShelf {
   resume: string | null;
   /** The dance of the queue that comes next to the desktop, while it is made or counted in; null once it plays. */
   coming: string | null;
-  /** When the dance counted in begins, in epoch milliseconds. */
-  startsAt: number | null;
   /** The dances until the queue stops, with the one that plays; null for no end. */
   left: number | null;
   /** Whether the queue has a dance on either side of the one that plays. */
@@ -107,7 +105,7 @@ export type DancesPlayResult = { ok: true } | { ok: false; reason: 'empty' | 'no
 
 export const EMPTY_SHELF: DanceShelf = { queue: [], from: null, loop: 'all', speed: 1, countIn: 0, favorites: [], lists: [], looks: {}, views: {} };
 /** With no dance on the desktop. */
-export const EMPTY_DANCES: DancesState = { ...EMPTY_SHELF, played: {}, now: null, resume: null, coming: null, startsAt: null, left: null, sides: { previous: false, next: false }, refused: null, library: 0 };
+export const EMPTY_DANCES: DancesState = { ...EMPTY_SHELF, played: {}, now: null, resume: null, coming: null, left: null, sides: { previous: false, next: false }, refused: null, library: 0 };
 
 const placed = <T,>(all: readonly T[], moved: readonly T[], at: number): T[] => [...all.slice(0, at), ...moved, ...all.slice(at)];
 
