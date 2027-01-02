@@ -877,6 +877,30 @@ class ResultTest(unittest.TestCase):
         self.assertEqual(c.lines, [])
         self.came_to("did")
 
+    def test_a_picture_that_came_while_she_answered_cannot_confirm_a_result_she_did_not_see(self):
+        felt = []
+        c = Collaboration(self, feels=lambda *reaction: felt.append(reaction))
+
+        def late(text, cancelled):
+            c.frame()
+            yield '["done","存好了。","did"]\n'
+        with patch("live.turn.FRESH_WAIT", .05):
+            c.say("选第一行并保存", '["click",10,10]\n["key","cmd+s"]\n', late)
+            until(lambda: not c.turn)
+        self.assertEqual((len(c.talk.asked), c.live._live.reactor.result, felt), (2, None, []))
+        self.assertIn("确认", "".join(c.lines))
+        self.assertNotIn("存好了", "".join(c.lines))
+
+    def test_a_repeated_last_sentence_is_spoken_once_and_keeps_the_result(self):
+        for kind, reaction in (("answer", []), ("did", ["celebrate"]), ("could_not", ["apologize"])):
+            with self.subTest(kind=kind):
+                felt = []
+                c = Collaboration(self, feels=lambda line, clause, intent, emotion: felt.append(intent))
+                c.say("看第二行", '["click",10,10]\n["click",20,20]\n',
+                      '["say","先看这里。"]\n["say","这是第二行。"]\n' + f'["done","这是第二行。","{kind}"]\n')
+                c.over()
+                self.assertEqual((c.lines, felt), (["先看这里。", "这是第二行。"], reaction))
+
     def test_an_end_without_a_known_kind_is_an_end_all_the_same(self):
         c, ends = self.c, ('["done"]', '["done","好了"]', '["done","好了","secret"]', '["done","好了",["did"]]', '["done","好了",null]', '["say","好了"]')
         for end in ends:

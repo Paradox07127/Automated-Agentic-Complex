@@ -101,6 +101,8 @@ _MESSAGES = {
                          "I stopped because Computer Control is off. Turn it on in Features, then ask me again.",
                          "PC操作がオフのため止めました。「機能」でオンにしてから、もう一度お願いします。"),
     "invalid": ("我没能解析这一步，已暂停操作。", "I couldn't understand this step, so I stopped.", "この操作を判断できないので止めました。"),
+    "unverified": ("我还没看到操作后的画面，暂时无法确认结果。", "I haven't seen the screen after that step, so I can't confirm the result.",
+                   "操作後の画面がまだ見えていないので、結果を確認できません。"),
     "missed": ("我试了几次都没办成，先停下了。换个做法，或者告诉我从哪里做。",
                "I tried a few times and couldn't do it, so I stopped. Try another way, or tell me where to do it.",
                "何度か試しましたができなかったので止めました。別のやり方にするか、どこで操作すればよいか教えてください。"),
@@ -350,7 +352,7 @@ class Turn:
             if not self.unseen:
                 self.frame = live.view
                 if live.view:
-                    if not self._fresh():
+                    if not self._fresh(live.view):
                         if self._last_input is self._theirs:
                             prompt = prompt.replace(NOW, "")
                         elif NOW in prompt:
@@ -383,7 +385,7 @@ class Turn:
 
     def _round(self):
         """Carries out one reply as it comes. What to ask next; None when the request is over."""
-        dropping, again, said = False, None, ""
+        dropping, again, said, last_said = False, None, "", ""
         self._result, self._drew = None, False
         while True:
             event = self._queue.get()
@@ -431,7 +433,8 @@ class Turn:
             self._tried += op in HANDS or op == "open"
             try:
                 if op == "say":
-                    said += args[0]
+                    last_said = args[0]
+                    said += last_said
                     self._say(args[0], next((emotion for emotion in EMOTIONS if args[1:] == (emotion,)), None))
                     with self._held():
                         self._said = said
@@ -444,13 +447,17 @@ class Turn:
                         if len(args) == 1 and args[0] in KINDS:
                             args = ("", args[0])
                         result = args[1] if len(args) > 1 and args[1] in KINDS else None
-                        if args and args[0]:
-                            self._say(args[0], *self._reaction(result))
+                        line = args[0] if args else ""
+                        # Only the picture the model saw can confirm an input. A newer one may have arrived as it replied.
+                        if result == "did" and self._sent and not self._fresh(self.frame):
+                            line, result = message("unverified", self.owner._language()), None
+                        if line and line not in (last_said, said):
+                            self._say(line, *self._reaction(result))
                         elif reaction := self._reaction(result):
                             with self._held():
                                 if not self._woken:
                                     self.live.reactor.react(*reaction)
-                        self.answer = args[0] if args and args[0] else said or self.answer
+                        self.answer = line or said or self.answer
                         self._result = result
                         return None
                 elif op == "invalid":
@@ -518,9 +525,9 @@ class Turn:
         step, why = self._steps[-1]
         return f"Whether this was carried out is not known: {step} ({why}). It may have been: look for it on the screen before you do it again. "
 
-    def _fresh(self):
-        """Whether the newest picture was taken after the last input began to show."""
-        (seq, at), view = self._last_input, self.live.view
+    def _fresh(self, view):
+        """Whether this picture was taken after the last input began to show."""
+        seq, at = self._last_input
         return bool(view) and view["seq"] > seq and view["captured_at"] >= at
 
     def _look(self, note):
@@ -735,7 +742,7 @@ class Turn:
         live, started, pictures = self.live, time.monotonic(), 0
         with self.owner._frames:
             self._stage("view")
-            self.owner._frames.wait_for(lambda: self._broken() or self._fresh(), FRESH_WAIT)
+            self.owner._frames.wait_for(lambda: self._broken() or self._fresh(live.view), FRESH_WAIT)
             fresh_ms = round((time.monotonic() - started) * 1000)
             if self._menu:
                 self._menu = False
@@ -760,7 +767,7 @@ class Turn:
 
     def _reaction(self, result):
         """(emotion, intent) of the last sentence of a request that came to result; () for none, as after every single click."""
-        if result == "did" and self._tried > 1:
+        if result == "did" and self._tried > 1 and self._sent > 1:
             return "happy", "celebrate"
         return ("sad", "apologize") if result in ("could_not", "failed") and self._tried != 1 else ()
 
