@@ -34,17 +34,16 @@ class TimedMixin:
         # With its plug-in on, work waits for the program that does it, and for the end of her card game.
         items, missed, work = self.timed.due(not plugins.on("personal_agent") or controller.jobs is not None and not self.jobs_held
                                               and not self.spatial.at_table())
-        words = self._headlines()
         if missed:
+            words = self._headlines()
             texts = {item["id"]: words["missed_time"].format(text=item["text"], time=time.strftime("%H:%M", time.localtime(item["at"])))
                      for item in missed}
-            self._announce_reminders("reminder_missed", RESULT, self._missed_headline(texts.values()), missed, timed_texts=texts)
+            self._announce_reminders("reminder_missed", RESULT, missed, texts)
         if items:
             now = {item["id"]: reminder_revision(item) for item in self.timed.list(("due", "done", "on"))}
             items = [item for item in items if now.get(item["id"]) == item["revision"]]  # its card may be seen already
         if items:
-            delivered = self._announce_reminders("reminder_due", TIMED, words["due"].format(
-                items=words["separator"].join(i["text"] for i in items)), items)
+            delivered = self._announce_reminders("reminder_due", TIMED, items, {i["id"]: i["text"] for i in items})
             if delivered:
                 self.focus.count("reminders", len(items))
             for item in items:
@@ -55,14 +54,15 @@ class TimedMixin:
             with FAILURES("run_timed"), suppress(ValueError):  # its entry keeps why
                 self.run_timed(item)
 
-    def _missed_headline(self, texts):
+    def _reminder_headline(self, kind, texts):
         words = self._headlines()
-        return words["missed"].format(items=words["separator"].join(texts))
+        return words["missed" if kind == "reminder_missed" else "due"].format(items=words["separator"].join(texts))
 
-    def _announce_reminders(self, kind, level, headline, items, **more):
+    def _announce_reminders(self, kind, level, items, texts):
+        headline = self._reminder_headline(kind, texts.values())
         return self.announce({"ts": time.time(), "level": level, "kind": kind, "headline": headline, "project": None,
                               "session_id": None, "detail": None, "origin": items[0]["id"],
-                              "timed_revisions": {item["id"]: item["revision"] for item in items}, **more,
+                              "timed_revisions": {item["id"]: item["revision"] for item in items}, "timed_texts": texts,
                               **({"silent": True} if self._reminders_off() else {})})
 
     def _say_later(self):
@@ -131,11 +131,28 @@ class TimedMixin:
 
     def delete_timed(self, ident):
         """The entry it was. Its receipt goes too."""
+        def scrub(event):
+            data = event["data"]
+            if event["event"] == "inbox" and ident in data.get("timed_ids", ()):
+                return None
+            if event["event"] != "announce" or ident not in data.get("timed_revisions", {}):
+                return event
+            texts = {key: text for key, text in data["timed_texts"].items() if key != ident}
+            if not texts:
+                return None
+            return {**event, "data": {**data, "origin": next(iter(texts)), "timed_texts": texts,
+                                     "timed_revisions": {key: data["timed_revisions"][key] for key in texts},
+                                     "headline": self._reminder_headline(data["kind"], texts.values())}}
+
         with self._receipts_lock:
             item = self.timed.delete(ident)
             for key in [key for key, receipt in self._receipts.items() if receipt["answer"]
                         and (receipt["answer"][1].get("entry") or {}).get("id") == ident]:
                 del self._receipts[key]
+        self.inbox.forget_reminder(ident, self._reminder_headline)
+        self.feed.redact(scrub)
+        if any(ident in card.get("timed_revisions", {}) for card in self.stack_view.view()["cards"]):
+            self.stack_view.refresh()
         return item
 
     def run_timed(self, item, ahead=False):

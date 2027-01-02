@@ -179,6 +179,30 @@ class TimedWorkTests(unittest.TestCase):
         restored.keep(path, 'same-shell')
         self.assertEqual([row['text'] for row in restored.view()['recent']], ['日程提醒：喝水'])
 
+        self.enterContext(patch.dict(plugins.resolved, {'personal_agent': False, 'light_ai': False}))
+        self.server.inbox = restored
+        first = self.timed.add('开会', at=self.now + 60)
+        second = self.timed.add('买菜', at=self.now + 120)
+        self.now += 1200
+        self.server._timed_due()
+        missed = [i['data'] for i in self.server.feed.since(0) if i['event'] == 'announce'][-1]
+        self.server.stack_view.announce(missed)
+        self.assertIn('开会', restored.view()['recent'][0]['text'])
+        self.server.delete_timed(first['id'])
+        self.assertEqual(restored.view()['recent'][0]['text'], '未触发的提醒：买菜（原定时间：12:03）')
+        self.assertEqual([card['title'] for card in self.server.stack_view.view()['cards']], ['买菜（原定时间：12:03）'])
+        replay = str(self.server.feed.since(0))
+        self.assertNotIn('开会', replay)
+        self.assertIn('买菜', replay)
+        self.assertNotIn('开会', path.read_text(encoding='utf-8'))
+        self.server.inbox = Inbox(self.server.feed.publish)
+        self.server.inbox.keep(path, 'same-shell')
+        self.assertEqual([row['text'] for row in self.server.inbox.view()['recent']],
+                         ['未触发的提醒：买菜（原定时间：12:03）', '日程提醒：喝水'])
+        self.server.delete_timed(second['id'])
+        self.assertEqual([row['text'] for row in self.server.inbox.view()['recent']], ['日程提醒：喝水'])
+        self.assertNotIn('买菜', str(self.server.feed.since(0)))
+
     def test_an_unseen_daily_reminder_has_a_card_after_restart_without_delaying_tomorrow(self):
         item = self.timed.add('喝水', clock='12:01')
         self.addCleanup(patch.stopall)

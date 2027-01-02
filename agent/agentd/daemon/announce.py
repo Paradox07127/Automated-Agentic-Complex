@@ -423,7 +423,7 @@ class AnnounceMixin:
             left = {item["id"] for item in self._unhandled(revisions)} if revisions else ()
             if refused is None and not (kind.startswith("reminder_") and self._reminders_off()) and not (revisions and not left):
                 if texts:
-                    headline = self._missed_headline(text for ident, text in texts.items() if ident in left)
+                    headline = self._reminder_headline(kind, (text for ident, text in texts.items() if ident in left))
                 self._voice_announcement(seq, headline, kind)
 
     def approval_missed(self, request, line):

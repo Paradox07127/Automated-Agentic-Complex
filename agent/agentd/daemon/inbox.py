@@ -68,11 +68,26 @@ class Inbox:
                 self._recent = [x for x in self._recent if x["id"] not in gone]
             else:
                 self._progress.setdefault(slot, []).append(ident)
-            self._add(ident, data["headline"], data.get("session_id"))
+            entry = self._add(ident, data["headline"], data.get("session_id"))
+            if "timed_texts" in data:
+                entry["reminders"] = {"kind": data["kind"], "texts": dict(data["timed_texts"])}
             kept = {x["id"] for x in self._recent}
             self._progress = {k: ids for k, v in self._progress.items() if (ids := [i for i in v if i in kept])}
             self._changed()
             return gone
+
+    def forget_reminder(self, ident, headline):
+        with self._lock:
+            affected = [row for row in self._recent if row.get("reminders") and ident in row["reminders"]["texts"]]
+            for row in affected:
+                reminders = row["reminders"]
+                del reminders["texts"][ident]
+                if reminders["texts"]:
+                    row["text"] = headline(reminders["kind"], reminders["texts"].values())
+                else:
+                    self._recent.remove(row)
+            if affected:
+                self._changed()
 
     def notice(self, ident, text):
         """The shell's own entry; a later one of the same id takes its place."""
@@ -185,15 +200,19 @@ class Inbox:
     def _add(self, ident, text, session_id):
         entry = {"id": ident, "text": text, "at": time.time(), "session_id": session_id, "unread": True}
         self._recent = [entry, *(x for x in self._recent if x["id"] != ident)][:RECENT_LIMIT]
+        return entry
 
     def _view(self):
         newest = self._unread[0] if self._unread else None
+        recent = [{k: v for k, v in row.items() if k != "reminders"} for row in (*self._recent, *self._letters)]
         return {"unread": newest and {"count": len(self._unread), "text": newest["text"]},
-                "recent": sorted((dict(x) for x in (*self._recent, *self._letters)), key=lambda x: -x["at"])}
+                "recent": sorted(recent, key=lambda x: -x["at"])}
 
     def _changed(self):
         saved = self._save()
         view = self._view()
+        if ids := [key for row in self._recent if row.get("reminders") for key in row["reminders"]["texts"]]:
+            view["timed_ids"] = ids
         # Only the newest contributes words. Deleting it or its topic also removes this snapshot from /feed.
         if self._unread:
             newest = self._unread[0]
@@ -223,5 +242,5 @@ class Inbox:
             return f"{ident}.{saved['run']}" if FEED_ID.fullmatch(ident) else ident
         self._unread = [_unread_item(x, x.get("conversation_id")) for x in saved["unread"]]
         self._recent = [{"id": mark(x["id"]), "text": x["text"], "at": x["at"], "session_id": x["session_id"],
-                         "unread": x["unread"]} for x in saved["recent"]]
+                         "unread": x["unread"], "reminders": x.get("reminders")} for x in saved["recent"]]
         self._progress = {slot: [mark(i) for i in ids] for slot, ids in saved["progress"].items()}
