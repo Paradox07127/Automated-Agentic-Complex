@@ -22,8 +22,8 @@ function restyle(of: Drawing) {
 
 /** Characters of the longest formula it draws. */
 const LONGEST = 4000;
-/** An inline formula this long may have a part wider than its line. */
-const WIDE = 30;
+/** em: a part of an inline formula this wide may be wider than its line. A character of LaTeX draws at most about 1 em. */
+const WIDE = 14;
 
 /** Draws `tex` into `into`; what cannot be drawn is its `source`. */
 export function draw(into: HTMLElement, tex: string, display: boolean, source: string) {
@@ -48,7 +48,7 @@ function typeset(into: HTMLElement, tex: string, display: boolean) {
   }
   if (display || tex.length < WIDE) return;
   for (const part of into.querySelectorAll<HTMLElement>('.katex-base')) {
-    if (part.offsetWidth < 14 * parseFloat(getComputedStyle(part).fontSize)) continue;
+    if (part.offsetWidth < WIDE * parseFloat(getComputedStyle(part).fontSize)) continue;
     // A box that scrolls stands on its lower edge: put it back on the line.
     part.style.verticalAlign = part.querySelector<HTMLElement>('.katex-strut')!.style.verticalAlign;
     part.dataset.wide = '';
